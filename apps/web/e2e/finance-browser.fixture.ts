@@ -73,7 +73,7 @@ export class FinanceBrowser {
       // A member with one Finance view sees no view links, only that view.
       await expect(link.or(this.workspace(view)).first()).toBeVisible();
       if (await link.isVisible()) await link.click();
-    } else if (view === 'payment-proofs') {
+    } else if (view !== 'invoice-records') {
       await this.page.goto(`/#${view}`);
     } else {
       const menu = isPhoneLayout(this.page);
