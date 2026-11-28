@@ -428,7 +428,7 @@
 .clarte-content:has(
     > .clarte-sections
       > .clarte-section:not([hidden])
-      > [data-page-header='owned']
+      > [data-page-header='owned']:has(h1)
   )
   > .clarte-screen-head {
   display: none;
