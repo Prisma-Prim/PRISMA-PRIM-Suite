@@ -8,6 +8,7 @@ import {
 import { companyGrants } from '../src/access/company-grants.test-fixture';
 import { actorContextFixture } from './actor-context.fixture';
 import { isPhoneLayout, openClarte, openClarteEntry } from './clarte.fixture';
+import { deferredDecision } from './company-assignment-localization.fixture';
 
 // Every API response is intercepted: a fictional Workspace, no live backend.
 const primary = {
@@ -85,7 +86,10 @@ function invitation(index: number, email: string) {
 }
 
 /** A stateful fake of the administration commands this journey sends. */
-async function serveAdministrator(page: Page) {
+async function serveAdministrator(
+  page: Page,
+  suspensionResponse: Promise<void>,
+) {
   const members = [ion, maria];
   const assignments = [
     {
@@ -191,6 +195,7 @@ async function serveAdministrator(page: Page) {
     }
     if (path === '/api/workspace-membership-suspensions') {
       members.splice(members.indexOf(maria), 1);
+      await suspensionResponse;
       return route.fulfill({
         json: {
           workspaceMembershipId: maria.workspaceMembershipId,
@@ -274,7 +279,8 @@ async function openSection(page: Page, section: string) {
 test('administers access from the Settings console and switches the interface language', async ({
   page,
 }) => {
-  const writes = await serveAdministrator(page);
+  const suspensionResponse = deferredDecision<void>();
+  const writes = await serveAdministrator(page, suspensionResponse.promise);
   await openClarte(page, '/');
   await openClarteEntry(page, 'Settings');
 
@@ -378,12 +384,12 @@ test('administers access from the Settings console and switches the interface la
   await panel.getByRole('button', { name: 'Close' }).click();
 
   await team.getByRole('button', { name: 'Maria Rusu' }).click();
-  await page
-    .getByRole('dialog', { name: 'Maria Rusu' })
-    .getByRole('tab', { name: 'Workspace access' })
-    .click();
-  await page
-    .getByRole('dialog', { name: 'Maria Rusu' })
+  const suspensionPanel = page.getByRole('dialog', { name: 'Maria Rusu' });
+  const accessTab = suspensionPanel.getByRole('tab', {
+    name: 'Workspace access',
+  });
+  await accessTab.click();
+  await suspensionPanel
     .getByRole('button', { name: 'Review suspension' })
     .click();
   const confirmation = page.getByRole('alertdialog', {
@@ -392,7 +398,21 @@ test('administers access from the Settings console and switches the interface la
   await expect(
     confirmation.getByRole('button', { name: 'Cancel' }),
   ).toBeFocused();
-  await confirmation.getByRole('button', { name: 'Suspend access' }).click();
+  try {
+    await confirmation.getByRole('button', { name: 'Suspend access' }).click();
+    await expect(suspensionPanel.getByRole('status')).toHaveText(
+      'Suspending Workspace access…',
+    );
+    await accessTab.press('Escape');
+    await expect(suspensionPanel).toBeVisible();
+    await expect(
+      suspensionPanel.getByRole('button', { name: 'Close' }),
+    ).toBeDisabled();
+    await expect(team.getByRole('button', { name: 'Ion Popa' })).toBeDisabled();
+    await screenshot(page, 'member-suspension-pending');
+  } finally {
+    suspensionResponse.resolve(undefined);
+  }
   await expect(
     team.getByText('Member suspended. Server state refreshed.'),
   ).toBeVisible();
