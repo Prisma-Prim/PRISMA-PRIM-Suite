@@ -53,9 +53,15 @@ const manager = {
   permissions: ['certification.programme.manage'],
 };
 
-function certificationActor(grants: 'none' | 'reader' | 'manager') {
+function certificationActor(
+  grants: 'none' | 'reader' | 'manager',
+  administrator = false,
+) {
   return {
     ...actor,
+    workspacePermissions: administrator
+      ? [...actor.workspacePermissions, 'company.assignment.manage']
+      : actor.workspacePermissions,
     activeCompany: {
       ...actor.activeCompany,
       grants: [
@@ -67,8 +73,8 @@ function certificationActor(grants: 'none' | 'reader' | 'manager') {
   };
 }
 
-function serve(grants: 'none' | 'reader' | 'manager') {
-  const current = () => certificationActor(grants);
+function serve(grants: 'none' | 'reader' | 'manager', administrator = false) {
+  const current = () => certificationActor(grants, administrator);
   const server = new FakeCertificationServer({
     actor: current,
     projectId,
@@ -1003,5 +1009,30 @@ describe('Certification Case page in the Clarté interface', () => {
     expect(
       within(panel).queryByRole('region', { name: 'Application' }),
     ).not.toBeInTheDocument();
+  });
+
+  it('keeps the procedure deadline administration in the deadlines register', async () => {
+    const server = serve('manager', true);
+    server.seed({ orderReference: 'CERT-0003/01', accepted: true });
+    renderInInterface(
+      'clarte',
+      <App identity={deterministicBrowserIdentity()} />,
+    );
+    const tabs = await openProject();
+    fireEvent.click(within(tabs).getByRole('tab', { name: 'Certification' }));
+    const panel = screen.getByRole('tabpanel', { name: 'Certification' });
+    fireEvent.click(
+      await within(panel).findByRole('button', { name: 'CERT-0003/01' }),
+    );
+    fireEvent.click(
+      await within(panel).findByRole('button', {
+        name: 'Procedure deadlines',
+      }),
+    );
+    expect(
+      await within(panel).findByRole('button', {
+        name: 'Configure the procedure deadlines',
+      }),
+    ).toBeVisible();
   });
 });

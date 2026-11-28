@@ -821,7 +821,7 @@ export function ExchangesRegion(props: ExchangesRegionProps) {
           {exchanges.deadlines.entries.map(deadline)}
         </ul>
       )}
-      {!props.part && props.administration}
+      {(!props.part || props.part === 'deadlines') && props.administration}
       <p>
         <strong>{t('derivedTitle')}</strong>
       </p>
