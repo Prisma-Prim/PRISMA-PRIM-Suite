@@ -84,7 +84,7 @@ export async function exerciseInvoiceDownloadMode({
     const revoke = URL.revokeObjectURL.bind(URL);
     const click = HTMLAnchorElement.prototype.click;
     const digest = crypto.subtle.digest.bind(crypto.subtle);
-    let urls = 0;
+    const created = new Set<string>();
     let revokes = 0;
     let clicks = 0;
     let armed = false;
@@ -92,8 +92,9 @@ export async function exerciseInvoiceDownloadMode({
     let release: (() => void) | undefined;
     let work: Promise<ArrayBuffer> | undefined;
     URL.createObjectURL = (blob) => {
-      urls += 1;
-      return create(blob);
+      const url = create(blob);
+      created.add(url);
+      return url;
     };
     URL.revokeObjectURL = (url) => {
       revokes += 1;
@@ -119,9 +120,23 @@ export async function exerciseInvoiceDownloadMode({
     Object.defineProperty(window, '__invoiceDownloadProof', {
       configurable: true,
       value: {
-        read: () => ({ urls, revokes, clicks, held }),
+        // The inline PDF preview of the Clarté screen owns its own object URL
+        // and keeps its link in the page; only transient download URLs count.
+        read: () => ({
+          urls: [...created].filter(
+            (url) =>
+              !Array.from(document.querySelectorAll('a[href^="blob:"]')).some(
+                (anchor) =>
+                  anchor instanceof HTMLAnchorElement && anchor.href === url,
+              ),
+          ).length,
+          revokes,
+          clicks,
+          held,
+        }),
         reset: () => {
-          urls = revokes = clicks = 0;
+          created.clear();
+          revokes = clicks = 0;
           held = false;
           work = undefined;
           release = undefined;

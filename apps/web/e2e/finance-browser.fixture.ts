@@ -70,7 +70,9 @@ export class FinanceBrowser {
         .getByRole('link', { name: clarteViewLabels[view], exact: true });
       if (!(await link.isVisible()))
         await openClarteEntry(this.page, 'Finance');
-      await link.click();
+      // A member with one Finance view sees no view links, only that view.
+      await expect(link.or(this.workspace(view)).first()).toBeVisible();
+      if (await link.isVisible()) await link.click();
     } else if (view === 'payment-proofs') {
       await this.page.goto(`/#${view}`);
     } else {
@@ -205,7 +207,19 @@ export class FinanceBrowser {
       name: memberName,
       exact: true,
     });
-    await panel.getByRole('button', { name: companyName, exact: true }).click();
+    await this.selectRightsCompany(panel, companyName);
     return panel;
+  }
+
+  /** The rights list follows the pressed Company, and a refresh can reset it. */
+  async selectRightsCompany(panel: Locator, companyName: string) {
+    const company = panel.getByRole('button', {
+      name: companyName,
+      exact: true,
+    });
+    await expect(company).toBeVisible();
+    if ((await company.getAttribute('aria-pressed')) !== 'true')
+      await company.click();
+    await expect(company).toHaveAttribute('aria-pressed', 'true');
   }
 }

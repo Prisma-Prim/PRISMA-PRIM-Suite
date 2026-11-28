@@ -232,6 +232,7 @@ export async function administerPaymentRoles(
       ready.companyName,
     );
     for (const bundle of bundles) {
+      await finance.selectRightsCompany(panel, ready.companyName);
       const label = bundleLabel(bundle);
       const row = panel.getByRole('listitem').filter({
         has: page.getByText(label, { exact: true }),

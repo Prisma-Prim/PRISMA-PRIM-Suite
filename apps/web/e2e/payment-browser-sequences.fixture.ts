@@ -704,18 +704,7 @@ export function paymentSequenceAdapter(
             await expect(
               detail.getByRole('button', { name: copy.back, exact: true }),
             ).toHaveCount(0);
-            if (state.root)
-              await expect(
-                workspace.getByRole('button', {
-                  name:
-                    copy.values +
-                    ' · ' +
-                    copy.revision +
-                    ' ' +
-                    state.root.revision,
-                  exact: true,
-                }),
-              ).toBeVisible();
+            if (state.root) await expect(paymentRow(state.root)).toBeVisible();
             else
               await expect(
                 workspace.getByText(copy.empty, { exact: true }),

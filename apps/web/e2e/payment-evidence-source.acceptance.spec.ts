@@ -175,7 +175,7 @@ for (const interfaceMode of financeInterfaces) {
         test.setTimeout(180_000);
         const finance = new FinanceBrowser(page, interfaceMode);
         const narrow = info.project.name.endsWith('narrow');
-        const suffix = `${kind}-${narrow ? 'Narrow' : 'Desktop'}`;
+        const suffix = `${interfaceMode}-${kind}-${narrow ? 'Narrow' : 'Desktop'}`;
         let identity: PaymentIdentity = paymentIdentities.owner;
         await page.route('**/api/**', (route) =>
           route.fallback({
