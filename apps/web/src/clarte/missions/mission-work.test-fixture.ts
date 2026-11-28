@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { withCompanyGrants } from '../../access/company-grants.test-fixture';
 import { currentOverview } from '../../mission-plan/current-work.fixture';
 import { pilotSourceFixture } from '../../project/project-pilot-plan.test-fixtures';
@@ -250,8 +249,8 @@ export function createMissionWorkApi() {
             sourcePurpose: 'Received audit source',
             filename: 'inspection.pdf',
             mediaType: 'application/pdf',
-            sizeBytes: Buffer.byteLength(original),
-            sha256: createHash('sha256').update(original).digest('hex'),
+            sizeBytes: new TextEncoder().encode(original).length,
+            sha256: 'c'.repeat(64),
             locator: support.locator,
             supportNote: support.supportNote,
           },
