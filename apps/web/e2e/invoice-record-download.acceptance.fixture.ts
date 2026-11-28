@@ -35,6 +35,8 @@ async function proof(page: Page, operation: string): Promise<unknown> {
 export async function exerciseInvoiceDownloadMode({
   page,
   info,
+  workspace,
+  sidePanels,
   mode,
   recordId,
   sourceBytes,
@@ -43,6 +45,8 @@ export async function exerciseInvoiceDownloadMode({
 }: {
   page: Page;
   info: TestInfo;
+  workspace: Locator;
+  sidePanels: boolean;
   mode: 'CORRECT' | 'WITHDRAW_ENTRY' | 'REPLACE';
   recordId: string;
   sourceBytes: Buffer;
@@ -53,7 +57,6 @@ export async function exerciseInvoiceDownloadMode({
     representationId: string;
   };
 }) {
-  const workspace = page.locator('.invoice-record-workspace');
   const form = workspace.locator('.invoice-record-editor');
   const modeName =
     mode === 'CORRECT'
@@ -62,6 +65,20 @@ export async function exerciseInvoiceDownloadMode({
         ? copy.withdraw
         : copy.replace;
   const expectedHash = createHash('sha256').update(sourceBytes).digest('hex');
+  if (sidePanels) {
+    // Open the independent inline preview before counting explicit downloads.
+    // Its mounted reader then stays ready across the editor transitions.
+    const show = workspace.getByRole('button', {
+      name: 'Show the PDF here',
+      exact: true,
+    });
+    const preview = workspace.getByRole('link', {
+      name: 'Download verified PDF',
+      exact: true,
+    });
+    if (!(await preview.isVisible())) await activate(show);
+    await expect(preview).toBeVisible();
+  }
   await page.evaluate((length) => {
     const create = URL.createObjectURL.bind(URL);
     const revoke = URL.revokeObjectURL.bind(URL);

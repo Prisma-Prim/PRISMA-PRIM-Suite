@@ -1,3 +1,5 @@
+import { FinanceBrowser } from './finance-browser.fixture';
+import type { InterfacePreference } from '../src/clarte/interface-preference';
 import { removeRoute } from './route-removal';
 import { randomUUID } from 'node:crypto';
 import {
@@ -14,7 +16,6 @@ import {
   prepareExternalInvoiceSourceCase,
   text,
 } from './external-invoice-source.acceptance.fixture';
-import { selectOption } from './select-option';
 
 const copy = invoiceRecordMessages.en;
 async function activate(control: Locator) {
@@ -24,26 +25,21 @@ async function activate(control: Locator) {
   await expect(control).toBeFocused();
   await control.press('Enter');
 }
-async function menu(page: Page, open: boolean) {
-  await expect(page.getByRole('banner')).toBeVisible();
-  const control = page.getByRole('button', {
-    name: open ? 'Open navigation' : 'Close navigation',
-    exact: true,
-  });
-  if (await control.isVisible()) await activate(control);
-}
 
 /** Native business producers and HTTP effects; only response delivery is held. */
 export async function exerciseInvoiceRecordHistoryOwnership({
   page,
   info,
   partyKind,
+  interfaceMode,
 }: {
   page: Page;
   info: TestInfo;
   partyKind: 'PRIMARY' | 'ADDITIONAL';
+  interfaceMode: InterfacePreference;
 }) {
-  const suffix = `history-${partyKind.toLowerCase()}-${info.project.name.endsWith('narrow') ? 'narrow' : 'desktop'}`;
+  const finance = new FinanceBrowser(page, interfaceMode);
+  const suffix = `history-${interfaceMode}-${partyKind.toLowerCase()}-${info.project.name.endsWith('narrow') ? 'narrow' : 'desktop'}`;
   const ready = await prepareExternalInvoiceSourceCase(page, suffix, partyKind);
   for (const bundle of [
     'company-invoice-recorder',
@@ -155,27 +151,12 @@ export async function exerciseInvoiceRecordHistoryOwnership({
       expect(object(observed.history).items).toHaveLength(25);
       expect(object(observed.history).nextCursor).toEqual(expect.any(String));
 
-      await page.goto('/');
+      await finance.start('/');
       await page.reload();
-      await menu(page, true);
-      await selectOption(page.getByLabel('Active Company', { exact: true }), {
-        value: ready.companyId,
-      });
-      await menu(page, false);
-      await menu(page, true);
-      await activate(
-        page
-          .getByRole('navigation', { name: 'Primary navigation' })
-          .getByRole('link', { name: copy.title, exact: true }),
-      );
-      await menu(page, false);
-      const workspace = page.locator('.invoice-record-workspace');
-      await activate(
-        workspace.getByRole('button', {
-          name: values.externalNumber,
-          exact: false,
-        }),
-      );
+      await finance.chooseCompany(ready.companyId);
+      await finance.openView('invoice-records');
+      await activate(finance.invoiceRow(values.externalNumber));
+      const workspace = finance.panel('invoice-records');
       const detail = workspace.locator('.invoice-record-detail');
       const history = detail.getByRole('region', {
         name: copy.history,
