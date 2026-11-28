@@ -14,12 +14,15 @@ export function SourcePassage({
   locator,
   passage,
   tone = 'citation',
+  marker,
   original,
 }: Readonly<{
   title: string;
   locator?: string;
   passage: Passage;
   tone?: 'citation' | 'first' | 'second';
+  /** A letter naming the compared side; the colour alone never carries it. */
+  marker?: string;
   original?: { label: string; open: () => void; disabled?: boolean };
 }>) {
   const caption = useId();
@@ -27,7 +30,16 @@ export function SourcePassage({
   return (
     <figure className="clarte-source-passage" aria-labelledby={caption}>
       <figcaption id={caption}>
-        <FileText size={19} aria-hidden="true" />
+        {marker && tone !== 'citation' ? (
+          <span
+            className={`clarte-side-tag clarte-side-tag--${tone}`}
+            aria-hidden="true"
+          >
+            {marker}
+          </span>
+        ) : (
+          <FileText size={19} aria-hidden="true" />
+        )}
         <div>
           <strong>{title}</strong>
           {locator && <small>{locator}</small>}

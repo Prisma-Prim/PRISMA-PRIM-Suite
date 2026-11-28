@@ -437,6 +437,17 @@ describe.each(appInterfaces)(
           },
         ]),
       );
+      if (appInterface === 'clarte') {
+        // Confirm approves the original proposal, so both values stay visible.
+        const original = await analysis.findByText(
+          'Value originally proposed (Confirm approves this one)',
+        );
+        expect(original.nextElementSibling).toHaveTextContent('Example Works');
+        const corrected = analysis.getByText('Corrected value');
+        expect(corrected.nextElementSibling).toHaveTextContent(
+          'Corrected Works',
+        );
+      }
     });
 
     it('imports a completed two-batch ChatGPT review as proposals for separate human verification', async () => {

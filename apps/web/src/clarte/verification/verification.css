@@ -161,8 +161,8 @@
 }
 
 .clarte-source-paper--second mark {
-  border-bottom-color: var(--clarte-info);
-  background: var(--clarte-info-soft);
+  border-bottom-color: var(--clarte-warning);
+  background: var(--clarte-warning-soft);
 }
 
 .clarte-review-row,
@@ -260,4 +260,66 @@
   .clarte-review-choice {
     flex-wrap: wrap;
   }
+}
+
+.clarte-source-meta {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.clarte-analysis .clarte-card fieldset {
+  display: grid;
+  gap: 8px;
+  margin-top: 14px;
+  padding: 14px;
+  border: 1px solid var(--clarte-line);
+  border-radius: var(--clarte-radius-md);
+}
+
+.clarte-source-passage .clarte-side-tag {
+  display: inline-grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  color: #fff;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.clarte-side-tag--first {
+  background: var(--clarte-accent);
+}
+
+.clarte-side-tag--second {
+  background: var(--clarte-warning);
+}
+
+.clarte-discrepancy-values {
+  display: grid;
+  gap: 8px;
+  margin: 10px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.clarte-discrepancy-values li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--clarte-line);
+  border-radius: var(--clarte-radius-md);
+}
+
+.clarte-discrepancy-values .clarte-side-tag {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  color: #fff;
+  font-size: 0.8rem;
+  font-weight: 700;
 }

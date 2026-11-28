@@ -375,7 +375,25 @@ export function ConsistencyRegion(props: ConsistencyRegionProps) {
           )}
         </dl>
         {props.verification && entry.status === 'open' && (
-          <p>{verificationCopy('question')}</p>
+          <>
+            <p>{verificationCopy('question')}</p>
+            <ul className="clarte-discrepancy-values">
+              {[
+                { letter: 'A', tone: 'first', side: entry.left },
+                { letter: 'B', tone: 'second', side: entry.right },
+              ].map(({ letter, tone, side }) => (
+                <li key={letter}>
+                  <span
+                    className={`clarte-side-tag clarte-side-tag--${tone}`}
+                    aria-hidden="true"
+                  >
+                    {letter}
+                  </span>
+                  <span>{value(side.value)}</span>
+                </li>
+              ))}
+            </ul>
+          </>
         )}
         <p>
           {entry.opened

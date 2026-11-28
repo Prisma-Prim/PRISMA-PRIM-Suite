@@ -179,6 +179,16 @@ export function ClarteProposalReview({
                 {expanded && (
                   <div className="clarte-review-decision">
                     <p>{rationale}</p>
+                    <dl>
+                      <dt>{t('originalValue')}</dt>
+                      <dd>{value || t('missing')}</dd>
+                      {last?.replacementValue && (
+                        <>
+                          <dt>{t('correctedValue')}</dt>
+                          <dd>{last.replacementValue}</dd>
+                        </>
+                      )}
+                    </dl>
                     {suggestion.reviews.length > 0 && (
                       <details>
                         <summary>{c[36]}</summary>

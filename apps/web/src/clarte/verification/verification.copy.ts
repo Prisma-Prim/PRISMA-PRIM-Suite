@@ -23,6 +23,8 @@ const keys = [
   'next',
   'question',
   'recordedValue',
+  'originalValue',
+  'correctedValue',
   'noDocumentText',
   'openDocument',
   'saved',
@@ -53,6 +55,9 @@ export const verificationMessages = defineMessages(keys, {
     next: 'Diferența următoare',
     question: 'Cum soluționați această diferență?',
     recordedValue: 'Valoare înregistrată',
+    originalValue:
+      'Valoarea propusă inițial (o confirmare o aprobă pe aceasta)',
+    correctedValue: 'Valoarea corectată',
     noDocumentText:
       'Textul documentului nu este disponibil în această verificare.',
     openDocument: 'Deschideți documentul asociat',
@@ -82,6 +87,9 @@ export const verificationMessages = defineMessages(keys, {
     next: 'Следующее расхождение',
     question: 'Как разрешить это расхождение?',
     recordedValue: 'Записанное значение',
+    originalValue:
+      'Изначально предложенное значение (подтверждение одобряет именно его)',
+    correctedValue: 'Исправленное значение',
     noDocumentText: 'Текст документа недоступен в этой проверке.',
     openDocument: 'Открыть связанный документ',
     saved: 'Изменение сохранено.',
@@ -110,6 +118,9 @@ export const verificationMessages = defineMessages(keys, {
     next: 'Divergence suivante',
     question: 'Comment résoudre cette divergence ?',
     recordedValue: 'Valeur enregistrée',
+    originalValue:
+      "Valeur proposée à l'origine (une confirmation approuve celle-ci)",
+    correctedValue: 'Valeur corrigée',
     noDocumentText:
       'Le texte du document est indisponible dans cette vérification.',
     openDocument: 'Ouvrir le document associé',
@@ -139,6 +150,8 @@ export const verificationMessages = defineMessages(keys, {
     next: 'Next discrepancy',
     question: 'How will you resolve this discrepancy?',
     recordedValue: 'Recorded value',
+    originalValue: 'Value originally proposed (Confirm approves this one)',
+    correctedValue: 'Corrected value',
     noDocumentText: 'Document text is unavailable in this check.',
     openDocument: 'Open linked document',
     saved: 'Change recorded.',

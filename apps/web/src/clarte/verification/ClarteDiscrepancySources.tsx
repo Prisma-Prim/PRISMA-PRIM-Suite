@@ -120,6 +120,7 @@ export function ClarteDiscrepancySources({
               title={side.title}
               locator={side.detail ?? undefined}
               tone={index === 0 ? 'first' : 'second'}
+              marker={index === 0 ? 'A' : 'B'}
               passage={
                 excerpt ?? {
                   text: side.value,

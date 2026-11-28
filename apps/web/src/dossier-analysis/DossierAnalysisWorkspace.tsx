@@ -757,39 +757,50 @@ function AnalysisOwner(
         <p>{c[5]}</p>
       ) : (
         <ul>
-          {data.sources.map((s) => (
-            <li key={s.id}>
-              <strong>{s.documentTitle}</strong> · {s.versionNumber} ·{' '}
-              {s.fileName}
-              <br />
-              {s.extraction ? (
-                <>
-                  {term(s.extraction.state)} · {c[53]}:{' '}
-                  {s.extraction.unitsReadable}/{s.extraction.unitsTotal}
-                </>
-              ) : (
-                c[61]
-              )}{' '}
-              {clarte && (
-                <button type="button" onClick={() => openOriginal(s)}>
-                  {c[55]}
-                </button>
-              )}
-              {editable && (
-                <button
-                  disabled={held || pending.length > 0}
-                  onClick={() =>
-                    command(
-                      `${base}/sources/${encodeURIComponent(s.id)}`,
-                      'DELETE',
-                    )
-                  }
-                >
-                  {c[43]}
-                </button>
-              )}
-            </li>
-          ))}
+          {data.sources.map((s) => {
+            const meta = (
+              <>
+                <strong>{s.documentTitle}</strong> · {s.versionNumber} ·{' '}
+                {s.fileName}
+                <br />
+                {s.extraction ? (
+                  <>
+                    {term(s.extraction.state)} · {c[53]}:{' '}
+                    {s.extraction.unitsReadable}/{s.extraction.unitsTotal}
+                  </>
+                ) : (
+                  c[61]
+                )}{' '}
+              </>
+            );
+            return (
+              <li key={s.id}>
+                {clarte ? (
+                  <span className="clarte-source-meta">{meta}</span>
+                ) : (
+                  meta
+                )}
+                {clarte && (
+                  <button type="button" onClick={() => openOriginal(s)}>
+                    {c[55]}
+                  </button>
+                )}
+                {editable && (
+                  <button
+                    disabled={held || pending.length > 0}
+                    onClick={() =>
+                      command(
+                        `${base}/sources/${encodeURIComponent(s.id)}`,
+                        'DELETE',
+                      )
+                    }
+                  >
+                    {c[43]}
+                  </button>
+                )}
+              </li>
+            );
+          })}
         </ul>
       )}
       {editable && (
