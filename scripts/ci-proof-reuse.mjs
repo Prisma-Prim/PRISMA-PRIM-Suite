@@ -17,6 +17,7 @@ const fullJobs = [
   'browser (3)',
   'acceptance (1)',
   'acceptance (2)',
+  'acceptance (3)',
   'build',
   'packaging',
   'quality',
