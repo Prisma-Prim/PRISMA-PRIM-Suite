@@ -1,4 +1,5 @@
 import type { ActorContext } from '../access-types';
+import { dealDetailFor, dealSummaryFor } from './deal-responses';
 import {
   companyGrants,
   withoutCompanyGrants,
@@ -377,6 +378,10 @@ export function readContractLocaleFixture({
   hasCompany: boolean;
   recorded: boolean;
 }): unknown {
+  if (path === '/api/deals')
+    return { items: [dealSummaryFor(contractLocaleRequest)] };
+  if (path === `/api/deals/${contractLocaleIds.opportunity}`)
+    return dealDetailFor(contractLocaleRequest);
   if (path === '/api/access/current-actor')
     return contractLocaleActor(hasCompany);
   if (path === '/api/companies') return [contractLocaleCompany];

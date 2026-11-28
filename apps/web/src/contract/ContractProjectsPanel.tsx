@@ -59,6 +59,7 @@ export function ContractProjectsPanel({
   onLinked,
   onProtectionChange,
   onReload,
+  hideLinkedProjects = false,
   onOpenProject,
   missionPlan,
 }: {
@@ -84,6 +85,7 @@ export function ContractProjectsPanel({
   ) => void;
   onProtectionChange: (protectedCommand: boolean) => void;
   onReload: () => void;
+  hideLinkedProjects?: boolean;
   onOpenProject?: (projectId: string) => void;
 }) {
   const copy = useContractProjectsCopy(),
@@ -319,6 +321,11 @@ export function ContractProjectsPanel({
     );
     onLinked(link, candidate);
   }
+  if (!eligible && hideLinkedProjects) {
+    if (contract.version.executionState === 'EXECUTED')
+      return <p>{copy('denied')}</p>;
+    return null;
+  }
   if (!eligible && contract.linkedProjects.length === 0) return null;
   return (
     <section
@@ -326,30 +333,34 @@ export function ContractProjectsPanel({
       aria-label={copy('title')}
     >
       <h5>{copy('title')}</h5>
-      <h6>{copy('linked')}</h6>
-      {contract.linkedProjects.length === 0 ? (
-        <p>{copy('noLinked')}</p>
-      ) : (
-        <ul>
-          {contract.linkedProjects.map((project) => (
-            <li key={project.id}>
-              <strong>{project.title}</strong> · {statusLabels[project.status]}{' '}
-              ·{' '}
-              <time dateTime={project.link.linkedAt}>
-                {formatDateTime(project.link.linkedAt)}
-              </time>
-              {onOpenProject && (
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => onOpenProject(project.id)}
-                >
-                  {copy('openProject')}
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
+      {!hideLinkedProjects && (
+        <>
+          <h6>{copy('linked')}</h6>
+          {contract.linkedProjects.length === 0 ? (
+            <p>{copy('noLinked')}</p>
+          ) : (
+            <ul>
+              {contract.linkedProjects.map((project) => (
+                <li key={project.id}>
+                  <strong>{project.title}</strong> ·{' '}
+                  {statusLabels[project.status]} ·{' '}
+                  <time dateTime={project.link.linkedAt}>
+                    {formatDateTime(project.link.linkedAt)}
+                  </time>
+                  {onOpenProject && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => onOpenProject(project.id)}
+                    >
+                      {copy('openProject')}
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
       )}
       {eligible && (
         <>

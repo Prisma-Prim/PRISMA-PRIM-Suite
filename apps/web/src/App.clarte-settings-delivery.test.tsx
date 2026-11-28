@@ -14,6 +14,7 @@ import {
   cataloguePage,
   source,
 } from './mission-plan/mission-plan.fixture';
+import { pilotSourceFixture } from './project/project-pilot-plan.test-fixtures';
 import { templateFixture } from './project/project-template.test-fixtures';
 import { renderInInterface } from './test/app-interface';
 import {
@@ -36,7 +37,7 @@ function openSettingsSection(hash: string) {
 }
 
 describe('Project templates in the Clarté Settings console', () => {
-  const configurator = () =>
+  const configurator = (templateGrantVersion: 'v1' | 'v2' = 'v1') =>
     settingsActor({
       grants: [
         {
@@ -46,7 +47,7 @@ describe('Project templates in the Clarté Settings console', () => {
         },
         {
           bundle: 'company_project_template_user',
-          version: 'v1',
+          version: templateGrantVersion,
           assignmentId: 'template-assignment',
         },
         {
@@ -106,11 +107,25 @@ describe('Project templates in the Clarté Settings console', () => {
     const templates = await screen.findByRole('region', {
       name: 'Template Versions',
     });
+    const template = await within(templates).findByRole('button', {
+      name: new RegExp(templateFixture.title, 'u'),
+    });
     expect(
-      await within(templates).findByText('Clarifier la demande'),
+      within(templates).queryByText(
+        templateFixture.stages[0]?.tasks[0]?.title ?? '',
+      ),
+    ).toBeNull();
+    fireEvent.click(template);
+    const detail = screen.getByRole('dialog', { name: templateFixture.title });
+    expect(within(detail).getAllByRole('listitem')).toHaveLength(4);
+    fireEvent.click(within(detail).getByRole('button', { name: 'Versions' }));
+    expect(
+      await within(detail).findByRole('button', {
+        name: new RegExp(templateFixture.title, 'u'),
+      }),
     ).toBeVisible();
     fireEvent.click(
-      within(templates).getByRole('button', {
+      within(detail).getByRole('button', {
         name: 'Publish a Template successor',
       }),
     );
@@ -141,9 +156,61 @@ describe('Project templates in the Clarté Settings console', () => {
     });
     expect(publication?.key).toBeTruthy();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    fireEvent.click(
+      await within(templates).findByRole('button', { name: /Version 2/u }),
+    );
     expect(
-      await within(templates).findByText('Clarificarea cererii'),
+      await within(
+        screen.getByRole('dialog', { name: templateFixture.title }),
+      ).findByText('Clarificarea cererii'),
     ).toBeVisible();
+  });
+
+  it('lists the authorized pilot with the configurable template and opens it read-only', async () => {
+    const pilot = pilotSourceFixture;
+    serve(
+      () => configurator('v2'),
+      (request) => {
+        if (request.path !== '/api/project-templates') return undefined;
+        if (request.search === `?templateKey=${pilot.templateKey}`)
+          return Response.json({
+            templates: [pilot],
+            headVersion: 1,
+            nextBeforeVersion: null,
+          });
+        if (!request.search)
+          return Response.json({
+            templates: [templateFixture],
+            headVersion: 1,
+            nextBeforeVersion: null,
+          });
+        return undefined;
+      },
+    );
+    openSettingsSection('project-templates');
+    const templates = await screen.findByRole('region', {
+      name: 'Template Versions',
+    });
+    const pilotRow = await within(templates).findByRole('button', {
+      name: new RegExp(pilot.title, 'u'),
+    });
+    expect(
+      await within(templates).findByRole('button', {
+        name: new RegExp(templateFixture.title, 'u'),
+      }),
+    ).toBeVisible();
+    expect(within(templates).getAllByText('In use')).toHaveLength(2);
+    expect(within(templates).queryByRole('listitem')).toBeNull();
+    fireEvent.click(pilotRow);
+    const detail = screen.getByRole('dialog', {
+      name: pilot.title,
+    });
+    expect(within(detail).getAllByRole('listitem')).toHaveLength(13);
+    expect(
+      within(detail).queryByRole('button', {
+        name: 'Publish a Template successor',
+      }),
+    ).toBeNull();
   });
 
   it('moves template configuration from Missions to Settings in Clarté', async () => {
@@ -208,17 +275,28 @@ describe('Mission Plans in the Clarté Settings console', () => {
     openSettingsSection('project-templates');
 
     const plans = await screen.findByRole('region', { name: 'Mission plans' });
-    expect(
-      await within(plans).findByText('Synthetic reusable plan · Version 1'),
-    ).toBeVisible();
     fireEvent.click(
-      within(plans).getByRole('button', {
-        name: 'Version history: Synthetic reusable plan',
+      await within(plans).findByRole('button', {
+        name: /Synthetic reusable plan.*Version 1/u,
       }),
     );
+    const detail = screen.getByRole('dialog', {
+      name: 'Synthetic reusable plan',
+    });
     expect(
-      await within(plans).findByRole('button', { name: /Open Version/u }),
+      await within(detail).findByRole('heading', {
+        name: 'Synthetic first Task',
+      }),
     ).toBeVisible();
+    fireEvent.click(
+      within(detail).getByRole('button', { name: 'Version history' }),
+    );
+    expect(
+      await within(detail).findByRole('button', {
+        name: /Synthetic reusable plan.*Version 1/u,
+      }),
+    ).toBeVisible();
+    fireEvent.click(within(detail).getByRole('button', { name: 'Close' }));
 
     fireEvent.click(within(plans).getByRole('button', { name: 'New plan' }));
     const panel = screen.getByRole('dialog', { name: 'New plan' });

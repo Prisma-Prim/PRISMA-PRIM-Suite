@@ -30,6 +30,7 @@ import {
   ClarteErrorState,
   ClarteLoadingState,
 } from '../components/ClarteState';
+import { OfferModelVersions, OfferVersionReader } from './OfferModelVersions';
 import { useSettingsConfigCopy } from './settings-config.copy';
 import './settings-config.css';
 
@@ -86,7 +87,13 @@ export function ClarteCompanyModel<
   );
 }
 
-type Panel = 'read' | 'decide' | 'withdraw' | null;
+type Panel =
+  | 'read'
+  | 'decide'
+  | 'withdraw'
+  | { kind: 'version'; id: string }
+  | { kind: 'decision'; outcome: 'APPROVE' | 'REJECT' }
+  | null;
 
 function statusOf(version: Version<CompanyModelContentBase>): {
   key: 'pending' | 'approved' | 'rejected' | 'withdrawn';
@@ -110,6 +117,7 @@ function CompanyModelScreen<
   const { formatNumber, formatDateTime } = useInterfaceLocale();
   const model = useCompanyModel(props);
   const { read, command, draft, setDraft, invalidDecision } = model;
+  const isOffer = kind.grants.editor.bundle === 'company_offer_model_editor';
   const [panel, setPanel] = useState<Panel>(null);
   // A confirmed decision or withdrawal closes its panel.
   const [generation, setGeneration] = useState(model.historyGeneration);
@@ -146,19 +154,23 @@ function CompanyModelScreen<
       )}
     </>
   );
-  const editActions = authority.canEdit && read.kind === 'ready' && !draft && (
+  const canEdit = authority.canEdit && read.kind === 'ready' && !draft;
+  const propose = canEdit && (
+    <ClarteButton
+      variant="quiet"
+      size="small"
+      className="clarte-config-soft"
+      disabled={command.blocked}
+      onClick={() => setDraft({ initial: null })}
+    >
+      <Plus aria-hidden="true" />
+      {copy('newVersion')}
+    </ClarteButton>
+  );
+  const editActions = (
     <>
-      <ClarteButton
-        variant="quiet"
-        size="small"
-        className="clarte-config-soft"
-        disabled={command.blocked}
-        onClick={() => setDraft({ initial: null })}
-      >
-        <Plus aria-hidden="true" />
-        {copy('newVersion')}
-      </ClarteButton>
-      {read.model && (
+      {propose}
+      {!isOffer && canEdit && read.model && (
         <ClarteButton
           size="small"
           disabled={command.blocked}
@@ -177,7 +189,10 @@ function CompanyModelScreen<
       variant="quiet"
       size="small"
       disabled={read.kind === 'loading' || command.blocked}
-      onClick={model.reload}
+      onClick={() => {
+        if (isOffer) setPanel(null);
+        model.reload();
+      }}
     >
       <RefreshCw aria-hidden="true" />
       {copy('refresh')}
@@ -197,7 +212,16 @@ function CompanyModelScreen<
   const current = read.model;
   // A form or decision panel shows the command's outcome beside its fields.
   const statusBeside =
-    draft !== null || panel === 'decide' || panel === 'withdraw';
+    draft !== null ||
+    panel === 'decide' ||
+    panel === 'withdraw' ||
+    (typeof panel === 'object' && panel?.kind === 'decision');
+  const offerVersionId =
+    typeof panel === 'object' && panel?.kind === 'version' ? panel.id : null;
+  const outcome =
+    typeof panel === 'object' && panel?.kind === 'decision'
+      ? panel.outcome
+      : null;
   return (
     <>
       {!statusBeside && status}
@@ -212,125 +236,192 @@ function CompanyModelScreen<
         </ClarteCard>
       ) : (
         <>
-          <ClarteCard
-            title={
-              current.activeVersion
-                ? formatMessage(copy('active'), {
-                    number: formatNumber(current.activeVersion.versionNumber),
-                  })
-                : copy('noActive')
-            }
-            actions={
-              <>
-                <ClarteButton
-                  variant="quiet"
-                  size="small"
-                  className="clarte-config-soft"
-                  onClick={() => setPanel('read')}
+          {isOffer ? (
+            <>
+              <div className="clarte-config-offer-summary">
+                <ClarteCard
+                  title={
+                    current.activeVersion
+                      ? formatMessage(copy('active'), {
+                          number: formatNumber(
+                            current.activeVersion.versionNumber,
+                          ),
+                        })
+                      : copy('noActive')
+                  }
                 >
-                  <BookOpen aria-hidden="true" />
-                  {config.readVersion}
-                </ClarteButton>
-                {editActions}
-              </>
-            }
-          >
-            {current.activeVersion && (
-              <p className="clarte-config-literal">
-                {current.activeVersion.serviceTitle} —{' '}
-                {copy(current.activeVersion.sourceKind)}
-              </p>
-            )}
-            <p className="clarte-settings-hint">{versionKind}</p>
-            {authority.canDecide && current.activeVersion && (
-              <div className="clarte-settings-actions">
-                <ClarteButton
-                  size="small"
-                  disabled={command.blocked || draft !== null}
-                  onClick={() => setPanel('withdraw')}
-                >
-                  <Undo2 aria-hidden="true" />
-                  {copy('withdraw')}
-                </ClarteButton>
+                  {current.activeVersion && (
+                    <p className="clarte-config-literal">
+                      {current.activeVersion.serviceTitle} · {versionKind} ·{' '}
+                      {copy(current.activeVersion.sourceKind)}
+                    </p>
+                  )}
+                  <div className="clarte-settings-actions">
+                    {current.activeVersion && (
+                      <ClarteButton
+                        variant="quiet"
+                        size="small"
+                        className="clarte-config-soft"
+                        onClick={() => {
+                          if (current.activeVersion)
+                            setPanel({
+                              kind: 'version',
+                              id: current.activeVersion.id,
+                            });
+                        }}
+                      >
+                        <BookOpen aria-hidden="true" />
+                        {config.readVersion}
+                      </ClarteButton>
+                    )}
+                    {propose}
+                  </div>
+                </ClarteCard>
               </div>
-            )}
-          </ClarteCard>
-          <ClarteCard title={config.versions} actions={reload}>
-            <h3>{copy('head')}</h3>
-            <div className="clarte-table-wrap">
-              <table className="clarte-table clarte-config-table">
-                <thead>
-                  <tr>
-                    <th scope="col">{config.columnVersion}</th>
-                    <th scope="col">{config.columnCreatedBy}</th>
-                    <th scope="col">{config.columnState}</th>
-                    <th scope="col">
-                      <span className="clarte-visually-hidden">
-                        {config.decide}
-                      </span>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <td data-label={config.columnVersion}>
-                      <span className="clarte-settings-cell-stack">
-                        <strong>{number(current.head.versionNumber)}</strong>
-                        <small className="clarte-config-literal">
-                          {current.head.content.serviceTitle}
-                        </small>
-                      </span>
-                    </td>
-                    <td data-label={config.columnCreatedBy}>
-                      <span className="clarte-settings-cell-stack">
-                        <span>{current.head.actor.displayName}</span>
-                        <small>{formatDateTime(current.head.recordedAt)}</small>
-                      </span>
-                    </td>
-                    <td data-label={config.columnState}>
-                      <ClarteBadge tone={statusOf(current.head).tone}>
-                        {copy(statusOf(current.head).key)}
-                      </ClarteBadge>
-                    </td>
-                    <td>
-                      {authority.canDecide &&
-                        current.head.decision === null && (
-                          <ClarteButton
-                            size="small"
-                            variant="quiet"
-                            className="clarte-config-soft"
-                            disabled={command.blocked || draft !== null}
-                            onClick={() => setPanel('decide')}
-                          >
-                            {config.decide}
-                          </ClarteButton>
-                        )}
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-            <div className="clarte-config-history">
-              <CompanyModelHistory
-                captureRecovery={captureRecovery}
-                key={model.historyGeneration}
-                kind={kind}
-                identity={identity}
-                model={current}
-                blocked={command.blocked || draft !== null}
-                epoch={model.epoch}
-                onDenied={model.rejectAccess}
-                onCopy={
-                  authority.canEdit
-                    ? (content) => {
-                        if (!command.blocked && !draft)
-                          setDraft({ initial: content });
-                      }
-                    : undefined
+              <ClarteCard title={config.versions} actions={reload}>
+                <OfferModelVersions
+                  {...props}
+                  current={current}
+                  epoch={model.epoch}
+                  blocked={command.blocked || draft !== null}
+                  onOpen={(id) => setPanel({ kind: 'version', id })}
+                  onDecide={(outcome) =>
+                    setPanel({ kind: 'decision', outcome })
+                  }
+                  onWithdraw={() => setPanel('withdraw')}
+                  onCopyHead={() => setDraft({ initial: current.head.content })}
+                />
+              </ClarteCard>
+            </>
+          ) : (
+            <>
+              <ClarteCard
+                title={
+                  current.activeVersion
+                    ? formatMessage(copy('active'), {
+                        number: formatNumber(
+                          current.activeVersion.versionNumber,
+                        ),
+                      })
+                    : copy('noActive')
                 }
-              />
-            </div>
-          </ClarteCard>
+                actions={
+                  <>
+                    <ClarteButton
+                      variant="quiet"
+                      size="small"
+                      className="clarte-config-soft"
+                      onClick={() => setPanel('read')}
+                    >
+                      <BookOpen aria-hidden="true" />
+                      {config.readVersion}
+                    </ClarteButton>
+                    {editActions}
+                  </>
+                }
+              >
+                {current.activeVersion && (
+                  <p className="clarte-config-literal">
+                    {current.activeVersion.serviceTitle} —{' '}
+                    {copy(current.activeVersion.sourceKind)}
+                  </p>
+                )}
+                <p className="clarte-settings-hint">{versionKind}</p>
+                {authority.canDecide && current.activeVersion && (
+                  <div className="clarte-settings-actions">
+                    <ClarteButton
+                      size="small"
+                      disabled={command.blocked || draft !== null}
+                      onClick={() => setPanel('withdraw')}
+                    >
+                      <Undo2 aria-hidden="true" />
+                      {copy('withdraw')}
+                    </ClarteButton>
+                  </div>
+                )}
+              </ClarteCard>
+              <ClarteCard title={config.versions} actions={reload}>
+                <h3>{copy('head')}</h3>
+                <div className="clarte-table-wrap">
+                  <table className="clarte-table clarte-config-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">{config.columnVersion}</th>
+                        <th scope="col">{config.columnCreatedBy}</th>
+                        <th scope="col">{config.columnState}</th>
+                        <th scope="col">
+                          <span className="clarte-visually-hidden">
+                            {config.decide}
+                          </span>
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <td data-label={config.columnVersion}>
+                          <span className="clarte-settings-cell-stack">
+                            <strong>
+                              {number(current.head.versionNumber)}
+                            </strong>
+                            <small className="clarte-config-literal">
+                              {current.head.content.serviceTitle}
+                            </small>
+                          </span>
+                        </td>
+                        <td data-label={config.columnCreatedBy}>
+                          <span className="clarte-settings-cell-stack">
+                            <span>{current.head.actor.displayName}</span>
+                            <small>
+                              {formatDateTime(current.head.recordedAt)}
+                            </small>
+                          </span>
+                        </td>
+                        <td data-label={config.columnState}>
+                          <ClarteBadge tone={statusOf(current.head).tone}>
+                            {copy(statusOf(current.head).key)}
+                          </ClarteBadge>
+                        </td>
+                        <td>
+                          {authority.canDecide &&
+                            current.head.decision === null && (
+                              <ClarteButton
+                                size="small"
+                                variant="quiet"
+                                className="clarte-config-soft"
+                                disabled={command.blocked || draft !== null}
+                                onClick={() => setPanel('decide')}
+                              >
+                                {config.decide}
+                              </ClarteButton>
+                            )}
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+                <div className="clarte-config-history">
+                  <CompanyModelHistory
+                    captureRecovery={captureRecovery}
+                    key={model.historyGeneration}
+                    kind={kind}
+                    identity={identity}
+                    model={current}
+                    blocked={command.blocked || draft !== null}
+                    epoch={model.epoch}
+                    onDenied={model.rejectAccess}
+                    onCopy={
+                      authority.canEdit
+                        ? (content) => {
+                            if (!command.blocked && !draft)
+                              setDraft({ initial: content });
+                          }
+                        : undefined
+                    }
+                  />
+                </div>
+              </ClarteCard>
+            </>
+          )}
         </>
       )}
       {panel === 'read' && current && (
@@ -344,9 +435,33 @@ function CompanyModelScreen<
           </div>
         </ClarteSidePanel>
       )}
-      {panel === 'decide' && current && (
+      {offerVersionId && current && (
+        <OfferVersionReader
+          key={offerVersionId}
+          {...props}
+          current={current}
+          versionId={offerVersionId}
+          epoch={model.epoch}
+          onClose={() => setPanel(null)}
+          onCopy={
+            canEdit && !command.blocked
+              ? (content) => {
+                  setPanel(null);
+                  setDraft({ initial: content });
+                }
+              : undefined
+          }
+        />
+      )}
+      {(panel === 'decide' || outcome) && current && (
         <ClarteSidePanel
-          title={copy('pending')}
+          title={copy(
+            outcome === 'APPROVE'
+              ? 'approve'
+              : outcome === 'REJECT'
+                ? 'reject'
+                : 'pending',
+          )}
           description={`${number(current.head.versionNumber)}: ${current.head.content.serviceTitle}`}
           dismissible={!command.blocked}
           onClose={() => setPanel(null)}
@@ -370,20 +485,24 @@ function CompanyModelScreen<
               )}
             </ClarteField>
             <div className="clarte-settings-actions">
-              <ClarteButton
-                variant="primary"
-                disabled={command.blocked}
-                onClick={() => model.decide('APPROVE')}
-              >
-                {copy('approve')}
-              </ClarteButton>
-              <ClarteButton
-                variant="danger"
-                disabled={command.blocked}
-                onClick={() => model.decide('REJECT')}
-              >
-                {copy('reject')}
-              </ClarteButton>
+              {outcome !== 'REJECT' && (
+                <ClarteButton
+                  variant="primary"
+                  disabled={command.blocked}
+                  onClick={() => model.decide('APPROVE')}
+                >
+                  {copy('approve')}
+                </ClarteButton>
+              )}
+              {outcome !== 'APPROVE' && (
+                <ClarteButton
+                  variant="danger"
+                  disabled={command.blocked}
+                  onClick={() => model.decide('REJECT')}
+                >
+                  {copy('reject')}
+                </ClarteButton>
+              )}
             </div>
           </div>
         </ClarteSidePanel>

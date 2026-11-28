@@ -26,6 +26,7 @@ import {
   exchangeMessages,
   type ExchangeMessageKey,
 } from '../src/certification/certification-exchanges.copy';
+import type { InterfacePreference } from '../src/clarte/interface-preference';
 import { formatMessage, resolveMessage } from '../src/localization/messages';
 import {
   CERTIFICATE_TEXT,
@@ -39,6 +40,7 @@ import {
   text,
   type Identity,
 } from './certification-journey.acceptance.fixture';
+import { openClarte } from './clarte.fixture';
 import { selectOption } from './select-option';
 import { expect, test } from './ui-chaos.fixture';
 
@@ -128,36 +130,45 @@ test('runs the fictional Lactis Demo SRL Case from the application to the Certif
   });
 
   /** Opens the Case in the Project's Certification tab as this member. */
-  async function openCase(next: Identity): Promise<Locator> {
+  async function openCase(
+    next: Identity,
+    view: InterfacePreference = 'current',
+  ): Promise<Locator> {
     member = next;
-    await page.goto('/');
-    if (narrow)
-      await page.getByRole('button', { name: 'Open navigation' }).click();
-    await selectOption(page.getByLabel('Active Company', { exact: true }), {
-      value: journey.companyId,
-    });
-    if (narrow) {
-      await page.getByRole('button', { name: 'Close navigation' }).click();
-      await page.getByRole('button', { name: 'Open navigation' }).click();
+    const company = page.getByLabel('Active Company', { exact: true });
+    if (view === 'clarte') {
+      await openClarte(page, '/#projects');
+      await selectOption(company, { value: journey.companyId });
+      await page
+        .getByRole('region', { name: 'Projects', exact: true })
+        .getByRole('button', { name: journey.projectTitle })
+        .click();
+    } else {
+      await page.goto('/?interface=current');
+      if (narrow)
+        await page.getByRole('button', { name: 'Open navigation' }).click();
+      await selectOption(company, { value: journey.companyId });
+      if (narrow) {
+        await page.getByRole('button', { name: 'Close navigation' }).click();
+        await page.getByRole('button', { name: 'Open navigation' }).click();
+      }
+      await page
+        .getByRole('navigation', { name: 'Primary navigation' })
+        .getByRole('link', { name: 'Projects', exact: true })
+        .click();
+      const projects = page.locator('.project-workspace');
+      await projects
+        .getByRole('searchbox', { name: 'Find Projects' })
+        .fill(journey.projectTitle);
+      await projects
+        .getByRole('list', { name: 'Projects', exact: true })
+        .getByRole('button', {
+          name: `${journey.projectTitle} Client: ${journey.clientName}`,
+          exact: true,
+        })
+        .click();
     }
-    await page
-      .getByRole('navigation', { name: 'Primary navigation' })
-      .getByRole('link', { name: 'Projects', exact: true })
-      .click();
-    const projects = page.locator('.project-workspace');
-    await projects
-      .getByRole('searchbox', { name: 'Find Projects' })
-      .fill(journey.projectTitle);
-    await projects
-      .getByRole('list', { name: 'Projects', exact: true })
-      .getByRole('button', {
-        name: `${journey.projectTitle} Client: ${journey.clientName}`,
-        exact: true,
-      })
-      .click();
-    await projects
-      .getByRole('tab', { name: copy('title'), exact: true })
-      .click();
+    await page.getByRole('tab', { name: copy('title'), exact: true }).click();
     const panel = page.getByRole('tabpanel', {
       name: copy('title'),
       exact: true,
@@ -212,7 +223,7 @@ test('runs the fictional Lactis Demo SRL Case from the application to the Certif
     `${exchangeCopy('deadlineStagePlan')} — ${exchangeCopy(stage)}`;
   /** Opens and fills the same exchange controls for accepted and refused commands. */
   async function fillExchange(
-    article: Locator,
+    panel: Locator,
     fields: {
       direction: ExchangeMessageKey;
       kind: ExchangeMessageKey;
@@ -224,7 +235,6 @@ test('runs the fictional Lactis Demo SRL Case from the application to the Certif
       reference: string | null;
     },
   ) {
-    const panel = exchanges(article);
     await panel
       .getByRole('button', { name: exchangeCopy('recordAction'), exact: true })
       .click();
@@ -273,7 +283,7 @@ test('runs the fictional Lactis Demo SRL Case from the application to the Certif
     article: Locator,
     fields: Parameters<typeof fillExchange>[1],
   ) {
-    const form = await fillExchange(article, fields);
+    const form = await fillExchange(exchanges(article), fields);
     await form
       .getByRole('button', { name: exchangeCopy('formSubmit'), exact: true })
       .click();
@@ -344,9 +354,39 @@ test('runs the fictional Lactis Demo SRL Case from the application to the Certif
     );
   });
 
-  await test.step('a missing application fact marks only its text input with the error border at desktop and narrow widths', async () => {
-    const article = await openCase(manager);
+  const fieldBorders = {
+    current: { invalid: 'rgb(167, 51, 73)', valid: 'rgb(217, 209, 237)' },
+    clarte: { invalid: 'rgb(196, 48, 63)', valid: 'rgb(230, 234, 241)' },
+  };
+
+  async function expectInvalidBorder(
+    field: Locator,
+    view: InterfacePreference,
+  ) {
+    const color = fieldBorders[view].invalid;
+    await expect(field).toHaveAttribute('aria-invalid', 'true');
+    await field.blur();
+    await expect(field).toHaveCSS('border-top-color', color);
+    if (view === 'clarte') {
+      await page.keyboard.press('Tab');
+      await field.focus();
+      await expect(field).toBeFocused();
+      await expect(field).toHaveCSS('border-top-color', color);
+      await expect(field).not.toHaveCSS('box-shadow', 'none');
+    }
+  }
+
+  async function checkMissingApplicationFact(view: InterfacePreference) {
+    const article = await openCase(manager, view);
     const before = record(await journey.read(manager, journey.base)).revision;
+    if (view === 'clarte')
+      await article
+        .getByRole('list', { name: 'Steps', exact: true })
+        .getByRole('button')
+        .filter({
+          has: page.getByText(copy('stepApplication'), { exact: true }),
+        })
+        .click();
     await article
       .getByRole('button', { name: copy('correctApplication'), exact: true })
       .click();
@@ -363,14 +403,15 @@ test('runs the fictional Lactis Demo SRL Case from the application to the Certif
       .getByRole('button', { name: copy('saveCorrection'), exact: true })
       .click();
     await expect(form.locator('[aria-invalid="true"]')).toHaveCount(1);
-    await expect(name).toHaveAttribute('aria-invalid', 'true');
-    await expect(name).toHaveCSS('border-top-color', 'rgb(167, 51, 73)');
+    await expectInvalidBorder(name, view);
     await expect(
       form.getByLabel(copy('declaredAddress'), { exact: true }),
-    ).toHaveCSS('border-top-color', 'rgb(217, 209, 237)');
+    ).toHaveCSS('border-top-color', fieldBorders[view].valid);
     await name.scrollIntoViewIfNeeded();
     await page.screenshot({
-      path: info.outputPath(`application-refused-field-${width}.png`),
+      path: info.outputPath(
+        `application-refused-field-${view === 'clarte' ? `${width}-clarity` : width}.png`,
+      ),
     });
     await form
       .getByRole('button', { name: copy('cancel'), exact: true })
@@ -379,12 +420,27 @@ test('runs the fictional Lactis Demo SRL Case from the application to the Certif
     expect(record(await journey.read(manager, journey.base)).revision).toBe(
       before,
     );
-  });
+  }
 
-  await test.step('a refused future exchange marks only its date, with the error border at desktop and narrow widths', async () => {
-    const article = await openCase(manager);
+  async function checkFutureExchangeDate(view: InterfacePreference) {
+    const article = await openCase(manager, view);
     const before = record(await journey.read(manager, journey.base)).revision;
-    const form = await fillExchange(article, {
+    if (view === 'clarte')
+      await article
+        .getByRole('list', { name: 'Case registers' })
+        .getByRole('button', {
+          name: exchangeCopy('registerTitle'),
+          exact: true,
+        })
+        .click();
+    const panel =
+      view === 'clarte'
+        ? article.getByRole('region', {
+            name: exchangeCopy('registerTitle'),
+            exact: true,
+          })
+        : exchanges(article);
+    const form = await fillExchange(panel, {
       direction: 'directionSent',
       kind: 'kindStagePlan',
       document: 'Stage 1 audit plan',
@@ -408,17 +464,18 @@ test('runs the fictional Lactis Demo SRL Case from the application to the Certif
     );
     const date = form.getByLabel(exchangeCopy('formDate'), { exact: true });
     await expect(form.locator('[aria-invalid="true"]')).toHaveCount(1);
-    await expect(date).toHaveAttribute('aria-invalid', 'true');
-    await expect(date).toHaveCSS('border-top-color', 'rgb(167, 51, 73)');
+    await expectInvalidBorder(date, view);
     await expect(
       form.getByLabel(exchangeCopy('formCounterpartName'), { exact: true }),
-    ).toHaveCSS('border-top-color', 'rgb(217, 209, 237)');
+    ).toHaveCSS('border-top-color', fieldBorders[view].valid);
     await expect(
       form.getByLabel(exchangeCopy('formNote'), { exact: true }),
-    ).toHaveCSS('border-top-color', 'rgb(217, 209, 237)');
+    ).toHaveCSS('border-top-color', fieldBorders[view].valid);
     await date.scrollIntoViewIfNeeded();
     await page.screenshot({
-      path: info.outputPath(`exchange-refused-date-${width}.png`),
+      path: info.outputPath(
+        `exchange-refused-date-${view === 'clarte' ? `${width}-clarity` : width}.png`,
+      ),
     });
     await form
       .getByRole('button', { name: exchangeCopy('cancel'), exact: true })
@@ -427,7 +484,15 @@ test('runs the fictional Lactis Demo SRL Case from the application to the Certif
     expect(record(await journey.read(manager, journey.base)).revision).toBe(
       before,
     );
-  });
+  }
+
+  for (const view of ['current', 'clarte'] as const) {
+    const screen = view === 'clarte' ? 'Clarity' : 'the current interface';
+    await test.step(`a missing application fact marks only its text input with the error border in ${screen}`, () =>
+      checkMissingApplicationFact(view));
+    await test.step(`a refused future exchange marks only its date with the error border in ${screen}`, () =>
+      checkFutureExchangeDate(view));
+  }
 
   await test.step('the programme manager records the questionnaire received by e-mail and the Stage plans sent, met and met late', async () => {
     await journey.attach('questionnaire', 'Fictional questionnaire');

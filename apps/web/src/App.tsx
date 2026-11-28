@@ -119,7 +119,11 @@ import type { RecentChangesProps } from './operational-home/RecentChanges';
 import type { CompanySummaryKind } from './operational-home/operational-home-response';
 import { useProductionShellContext } from './production-shell/useProductionShellContext';
 import { ClarteFrame } from './clarte/ClarteFrame';
-import { ClarteDeals } from './clarte/deals/ClarteDeals';
+import {
+  ClarteDeals,
+  type RequestedDealRequest,
+} from './clarte/deals/ClarteDeals';
+import type { LinkedContractTarget } from './contract/contract-projects-response';
 import { ClarteToday } from './clarte/today/ClarteToday';
 import { offersDirectContract } from './clarte/today/TodayQuickActions';
 import {
@@ -204,15 +208,12 @@ export function App({ identity }: { identity: BrowserIdentity }) {
     clientDossierId: string;
     requestId: number;
   }>();
-  const [requestedRequest, setRequestedRequest] = useState<{
-    requestsMount: string;
-    clientRequestId: string;
-    /** The exact version to select in the Request detail, if any. */
-    version?: RequestedVersion;
-    focusTarget?: 'request-detail';
-    sourceSignal?: AbortSignal;
-    requestId: number;
-  }>();
+  const [requestedRequest, setRequestedRequest] = useState<
+    RequestedDealRequest & {
+      requestsMount: string;
+      focusTarget?: 'request-detail';
+    }
+  >();
   const [requestedDocument, setRequestedDocument] = useState<
     RequestedDocument & {
       documentsContext: string;
@@ -699,7 +700,7 @@ export function App({ identity }: { identity: BrowserIdentity }) {
   const openRequest = canAccessCommercial
     ? (
         clientRequestId: string,
-        version?: RequestedVersion,
+        selection?: RequestedVersion | LinkedContractTarget,
         navigation?: {
           focusTarget: 'request-detail';
           sourceSignal: AbortSignal;
@@ -708,7 +709,9 @@ export function App({ identity }: { identity: BrowserIdentity }) {
         setRequestedRequest((current) => ({
           requestsMount,
           clientRequestId,
-          version,
+          ...(selection && !('type' in selection)
+            ? { agreement: selection }
+            : { version: selection }),
           focusTarget: navigation?.focusTarget,
           sourceSignal: navigation?.sourceSignal,
           requestId: (current?.requestId ?? 0) + 1,
@@ -1527,6 +1530,10 @@ export function App({ identity }: { identity: BrowserIdentity }) {
         <ClarteMissions
           key={projectsKey}
           {...projects}
+          onOpenLinkedContract={
+            openRequest &&
+            ((target) => openRequest(target.clientRequestId, target))
+          }
           analysisWriteHeld={analysisProtected}
           onAnalysisWriteHold={reportProtectedAnalysis}
         />

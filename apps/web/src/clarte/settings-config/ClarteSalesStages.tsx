@@ -4,14 +4,12 @@ import type { BrowserIdentity } from '../../access-composition';
 import type { ActorContext } from '../../access-types';
 import { useSalesStageCopy } from '../../commercial-intake/sales-stage.copy';
 import { useSalesStageTransport } from '../../commercial-intake/sales-stage-transport';
-import { SALES_STAGE_STATE_KEYS } from '../../commercial-intake/SalesStageSettings';
 import {
   useSalesStageSettings,
   type SalesStageSettingsProps,
 } from '../../commercial-intake/use-sales-stage-settings';
 import { formatMessage } from '../../localization/messages';
 import { useInterfaceLocale } from '../../localization/interface-locale';
-import { ClarteBadge } from '../components/ClarteBadge';
 import { ClarteButton } from '../components/ClarteButton';
 import { ClarteCard } from '../components/ClarteCard';
 import { ClarteField } from '../components/ClarteField';
@@ -95,7 +93,7 @@ function SalesStagePanel({
     );
   const canAdd = props.canConfigure && !full && create !== 'conflict';
   return (
-    <>
+    <div className="clarte-config-sales-stages">
       <ClarteCard
         title={`${companyName} · ${formatMessage(copy.stageCount, {
           count: formatNumber(stages.length),
@@ -133,9 +131,6 @@ function SalesStagePanel({
                   {formatNumber(index + 1)}
                 </span>
                 <strong>{stage.label}</strong>
-                <ClarteBadge tone="success">
-                  {stageCopy(SALES_STAGE_STATE_KEYS[stage.state])}
-                </ClarteBadge>
               </li>
             ))}
           </ol>
@@ -235,6 +230,6 @@ function SalesStagePanel({
           </form>
         </ClarteSidePanel>
       )}
-    </>
+    </div>
   );
 }

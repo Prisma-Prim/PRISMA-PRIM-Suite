@@ -70,6 +70,7 @@ function readsTemplatePlan(actor: ProjectWorkspaceProps['actor']) {
  */
 export function ClarteMissions({
   configuration,
+  onOpenLinkedContract,
   analysisWriteHeld,
   onAnalysisWriteHold,
   ...props
@@ -77,6 +78,7 @@ export function ClarteMissions({
   Readonly<{
     /** Template and Mission Plan configuration, shown under the list. */
     configuration?: ReactNode;
+    onOpenLinkedContract?: MissionTabContext['onOpenLinkedContract'];
     analysisWriteHeld?: boolean;
     onAnalysisWriteHold?: (held: boolean) => void;
   }>) {
@@ -113,6 +115,7 @@ export function ClarteMissions({
         onActivityRecorded,
         onOpenDocument: props.onOpenDocument,
         onOpenContract: props.onOpenContract,
+        onOpenLinkedContract,
         onAnalysisWriteHold,
         openDossierAnalysis: () => session.setDetailPanel('dossier-analysis'),
         onActorRevalidated: props.onActorRevalidated,

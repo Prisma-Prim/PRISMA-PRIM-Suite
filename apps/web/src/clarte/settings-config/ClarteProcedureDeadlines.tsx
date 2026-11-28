@@ -4,7 +4,11 @@ import type { BrowserIdentity } from '../../access-composition';
 import type { ActorContext } from '../../access-types';
 import { createAuthenticatedApiClient } from '../../api/authenticated-api-client';
 import { handleAuthenticatedAccessRejection } from '../../api/latest-authenticated-request';
-import { useRequestLifetime } from '../../api/use-actor-requests';
+import {
+  useActorObservation,
+  useRequestLifetime,
+} from '../../api/use-actor-requests';
+import { useAuthorityLifetime } from '../../access/use-authority-lifetime';
 import { useScopedOperation } from '../../api/use-scoped-operation';
 import {
   DEADLINE_KINDS,
@@ -43,7 +47,8 @@ type Props = Readonly<{
  * Procedure deadlines in the Settings console (EX-233): the active
  * Company's certification procedure deadlines in calendar days, their next
  * version saved from a side panel and the history of versions, through the
- * Case dossier's deadline administration. A refusal rechecks the actor.
+ * Case dossier's deadline administration. A refusal rechecks the actor;
+ * once a newer Actor is observed, that recovery forwards nothing.
  */
 export function ClarteProcedureDeadlines({
   actor,
@@ -66,11 +71,14 @@ export function ClarteProcedureDeadlines({
     ),
   );
   const recovery = useScopedOperation(`${scope}:recovery`);
+  const observation = useActorObservation(actor);
+  const captureRecovery = useAuthorityLifetime(String(observation), identity);
   const callbacks = useRef(handlers);
   useLayoutEffect(() => {
     callbacks.current = handlers;
   });
   const query: DeadlineQuery = async (_slot, signal, path, post) => {
+    const recoveryCurrent = captureRecovery();
     const api = await createAuthenticatedApiClient(identity);
     signal.throwIfAborted();
     const result = await api.request(
@@ -105,6 +113,7 @@ export function ClarteProcedureDeadlines({
             callbacks.current.onCompanyContextRejected(id),
           onWorkspaceAccessRejected: () =>
             callbacks.current.onWorkspaceAccessRejected(),
+          isCurrent: () => !recoverySignal.aborted && recoveryCurrent(),
         }).catch(() => undefined);
     }
     return result;

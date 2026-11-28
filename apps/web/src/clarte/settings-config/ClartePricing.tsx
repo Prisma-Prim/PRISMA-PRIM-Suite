@@ -16,6 +16,7 @@ import {
 } from '../../pricing-configuration/TariffVersionPanel';
 import { usePricingConfigurationCopy } from '../../pricing-configuration/pricing-configuration.copy';
 import { useTariffVersionCopy } from '../../pricing-configuration/tariff-version.copy';
+import { formatMessage } from '../../localization/messages';
 import { Select } from '../../presentation/Select';
 import { ClarteBadge, type ClarteTone } from '../components/ClarteBadge';
 import { ClarteButton } from '../components/ClarteButton';
@@ -154,6 +155,47 @@ function VersionsTable({
   );
 }
 
+function uniqueVersions<T extends { id: string }>(
+  current: T | null,
+  scheduled: T[],
+  versions: T[],
+) {
+  return [
+    ...new Map(
+      [...(current ? [current] : []), ...scheduled, ...versions].map(
+        (version) => [version.id, version],
+      ),
+    ).values(),
+  ];
+}
+
+function PricingReload({
+  label,
+  onClick,
+  disabled = false,
+  retry = false,
+}: Readonly<{
+  label: string;
+  onClick: () => void;
+  disabled?: boolean;
+  retry?: boolean;
+}>) {
+  return (
+    <ClarteButton
+      variant={retry ? 'secondary' : 'quiet'}
+      size="small"
+      className={retry ? undefined : 'clarte-config-icon-action'}
+      aria-label={label}
+      title={label}
+      disabled={disabled}
+      onClick={onClick}
+    >
+      <RefreshCw aria-hidden="true" />
+      {retry && label}
+    </ClarteButton>
+  );
+}
+
 function ClartePricingRules(props: PricingWorkspaceProps) {
   const copy = usePricingConfigurationCopy();
   const config = useSettingsConfigCopy();
@@ -162,6 +204,10 @@ function ClartePricingRules(props: PricingWorkspaceProps) {
   const [publishing, setPublishing] = useClosingForm(feedback);
   if (rules.denied) return <ClarteErrorState title={copy.denied} />;
   const head = view.kind === 'ready' ? view.scope.headVersionNumber : null;
+  const versions =
+    view.kind === 'ready'
+      ? uniqueVersions(view.scope.current, view.scheduled, view.versions)
+      : [];
   const pendingRetry = pending ? undefined : unresolved;
   const columns = [
     config.columnVersion,
@@ -193,15 +239,12 @@ function ClartePricingRules(props: PricingWorkspaceProps) {
         title={copy.versionsList}
         actions={
           <>
-            <ClarteButton
-              variant="quiet"
-              size="small"
+            <PricingReload
+              label={copy.reload}
               disabled={view.kind === 'loading'}
               onClick={rules.reload}
-            >
-              <RefreshCw aria-hidden="true" />
-              {copy.reload}
-            </ClarteButton>
+              retry={view.kind === 'error' || view.kind === 'changing'}
+            />
             {rules.canPublish && (
               <ClarteButton
                 variant="quiet"
@@ -220,9 +263,8 @@ function ClartePricingRules(props: PricingWorkspaceProps) {
         <aside className="clarte-config-notice" aria-label={copy.noticeLabel}>
           <Info aria-hidden="true" />
           <div>
-            <strong>{copy.illustrativeMarker}</strong>
-            <p>{copy.illustrativeDetail}</p>
-            <p>{copy.timeZone(zone)}</p>
+            <strong>{copy.illustrativeMarker}</strong>{' '}
+            <span>{formatMessage(config.browserZone, { zone })}</span>
           </div>
         </aside>
         {!publishing && feedback && <RuleFeedback feedback={feedback} />}
@@ -245,40 +287,14 @@ function ClartePricingRules(props: PricingWorkspaceProps) {
         )}
         {view.kind === 'ready' && (
           <>
-            <div className="clarte-config-current">
-              <h3>{copy.currentTitle}</h3>
-              {view.scope.current ? (
-                <VersionsTable
-                  label={copy.currentTitle}
-                  columns={columns}
-                  rows={[row(view.scope.current)]}
-                />
-              ) : (
-                <p>{copy.noCurrent}</p>
-              )}
-              <p className="clarte-settings-hint">
-                {head === null ? copy.noHead : copy.head(head)}
-              </p>
-            </div>
-            <h3>{copy.scheduledTitle}</h3>
-            {view.scheduled.length === 0 ? (
-              <p className="clarte-settings-hint">{copy.noScheduled}</p>
-            ) : (
+            {versions.length ? (
               <VersionsTable
-                label={copy.scheduledTitle}
+                label={copy.versionsList}
                 columns={columns}
-                rows={view.scheduled.map(row)}
+                rows={versions.map(row)}
               />
-            )}
-            <h3>{copy.versionsTitle}</h3>
-            {view.versions.length === 0 ? (
-              <ClarteEmptyState title={copy.versionsEmpty} />
             ) : (
-              <VersionsTable
-                label={copy.versionsTitle}
-                columns={columns}
-                rows={view.versions.map(row)}
-              />
+              <p className="clarte-settings-hint">{copy.noCurrent}</p>
             )}
             {view.olderPage === 'loading' && (
               <p className="clarte-settings-status" role="status">
@@ -321,6 +337,7 @@ function ClartePricingRules(props: PricingWorkspaceProps) {
             onSubmit={(event) => void rules.submit(event)}
           >
             <p className="clarte-settings-hint">{copy.fixedRule}</p>
+            <p className="clarte-settings-hint">{copy.illustrativeDetail}</p>
             {feedback && <RuleFeedback feedback={feedback} />}
             {pendingRetry && (
               <div className="clarte-settings-alert" role="alert">
@@ -422,6 +439,10 @@ function ClarteTariffVersions(props: PricingWorkspaceProps) {
       ? offerings.items.find((item) => item.id === offeringId)
       : undefined;
   const head = view.kind === 'ready' ? view.scope.headVersionNumber : null;
+  const versions =
+    view.kind === 'ready'
+      ? uniqueVersions(view.scope.current, view.scheduled, view.versions)
+      : [];
   const pendingRetry = pending ? undefined : unresolved;
   const columns = [
     config.columnVersion,
@@ -499,15 +520,12 @@ function ClarteTariffVersions(props: PricingWorkspaceProps) {
         actions={
           selected && (
             <>
-              <ClarteButton
-                variant="quiet"
-                size="small"
+              <PricingReload
+                label={copy.reload}
                 disabled={view.kind === 'loading'}
                 onClick={tariffs.reload}
-              >
-                <RefreshCw aria-hidden="true" />
-                {copy.reload}
-              </ClarteButton>
+                retry={view.kind === 'error' || view.kind === 'changing'}
+              />
               {tariffs.canPublish && (
                 <ClarteButton
                   variant="quiet"
@@ -527,9 +545,8 @@ function ClarteTariffVersions(props: PricingWorkspaceProps) {
         <aside className="clarte-config-notice" aria-label={copy.noticeLabel}>
           <Info aria-hidden="true" />
           <div>
-            <strong>{copy.illustrativeMarker}</strong>
-            <p>{copy.illustrativeDetail}</p>
-            <p>{copy.timeZone(zone)}</p>
+            <strong>{copy.illustrativeMarker}</strong>{' '}
+            <span>{formatMessage(config.browserZone, { zone })}</span>
           </div>
         </aside>
         {offerings.kind === 'loading' && (
@@ -625,40 +642,14 @@ function ClarteTariffVersions(props: PricingWorkspaceProps) {
             )}
             {view.kind === 'ready' && (
               <>
-                <div className="clarte-config-current">
-                  <h3>{copy.currentTitle}</h3>
-                  {view.scope.current ? (
-                    <VersionsTable
-                      label={copy.currentTitle}
-                      columns={columns}
-                      rows={[row(view.scope.current)]}
-                    />
-                  ) : (
-                    <p>{copy.noCurrent}</p>
-                  )}
-                  <p className="clarte-settings-hint">
-                    {head === null ? copy.noHead : copy.head(head)}
-                  </p>
-                </div>
-                <h3>{copy.scheduledTitle}</h3>
-                {view.scheduled.length === 0 ? (
-                  <p className="clarte-settings-hint">{copy.noScheduled}</p>
-                ) : (
-                  <VersionsTable
-                    label={copy.scheduledTitle}
-                    columns={columns}
-                    rows={view.scheduled.map(row)}
-                  />
-                )}
-                <h3>{copy.versionsTitle}</h3>
-                {view.versions.length === 0 ? (
-                  <ClarteEmptyState title={copy.versionsEmpty} />
-                ) : (
+                {versions.length ? (
                   <VersionsTable
                     label={copy.versionsTitle}
                     columns={columns}
-                    rows={view.versions.map(row)}
+                    rows={versions.map(row)}
                   />
+                ) : (
+                  <p className="clarte-settings-hint">{copy.noCurrent}</p>
                 )}
                 {view.olderPage === 'loading' && (
                   <p className="clarte-settings-status" role="status">
@@ -712,6 +703,7 @@ function ClarteTariffVersions(props: PricingWorkspaceProps) {
                 </ClarteButton>
               </div>
             )}
+            <p className="clarte-settings-hint">{copy.illustrativeDetail}</p>
             {text('unit', copy.unit, copy.unitHelp)}
             {text('unitAmount', copy.unitAmount, copy.unitAmountHelp, true)}
             <ClarteField label={copy.currency}>

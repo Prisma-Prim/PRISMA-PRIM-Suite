@@ -526,8 +526,18 @@
   box-shadow: var(--clarte-focus);
 }
 
+.clarte-frame
+  .clarte-certification
+  :is(input, textarea, button)[aria-invalid='true'],
 .clarte-frame .clarte-certification [aria-invalid='true'] {
   border-color: var(--clarte-danger);
+}
+
+.clarte-frame
+  .clarte-certification
+  input[type='checkbox'][aria-invalid='true'] {
+  /* The native checkbox paints its own border. The focus outline stays visible. */
+  box-shadow: 0 0 0 1px var(--clarte-danger);
 }
 
 .clarte-frame .clarte-certification fieldset {
