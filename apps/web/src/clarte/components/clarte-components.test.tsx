@@ -61,6 +61,24 @@ describe('Clarté side panel', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(opener).toHaveFocus();
   });
+
+  it('keeps Tab among the visible controls when a hidden part holds others', () => {
+    render(
+      <ClarteSidePanel title="Fictional record" onClose={() => undefined}>
+        <ClarteButton>Visible action</ClarteButton>
+        <section hidden>
+          <ClarteButton>Hidden action</ClarteButton>
+        </section>
+      </ClarteSidePanel>,
+    );
+    const close = screen.getByRole('button', { name: 'Close' });
+    const visible = screen.getByRole('button', { name: 'Visible action' });
+    visible.focus();
+    fireEvent.keyDown(visible, { key: 'Tab' });
+    expect(close).toHaveFocus();
+    fireEvent.keyDown(close, { key: 'Tab', shiftKey: true });
+    expect(visible).toHaveFocus();
+  });
 });
 
 function RetainedPanelHost() {
