@@ -42,6 +42,7 @@ type Props = {
   openLatest?: boolean;
   /** After a confirmed version or decision. */
   onChanged?: () => void;
+  onProtectedWorkChange?: (protectedWork: boolean) => void;
   onProtectedAccessRejected?: () => void;
   onCompanyContextRejected: (companyContextId: string) => void;
   onActorRevalidated?: (actor: ActorContext) => Promise<void> | void;
@@ -92,6 +93,7 @@ function ProfitabilityEstimateOwner({
   besideVersion = false,
   openLatest = false,
   onChanged,
+  onProtectedWorkChange,
   onProtectedAccessRejected,
   company,
   authority,
@@ -154,6 +156,13 @@ function ProfitabilityEstimateOwner({
   const busy = reading || mutation.kind === 'sending';
   const locked =
     busy || mutation.kind === 'uncertain' || mutation.kind === 'stale';
+  const decisionProtected =
+    (mutation.kind === 'sending' || mutation.kind === 'uncertain') &&
+    mutation.command.kind === 'decision';
+  useLayoutEffect(() => {
+    onProtectedWorkChange?.(decisionProtected);
+    return () => onProtectedWorkChange?.(false);
+  }, [decisionProtected, onProtectedWorkChange]);
 
   const request = useCallback(
     async (

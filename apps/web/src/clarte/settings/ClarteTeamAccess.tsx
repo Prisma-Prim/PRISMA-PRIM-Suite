@@ -199,6 +199,7 @@ export function ClarteTeamAccess({
                             <button
                               type="button"
                               className="clarte-member-open"
+                              disabled={suspension.pending}
                               onClick={() => open(member)}
                             >
                               {member.displayName}
@@ -343,6 +344,7 @@ function MemberRights({
       title={member.displayName}
       description={member.email}
       icon={<UserRound />}
+      dismissible={!suspension.pending}
       onClose={onClose}
     >
       <div className="clarte-member-rights">

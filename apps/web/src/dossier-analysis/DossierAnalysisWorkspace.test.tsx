@@ -11,6 +11,7 @@ import { knowledgeActor } from '../knowledge-evidence/knowledge.test-fixture';
 import type { BrowserIdentity } from '../access-composition';
 import { DossierAnalysisWorkspace } from './DossierAnalysisWorkspace';
 import { selectOption } from '../test/select-option';
+import { appInterfaces, renderInInterface } from '../test/app-interface';
 
 const identity = {
   loaded: true,
@@ -221,70 +222,80 @@ it('does not render a response from a retired project', async () => {
   await new Promise((resolve) => setTimeout(resolve, 0));
   expect(screen.queryByText('Hidden old source')).not.toBeInTheDocument();
 });
-it('selects a native PDF and retries an uncertain write with the same request key and body', async () => {
-  localStorage.setItem('prisma-prim.interface-locale', 'en');
-  const editor = {
-    ...props.actor,
-    activeCompany: {
-      ...props.actor.activeCompany,
-      grants: withCompanyGrants(props.actor.activeCompany.grants, {
-        bundle: 'company_document_content_uploader',
-        version: 'v1',
-        assignmentId: 'uploader-grant',
-      }),
-    },
-  };
-  const writes: { body: BodyInit | null | undefined; key: string | null }[] =
-    [];
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const path = String(input);
-      if (path.endsWith('/inventory'))
+it.each(appInterfaces)(
+  'selects a native PDF and retries an uncertain write with the same request key and body in %s',
+  async (appInterface) => {
+    localStorage.setItem('prisma-prim.interface-locale', 'en');
+    const editor = {
+      ...props.actor,
+      activeCompany: {
+        ...props.actor.activeCompany,
+        grants: withCompanyGrants(props.actor.activeCompany.grants, {
+          bundle: 'company_document_content_uploader',
+          version: 'v1',
+          assignmentId: 'uploader-grant',
+        }),
+      },
+    };
+    const writes: { body: BodyInit | null | undefined; key: string | null }[] =
+      [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const path = String(input);
+        if (path.endsWith('/inventory'))
+          return Response.json({
+            items: [
+              {
+                documentId: '20000000-0000-4000-8000-000000000001',
+                documentTitle: 'Fictional',
+                documentType: 'questionnaire',
+                documentVersionId: '30000000-0000-4000-8000-000000000001',
+                versionNumber: 1,
+                versionStatus: 'draft',
+                representationId: '50000000-0000-4000-8000-000000000001',
+                fileName: 'fiction.pdf',
+                kind: 'pdf',
+                caseId: null,
+                attachmentId: null,
+              },
+            ],
+          });
+        if (path.endsWith('/sources') && init?.method === 'POST') {
+          writes.push({
+            body: init.body,
+            key: new Headers(init.headers).get('Idempotency-Key'),
+          });
+          if (writes.length === 1) throw new Error('Disconnected');
+          return Response.json({ id: '10000000-0000-4000-8000-000000000001' });
+        }
         return Response.json({
-          items: [
-            {
-              documentId: '20000000-0000-4000-8000-000000000001',
-              documentTitle: 'Fictional',
-              documentType: 'questionnaire',
-              documentVersionId: '30000000-0000-4000-8000-000000000001',
-              versionNumber: 1,
-              versionStatus: 'draft',
-              representationId: '50000000-0000-4000-8000-000000000001',
-              fileName: 'fiction.pdf',
-              kind: 'pdf',
-              caseId: null,
-              attachmentId: null,
-            },
-          ],
+          format: 'DOSSIER_ANALYSIS/1',
+          sources: [],
+          runs: [],
+          runsNextCursor: null,
         });
-      if (path.endsWith('/sources') && init?.method === 'POST') {
-        writes.push({
-          body: init.body,
-          key: new Headers(init.headers).get('Idempotency-Key'),
-        });
-        if (writes.length === 1) throw new Error('Disconnected');
-        return Response.json({ id: '10000000-0000-4000-8000-000000000001' });
-      }
-      return Response.json({
-        format: 'DOSSIER_ANALYSIS/1',
-        sources: [],
-        runs: [],
-        runsNextCursor: null,
-      });
-    }),
-  );
-  render(<DossierAnalysisWorkspace {...props} actor={editor} />);
-  const selector = await screen.findByLabelText('Document and version');
-  fireEvent.click(selector);
-  await screen.findByRole('option', { name: /Fictional/ });
-  selectOption(selector, '0');
-  fireEvent.click(screen.getByRole('button', { name: 'Add PDF' }));
-  fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));
-  await vi.waitFor(() => expect(writes).toHaveLength(2));
-  expect(writes[1]).toEqual(writes[0]);
-  expect(writes[0]?.key).toBeTruthy();
-});
+      }),
+    );
+    renderInInterface(
+      appInterface,
+      <DossierAnalysisWorkspace
+        {...props}
+        actor={editor}
+        presentation={appInterface === 'clarte' ? 'clarte' : undefined}
+      />,
+    );
+    const selector = await screen.findByLabelText('Document and version');
+    fireEvent.click(selector);
+    await screen.findByRole('option', { name: /Fictional/ });
+    selectOption(selector, '0');
+    fireEvent.click(screen.getByRole('button', { name: 'Add PDF' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));
+    await vi.waitFor(() => expect(writes).toHaveLength(2));
+    expect(writes[1]).toEqual(writes[0]);
+    expect(writes[0]?.key).toBeTruthy();
+  },
+);
 it('withholds a run whose citation does not match its literal source passage', async () => {
   localStorage.setItem('prisma-prim.interface-locale', 'en');
   const source = {
@@ -437,80 +448,90 @@ it('retires a late inventory response after access is denied', async () => {
     screen.queryByText('No analysis sources yet.'),
   ).not.toBeInTheDocument();
 });
-it('preserves the DOCX file and idempotency key after an uncertain upload', async () => {
-  localStorage.setItem('prisma-prim.interface-locale', 'en');
-  const editor = {
-    ...props.actor,
-    activeCompany: {
-      ...props.actor.activeCompany,
-      grants: withCompanyGrants(props.actor.activeCompany.grants, {
-        bundle: 'company_document_content_uploader',
-        version: 'v1',
-        assignmentId: 'uploader-grant',
-      }),
-    },
-  };
-  const writes: {
-    body: BodyInit | null | undefined;
-    key: string | null;
-    url: string;
-  }[] = [];
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const path = String(input);
-      if (path.endsWith('/inventory'))
+it.each(appInterfaces)(
+  'preserves the DOCX file and idempotency key after an uncertain upload in %s',
+  async (appInterface) => {
+    localStorage.setItem('prisma-prim.interface-locale', 'en');
+    const editor = {
+      ...props.actor,
+      activeCompany: {
+        ...props.actor.activeCompany,
+        grants: withCompanyGrants(props.actor.activeCompany.grants, {
+          bundle: 'company_document_content_uploader',
+          version: 'v1',
+          assignmentId: 'uploader-grant',
+        }),
+      },
+    };
+    const writes: {
+      body: BodyInit | null | undefined;
+      key: string | null;
+      url: string;
+    }[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const path = String(input);
+        if (path.endsWith('/inventory'))
+          return Response.json({
+            items: [
+              {
+                documentId: '20000000-0000-4000-8000-000000000001',
+                documentTitle: 'Fictional',
+                documentType: 'questionnaire',
+                documentVersionId: '30000000-0000-4000-8000-000000000001',
+                versionNumber: 1,
+                versionStatus: 'draft',
+                representationId: null,
+                fileName: null,
+                kind: 'docx',
+                caseId: null,
+                attachmentId: null,
+              },
+            ],
+          });
+        if (path.includes('/sources/docx?')) {
+          writes.push({
+            body: init?.body,
+            key: new Headers(init?.headers).get('Idempotency-Key'),
+            url: path,
+          });
+          if (writes.length === 1) throw new Error('Disconnected');
+          return Response.json({ id: '10000000-0000-4000-8000-000000000001' });
+        }
         return Response.json({
-          items: [
-            {
-              documentId: '20000000-0000-4000-8000-000000000001',
-              documentTitle: 'Fictional',
-              documentType: 'questionnaire',
-              documentVersionId: '30000000-0000-4000-8000-000000000001',
-              versionNumber: 1,
-              versionStatus: 'draft',
-              representationId: null,
-              fileName: null,
-              kind: 'docx',
-              caseId: null,
-              attachmentId: null,
-            },
-          ],
+          format: 'DOSSIER_ANALYSIS/1',
+          sources: [],
+          runs: [],
+          runsNextCursor: null,
         });
-      if (path.includes('/sources/docx?')) {
-        writes.push({
-          body: init?.body,
-          key: new Headers(init?.headers).get('Idempotency-Key'),
-          url: path,
-        });
-        if (writes.length === 1) throw new Error('Disconnected');
-        return Response.json({ id: '10000000-0000-4000-8000-000000000001' });
-      }
-      return Response.json({
-        format: 'DOSSIER_ANALYSIS/1',
-        sources: [],
-        runs: [],
-        runsNextCursor: null,
-      });
-    }),
-  );
-  render(<DossierAnalysisWorkspace {...props} actor={editor} />);
-  const selector = await screen.findByLabelText('Document and version');
-  fireEvent.click(selector);
-  await screen.findByRole('option', { name: /Fictional/ });
-  selectOption(selector, '0');
-  const file = new File(['fictional original'], 'fiction.docx', {
-    type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-  });
-  fireEvent.change(screen.getByLabelText('Choose file'), {
-    target: { files: [file] },
-  });
-  fireEvent.click(screen.getByRole('button', { name: 'Upload DOCX' }));
-  fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));
-  await vi.waitFor(() => expect(writes).toHaveLength(2));
-  expect(writes[0]?.body).toBe(file);
-  expect(writes[1]).toEqual(writes[0]);
-});
+      }),
+    );
+    renderInInterface(
+      appInterface,
+      <DossierAnalysisWorkspace
+        {...props}
+        actor={editor}
+        presentation={appInterface === 'clarte' ? 'clarte' : undefined}
+      />,
+    );
+    const selector = await screen.findByLabelText('Document and version');
+    fireEvent.click(selector);
+    await screen.findByRole('option', { name: /Fictional/ });
+    selectOption(selector, '0');
+    const file = new File(['fictional original'], 'fiction.docx', {
+      type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    });
+    fireEvent.change(screen.getByLabelText('Choose file'), {
+      target: { files: [file] },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Upload DOCX' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));
+    await vi.waitFor(() => expect(writes).toHaveLength(2));
+    expect(writes[0]?.body).toBe(file);
+    expect(writes[1]).toEqual(writes[0]);
+  },
+);
 it('refuses original bytes whose hash does not match the source metadata', async () => {
   localStorage.setItem('prisma-prim.interface-locale', 'en');
   vi.stubGlobal('crypto', webcrypto);

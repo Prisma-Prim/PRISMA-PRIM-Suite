@@ -88,6 +88,7 @@ export function ClarteMissionSpace({
   context,
   hidden,
   onBack,
+  analysisWriteHeld,
 }: Readonly<{
   props: ProjectWorkspaceProps;
   session: ProjectWorkspaceSession;
@@ -98,6 +99,7 @@ export function ClarteMissionSpace({
   /** Hidden, still mounted, while a directory intent shows the list over it. */
   hidden: boolean;
   onBack: () => void;
+  analysisWriteHeld?: boolean;
 }>) {
   const { actor, identity, onOpenClientDossier } = props;
   const copy = useClarteMissionsCopy();
@@ -113,6 +115,7 @@ export function ClarteMissionSpace({
   const reloadAfterChange = () => session.reloadSelected({ refreshMine: true });
 
   function moveTab(event: KeyboardEvent<HTMLButtonElement>) {
+    if (analysisWriteHeld) return;
     const ids = tabs.map((tab) => tab.id);
     const index = ids.indexOf(shown);
     const next =
@@ -140,7 +143,12 @@ export function ClarteMissionSpace({
       hidden={hidden}
     >
       <div className="clarte-mission-trail">
-        <ClarteButton variant="quiet" size="small" onClick={onBack}>
+        <ClarteButton
+          variant="quiet"
+          size="small"
+          onClick={onBack}
+          disabled={analysisWriteHeld}
+        >
           <ArrowLeft aria-hidden="true" />
           {copy.text('backToProjects')}
         </ClarteButton>
@@ -148,6 +156,7 @@ export function ClarteMissionSpace({
           <ClarteButton
             variant="quiet"
             size="small"
+            disabled={analysisWriteHeld}
             onClick={() =>
               session.dossierTarget &&
               onOpenClientDossier(session.dossierTarget)
@@ -267,6 +276,7 @@ export function ClarteMissionSpace({
             role="tab"
             aria-selected={shown === tab.id}
             aria-controls={`project-${tab.id}-panel`}
+            disabled={analysisWriteHeld && shown !== tab.id}
             tabIndex={shown === tab.id ? 0 : -1}
             onClick={() => session.setDetailPanel(tab.id)}
             onKeyDown={moveTab}

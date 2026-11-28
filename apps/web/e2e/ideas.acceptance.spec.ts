@@ -4,7 +4,14 @@ import {
   test,
   type APIRequestContext,
   type Page,
+  type TestInfo,
 } from '@playwright/test';
+import {
+  changeImprovementLocale,
+  improvementInterfaces,
+  improvementView,
+  type ImprovementInterface,
+} from './improvement-browser.fixture';
 import { openSelect, selectOption } from './select-option';
 import { expectSelectAppearance } from './select-appearance';
 
@@ -41,27 +48,31 @@ async function assign(request: APIRequestContext, role: Role, active: boolean) {
       });
   expect(response.status()).toBe(active ? 201 : 200);
 }
-async function openIdeas(page: Page, narrow: boolean) {
-  await page.goto('/');
-  if (narrow)
-    await page.getByRole('button', { name: 'Open navigation' }).click();
-  await selectOption(page.getByLabel('Active Company', { exact: true }), {
-    label: 'PRISMA-PRIM',
+for (const browserInterface of improvementInterfaces) {
+  test(`[${browserInterface}] records and reopens the literal Idea, appends both attributed dispositions, and enforces independent live rights through real App and PostgreSQL`, async ({
+    page,
+  }, testInfo) => {
+    test.setTimeout(120_000);
+    await ideaJourney(page, testInfo, browserInterface);
   });
-  await page
-    .getByRole('navigation', { name: 'Primary navigation' })
-    .getByRole('link', { name: 'Ideas', exact: true })
-    .click();
-  await expect(page.locator('.ideas-workspace')).toBeVisible();
 }
 
-test('records and reopens the literal Idea, appends both attributed dispositions, and enforces independent live rights through real App and PostgreSQL', async ({
-  page,
-}, testInfo) => {
-  test.setTimeout(120000);
+async function ideaJourney(
+  page: Page,
+  testInfo: TestInfo,
+  browserInterface: ImprovementInterface,
+) {
   const narrow = testInfo.project.name.endsWith('narrow');
   const suffix = narrow ? 'narrow' : 'desktop';
-  const description = `  Synthetic Ideas acceptance ${suffix}\nÎmbunătățire — Идея\nA preserved suggestion with enough detail to inspect wrapping, keyboard access, original attribution and narrow layout without approving work or spending.  `;
+  const redesign = browserInterface === 'clarte';
+  const view = improvementView(page, {
+    interface: browserInterface,
+    view: 'ideas',
+    narrow,
+  });
+  const ideas = view.workspace;
+  const title = `Synthetic Ideas acceptance ${browserInterface} ${suffix}`;
+  const description = `  ${title}\nÎmbunătățire — Идея\nA preserved suggestion with enough detail to inspect wrapping, keyboard access, original attribution and narrow layout without approving work or spending.  `;
   const origin = '  Synthetic internal suggestion — origine / источник  ';
   const deferredReason =
     '  Defer for a deliberate later review. Preserve this first reason, its reviewer and the declared date even after a different disposition is recorded.\nMotiv — причина  ';
@@ -75,35 +86,42 @@ test('records and reopens the literal Idea, appends both attributed dispositions
   for (const role of ['reader', 'recorder', 'reviewer'] as const)
     await assign(page.request, role, true);
   try {
-    await openIdeas(page, narrow);
-    const ideas = page.locator('.ideas-workspace');
-    await expect(ideas.locator('.ideas-register')).toBeVisible();
+    await view.start();
+    await view.selectCompany(required('ACCEPTANCE_PRIMARY_COMPANY_ID'));
+    await view.open();
+    if (redesign)
+      await expect(view.register.getByText(/^Ideas: \d/u)).toBeVisible();
     await expect(
       ideas.getByText(
         'This read failed. Refresh before treating this page as current.',
         { exact: true },
       ),
     ).toHaveCount(0);
-    await ideas
-      .getByRole('button', { name: 'Record Idea', exact: true })
-      .click();
-    await expect(ideas.locator('#idea-validation')).toContainText(
-      'Enter nonblank text',
-    );
+    const recording = await view.openRecording();
+    const submit = recording.getByRole('button', {
+      name: 'Record Idea',
+      exact: true,
+    });
+    await submit.click();
     await expect(
-      ideas.getByLabel('Description', { exact: true }),
+      recording.locator(
+        redesign ? '#clarte-idea-validation' : '#idea-validation',
+      ),
+    ).toContainText('Enter nonblank text');
+    await expect(
+      recording.getByLabel('Description', { exact: true }),
     ).toHaveAttribute('aria-invalid', 'true');
     await screenshot('validation');
-    await ideas.getByLabel('Description', { exact: true }).fill(description);
-    await ideas.getByLabel('Origin', { exact: true }).fill(origin);
+    await recording
+      .getByLabel('Description', { exact: true })
+      .fill(description);
+    await recording.getByLabel('Origin', { exact: true }).fill(origin);
     const submission = page.waitForResponse(
       (response) =>
         response.url().endsWith('/api/ideas') &&
         response.request().method() === 'POST',
     );
-    await ideas
-      .getByRole('button', { name: 'Record Idea', exact: true })
-      .click();
+    await submit.click();
     const recorded = await submission;
     expect(recorded.status()).toBe(201);
     const value: unknown = await recorded.json();
@@ -117,31 +135,48 @@ test('records and reopens the literal Idea, appends both attributed dispositions
     const ideaId = value.id;
     await expect(ideas.getByText(/Saved. The confirmed result/u)).toBeVisible();
     await page.reload();
-    const row = ideas.locator('.ideas-list').getByRole('button', {
-      name: `Synthetic Ideas acceptance ${suffix}`,
-      exact: true,
-    });
-    await row.focus();
-    await page.keyboard.press('Enter');
-    const article = ideas.locator('article');
+    const panel = await view.openRecord(title, 'keyboard');
+    const article = panel.locator('article');
+    const originalDescription = article
+      .locator(redesign ? '.clarte-improvement-lead' : '.ideas-literal')
+      .first();
+    const history = redesign
+      ? article.getByRole('region', { name: 'Disposition history' })
+      : article.locator('.ideas-history');
+    const historyRows = history.getByRole('listitem');
+    const reasons = history.locator(
+      redesign ? '.clarte-improvement-literal' : '.ideas-literal',
+    );
+    // The new panel includes the original filing as the last history row.
+    const filingRows = redesign ? 1 : 0;
     await expect(
-      article.getByRole('heading', { name: 'Original submission' }),
+      redesign
+        ? panel.getByRole('button', { name: 'Close', exact: true })
+        : article.getByRole('heading', { name: 'Original submission' }),
     ).toBeFocused();
-    expect(await article.locator('.ideas-literal').nth(0).textContent()).toBe(
-      description,
-    );
-    expect(await article.locator('.ideas-literal').nth(1).textContent()).toBe(
-      origin,
-    );
+    await expect(originalDescription).toBeVisible();
+    expect(await originalDescription.textContent()).toBe(description);
+    if (redesign) {
+      expect(await panel.locator('header p').textContent()).toBe(
+        `Origin: ${origin}`,
+      );
+      await expect(
+        article.getByRole('radio', { name: 'Postpone', exact: true }),
+      ).toBeChecked();
+      await screenshot('disposition-choices');
+    } else {
+      expect(await article.locator('.ideas-literal').nth(1).textContent()).toBe(
+        origin,
+      );
+      const disposition = article.getByLabel('Disposition', { exact: true });
+      await expectSelectAppearance(disposition);
+      await openSelect(disposition);
+      await screenshot('disposition-select-open');
+      await page.keyboard.press('Escape');
+    }
     await expect(
       article.getByText('Submitted by: Ada Ionescu', { exact: true }),
     ).toBeVisible();
-    await expectSelectAppearance(
-      article.getByLabel('Disposition', { exact: true }),
-    );
-    await openSelect(article.getByLabel('Disposition', { exact: true }));
-    await screenshot('disposition-select-open');
-    await page.keyboard.press('Escape');
     await article.getByLabel('Reason', { exact: true }).fill(deferredReason);
     await article
       .getByLabel('Reconsideration date (optional)', { exact: true })
@@ -155,18 +190,16 @@ test('records and reopens the literal Idea, appends both attributed dispositions
       .getByRole('button', { name: 'Record disposition', exact: true })
       .click();
     expect((await deferred).status()).toBe(201);
-    await expect(article.locator('.ideas-history li')).toHaveCount(1);
-    expect(
-      await article
-        .locator('.ideas-history .ideas-literal')
-        .first()
-        .textContent(),
-    ).toBe(deferredReason);
+    await expect(historyRows).toHaveCount(1 + filingRows);
+    expect(await reasons.first().textContent()).toBe(deferredReason);
     await screenshot('deferred');
-    await selectOption(
-      article.getByLabel('Disposition', { exact: true }),
-      'rejected',
-    );
+    if (redesign)
+      await article.getByRole('radio', { name: 'Reject', exact: true }).check();
+    else
+      await selectOption(
+        article.getByLabel('Disposition', { exact: true }),
+        'rejected',
+      );
     await expect(
       article.getByLabel('Reconsideration date (optional)', { exact: true }),
     ).toHaveCount(0);
@@ -180,19 +213,17 @@ test('records and reopens the literal Idea, appends both attributed dispositions
       .getByRole('button', { name: 'Record disposition', exact: true })
       .click();
     expect((await rejected).status()).toBe(201);
-    await expect(article.locator('.ideas-history li')).toHaveCount(2);
+    await expect(historyRows).toHaveCount(2 + filingRows);
     await page.reload();
-    await row.click();
-    await expect(article.locator('.ideas-history li')).toHaveCount(2);
-    expect(
-      await article.locator('.ideas-history .ideas-literal').allTextContents(),
-    ).toEqual([rejectedReason, deferredReason]);
-    for (const locale of ['ro', 'ru', 'fr', 'en']) {
-      await selectOption(page.locator('#interface-locale'), locale);
-      await expect(page.locator('html')).toHaveAttribute('lang', locale);
-      expect(
-        await article.locator('.ideas-literal').first().textContent(),
-      ).toBe(description);
+    await view.openRecord(title);
+    await expect(historyRows).toHaveCount(2 + filingRows);
+    expect(await reasons.allTextContents()).toEqual([
+      rejectedReason,
+      deferredReason,
+    ]);
+    for (const locale of ['ro', 'ru', 'fr', 'en'] as const) {
+      await changeImprovementLocale(page, browserInterface, locale);
+      expect(await originalDescription.textContent()).toBe(description);
       await screenshot(`history-${locale}`);
     }
     const dimensions = await page.evaluate(() => ({
@@ -203,8 +234,9 @@ test('records and reopens the literal Idea, appends both attributed dispositions
     await assign(page.request, 'recorder', false);
     await assign(page.request, 'reviewer', false);
     await page.reload();
-    await row.click();
-    await expect(article.locator('.ideas-history li')).toHaveCount(2);
+    await view.openRecord(title);
+    await expect(historyRows).toHaveCount(2 + filingRows);
+    await expect(view.recordButton).toHaveCount(0);
     await expect(ideas.getByLabel('Description', { exact: true })).toHaveCount(
       0,
     );
@@ -228,15 +260,14 @@ test('records and reopens the literal Idea, appends both attributed dispositions
     expect(deniedWrite.status()).toBe(403);
     await assign(page.request, 'reader', false);
     await page.reload();
-    if (narrow)
+    if (narrow && !redesign)
       await page.getByRole('button', { name: 'Open navigation' }).click();
+    if (redesign) await expect(ideas).toHaveCount(0);
     await expect(
-      page
-        .getByRole('navigation', { name: 'Primary navigation' })
-        .getByRole('link', { name: 'Ideas', exact: true }),
+      page.getByRole('link', { name: 'Ideas', exact: true }),
     ).toHaveCount(0);
   } finally {
     for (const role of ['reviewer', 'recorder', 'reader'] as const)
       await assign(page.request, role, false);
   }
-});
+}

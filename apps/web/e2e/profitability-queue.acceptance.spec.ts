@@ -184,9 +184,20 @@ test('discovers every pending estimate, decides an exact earlier Version with id
   await exact
     .getByRole('button', { name: 'Approve this version', exact: true })
     .click();
-  await queue
-    .getByRole('button', { name: 'Retry exact command', exact: true })
-    .click();
+  const retry = queue.getByRole('button', {
+    name: 'Retry exact command',
+    exact: true,
+  });
+  const back = queue.getByRole('button', {
+    name: 'Back to pending estimates',
+    exact: true,
+  });
+  await expect(retry).toBeVisible();
+  await expect(back).toBeDisabled();
+  await queue.screenshot({
+    path: testInfo.outputPath(`protected-decision-${suffix.toLowerCase()}.png`),
+  });
+  await retry.click();
   await expect(
     queue.getByText('Director decision recorded for this exact version.', {
       exact: true,
@@ -198,9 +209,8 @@ test('discovers every pending estimate, decides an exact earlier Version with id
   await queue.screenshot({
     path: testInfo.outputPath(`exact-decision-${suffix.toLowerCase()}.png`),
   });
-  await queue
-    .getByRole('button', { name: 'Back to pending estimates', exact: true })
-    .click();
+  await expect(back).toBeEnabled();
+  await back.click();
   await expect(
     queue.getByRole('button', { name: 'Review version 1', exact: true }),
   ).toHaveCount(0);
@@ -222,9 +232,7 @@ test('discovers every pending estimate, decides an exact earlier Version with id
       exact: true,
     }),
   ).toBeVisible();
-  await queue
-    .getByRole('button', { name: 'Back to pending estimates', exact: true })
-    .click();
+  await back.click();
   await expect(
     queue.getByText('No estimate versions awaiting your decision.', {
       exact: true,
