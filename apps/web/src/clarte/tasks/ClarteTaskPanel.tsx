@@ -13,6 +13,7 @@ import {
   formatTime,
 } from '../../project/TaskPresentation';
 import { TaskResults } from '../../project/TaskResults';
+import type { ProjectStatus } from '../../project/project-lifecycle-response';
 import { useProjectTaskCopy } from '../../project/task.copy';
 import { isOpenTaskState, taskMoves } from '../../project/task-response';
 import {
@@ -79,15 +80,8 @@ function TaskPanelOwner({
   onActivityRecorded,
   onTasksChanged,
 }: Props) {
-  const copy = useProjectTaskCopy();
-  const text = useClarteTasksCopy();
   // One requested open per mounted panel; the owner consumes it once.
   const [requestedTask] = useState({ taskId: target.taskId, requestId: 1 });
-  const [creating, setCreating] = useState(false);
-  // The Task a create form returns to.
-  const [returnTo, setReturnTo] = useState<string | null>(null);
-  // Whether the result owner holds a pending or uncertain command.
-  const [resultHeld, setResultHeld] = useState(false);
   const owner = useProjectTaskOwner({
     active: true,
     actor,
@@ -100,6 +94,46 @@ function TaskPanelOwner({
       await onActivityRecorded?.();
     },
   });
+  return (
+    <ClarteTaskPanelView
+      actor={actor}
+      identity={identity}
+      target={target}
+      owner={owner}
+      onClose={onClose}
+      onOpenTask={onOpenTask}
+      onActivityRecorded={onActivityRecorded}
+      onTasksChanged={onTasksChanged}
+    />
+  );
+}
+
+/** The mission space can present its existing Project Task owner in the same panel. */
+export function ClarteTaskPanelView({
+  actor,
+  identity,
+  target,
+  owner,
+  onClose,
+  onOpenTask,
+  onActivityRecorded,
+  onTasksChanged,
+  projectStatus = null,
+  open = true,
+  active = true,
+}: Omit<Props, 'onTasksChanged'> & {
+  owner: ProjectTaskOwner;
+  projectStatus?: ProjectStatus | null;
+  open?: boolean;
+  active?: boolean;
+  /** The standalone Task views also show the Project commands in the panel. */
+  onTasksChanged?: () => void;
+}) {
+  const copy = useProjectTaskCopy();
+  const text = useClarteTasksCopy();
+  const [creating, setCreating] = useState(false);
+  const [returnTo, setReturnTo] = useState<string | null>(null);
+  const [resultHeld, setResultHeld] = useState(false);
   const { current, load, detail, mutation } = owner;
   const showCreate = creating && owner.selected === null;
   const id = useId();
@@ -130,6 +164,8 @@ function TaskPanelOwner({
       title={title}
       description={`${target.projectTitle} · ${target.clientDisplayName}`}
       icon={<ListChecks />}
+      open={open}
+      titleRef={owner.taskHeading}
       dismissible={settled}
       onClose={onClose}
     >
@@ -140,6 +176,7 @@ function TaskPanelOwner({
             label={text('panelParts')}
             part={part}
             onPart={setPart}
+            includeProject={onTasksChanged !== undefined}
           />
         )}
         {owner.feedback && (
@@ -188,12 +225,12 @@ function TaskPanelOwner({
               tab={tab('result')}
             >
               <TaskResults
-                active
+                active={active}
                 actor={actor}
                 identity={identity}
                 taskId={owner.selected}
                 projectId={target.projectId}
-                observedProjectStatus={null}
+                observedProjectStatus={projectStatus}
                 observedTaskVersion={current?.task.version}
                 onProtectionChange={setResultHeld}
               />
@@ -207,98 +244,97 @@ function TaskPanelOwner({
             </TaskPart>
           </>
         )}
-        <TaskPart
-          id={`${id}-project`}
-          title={text('projectPart')}
-          tab={tab('project')}
-        >
-          <p className="clarte-task-project-name">
-            {target.projectTitle} · {target.clientDisplayName}
-          </p>
-          <div className="clarte-task-actions">
-            {onOpenTask && (
-              <ClarteButton
-                disabled={!settled}
-                onClick={() => {
-                  const open = {
-                    projectId: target.projectId,
-                    taskId: owner.selected ?? target.taskId,
-                  };
-                  onClose();
-                  onOpenTask(open);
-                }}
-              >
-                <ArrowUpRight aria-hidden="true" />
-                {text('openInProject')}
-              </ClarteButton>
-            )}
-            {owner.canManage &&
-              owner.mutable &&
-              load.kind === 'ready' &&
-              !showCreate && (
+        {onTasksChanged && (
+          <TaskPart
+            id={`${id}-project`}
+            title={text('projectPart')}
+            tab={tab('project')}
+          >
+            <p className="clarte-task-project-name">
+              {target.projectTitle} · {target.clientDisplayName}
+            </p>
+            <div className="clarte-task-actions">
+              {onOpenTask && (
                 <ClarteButton
-                  disabled={owner.busy || resultHeld}
+                  disabled={!settled}
                   onClick={() => {
-                    setReturnTo(owner.selected);
-                    setCreating(true);
-                    void owner.open(null);
+                    const open = {
+                      projectId: target.projectId,
+                      taskId: owner.selected ?? target.taskId,
+                    };
+                    onClose();
+                    onOpenTask(open);
                   }}
                 >
-                  <Plus aria-hidden="true" />
-                  {text('newTaskInProject')}
+                  <ArrowUpRight aria-hidden="true" />
+                  {text('openInProject')}
                 </ClarteButton>
               )}
-            <ClarteButton
-              variant="quiet"
-              disabled={owner.busy}
-              onClick={() => void owner.open(owner.selected, { reload: true })}
-            >
-              <RotateCw aria-hidden="true" />
-              {owner.selected ? copy.reloadDetail : copy.reload}
-            </ClarteButton>
-          </div>
-          {owner.canManage && load.kind !== 'denied' && (
-            <div className="clarte-task-planning">
-              <p>{text('planningLead')}</p>
-              <TaskPlanning
-                active
-                captureRecovery={owner.captureActiveRecovery}
-                disabled={
-                  mutation.kind === 'pending' || mutation.kind === 'uncertain'
+              {owner.canManage &&
+                owner.mutable &&
+                load.kind === 'ready' &&
+                !showCreate && (
+                  <ClarteButton
+                    disabled={owner.busy || resultHeld}
+                    onClick={() => {
+                      setReturnTo(owner.selected);
+                      setCreating(true);
+                      void owner.open(null);
+                    }}
+                  >
+                    <Plus aria-hidden="true" />
+                    {text('newTaskInProject')}
+                  </ClarteButton>
+                )}
+              <ClarteButton
+                variant="quiet"
+                disabled={owner.busy}
+                onClick={() =>
+                  void owner.open(owner.selected, { reload: true })
                 }
-                projectClosed={owner.projectClosed}
-                taskReads={owner.taskReads}
-                nativeReadOnly={owner.readOnlyRevision === 0}
-                onProtectionChange={owner.setPlanningProtected}
-                onDenied={owner.deny}
-                onReloaded={async (mode) => {
-                  onTasksChanged();
-                  if (mode !== 'confirmed')
-                    await owner.refreshNativeAfterPlanning();
-                }}
-                onConfirmed={async () => {
-                  onTasksChanged();
-                  await Promise.all([
-                    owner.refreshNativeAfterPlanning(),
-                    onActivityRecorded?.(),
-                  ]);
-                }}
-              />
+              >
+                <RotateCw aria-hidden="true" />
+                {owner.selected ? copy.reloadDetail : copy.reload}
+              </ClarteButton>
             </div>
-          )}
-        </TaskPart>
+            {owner.canManage && load.kind !== 'denied' && (
+              <div className="clarte-task-planning">
+                <p>{text('planningLead')}</p>
+                <TaskPlanning
+                  active
+                  captureRecovery={owner.captureActiveRecovery}
+                  disabled={
+                    mutation.kind === 'pending' || mutation.kind === 'uncertain'
+                  }
+                  projectClosed={owner.projectClosed}
+                  taskReads={owner.taskReads}
+                  nativeReadOnly={owner.readOnlyRevision === 0}
+                  onProtectionChange={owner.setPlanningProtected}
+                  onDenied={owner.deny}
+                  onReloaded={async (mode) => {
+                    onTasksChanged();
+                    if (mode !== 'confirmed')
+                      await owner.refreshNativeAfterPlanning();
+                  }}
+                  onConfirmed={async () => {
+                    onTasksChanged();
+                    await Promise.all([
+                      owner.refreshNativeAfterPlanning(),
+                      onActivityRecorded?.(),
+                    ]);
+                  }}
+                />
+              </div>
+            )}
+          </TaskPart>
+        )}
       </div>
     </ClarteSidePanel>
   );
 }
 
 type PanelPart = 'task' | 'result' | 'history' | 'project';
-const panelParts: readonly PanelPart[] = [
-  'task',
-  'result',
-  'history',
-  'project',
-];
+const allParts: readonly PanelPart[] = ['task', 'result', 'history', 'project'];
 const partLabel = {
   task: 'taskPart',
   result: 'resultPart',
@@ -312,13 +348,18 @@ function PartTabs({
   label,
   part,
   onPart,
+  includeProject,
 }: Readonly<{
   id: string;
   label: string;
   part: PanelPart;
   onPart: (part: PanelPart) => void;
+  includeProject: boolean;
 }>) {
   const text = useClarteTasksCopy();
+  const panelParts = includeProject
+    ? allParts
+    : allParts.filter((name) => name !== 'project');
   function move(event: KeyboardEvent<HTMLDivElement>) {
     const index = panelParts.indexOf(part);
     const next =

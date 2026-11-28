@@ -1,4 +1,10 @@
-import { expect, test, type Page, type Route } from '@playwright/test';
+import {
+  expect,
+  test,
+  type Locator,
+  type Page,
+  type Route,
+} from '@playwright/test';
 import { companyGrants } from '../src/access/company-grants.test-fixture';
 import { actorContextFixture } from './actor-context.fixture';
 import { isPhoneLayout, openClarte, openClarteEntry } from './clarte.fixture';
@@ -238,6 +244,13 @@ function screenTitle(page: Page) {
   return page.getByRole('heading', { level: 1 });
 }
 
+async function bounds(locator: Locator) {
+  await expect(locator).toBeVisible();
+  const box = await locator.boundingBox();
+  if (!box) throw new Error(`No visible bounds for ${locator}.`);
+  return box;
+}
+
 /** The console's list on desktop; on phone the home is the list, reached by the back link. */
 async function openSection(page: Page, section: string) {
   if (isPhoneLayout(page)) {
@@ -268,7 +281,8 @@ test('administers access from the Settings console and switches the interface la
   await expect(page).toHaveURL(/#settings$/u);
   await expect(screenTitle(page)).toHaveText('Settings');
   const home = page.getByRole('region', { name: 'All settings' });
-  await expect(home.getByRole('link')).toHaveCount(5);
+  // Access sections, plus Sales stages and Procedure deadlines (#1547).
+  await expect(home.getByRole('link')).toHaveCount(7);
   await expect(
     page.getByRole('navigation', { name: 'Settings sections' }),
   ).toBeVisible({ visible: !isPhoneLayout(page) });
@@ -276,8 +290,46 @@ test('administers access from the Settings console and switches the interface la
 
   // Invitations: invite by e-mail for 14 days.
   await openSection(page, 'Invitations');
-  await expect(page.getByText('elena.ceban@example.test')).toBeVisible();
-  await page.getByRole('button', { name: 'Invite a person' }).click();
+  const invitationList = page.getByRole('region', {
+    name: 'Workspace invitations',
+  });
+  const initialInvitation = invitationList.getByRole('row', {
+    name: /elena\.ceban@example\.test/u,
+  });
+  await expect(initialInvitation).toBeVisible();
+  const invite = invitationList.getByRole('button', {
+    name: 'Invite',
+    exact: true,
+  });
+  if (isPhoneLayout(page)) {
+    const heading = await bounds(invitationList.getByRole('heading'));
+    const inviteBox = await bounds(invite);
+    expect(inviteBox.x).toBeGreaterThanOrEqual(heading.x + heading.width);
+    expect(
+      Math.abs(
+        inviteBox.y + inviteBox.height / 2 - (heading.y + heading.height / 2),
+      ),
+    ).toBeLessThan(2);
+    const check = await bounds(
+      initialInvitation.getByRole('button', { name: 'Check status' }),
+    );
+    const revoke = await bounds(
+      initialInvitation.getByRole('button', { name: 'Revoke', exact: true }),
+    );
+    expect(check.y).toBe(revoke.y);
+    expect(revoke.x).toBeGreaterThanOrEqual(check.x + check.width);
+    for (const action of [inviteBox, check, revoke])
+      expect(action.height).toBeGreaterThanOrEqual(44);
+  } else {
+    await expect(invitationList.getByRole('columnheader')).toHaveText([
+      'Recipient email',
+      'Created on',
+      'Expires',
+      'Status',
+      'Actions',
+    ]);
+  }
+  await invite.click();
   const form = page.getByRole('dialog', { name: 'Invite a person' });
   await form.getByLabel('Recipient email').fill('natalia.rusu@example.test');
   await form.getByLabel('Expires in days').fill('14');
@@ -290,6 +342,12 @@ test('administers access from the Settings console and switches the interface la
   await openSection(page, 'Team & access');
   const team = page.getByRole('region', { name: 'Team & access', exact: true });
   await expect(team.getByRole('button', { name: 'Ion Popa' })).toBeVisible();
+  await expect(
+    team.getByRole('region', { name: 'How rights work' }),
+  ).toContainText(/Activity Log.*version/u);
+  await expect(team.getByRole('row', { name: /Maria Rusu/u })).toContainText(
+    'Active',
+  );
   await screenshot(page, 'clarte-settings-team');
   await team.getByRole('button', { name: 'Ion Popa' }).click();
   const panel = page.getByRole('dialog', { name: 'Ion Popa' });
@@ -298,18 +356,20 @@ test('administers access from the Settings console and switches the interface la
     panel.getByRole('button', { name: primary.displayName }),
   ).toHaveAttribute('aria-pressed', 'true');
   await screenshot(page, 'clarte-settings-member');
-  await panel
-    .getByRole('button', { name: 'Revoke access — Ideas Reader' })
-    .click();
+  const reader = panel.getByRole('switch', { name: 'Ideas Reader' });
+  await expect(reader).toBeChecked();
+  await reader.click();
   await expect(
     panel.getByText('Access revoked. Server state refreshed.'),
   ).toBeVisible();
-  await panel
-    .getByRole('button', { name: 'Grant access — Ideas Recorder' })
-    .click();
+  await expect(reader).not.toBeChecked();
+  const recorder = panel.getByRole('switch', { name: 'Ideas Recorder' });
+  await expect(recorder).not.toBeChecked();
+  await recorder.click();
   await expect(
     panel.getByText('Access granted. Server state refreshed.'),
   ).toBeVisible();
+  await expect(recorder).toBeChecked();
   await expect(
     panel
       .getByRole('region', { name: 'Ideas and Operational Risks' })
@@ -361,10 +421,24 @@ test('administers access from the Settings console and switches the interface la
   // Language and region: French, as in the user menu.
   await openClarteEntry(page, 'Settings');
   await openSection(page, 'Language and region');
-  await page
-    .getByRole('group', { name: 'Your interface language' })
-    .getByRole('radio', { name: /Français/u })
-    .check();
+  const languages = page.getByRole('group', {
+    name: 'Your interface language',
+  });
+  await expect(languages.getByRole('radio')).toHaveCount(4);
+  if (isPhoneLayout(page)) {
+    const cards = await languages.locator('label').all();
+    const first = await bounds(languages.locator('label').first());
+    let previousBottom = first.y + first.height;
+    for (const card of cards.slice(1)) {
+      const box = await bounds(card);
+      expect(box.x).toBe(first.x);
+      expect(box.width).toBe(first.width);
+      expect(box.height).toBe(first.height);
+      expect(box.y).toBeGreaterThanOrEqual(previousBottom);
+      previousBottom = box.y + box.height;
+    }
+  }
+  await languages.getByRole('radio', { name: 'Français' }).check();
   await expect(screenTitle(page)).toHaveText('Paramètres');
   await expect(
     page.getByRole('region', { name: 'Langue et région' }),
