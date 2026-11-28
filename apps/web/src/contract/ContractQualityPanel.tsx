@@ -50,7 +50,7 @@ export function ContractQualityPanel({
   initialRun: ContractQualityRunView | null;
   mayRun: boolean;
   protectedDecision?: boolean;
-  onRun?: (run: ContractQualityRunView) => void;
+  onRun?: (run: ContractQualityRunView, action: 'run' | 'reopen') => void;
   onProtectionChange: (protectedCommand: boolean) => void;
   reject: (
     result: ApiResult<unknown>,
@@ -163,7 +163,7 @@ export function ContractQualityPanel({
             throw new Error('Mismatched Contract run.');
           setRun(recorded);
           request.release();
-          callbacks.current.onRun?.(recorded);
+          callbacks.current.onRun?.(recorded, action.kind);
         }
         attempt.current = undefined;
         setState('idle');

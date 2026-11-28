@@ -9,6 +9,9 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 import { appInterfaces, renderInInterface } from './test/app-interface';
+import { contractVersionPlace } from './test/contract-interface';
+import { dealDetailFor, dealSummaryFor } from './test/deal-responses';
+import { contractLocaleRepresentation } from './test/contract-localization-fixture';
 import { deterministicBrowserIdentity } from './access-composition';
 import type { ActorContext } from './access-types';
 import {
@@ -206,7 +209,9 @@ function respond(value: unknown, status = 200) {
   });
 }
 
-function installTransport(): Transport {
+function installTransport({
+  contractHeadDenied = false,
+}: { contractHeadDenied?: boolean } = {}): Transport {
   const state: Transport = { contractReads: [], versionReadStatus: 200 };
   const contractPath = `/contracts/opportunities/${opportunityId}`;
   vi.stubGlobal(
@@ -215,6 +220,23 @@ function installTransport(): Transport {
       const path = new URL(input.toString(), 'http://localhost').pathname;
       if ((init?.method ?? 'GET') !== 'GET')
         throw new Error(`Unexpected mutation: ${path}`);
+      if (path === '/api/deals')
+        return respond({ items: [dealSummaryFor(requestDetail())] });
+      if (path.endsWith(`/deals/${opportunityId}`)) {
+        const deal = dealDetailFor(requestDetail());
+        return respond(
+          contractHeadDenied
+            ? {
+                ...deal,
+                stages: deal.stages.map((stage) =>
+                  stage.stage === 'contract'
+                    ? { stage: 'contract', marker: 'not_available' }
+                    : stage,
+                ),
+              }
+            : deal,
+        );
+      }
       if (path.endsWith('/access/current-actor')) return respond(reader());
       if (path.endsWith('/contract-decision-queue'))
         return respond({ items: [] });
@@ -232,6 +254,12 @@ function installTransport(): Transport {
         );
         if (read.endsWith('/versions') || read.includes('/quality-checks'))
           return respond({ items: [], nextCursor: null });
+        if (read.endsWith('/representation'))
+          return respond({
+            ...contractLocaleRepresentation,
+            contractId: 'contract-one',
+            contractVersionId: 'version-one',
+          });
         state.contractReads.push(read || 'head');
         if (read === '/versions/version-one')
           return state.versionReadStatus === 200
@@ -256,7 +284,10 @@ async function activityRow(description: string): Promise<HTMLElement> {
 }
 
 function contractRegion() {
-  return screen.getByRole('region', { name: 'Contract' });
+  const regions = screen.getAllByRole('region', { name: 'Contract' });
+  const owner = regions.at(-1);
+  if (!owner) throw new Error('Expected the Contract owner.');
+  return owner;
 }
 
 // jsdom implements neither scrolling nor motion media queries.
@@ -332,8 +363,10 @@ describe.each(appInterfaces)(
       );
     });
 
-    it('opens the Request detail with the exact superseded Contract Version selected', async () => {
-      const transport = installTransport();
+    it('opens the exact superseded Contract Version even when the deal head is not available', async () => {
+      const transport = installTransport({
+        contractHeadDenied: appInterface === 'clarte',
+      });
       renderInInterface(
         appInterface,
         <App identity={deterministicBrowserIdentity()} />,
@@ -347,7 +380,10 @@ describe.each(appInterfaces)(
       );
 
       expect(
-        await screen.findByText(`Original source of ${subject}`),
+        await contractVersionPlace(
+          appInterface,
+          `Original source of ${subject}`,
+        ),
       ).toBeVisible();
       await waitFor(() =>
         expect(

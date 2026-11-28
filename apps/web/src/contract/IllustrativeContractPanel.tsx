@@ -51,6 +51,8 @@ import {
   type PrecontractSummary,
 } from './contract-response';
 import './contract.css';
+import { ContractStageContent } from './ContractStageContent';
+import type { LinkedContractTarget } from './contract-projects-response';
 import { ContractRepresentationViewer } from './ContractRepresentationViewer';
 type View =
   | { kind: 'loading' }
@@ -106,6 +108,12 @@ export type ContractPanelProps = {
   onActorRevalidated?: (actor: ActorContext) => Promise<void> | void;
   onWorkspaceAccessRejected?: () => Promise<void> | void;
   onOpenProject?: (projectId: string) => void;
+  /** Keeps the same agreement owner while the deal shows either stage. */
+  dealStage?: 'contract' | 'delivery';
+  /** Opens the head of a linked agreement from a Project. */
+  requestedAgreement?: LinkedContractTarget;
+  /** A command returned a validated receipt. */
+  onChanged?: () => void;
   /** Reports native pending/uncertain work without exposing its intent or key. */
   onProtectedWorkChange?: (locked: boolean) => void;
 };
@@ -121,6 +129,9 @@ export function IllustrativeContractPanel({
   onWorkspaceAccessRejected = ignoreActor,
   onOpenProject,
   requestedVersion,
+  requestedAgreement,
+  dealStage,
+  onChanged,
   onProtectedWorkChange,
 }: ContractPanelProps & {
   initialRead?: { contract: unknown; offer?: unknown };
@@ -135,8 +146,10 @@ export function IllustrativeContractPanel({
   const versionCopy = useContractVersionCopy();
   const initial = useRef(initialRead);
   const requested = useRef(requestedVersion);
+  const requestedPrecontractId =
+    requestedAgreement?.kind === 'PRECONTRACT' ? requestedAgreement.id : null;
   const [agreementId, setAgreementId] = useState<string | null>(
-    requestedAgreementOf(requestedVersion),
+    requestedAgreementOf(requestedVersion) ?? requestedPrecontractId ?? null,
   );
   const [addendumSuccessId, setAddendumSuccessId] = useState<string | null>(
     null,
@@ -360,10 +373,18 @@ export function IllustrativeContractPanel({
     // This authority key captures every input which can invalidate business state.
   }, [stamp, opportunityId, identity, reads, writes]);
   useEffect(() => {
-    setAgreementId(requestedAgreementOf(requested.current));
+    setAgreementId(
+      requestedAgreementOf(requested.current) ?? requestedPrecontractId ?? null,
+    );
     setAddendumSuccessId(null);
     setPrecontractSuccessId(null);
-  }, [opportunityId, companyId, actor.workspaceId, identity]);
+  }, [
+    opportunityId,
+    companyId,
+    actor.workspaceId,
+    identity,
+    requestedPrecontractId,
+  ]);
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (
@@ -437,6 +458,7 @@ export function IllustrativeContractPanel({
         attempt.current = undefined;
         setView({ kind: 'ready', contract, stamp, identity });
         setFeedback('success');
+        onChanged?.();
       } else if (result.status === 'validation') {
         attempt.current = undefined;
         setFeedback('invalid');
@@ -454,6 +476,149 @@ export function IllustrativeContractPanel({
       controller.release();
     }
   }
+
+  function representation(contract: ContractView, companyId: string) {
+    return (
+      <ContractRepresentationViewer
+        key={stamp + opportunityId + contract.version.id}
+        identity={identity}
+        companyId={companyId}
+        opportunityId={opportunityId}
+        contractId={contract.id}
+        kind={contract.kind}
+        versionId={contract.version.id}
+        preparation={contract.origin === 'OFFER_PREPARATION'}
+        versionState={contract.version}
+        reject={reject}
+        autoOpen={dealStage === 'contract'}
+        review={
+          dealStage
+            ? {
+                checks: checks(contract, companyId),
+                decision: internalDecision(contract, companyId),
+              }
+            : undefined
+        }
+      />
+    );
+  }
+
+  function internalDecision(contract: ContractView, companyId: string) {
+    return (
+      <ContractDecisionPanel
+        key={stamp + ':decision:' + contract.version.id}
+        identity={identity}
+        companyId={companyId}
+        opportunityId={opportunityId}
+        contract={contract}
+        mayDecide={
+          !contract.version.supersededByVersionId &&
+          holds(
+            context,
+            'company_contract_approver',
+            'commercial.contract.approve',
+          )
+        }
+        protectedChecks={
+          addendumProtected ||
+          versionProtected ||
+          qualityProtected ||
+          signatureProtected ||
+          projectLinkProtected
+        }
+        reject={reject}
+        onProtectionChange={setDecisionProtected}
+        onDecision={(decision) => {
+          setView((current) =>
+            current.kind === 'ready'
+              ? {
+                  ...current,
+                  contract: {
+                    ...current.contract,
+                    revision: decision.revision,
+                    version: {
+                      ...current.contract.version,
+                      decision,
+                      decisionState:
+                        decision.kind === 'APPROVE' ? 'APPROVED' : 'REJECTED',
+                      latestQualityRun:
+                        decision.kind === 'APPROVE'
+                          ? decision.qualityRun
+                          : current.contract.version.latestQualityRun,
+                    },
+                  },
+                }
+              : current,
+          );
+          onChanged?.();
+        }}
+      />
+    );
+  }
+
+  function checks(contract: ContractView, companyId: string) {
+    return (
+      <ContractQualityPanel
+        key={
+          stamp +
+          ':' +
+          opportunityId +
+          ':' +
+          contract.version.id +
+          ':' +
+          (contract.version.decision?.kind === 'APPROVE'
+            ? contract.version.decision.qualityRun.id
+            : 'review')
+        }
+        identity={identity}
+        companyId={companyId}
+        opportunityId={opportunityId}
+        agreementId={contract.kind === 'CONTRACT' ? undefined : contract.id}
+        binding={contractQualityRunBinding(contract)}
+        initialRun={contract.version.latestQualityRun}
+        mayRun={
+          !contract.version.supersededByVersionId &&
+          !addendumProtected &&
+          !versionProtected &&
+          !decisionProtected &&
+          !signatureProtected &&
+          !projectLinkProtected &&
+          (contractPrepare ||
+            holds(
+              context,
+              'company_contract_approver',
+              'commercial.contract.approve',
+            ))
+        }
+        protectedDecision={
+          addendumProtected ||
+          versionProtected ||
+          decisionProtected ||
+          signatureProtected ||
+          projectLinkProtected
+        }
+        onRun={(run, action) => {
+          setView((current) =>
+            current.kind === 'ready'
+              ? {
+                  ...current,
+                  contract: {
+                    ...current.contract,
+                    version: {
+                      ...current.contract.version,
+                      latestQualityRun: run,
+                    },
+                  },
+                }
+              : current,
+          );
+          if (action === 'run') onChanged?.();
+        }}
+        reject={reject}
+        onProtectionChange={setQualityProtected}
+      />
+    );
+  }
   if (!mayRead) return null;
   // The Precontract a ready main Contract records, or the Opportunity's listed one.
   const linkedPrecontractId =
@@ -464,6 +629,8 @@ export function IllustrativeContractPanel({
       : view.kind === 'empty'
         ? (view.precontract?.id ?? null)
         : null;
+  const contractVisible = dealStage ? dealStage === 'contract' : undefined;
+  const deliveryVisible = dealStage ? dealStage === 'delivery' : undefined;
   return (
     <section className="contract-panel" aria-label={copy('title')}>
       <h4>{copy('title')}</h4>
@@ -512,63 +679,70 @@ export function IllustrativeContractPanel({
               </button>
             </section>
           )}
-          {!view.precontract &&
-            view.acceptedVersionId &&
-            mayPrepare &&
-            companyId && (
-              <ContractPrecontractEditor
-                key={stamp + ':precontract-create'}
-                identity={identity}
-                companyId={companyId}
-                opportunityId={opportunityId}
-                acceptedVersionId={view.acceptedVersionId}
-                protectedCommand={
-                  running ||
-                  feedback === 'uncertain' ||
-                  qualityProtected ||
-                  decisionProtected ||
-                  signatureProtected ||
-                  projectLinkProtected ||
-                  addendumProtected ||
-                  versionProtected
-                }
-                reject={reject}
-                onProtectionChange={setPrecontractProtected}
-                onCreated={(id) => {
-                  setPrecontractSuccessId(id);
-                  setAgreementId(id);
-                }}
-              />
-            )}
-          {!view.acceptedVersionId && !mayPrepareDirect && (
-            <p>{copy('awaiting')}</p>
-          )}
-          {!view.acceptedVersionId &&
-            mayPrepareDirect &&
-            companyId &&
-            currentClientId && (
-              <ContractDirectEditor
-                key={stamp + pricingKey + ':direct-create'}
-                identity={identity}
-                companyId={companyId}
-                opportunityId={opportunityId}
-                mode={{ kind: 'create', clientId: currentClientId }}
-                protectedCommand={
-                  running ||
-                  qualityProtected ||
-                  decisionProtected ||
-                  signatureProtected ||
-                  projectLinkProtected ||
-                  addendumProtected
-                }
-                reject={reject}
-                onProtectionChange={setVersionProtected}
-                onCreated={(contract) => {
-                  if (contract)
-                    setView({ kind: 'ready', contract, stamp, identity });
-                }}
-              />
-            )}
+          <ContractStageContent visible={contractVisible}>
+            {!view.precontract &&
+              view.acceptedVersionId &&
+              mayPrepare &&
+              companyId && (
+                <ContractPrecontractEditor
+                  key={stamp + ':precontract-create'}
+                  identity={identity}
+                  companyId={companyId}
+                  opportunityId={opportunityId}
+                  acceptedVersionId={view.acceptedVersionId}
+                  protectedCommand={
+                    running ||
+                    feedback === 'uncertain' ||
+                    qualityProtected ||
+                    decisionProtected ||
+                    signatureProtected ||
+                    projectLinkProtected ||
+                    addendumProtected ||
+                    versionProtected
+                  }
+                  reject={reject}
+                  onProtectionChange={setPrecontractProtected}
+                  onCreated={(id) => {
+                    setPrecontractSuccessId(id);
+                    setAgreementId(id);
+                    onChanged?.();
+                  }}
+                />
+              )}
+            {!view.acceptedVersionId &&
+              (dealStage ? !view.pendingSource : !mayPrepareDirect) && (
+                <p>{copy('awaiting')}</p>
+              )}
+            {dealStage === undefined &&
+              !view.acceptedVersionId &&
+              mayPrepareDirect &&
+              companyId &&
+              currentClientId && (
+                <ContractDirectEditor
+                  key={stamp + pricingKey + ':direct-create'}
+                  identity={identity}
+                  companyId={companyId}
+                  opportunityId={opportunityId}
+                  mode={{ kind: 'create', clientId: currentClientId }}
+                  protectedCommand={
+                    running ||
+                    qualityProtected ||
+                    decisionProtected ||
+                    signatureProtected ||
+                    projectLinkProtected ||
+                    addendumProtected
+                  }
+                  reject={reject}
+                  onProtectionChange={setVersionProtected}
+                  onCreated={(contract) => {
+                    if (contract) {
+                      setView({ kind: 'ready', contract, stamp, identity });
+                      onChanged?.();
+                    }
+                  }}
+                />
+              )}
+          </ContractStageContent>
         </>
       )}
       {view.kind === 'ready' &&
@@ -630,7 +804,9 @@ export function IllustrativeContractPanel({
             {precontractSuccessId === view.contract.id && (
               <p role="status">{precontractCopy('success')}</p>
             )}
-            <ContractSummary contract={view.contract} />
+            {dealStage === undefined && (
+              <ContractSummary contract={view.contract} />
+            )}
             {linkedPrecontractId && (
               <button
                 type="button"
@@ -640,138 +816,107 @@ export function IllustrativeContractPanel({
                 {precontractCopy('open')}
               </button>
             )}
-            {view.contract.kind !== 'ADDENDUM' &&
-              view.contract.version.executionState === 'EXECUTED' && (
-                <section aria-label={addendumCopy('title')}>
-                  <h5>{addendumCopy('title')}</h5>
-                  <ol>
-                    {view.contract.addenda.map((item) => (
-                      <li key={item.id}>
-                        <button
-                          type="button"
-                          disabled={locked}
-                          onClick={() => {
-                            setAddendumSuccessId(null);
-                            setAgreementId(item.id);
-                          }}
-                        >
-                          {addendumCopy('open')}{' '}
-                          {formatNumber(item.addendumOrdinal)}
-                        </button>{' '}
-                        ·{' '}
-                        {decisionCopy(
-                          item.decisionState === 'APPROVED'
-                            ? 'approved'
-                            : item.decisionState === 'REJECTED'
-                              ? 'rejected'
+            {dealStage && (
+              <ContractStageContent visible={contractVisible}>
+                {representation(view.contract, companyId)}
+                <ContractSummary contract={view.contract} />
+              </ContractStageContent>
+            )}
+            <ContractStageContent visible={contractVisible}>
+              {view.contract.kind !== 'ADDENDUM' &&
+                view.contract.version.executionState === 'EXECUTED' && (
+                  <section aria-label={addendumCopy('title')}>
+                    <h5>{addendumCopy('title')}</h5>
+                    <ol>
+                      {view.contract.addenda.map((item) => (
+                        <li key={item.id}>
+                          <button
+                            type="button"
+                            disabled={locked}
+                            onClick={() => {
+                              setAddendumSuccessId(null);
+                              setAgreementId(item.id);
+                            }}
+                          >
+                            {addendumCopy('open')}{' '}
+                            {formatNumber(item.addendumOrdinal)}
+                          </button>{' '}
+                          ·{' '}
+                          {decisionCopy(
+                            item.decisionState === 'APPROVED'
+                              ? 'approved'
+                              : item.decisionState === 'REJECTED'
+                                ? 'rejected'
+                                : 'pending',
+                          )}{' '}
+                          ·{' '}
+                          {signatureCopy(
+                            item.executionState === 'EXECUTED'
+                              ? 'executed'
                               : 'pending',
-                        )}{' '}
-                        ·{' '}
-                        {signatureCopy(
-                          item.executionState === 'EXECUTED'
-                            ? 'executed'
-                            : 'pending',
-                        )}
-                      </li>
-                    ))}
-                  </ol>
-                </section>
-              )}
-            {contractPrepare &&
-              clientRead &&
-              !view.contract.version.supersededByVersionId &&
-              (view.contract.kind === 'ADDENDUM'
-                ? view.contract.version.executionState !== 'EXECUTED'
-                : view.contract.version.executionState === 'EXECUTED') && (
-                <ContractAddendumEditor
-                  key={
-                    stamp +
-                    pricingKey +
-                    ':addendum:' +
-                    view.contract.id +
-                    ':' +
-                    view.contract.revision
-                  }
-                  identity={identity}
-                  companyId={companyId}
-                  opportunityId={opportunityId}
-                  contract={view.contract}
-                  maySelectSnapshot={holdsPricingSnapshotRead(context)}
-                  protectedCommand={
-                    versionProtected ||
-                    qualityProtected ||
-                    decisionProtected ||
-                    signatureProtected ||
-                    projectLinkProtected
-                  }
-                  reject={reject}
-                  onProtectionChange={setAddendumProtected}
-                  onCreated={(id) => {
-                    setAddendumSuccessId(id);
-                    if (agreementId === id) {
-                      void load();
-                    } else setAgreementId(id);
-                  }}
-                />
-              )}
+                          )}
+                        </li>
+                      ))}
+                    </ol>
+                  </section>
+                )}
+              {contractPrepare &&
+                clientRead &&
+                !view.contract.version.supersededByVersionId &&
+                (view.contract.kind === 'ADDENDUM'
+                  ? view.contract.version.executionState !== 'EXECUTED'
+                  : view.contract.version.executionState === 'EXECUTED') && (
+                  <ContractAddendumEditor
+                    key={
+                      stamp +
+                      pricingKey +
+                      ':addendum:' +
+                      view.contract.id +
+                      ':' +
+                      view.contract.revision
+                    }
+                    identity={identity}
+                    companyId={companyId}
+                    opportunityId={opportunityId}
+                    contract={view.contract}
+                    maySelectSnapshot={holdsPricingSnapshotRead(context)}
+                    protectedCommand={
+                      versionProtected ||
+                      qualityProtected ||
+                      decisionProtected ||
+                      signatureProtected ||
+                      projectLinkProtected
+                    }
+                    reject={reject}
+                    onProtectionChange={setAddendumProtected}
+                    onCreated={(id) => {
+                      setAddendumSuccessId(id);
+                      onChanged?.();
+                      if (agreementId === id) {
+                        void load();
+                      } else setAgreementId(id);
+                    }}
+                  />
+                )}
 
-            <ContractVersionHistory
-              key={stamp + ':history'}
-              identity={identity}
-              companyId={companyId}
-              opportunityId={opportunityId}
-              contract={view.contract}
-              locked={locked || qualityProtected}
-              reject={reject}
-              onOpen={(versionId) => {
-                void load(versionId);
-              }}
-            />
-            {(view.contract.origin === 'ACCEPTED_OFFER' ||
-              view.contract.origin === 'OFFER_PREPARATION') && (
-              <ContractVersionPanel
-                key={
-                  stamp +
-                  ':revision:' +
-                  view.contract.version.id +
-                  ':' +
-                  view.contract.revision
-                }
+              <ContractVersionHistory
+                key={stamp + ':history'}
                 identity={identity}
                 companyId={companyId}
                 opportunityId={opportunityId}
                 contract={view.contract}
-                mayRevise={
-                  (view.contract.origin !== 'OFFER_PREPARATION' ||
-                    mayPrepareEarly) &&
-                  contractPrepare &&
-                  (view.contract.origin === 'OFFER_PREPARATION' || clientRead)
-                }
-                protectedCommand={
-                  qualityProtected ||
-                  decisionProtected ||
-                  signatureProtected ||
-                  projectLinkProtected
-                }
+                locked={locked || qualityProtected}
                 reject={reject}
-                onProtectionChange={setVersionProtected}
-                onCreated={() => {
-                  if (view.contract.origin === 'OFFER_PREPARATION')
-                    setSavedEarlyRevision({ stamp, opportunityId, identity });
-                  void load();
+                onOpen={(versionId) => {
+                  void load(versionId);
                 }}
               />
-            )}
-
-            {view.contract.origin === 'DIRECT' &&
-              mayPrepareDirect &&
-              !view.contract.version.supersededByVersionId &&
-              view.contract.version.executionState !== 'EXECUTED' && (
-                <ContractDirectEditor
+              {(view.contract.origin === 'ACCEPTED_OFFER' ||
+                view.contract.origin === 'OFFER_PREPARATION') && (
+                <ContractVersionPanel
                   key={
                     stamp +
-                    pricingKey +
-                    ':direct-revise:' +
+                    ':revision:' +
                     view.contract.version.id +
                     ':' +
                     view.contract.revision
@@ -779,308 +924,245 @@ export function IllustrativeContractPanel({
                   identity={identity}
                   companyId={companyId}
                   opportunityId={opportunityId}
-                  mode={{ kind: 'revise', contract: view.contract }}
+                  contract={view.contract}
+                  mayRevise={
+                    (view.contract.origin !== 'OFFER_PREPARATION' ||
+                      mayPrepareEarly) &&
+                    contractPrepare &&
+                    (view.contract.origin === 'OFFER_PREPARATION' || clientRead)
+                  }
                   protectedCommand={
                     qualityProtected ||
                     decisionProtected ||
                     signatureProtected ||
-                    projectLinkProtected ||
-                    addendumProtected
+                    projectLinkProtected
                   }
                   reject={reject}
                   onProtectionChange={setVersionProtected}
                   onCreated={() => {
+                    onChanged?.();
+                    if (view.contract.origin === 'OFFER_PREPARATION')
+                      setSavedEarlyRevision({ stamp, opportunityId, identity });
                     void load();
                   }}
                 />
               )}
-            <ContractRepresentationViewer
-              key={stamp + opportunityId + view.contract.version.id}
-              identity={identity}
-              companyId={companyId}
-              opportunityId={opportunityId}
-              contractId={view.contract.id}
-              kind={view.contract.kind}
-              versionId={view.contract.version.id}
-              preparation={view.contract.origin === 'OFFER_PREPARATION'}
-              versionState={view.contract.version}
-              reject={reject}
-            />
-            <ContractDecisionPanel
-              key={stamp + ':decision:' + view.contract.version.id}
-              identity={identity}
-              companyId={companyId}
-              opportunityId={opportunityId}
-              contract={view.contract}
-              mayDecide={
+
+              {view.contract.origin === 'DIRECT' &&
+                mayPrepareDirect &&
                 !view.contract.version.supersededByVersionId &&
-                holds(
-                  context,
-                  'company_contract_approver',
-                  'commercial.contract.approve',
-                )
-              }
-              protectedChecks={
-                addendumProtected ||
-                versionProtected ||
-                qualityProtected ||
-                signatureProtected ||
-                projectLinkProtected
-              }
-              reject={reject}
-              onProtectionChange={setDecisionProtected}
-              onDecision={(decision) =>
-                setView((current) =>
-                  current.kind === 'ready'
-                    ? {
-                        ...current,
-                        contract: {
-                          ...current.contract,
-                          revision: decision.revision,
-                          version: {
-                            ...current.contract.version,
-                            decision,
-                            decisionState:
-                              decision.kind === 'APPROVE'
-                                ? 'APPROVED'
-                                : 'REJECTED',
-                            latestQualityRun:
-                              decision.kind === 'APPROVE'
-                                ? decision.qualityRun
-                                : current.contract.version.latestQualityRun,
-                          },
-                        },
-                      }
-                    : current,
-                )
-              }
-            />
-            <ContractSignaturePanel
-              key={stamp + ':signature:' + view.contract.version.id}
-              identity={identity}
-              companyId={companyId}
-              opportunityId={opportunityId}
-              contract={view.contract}
-              mayRecord={
-                !view.contract.version.supersededByVersionId &&
-                holds(
-                  context,
-                  'company_contract_approver',
-                  'commercial.contract.signature.record',
-                )
-              }
-              protectedChecks={
-                addendumProtected ||
-                versionProtected ||
-                qualityProtected ||
-                decisionProtected ||
-                projectLinkProtected
-              }
-              reject={reject}
-              onProtectionChange={setSignatureProtected}
-              onSignature={(signature) =>
-                setView((current) =>
-                  current.kind === 'ready'
-                    ? {
-                        ...current,
-                        contract: {
-                          ...current.contract,
-                          revision: signature.revision,
-                          version: {
-                            ...current.contract.version,
-                            executionState: 'EXECUTED',
-                            signature,
-                            latestQualityRun: signature.qualityRun,
-                          },
-                        },
-                      }
-                    : current,
-                )
-              }
-            />
-            {view.contract.kind !== 'ADDENDUM' && (
-              <ContractProjectsPanel
-                key={stamp + ':projects:' + view.contract.id}
-                missionPlan={{
-                  actor,
-                  onActorRevalidated,
-                  onCompanyContextRejected,
-                  onWorkspaceAccessRejected,
-                }}
+                view.contract.version.executionState !== 'EXECUTED' && (
+                  <ContractDirectEditor
+                    key={
+                      stamp +
+                      pricingKey +
+                      ':direct-revise:' +
+                      view.contract.version.id +
+                      ':' +
+                      view.contract.revision
+                    }
+                    identity={identity}
+                    companyId={companyId}
+                    opportunityId={opportunityId}
+                    mode={{ kind: 'revise', contract: view.contract }}
+                    protectedCommand={
+                      qualityProtected ||
+                      decisionProtected ||
+                      signatureProtected ||
+                      projectLinkProtected ||
+                      addendumProtected
+                    }
+                    reject={reject}
+                    onProtectionChange={setVersionProtected}
+                    onCreated={() => {
+                      onChanged?.();
+                      void load();
+                    }}
+                  />
+                )}
+            </ContractStageContent>
+            <ContractStageContent visible={contractVisible}>
+              {!dealStage && (
+                <>
+                  {representation(view.contract, companyId)}
+                  {internalDecision(view.contract, companyId)}
+                </>
+              )}
+              <ContractSignaturePanel
+                key={stamp + ':signature:' + view.contract.version.id}
                 identity={identity}
                 companyId={companyId}
                 opportunityId={opportunityId}
                 contract={view.contract}
-                opportunityTitle={opportunityTitle}
-                mayCreate={holds(
-                  context,
-                  'company_project_access',
-                  'project.create',
-                )}
-                mayLink={
+                mayRecord={
+                  !view.contract.version.supersededByVersionId &&
                   holds(
                     context,
-                    'company_contract_preparer',
-                    'commercial.contract.project.link',
-                  ) &&
-                  holds(context, 'company_project_access', 'project.read') &&
-                  (clientRead ||
-                    actor.workspacePermissions.includes('client.manage'))
+                    'company_contract_approver',
+                    'commercial.contract.signature.record',
+                  )
                 }
-                protectedCommand={
+                protectedChecks={
                   addendumProtected ||
                   versionProtected ||
                   qualityProtected ||
                   decisionProtected ||
-                  signatureProtected
+                  projectLinkProtected
                 }
                 reject={reject}
-                onProtectionChange={setProjectLinkProtected}
-                onOpenProject={onOpenProject}
-                onReload={() => {
-                  void load();
-                }}
-                onLinked={(link, project) =>
+                onProtectionChange={setSignatureProtected}
+                onSignature={(signature) => {
                   setView((current) =>
                     current.kind === 'ready'
                       ? {
                           ...current,
                           contract: {
                             ...current.contract,
-                            revision: link.revision,
-                            linkedProjects: [
-                              {
-                                id: project.id,
-                                title: project.title,
-                                status: project.status,
-                                createdAt: project.createdAt,
-                                link,
-                              },
-                              ...current.contract.linkedProjects,
-                            ],
+                            revision: signature.revision,
+                            version: {
+                              ...current.contract.version,
+                              executionState: 'EXECUTED',
+                              signature,
+                              latestQualityRun: signature.qualityRun,
+                            },
                           },
                         }
                       : current,
-                  )
-                }
+                  );
+                  onChanged?.();
+                }}
               />
-            )}
-            <ContractQualityPanel
-              key={
-                stamp +
-                ':' +
-                opportunityId +
-                ':' +
-                view.contract.version.id +
-                ':' +
-                (view.contract.version.decision?.kind === 'APPROVE'
-                  ? view.contract.version.decision.qualityRun.id
-                  : 'review')
-              }
-              identity={identity}
-              companyId={companyId}
-              opportunityId={opportunityId}
-              agreementId={
-                view.contract.kind === 'CONTRACT' ? undefined : view.contract.id
-              }
-              binding={contractQualityRunBinding(view.contract)}
-              initialRun={view.contract.version.latestQualityRun}
-              mayRun={
-                !view.contract.version.supersededByVersionId &&
-                !addendumProtected &&
-                !versionProtected &&
-                !decisionProtected &&
-                !signatureProtected &&
-                !projectLinkProtected &&
-                (contractPrepare ||
-                  holds(
+            </ContractStageContent>
+            <ContractStageContent visible={deliveryVisible}>
+              {view.contract.kind !== 'ADDENDUM' && (
+                <ContractProjectsPanel
+                  key={stamp + ':projects:' + view.contract.id}
+                  missionPlan={{
+                    actor,
+                    onActorRevalidated,
+                    onCompanyContextRejected,
+                    onWorkspaceAccessRejected,
+                  }}
+                  identity={identity}
+                  companyId={companyId}
+                  opportunityId={opportunityId}
+                  contract={view.contract}
+                  opportunityTitle={opportunityTitle}
+                  mayCreate={holds(
                     context,
-                    'company_contract_approver',
-                    'commercial.contract.approve',
-                  ))
-              }
-              protectedDecision={
-                addendumProtected ||
-                versionProtected ||
-                decisionProtected ||
-                signatureProtected ||
-                projectLinkProtected
-              }
-              onRun={(run) =>
-                setView((current) =>
-                  current.kind === 'ready'
-                    ? {
-                        ...current,
-                        contract: {
-                          ...current.contract,
-                          version: {
-                            ...current.contract.version,
-                            latestQualityRun: run,
-                          },
-                        },
-                      }
-                    : current,
-                )
-              }
-              reject={reject}
-              onProtectionChange={setQualityProtected}
-            />
+                    'company_project_access',
+                    'project.create',
+                  )}
+                  mayLink={
+                    holds(
+                      context,
+                      'company_contract_preparer',
+                      'commercial.contract.project.link',
+                    ) &&
+                    holds(context, 'company_project_access', 'project.read') &&
+                    (clientRead ||
+                      actor.workspacePermissions.includes('client.manage'))
+                  }
+                  protectedCommand={
+                    addendumProtected ||
+                    versionProtected ||
+                    qualityProtected ||
+                    decisionProtected ||
+                    signatureProtected
+                  }
+                  reject={reject}
+                  onProtectionChange={setProjectLinkProtected}
+                  hideLinkedProjects={dealStage !== undefined}
+                  onOpenProject={onOpenProject}
+                  onReload={() => {
+                    void load();
+                  }}
+                  onLinked={(link, project) => {
+                    setView((current) =>
+                      current.kind === 'ready'
+                        ? {
+                            ...current,
+                            contract: {
+                              ...current.contract,
+                              revision: link.revision,
+                              linkedProjects: [
+                                {
+                                  id: project.id,
+                                  title: project.title,
+                                  status: project.status,
+                                  createdAt: project.createdAt,
+                                  link,
+                                },
+                                ...current.contract.linkedProjects,
+                              ],
+                            },
+                          }
+                        : current,
+                    );
+                    onChanged?.();
+                  }}
+                />
+              )}
+            </ContractStageContent>
+            {dealStage === undefined && checks(view.contract, companyId)}
           </>
         )}
       {view.kind === 'empty' &&
         ((view.acceptedVersionId && mayPrepare) ||
           (view.pendingSource && mayPrepareEarly)) && (
-          <form onSubmit={(event) => void submit(event)}>
-            {view.pendingSource && !view.acceptedVersionId && (
-              <>
-                <p>{preparationCopy('banner')}</p>
-                <p>
-                  {preparationCopy('source')}: {preparationCopy('offer')}{' '}
-                  {formatNumber(view.pendingSource.illustrativeReference)} ·{' '}
-                  {preparationCopy('version')}{' '}
-                  {formatNumber(view.pendingSource.versionNumber)} ·{' '}
-                  {preparationCopy('pending')}
-                </p>
-              </>
-            )}
+          <ContractStageContent visible={contractVisible}>
+            <form onSubmit={(event) => void submit(event)}>
+              {view.pendingSource && !view.acceptedVersionId && (
+                <>
+                  <p>{preparationCopy('banner')}</p>
+                  <p>
+                    {preparationCopy('source')}: {preparationCopy('offer')}{' '}
+                    {formatNumber(view.pendingSource.illustrativeReference)} ·{' '}
+                    {preparationCopy('version')}{' '}
+                    {formatNumber(view.pendingSource.versionNumber)} ·{' '}
+                    {preparationCopy('pending')}
+                  </p>
+                </>
+              )}
 
-            <label>
-              {copy('start')}
-              <input
-                type="date"
-                value={termStartsOn}
-                disabled={locked}
-                onChange={(event) => setStart(event.target.value)}
-              />
-            </label>
-            <label>
-              {copy('end')}
-              <input
-                type="date"
-                value={termEndsOn}
-                disabled={locked}
-                onChange={(event) => setEnd(event.target.value)}
-              />
-            </label>
-            <label>
-              {copy('conditions')}
-              <textarea
-                maxLength={4000}
-                value={specialConditions}
-                disabled={locked}
-                onChange={(event) => setConditions(event.target.value)}
-              />
-            </label>
-            <button type="submit" disabled={running || precontractProtected}>
-              {running
-                ? copy('running')
-                : feedback === 'uncertain'
-                  ? copy('retry')
-                  : view.pendingSource && !view.acceptedVersionId
-                    ? preparationCopy('create')
-                    : copy('create')}
-            </button>
-          </form>
+              <label>
+                {copy('start')}
+                <input
+                  type="date"
+                  value={termStartsOn}
+                  disabled={locked}
+                  onChange={(event) => setStart(event.target.value)}
+                />
+              </label>
+              <label>
+                {copy('end')}
+                <input
+                  type="date"
+                  value={termEndsOn}
+                  disabled={locked}
+                  onChange={(event) => setEnd(event.target.value)}
+                />
+              </label>
+              <label>
+                {copy('conditions')}
+                <textarea
+                  maxLength={4000}
+                  value={specialConditions}
+                  disabled={locked}
+                  onChange={(event) => setConditions(event.target.value)}
+                />
+              </label>
+              <button type="submit" disabled={running || precontractProtected}>
+                {running
+                  ? copy('running')
+                  : feedback === 'uncertain'
+                    ? copy('retry')
+                    : view.pendingSource && !view.acceptedVersionId
+                      ? preparationCopy('create')
+                      : copy('create')}
+              </button>
+            </form>
+          </ContractStageContent>
         )}
       {feedback && (
         <p role={feedback === 'success' ? 'status' : 'alert'}>
