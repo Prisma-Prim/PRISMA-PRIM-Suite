@@ -142,7 +142,11 @@ test('records a snapshot, approves an estimate, then prepares, checks, approves 
   );
   const commands = stage.locator('.offer-version-commands');
   await commands.getByRole('button', { name: 'Run Quality Checks' }).click();
-  await expect(commands.getByText('All Quality Checks passed.')).toBeVisible();
+  await expect(
+    commands
+      .getByRole('status')
+      .filter({ hasText: 'All Quality Checks passed.' }),
+  ).toBeVisible();
   const approval = commands.getByRole('region', { name: 'Internal decision' });
   if (!isPhoneLayout(page)) {
     const document = await stage

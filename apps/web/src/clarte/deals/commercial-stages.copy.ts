@@ -9,6 +9,8 @@ const keys = [
   'offerPathResponse',
   'offerPathNone',
   'offerPathNoneHelp',
+  'decideEstimate',
+  'decideOffer',
 ] as const;
 
 export type CommercialStageMessageKey = (typeof keys)[number];
@@ -25,6 +27,8 @@ export const commercialStageMessages = defineMessages(keys, {
     offerPathNone: 'Nicio Ofertă pregătită deocamdată.',
     offerPathNoneHelp:
       'Pregătiți versiunea 1 dintr-un calcul de preț, dintr-o estimare aprobată sau din modelul aprobat.',
+    decideEstimate: 'Decideți versiunea {version} a estimării',
+    decideOffer: 'Decideți versiunea {version} a Ofertei',
   },
   ru: {
     costingSummary: 'Кратко',
@@ -36,6 +40,8 @@ export const commercialStageMessages = defineMessages(keys, {
     offerPathNone: 'Оферта ещё не подготовлена.',
     offerPathNoneHelp:
       'Подготовьте версию 1 из расчёта цены, из утверждённой оценки или из утверждённой модели.',
+    decideEstimate: 'Решение по версии {version} оценки',
+    decideOffer: 'Решение по версии {version} Оферты',
   },
   fr: {
     costingSummary: 'En bref',
@@ -47,6 +53,8 @@ export const commercialStageMessages = defineMessages(keys, {
     offerPathNone: 'Aucune Offre préparée pour l’instant.',
     offerPathNoneHelp:
       'Préparez la version 1 à partir d’un calcul de prix, d’une estimation approuvée ou du modèle approuvé.',
+    decideEstimate: 'Décider la version {version} de l’estimation',
+    decideOffer: 'Décider la version {version} de l’Offre',
   },
   en: {
     costingSummary: 'At a glance',
@@ -58,6 +66,8 @@ export const commercialStageMessages = defineMessages(keys, {
     offerPathNone: 'No Offer prepared yet.',
     offerPathNoneHelp:
       'Prepare version 1 from a pricing snapshot, an approved estimate or the approved model.',
+    decideEstimate: 'Decide estimate version {version}',
+    decideOffer: 'Decide Offer version {version}',
   },
 });
 

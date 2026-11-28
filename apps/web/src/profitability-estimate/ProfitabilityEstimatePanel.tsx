@@ -38,6 +38,8 @@ type Props = {
   requestedVersionId?: string;
   /** Lays the decision out beside the exact version it decides. */
   besideVersion?: boolean;
+  /** Opens the latest version once the history is read. */
+  openLatest?: boolean;
   /** After a confirmed version or decision. */
   onChanged?: () => void;
   onProtectedAccessRejected?: () => void;
@@ -88,6 +90,7 @@ function ProfitabilityEstimateOwner({
   opportunityId,
   requestedVersionId,
   besideVersion = false,
+  openLatest = false,
   onChanged,
   onProtectedAccessRejected,
   company,
@@ -252,7 +255,7 @@ function ProfitabilityEstimateOwner({
         if (version.id !== requestedVersionId)
           throw new Error('Unexpected exact profitability Version.');
         setSelected(version);
-      }
+      } else if (openLatest) setSelected(history.items[0]);
       setView({ kind: 'ready', history });
     } catch {
       if (!controller.signal.aborted) setView({ kind: 'error' });
@@ -267,6 +270,7 @@ function ProfitabilityEstimateOwner({
     company.id,
     opportunityId,
     requestedVersionId,
+    openLatest,
     reject,
     request,
   ]);
@@ -462,6 +466,21 @@ function ProfitabilityEstimateOwner({
       key: crypto.randomUUID(),
     });
   }
+  const versionDetail = selected ? (
+    <ProfitabilityVersionDetail
+      version={selected}
+      besideVersion={besideVersion}
+      disabled={locked}
+      mayDecide={authority.decide}
+      mayCreate={authority.create && !requestedVersionId}
+      onDecide={(code) => decide(selected, code)}
+      onCorrection={() => {
+        setCorrection(selected);
+        setEditorGeneration((current) => current + 1);
+        setMutation({ kind: 'idle' });
+      }}
+    />
+  ) : null;
   return (
     <section
       className="profitability-estimate"
@@ -511,6 +530,8 @@ function ProfitabilityEstimateOwner({
           <p>
             {copy('latest')}: {view.history.latestVersionNumber ?? '—'}
           </p>
+          {/* Beside its decision, the version to decide comes first. */}
+          {besideVersion ? versionDetail : null}
         </>
       ) : null}
       {authority.create && !requestedVersionId && view.kind !== 'denied' ? (
@@ -587,21 +608,7 @@ function ProfitabilityEstimateOwner({
               ) : null}
             </>
           ) : null}
-          {selected ? (
-            <ProfitabilityVersionDetail
-              version={selected}
-              besideVersion={besideVersion}
-              disabled={locked}
-              mayDecide={authority.decide}
-              mayCreate={authority.create && !requestedVersionId}
-              onDecide={(code) => decide(selected, code)}
-              onCorrection={() => {
-                setCorrection(selected);
-                setEditorGeneration((current) => current + 1);
-                setMutation({ kind: 'idle' });
-              }}
-            />
-          ) : null}
+          {besideVersion ? null : versionDetail}
         </>
       ) : null}
     </section>

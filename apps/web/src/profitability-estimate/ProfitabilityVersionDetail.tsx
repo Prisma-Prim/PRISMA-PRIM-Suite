@@ -61,12 +61,21 @@ export function ProfitabilityVersionDetail({
       {inputs.directCosts.length === 0 ? (
         <p>{copy('noDirect')}</p>
       ) : (
-        <ul>
-          {inputs.directCosts.map((line) => (
-            <li key={line.key}>
-              {copy(line.category)} — {line.label}: {amount(line.amount)}
-            </li>
-          ))}
+        <ul className={besideVersion ? 'profitability-cost-lines' : undefined}>
+          {inputs.directCosts.map((line) =>
+            besideVersion ? (
+              <li key={line.key}>
+                <span>
+                  {copy(line.category)} — {line.label}
+                </span>
+                <span>{amount(line.amount)}</span>
+              </li>
+            ) : (
+              <li key={line.key}>
+                {copy(line.category)} — {line.label}: {amount(line.amount)}
+              </li>
+            ),
+          )}
         </ul>
       )}
       <p>{copy('costConfirmed')}</p>
@@ -156,6 +165,10 @@ export function ProfitabilityVersionDetail({
             className="profitability-version-decision"
             aria-labelledby={`${fieldId}-decision`}
           >
+            <ProfitabilityGauge
+              profitability={results.profitabilityPercent}
+              target={inputs.targetProfitability}
+            />
             {decision}
           </section>
         </div>
@@ -166,5 +179,37 @@ export function ProfitabilityVersionDetail({
         </>
       )}
     </article>
+  );
+}
+
+/**
+ * The version's computed profitability against its own target, drawn on a
+ * 0–100 % bar beside the decision. It only presents the server's figures.
+ */
+function ProfitabilityGauge({
+  profitability,
+  target,
+}: Readonly<{ profitability: string; target: string }>) {
+  const copy = useProfitabilityCopy();
+  const { locale } = useInterfaceLocale();
+  const position = (value: string) =>
+    `${Math.min(100, Math.max(0, Number(value) || 0))}%`;
+  return (
+    <div
+      className="profitability-gauge"
+      data-reached={Number(profitability) >= Number(target)}
+    >
+      <p className="profitability-gauge-figure">
+        <span>{copy('profitability')}</span>
+        <strong>{displayDecimal(profitability, locale)}%</strong>
+      </p>
+      <div className="profitability-gauge-bar" aria-hidden="true">
+        <i style={{ width: position(profitability) }} />
+        <em style={{ left: position(target) }} />
+      </div>
+      <p className="profitability-gauge-target">
+        {copy('targetProfitability')}: {displayDecimal(target, locale)}%
+      </p>
+    </div>
   );
 }

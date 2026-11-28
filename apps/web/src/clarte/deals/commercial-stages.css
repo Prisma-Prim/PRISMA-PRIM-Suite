@@ -177,6 +177,69 @@
   box-shadow: var(--clarte-shadow);
 }
 
+.clarte-frame .clarte-costing-stage .profitability-gauge {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 14px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--clarte-line-soft);
+}
+
+.clarte-frame .clarte-costing-stage .profitability-gauge p {
+  margin: 0;
+}
+
+.clarte-frame .clarte-costing-stage .profitability-gauge-figure {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+  color: var(--clarte-muted);
+  font-size: 13px;
+}
+
+.clarte-frame .clarte-costing-stage .profitability-gauge-figure strong {
+  color: var(--clarte-success);
+  font-family: var(--clarte-font-heading);
+  font-size: 28px;
+}
+
+.clarte-frame
+  .clarte-costing-stage
+  .profitability-gauge[data-reached='false']
+  .profitability-gauge-figure
+  strong {
+  color: var(--clarte-danger);
+}
+
+.clarte-frame .clarte-costing-stage .profitability-gauge-bar {
+  position: relative;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--clarte-surface-sunken);
+}
+
+.clarte-frame .clarte-costing-stage .profitability-gauge-bar i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 999px;
+  background: var(--clarte-spectrum, var(--clarte-accent));
+}
+
+.clarte-frame .clarte-costing-stage .profitability-gauge-bar em {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  width: 2px;
+  background: var(--clarte-ink);
+}
+
+.clarte-frame .clarte-costing-stage .profitability-gauge-target {
+  color: var(--clarte-muted);
+  font-size: 12.5px;
+}
+
 .clarte-frame .clarte-costing-stage .profitability-history li {
   border-bottom-color: var(--clarte-line-soft);
 }
@@ -184,9 +247,24 @@
 /* Offer: the version's commands beside its exact representation. */
 .clarte-frame .clarte-offer-stage .offer-version-beside {
   display: grid;
+  grid-template-areas:
+    'document commands'
+    'details commands';
   grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
   gap: 16px;
   align-items: start;
+}
+
+.clarte-frame .clarte-offer-stage .offer-version-document {
+  grid-area: document;
+}
+
+.clarte-frame .clarte-offer-stage .offer-version-details {
+  display: grid;
+  grid-area: details;
+  gap: 12px;
+  min-width: 0;
 }
 
 .clarte-frame .clarte-offer-stage .offer-version-document {
@@ -238,6 +316,7 @@
 
 .clarte-frame .clarte-offer-stage .offer-version-commands {
   display: grid;
+  grid-area: commands;
   gap: 12px;
   min-width: 0;
 }
@@ -306,6 +385,59 @@
   justify-self: start;
 }
 
+/* Direct costs as aligned lines: what, then how much. */
+.clarte-frame .clarte-costing-stage .profitability-cost-lines {
+  display: grid;
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.clarte-frame .clarte-costing-stage .profitability-cost-lines li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--clarte-line-soft);
+}
+
+/* The shown Offer version in a few facts, just above its decision. */
+.clarte-frame .clarte-offer-stage .offer-version-recap {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: var(--clarte-radius-md);
+  background: var(--clarte-accent-soft);
+}
+
+.clarte-frame .clarte-offer-stage .offer-version-recap > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 12px;
+}
+
+.clarte-frame .clarte-offer-stage .offer-version-recap dd {
+  color: var(--clarte-ink);
+  font-weight: 600;
+}
+
+/* The PDF action keeps its exact target for assistive technology only:
+   the checksum shows once, in the representation's facts. */
+.clarte-frame .clarte-offer-stage .commercial-pdf-action > p:first-of-type {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.clarte-frame .clarte-offer-stage .offer-decision textarea {
+  min-height: 3.5rem;
+}
+
 /* The exact PDF being downloaded, with its receipt. */
 .clarte-frame .clarte-offer-stage .commercial-pdf-held {
   display: grid;
@@ -360,13 +492,26 @@
 }
 
 @media (max-width: 1180px) {
-  .clarte-frame .clarte-offer-stage .offer-version-beside,
+  /* In one column the exact representation, then its decision, then the
+     version's facts. */
+  .clarte-frame .clarte-offer-stage .offer-version-beside {
+    grid-template-areas:
+      'document'
+      'commands'
+      'details';
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
+  }
+
   .clarte-frame .clarte-costing-stage .profitability-version-beside {
     grid-template-columns: minmax(0, 1fr);
   }
 
+  /* In one column the key figures and the decision come first; the
+     version's detailed figures follow right under them. */
   .clarte-frame .clarte-costing-stage .profitability-version-decision {
     position: static;
+    order: -1;
   }
 }
 

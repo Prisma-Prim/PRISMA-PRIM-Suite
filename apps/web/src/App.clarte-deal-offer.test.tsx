@@ -107,6 +107,14 @@ function offerOwner() {
   return screen.getByRole('region', { name: 'Illustrative Offer' });
 }
 
+/** One area of the shown Offer version: its representation, commands or facts. */
+function offerPart(part: 'document' | 'commands' | 'details') {
+  const area = offerOwner().querySelector(`.offer-version-${part}`);
+  if (!(area instanceof HTMLElement))
+    throw new Error(`Expected the version's ${part}.`);
+  return area;
+}
+
 beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
@@ -156,7 +164,7 @@ describe('Costing and Offer stages in the Clarté interface', () => {
     );
     expect(
       within(costing).getByRole('region', { name: 'At a glance' }),
-    ).toHaveTextContent('31200.00 MDL');
+    ).toHaveTextContent('31,200.00 MDL');
 
     // EX-079: the recorded snapshot reopens from the history.
     fireEvent.click(
@@ -176,7 +184,7 @@ describe('Costing and Offer stages in the Clarté interface', () => {
     const api = serve();
     await openDeal();
     const costing = await openStage('Costing');
-    const estimate = await within(costing).findByRole('region', {
+    let estimate = await within(costing).findByRole('region', {
       name: 'Profitability Estimate',
     });
     expect(
@@ -208,8 +216,22 @@ describe('Costing and Offer stages in the Clarté interface', () => {
     expect(await within(estimate).findByText('Version saved.')).toBeVisible();
     await waitFor(() => expect(api.dealReads()).toBe(reads + 1));
 
+    // The Next step card leads the Director to the version awaiting them.
+    const nextStep = screen.getByRole('region', { name: 'Next step' });
+    const decide = await within(nextStep).findByRole('button', {
+      name: 'Decide estimate version 1',
+    });
+    fireEvent.click(within(thread()).getByRole('button', { name: /Request/u }));
+    expect(screen.queryByRole('region', { name: 'Costing' })).toBeNull();
+    fireEvent.click(decide);
+    expect(screen.getByRole('region', { name: 'Costing' })).toBeVisible();
+    // The stage mounts again and opens the latest version first.
+    estimate = await within(costing).findByRole('region', {
+      name: 'Profitability Estimate',
+    });
+
     // EX-081: the decision sits beside the exact version it decides.
-    const version = within(estimate).getByRole('article', {
+    const version = await within(estimate).findByRole('article', {
       name: 'Version 1',
     });
     const decision = within(version).getByRole('region', {
@@ -313,7 +335,9 @@ describe('Costing and Offer stages in the Clarté interface', () => {
       within(commands).getByRole('button', { name: 'Run Quality Checks' }),
     );
     expect(
-      await within(commands).findByText('All Quality Checks passed.'),
+      await within(commands).findByText('All Quality Checks passed.', {
+        selector: '[role="status"]',
+      }),
     ).toBeVisible();
 
     // EX-090: the internal approval, beside the version it approves.
@@ -342,7 +366,7 @@ describe('Costing and Offer stages in the Clarté interface', () => {
     );
     await waitFor(() =>
       expect(
-        within(document).getByText('Sent by e-mail to the Client'),
+        within(offerPart('details')).getByText('Sent by e-mail to the Client'),
       ).toBeVisible(),
     );
 

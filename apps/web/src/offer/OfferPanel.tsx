@@ -11,7 +11,7 @@ import {
   type CommercialPdfCallbacks,
 } from '../commercial-pdf/CommercialPdfDownload';
 import { useModelOfferCopy } from './model-offer.copy';
-import { OfferSummary } from './OfferSummary';
+import { OfferSummary, OfferVersionRecap } from './OfferSummary';
 import { useOfferCommandLock } from './use-offer-command-lock';
 import {
   useCallback,
@@ -752,6 +752,64 @@ function OfferPanelOwner({
         />
       </fieldset>
     );
+  const existingVersion = shown && (
+    <fieldset
+      className="offer-existing-version"
+      disabled={estimateOpen}
+      aria-labelledby="offer-title"
+    >
+      {besideVersion ? (
+        <div className="offer-version-beside">
+          <div className="offer-version-document">
+            <OfferSummary
+              offer={shown}
+              pdfAction={pdf?.action}
+              part="representation"
+            />
+          </div>
+          <div className="offer-version-commands">
+            {versionFeedback}
+            <OfferVersionRecap offer={shown} />
+            {decisionCommand}
+            {transmissionCommand}
+            {responseCommand}
+            {qualityCommand}
+            {messageCommand}
+            {versionCommand}
+            {history}
+          </div>
+          <div className="offer-version-details">
+            <OfferSummary offer={shown} pdfAction={pdf?.action} part="facts" />
+            {estimateSource}
+          </div>
+        </div>
+      ) : (
+        <>
+          {summary}
+          {messageCommand}
+          {estimateSource}
+          {history}
+          {versionCommand}
+          {versionFeedback}
+          {qualityCommand}
+          {decisionCommand}
+          {transmissionCommand}
+          {responseCommand}
+        </>
+      )}
+    </fieldset>
+  );
+  const explanation = (
+    <p>
+      {(estimateOpen && preparationMode === 'COMPANY_MODEL') ||
+      (view.kind === 'offer' && isModelOffer(view.offer))
+        ? modelCopy('notice')
+        : estimateOpen ||
+            (view.kind === 'offer' && !isExecutableOffer(view.offer))
+          ? estimateCopy('notice')
+          : copy.explanation}
+    </p>
+  );
   return (
     <section className="offer-panel" aria-labelledby="offer-title">
       <CommercialPdfSelection
@@ -798,15 +856,7 @@ function OfferPanelOwner({
             ? estimateCopy('internal')
             : copy.title}
       </h4>
-      <p>
-        {(estimateOpen && preparationMode === 'COMPANY_MODEL') ||
-        (view.kind === 'offer' && isModelOffer(view.offer))
-          ? modelCopy('notice')
-          : estimateOpen ||
-              (view.kind === 'offer' && !isExecutableOffer(view.offer))
-            ? estimateCopy('notice')
-            : copy.explanation}
-      </p>
+      {besideVersion ? null : explanation}
       {view.kind === 'loading' && <p role="status">{copy.loading}</p>}
       {view.kind === 'denied' && <p role="status">{copy.denied}</p>}
       {view.kind === 'error' && (
@@ -817,6 +867,8 @@ function OfferPanelOwner({
           </button>
         </div>
       )}
+      {besideVersion ? existingVersion : null}
+      {besideVersion ? explanation : null}
       {(view.kind === 'empty' ||
         (view.kind === 'offer' &&
           !view.offer.version.supersededByVersionId &&
@@ -991,45 +1043,7 @@ function OfferPanelOwner({
             )}
           </form>
         )}
-      {shown && (
-        <fieldset
-          className="offer-existing-version"
-          disabled={estimateOpen}
-          aria-labelledby="offer-title"
-        >
-          {besideVersion ? (
-            <div className="offer-version-beside">
-              <div className="offer-version-document">
-                {summary}
-                {estimateSource}
-              </div>
-              <div className="offer-version-commands">
-                {versionFeedback}
-                {qualityCommand}
-                {decisionCommand}
-                {transmissionCommand}
-                {responseCommand}
-                {messageCommand}
-                {versionCommand}
-                {history}
-              </div>
-            </div>
-          ) : (
-            <>
-              {summary}
-              {messageCommand}
-              {estimateSource}
-              {history}
-              {versionCommand}
-              {versionFeedback}
-              {qualityCommand}
-              {decisionCommand}
-              {transmissionCommand}
-              {responseCommand}
-            </>
-          )}
-        </fieldset>
-      )}
+      {besideVersion ? null : existingVersion}
     </section>
   );
 }

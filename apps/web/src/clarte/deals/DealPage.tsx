@@ -31,6 +31,8 @@ import {
   type DealSummary,
 } from './deal-response';
 import { useDealCopy } from './deals.copy';
+import { useCommercialStageCopy } from './commercial-stages.copy';
+import { pendingDecision, type PendingDecision } from './pending-decision';
 import {
   dealStagePanels,
   requestedVersionStages,
@@ -176,6 +178,7 @@ export function DealPage({
   }, [readAuthority, load]);
 
   const heading = useRef<HTMLHeadingElement>(null);
+  const panel = useRef<HTMLElement>(null);
   const focused = useRef(false);
   useEffect(() => {
     if (state.kind !== 'ready' || focused.current) return;
@@ -254,9 +257,20 @@ export function DealPage({
       />
       <div className="clarte-deal-layout">
         <aside className="clarte-deal-side">
-          <NextStepCard deal={deal} context={context} onCommand={openCommand} />
+          <NextStepCard
+            deal={deal}
+            context={context}
+            onCommand={openCommand}
+            onDecide={(stage) => {
+              setSelected(stage);
+              window.requestAnimationFrame(() =>
+                panel.current?.scrollIntoView?.({ block: 'start' }),
+              );
+            }}
+          />
         </aside>
         <StagePanel
+          panelRef={panel}
           deal={deal}
           shown={shown}
           current={current}
@@ -403,12 +417,17 @@ function NextStepCard({
   deal,
   context,
   onCommand,
+  onDecide,
 }: Readonly<{
   deal: DealDetail;
   context: PageContext;
   onCommand: (kind: 'next-action' | 'outcome') => void;
+  /** Leads to the stage whose exact version awaits the actor's decision. */
+  onDecide: (stage: PendingDecision['stage']) => void;
 }>) {
   const copy = useDealCopy();
+  const stageCopy = useCommercialStageCopy();
+  const decision = pendingDecision(deal, context.actor);
   const request = useCommercialRequestCopy();
   const { formatDate } = useInterfaceLocale();
   const company = context.actor.activeCompany;
@@ -463,15 +482,35 @@ function NextStepCard({
               <ArrowRight aria-hidden="true" />
             </ClarteButton>
           ) : null
-        ) : canEditNextAction ? (
-          <ClarteButton
-            variant="primary"
-            onClick={() => onCommand('next-action')}
-          >
-            {copy('commandNextAction')}
-            <ArrowRight aria-hidden="true" />
-          </ClarteButton>
-        ) : null}
+        ) : (
+          <>
+            {decision ? (
+              <ClarteButton
+                variant="primary"
+                onClick={() => onDecide(decision.stage)}
+              >
+                {formatMessage(
+                  stageCopy(
+                    decision.stage === 'costing'
+                      ? 'decideEstimate'
+                      : 'decideOffer',
+                  ),
+                  { version: decision.versionNumber },
+                )}
+                <ArrowRight aria-hidden="true" />
+              </ClarteButton>
+            ) : null}
+            {canEditNextAction ? (
+              <ClarteButton
+                variant={decision ? 'secondary' : 'primary'}
+                onClick={() => onCommand('next-action')}
+              >
+                {copy('commandNextAction')}
+                <ArrowRight aria-hidden="true" />
+              </ClarteButton>
+            ) : null}
+          </>
+        )}
       </div>
     </ClarteCard>
   );
@@ -483,12 +522,14 @@ function StagePanel({
   current,
   context,
   onReturn,
+  panelRef,
 }: Readonly<{
   deal: DealDetail;
   shown: DealStage;
   current: DealStage | undefined;
   context: DealStagePanelContext;
   onReturn: () => void;
+  panelRef: RefObject<HTMLElement | null>;
 }>) {
   const copy = useDealCopy();
   const titleId = useId();
@@ -497,7 +538,11 @@ function StagePanel({
   const requestView = deal.stages.find((stage) => stage.stage === 'request');
   const RequestPanel = dealStagePanels.request;
   return (
-    <section className="clarte-stage-panel" aria-labelledby={titleId}>
+    <section
+      ref={panelRef}
+      className="clarte-stage-panel"
+      aria-labelledby={titleId}
+    >
       <h3 id={titleId} data-stage={stageNumber(shown)}>
         {copy(stageLabelKeys[shown])}
       </h3>

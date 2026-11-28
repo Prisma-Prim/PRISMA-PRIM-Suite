@@ -3,6 +3,7 @@ import { useInterfaceLocale } from '../../localization/interface-locale';
 import { formatMessage } from '../../localization/messages';
 import { PricingSnapshotPanel } from '../../pricing-configuration/PricingSnapshotPanel';
 import { ProfitabilityEstimatePanel } from '../../profitability-estimate/ProfitabilityEstimatePanel';
+import { displayDecimal } from '../../profitability-estimate/profitability-contract';
 import { ClarteBadge } from '../components/ClarteBadge';
 import { ClarteCard } from '../components/ClarteCard';
 import { estimateLabel, estimateTone } from './deal-labels';
@@ -18,10 +19,11 @@ type CostingView = Extract<
 >;
 
 /**
- * The Costing stage (EX-078 to EX-082): the stage's facts at a glance, then
- * the existing Profitability Estimate and pricing snapshot owners with
- * their own drafts, retries, receipts and permission states. The Director
- * decides an estimate version beside its exact figures.
+ * The Costing stage (EX-078 to EX-082): the existing Profitability Estimate
+ * and pricing snapshot owners with their own drafts, retries, receipts and
+ * permission states, then the stage's facts from the deal read. The latest
+ * estimate version opens first, and the Director decides it beside its
+ * exact figures.
  */
 export function CostingStagePanel({
   deal,
@@ -32,13 +34,13 @@ export function CostingStagePanel({
   const { actor } = context;
   return (
     <div className="clarte-commercial-stage clarte-costing-stage">
-      <CostingFacts view={view} />
       <div className="clarte-commercial-owner">
         <ProfitabilityEstimatePanel
           actor={actor}
           identity={context.identity}
           opportunityId={deal.opportunityId}
           besideVersion
+          openLatest
           onChanged={context.onDealChanged}
           onCompanyContextRejected={context.onCompanyContextRejected}
           onActorRevalidated={context.onActorRevalidated}
@@ -60,6 +62,7 @@ export function CostingStagePanel({
           onWorkspaceAccessRejected={context.onWorkspaceAccessRejected}
         />
       </div>
+      <CostingFacts view={view} />
     </div>
   );
 }
@@ -68,7 +71,10 @@ export function CostingStagePanel({
 function CostingFacts({ view }: Readonly<{ view: CostingView }>) {
   const copy = useDealCopy();
   const stageCopy = useCommercialStageCopy();
-  const { formatDateTime } = useInterfaceLocale();
+  const { locale, formatDateTime } = useInterfaceLocale();
+  // A canonical decimal reads in the interface language; any other stays literal.
+  const decimal = (value: string) =>
+    /^-?\d+(\.\d+)?$/u.test(value) ? displayDecimal(value, locale) : value;
   const snapshot = view.pricingSnapshot;
   const estimate = view.profitabilityEstimate;
   return (
@@ -83,7 +89,7 @@ function CostingFacts({ view }: Readonly<{ view: CostingView }>) {
               <>
                 <span className="clarte-fact-figure">
                   {formatMessage(copy('pricingValue'), {
-                    total: snapshot.value.total,
+                    total: decimal(snapshot.value.total),
                     currency: snapshot.value.currency,
                   })}
                 </span>
