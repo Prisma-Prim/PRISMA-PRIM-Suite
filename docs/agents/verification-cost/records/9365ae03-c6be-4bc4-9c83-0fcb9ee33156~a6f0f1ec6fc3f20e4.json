@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "runId": "9365ae03-c6be-4bc4-9c83-0fcb9ee33156:a6f0f1ec6fc3f20e4",
+  "date": "2026-11-28",
+  "runType": "pull-request-proof",
+  "issue": 1535,
+  "pullRequest": "not reported",
+  "harness": "claude-code-local",
+  "figuresSource": "claude-code-transcript",
+  "time": {
+    "start": "2026-11-28T18:17:00.457Z",
+    "end": "2026-11-28T19:47:43.675Z",
+    "durationSeconds": 5443
+  },
+  "tokens": {
+    "input": 348,
+    "output": 57681,
+    "cacheCreation": 320202,
+    "cacheRead": 39124709
+  },
+  "models": [
+    {
+      "model": "claude-sonnet-5-5",
+      "tokens": {
+        "input": 348,
+        "output": 57681,
+        "cacheCreation": 320202,
+        "cacheRead": 39124709
+      },
+      "estimatedPriceUsd": 5.290482
+    }
+  ],
+  "price": {
+    "estimatedUsd": 5.290482,
+    "priceTable": "2026-11-11"
+  },
+  "outcome": {
+    "result": "pass",
+    "findings": {
+      "P0": 0,
+      "P1": 0,
+      "P2": 2,
+      "P3": 0
+    },
+    "notes": "Claude review of a local Codex CLI change: two defects fixed, mission-plan journey step and agreement draft retention"
+  }
+}

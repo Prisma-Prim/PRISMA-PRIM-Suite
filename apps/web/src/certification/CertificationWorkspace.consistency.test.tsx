@@ -7,6 +7,8 @@ import {
   within,
 } from '../test/render-with-interface-locale';
 import { selectOptionByLabel } from '../test/select-option';
+import { appInterfaces, renderInInterface } from '../test/app-interface';
+import type { InterfacePreference } from '../clarte/interface-preference';
 import type { ActorContext } from '../access-types';
 import { useInterfaceLocale } from '../localization/interface-locale';
 import { assertMessageCoverage } from '../localization/messages';
@@ -49,8 +51,11 @@ function LocaleSwitch() {
   );
 }
 
-function renderWorkspace(actor: ActorContext) {
-  return render(
+function renderWorkspace(
+  actor: ActorContext,
+  appInterface?: InterfacePreference,
+) {
+  const workspace = (
     <>
       <LocaleSwitch />
       <CertificationWorkspace
@@ -58,8 +63,11 @@ function renderWorkspace(actor: ActorContext) {
         identity={certificationIdentity}
         projectId={certificationIds.project}
       />
-    </>,
+    </>
   );
+  return appInterface
+    ? renderInInterface(appInterface, workspace)
+    : render(workspace);
 }
 
 function serve(grants: {
@@ -73,11 +81,17 @@ function serve(grants: {
   return { server, actor };
 }
 
-async function openSeededCase(reference: string) {
+async function openSeededCase(
+  reference: string,
+  appInterface?: InterfacePreference,
+) {
   fireEvent.click(await screen.findByRole('button', { name: reference }));
-  return screen.findByRole('heading', {
+  const heading = await screen.findByRole('heading', {
     name: `Certification Case ${reference}`,
   });
+  if (appInterface === 'clarte')
+    fireEvent.click(screen.getByRole('button', { name: REGION }));
+  return heading;
 }
 
 function region() {
@@ -404,138 +418,163 @@ describe('Dossier consistency region', () => {
     ).toBeNull();
   });
 
-  it('lets the auditor on the team record a manual Discrepancy and the programme manager close it as corrected', async () => {
-    const auditorActor = certificationActor({ manager: false, auditor: true });
-    const managerActor = certificationActor({ manager: true });
-    // One server; the member acting changes between the two sessions.
-    let acting = auditorActor;
-    const server = new FakeCertificationServer({ actor: () => acting });
-    const caseId = server.seedApprovedTeam({
-      orderReference: 'CERT-MANUAL',
-      leader: certificationIds.member,
-    });
-    const draft = server.attachAsColleague(
-      caseId,
-      server.addSource('Editable Stage 2 report draft'),
-      'other',
-    );
-    server.attachAsColleague(
-      caseId,
-      server.addSource('Signed Stage 2 report'),
-      'report',
-    );
-    server.install();
-    const { unmount } = renderWorkspace(auditorActor);
-    await openSeededCase('CERT-MANUAL');
-    fireEvent.click(
-      within(region()).getByRole('button', {
-        name: 'Record a manual Discrepancy',
-      }),
-    );
-    const form = within(region()).getByRole('form', {
-      name: 'Manual Discrepancy',
-    });
-    fireEvent.click(
-      within(form).getByRole('button', {
-        name: 'Record the manual Discrepancy',
-      }),
-    );
-    expect(
-      await within(form).findByText(/State the compared fields/u),
-    ).toBeVisible();
-    change(within(form).getByLabelText('Compared fields'), 'Stage type');
-    fireEvent.click(within(form).getByRole('radio', { name: 'To clarify' }));
-    const first = within(form).getByRole('group', {
-      name: 'First stated value',
-    });
-    change(within(first).getByLabelText('Stated value'), 'Stage 1');
-    selectOptionByLabel(
-      within(first).getByLabelText('Document Version'),
-      'Editable Stage 2 report draft, version 1',
-    );
-    change(
-      within(first).getByLabelText('Location, for example a page'),
-      'page 1',
-    );
-    const second = within(form).getByRole('group', {
-      name: 'Second stated value',
-    });
-    change(within(second).getByLabelText('Stated value'), 'Stage 2');
-    selectOptionByLabel(
-      within(second).getByLabelText('Document Version'),
-      'Signed Stage 2 report, version 1',
-    );
-    fireEvent.click(
-      within(form).getByRole('button', {
-        name: 'Record the manual Discrepancy',
-      }),
-    );
-    const manual = await within(region()).findByRole('listitem', {
-      name: /^Manual Discrepancy 1: Stage type/u,
-    });
-    expect(manual).toHaveTextContent('Stage 1 (page 1)');
-    expect(manual).toHaveTextContent(
-      'Source: Editable Stage 2 report draft, version 1',
-    );
-    expect(server.mutations().at(-1)?.body).toEqual({
-      expectedRevision: 10,
-      verdict: 'to_clarify',
-      subject: 'Stage type',
-      left: { value: 'Stage 1', attachmentId: draft, location: 'page 1' },
-      right: {
-        value: 'Stage 2',
-        attachmentId: expect.any(String),
-        location: null,
-      },
-      note: null,
-    });
-    // The auditor may record it but not resolve it.
-    expect(within(manual).queryByRole('button')).toBeNull();
-    unmount();
-
-    acting = managerActor;
-    renderWorkspace(managerActor);
-    await openSeededCase('CERT-MANUAL');
-    const listed = within(region()).getByRole('listitem', {
-      name: /^Manual Discrepancy 1/u,
-    });
-    fireEvent.click(
-      within(listed).getByRole('button', { name: 'Resolve as corrected' }),
-    );
-    const correction = within(listed).getByRole('form', {
-      name: 'Close the manual Discrepancy as corrected',
-    });
-    change(
-      within(correction).getByLabelText('Reason'),
-      'The signed report states Stage 2.',
-    );
-    fireEvent.click(
-      within(correction).getByRole('button', { name: 'Record the correction' }),
-    );
-    expect(
-      await within(correction).findByText(
-        'Select the record version or Document Version that corrects it, and state the reason.',
-      ),
-    ).toBeVisible();
-    selectOptionByLabel(
-      within(correction).getByLabelText(
-        'Correcting record version or Document Version',
-      ),
-      'Signed Stage 2 report, version 1',
-    );
-    fireEvent.click(
-      within(correction).getByRole('button', { name: 'Record the correction' }),
-    );
-    await waitFor(() =>
-      expect(
-        within(region()).getByRole('listitem', {
-          name: /^Manual Discrepancy 1/u,
+  it.each(appInterfaces)(
+    'lets the auditor on the team record a manual Discrepancy and the programme manager close it as corrected in %s',
+    async (appInterface) => {
+      const auditorActor = certificationActor({
+        manager: false,
+        auditor: true,
+      });
+      const managerActor = certificationActor({ manager: true });
+      // One server; the member acting changes between the two sessions.
+      let acting = auditorActor;
+      const server = new FakeCertificationServer({ actor: () => acting });
+      const caseId = server.seedApprovedTeam({
+        orderReference: 'CERT-MANUAL',
+        leader: certificationIds.member,
+      });
+      const draft = server.attachAsColleague(
+        caseId,
+        server.addSource('Editable Stage 2 report draft'),
+        'other',
+      );
+      server.attachAsColleague(
+        caseId,
+        server.addSource('Signed Stage 2 report'),
+        'report',
+      );
+      server.install();
+      const { unmount } = renderWorkspace(auditorActor, appInterface);
+      await openSeededCase('CERT-MANUAL', appInterface);
+      fireEvent.click(
+        within(region()).getByRole('button', {
+          name: 'Record a manual Discrepancy',
         }),
-      ).toHaveTextContent(
-        'Closed as corrected; correction: Signed Stage 2 report, version 1',
-      ),
-    );
-  });
+      );
+      const form = within(region()).getByRole('form', {
+        name: 'Manual Discrepancy',
+      });
+      fireEvent.click(
+        within(form).getByRole('button', {
+          name: 'Record the manual Discrepancy',
+        }),
+      );
+      expect(
+        await within(form).findByText(/State the compared fields/u),
+      ).toBeVisible();
+      change(within(form).getByLabelText('Compared fields'), 'Stage type');
+      fireEvent.click(within(form).getByRole('radio', { name: 'To clarify' }));
+      const first = within(form).getByRole('group', {
+        name: 'First stated value',
+      });
+      change(within(first).getByLabelText('Stated value'), 'Stage 1');
+      selectOptionByLabel(
+        within(first).getByLabelText('Document Version'),
+        'Editable Stage 2 report draft, version 1',
+      );
+      change(
+        within(first).getByLabelText('Location, for example a page'),
+        'page 1',
+      );
+      const second = within(form).getByRole('group', {
+        name: 'Second stated value',
+      });
+      change(within(second).getByLabelText('Stated value'), 'Stage 2');
+      selectOptionByLabel(
+        within(second).getByLabelText('Document Version'),
+        'Signed Stage 2 report, version 1',
+      );
+      fireEvent.click(
+        within(form).getByRole('button', {
+          name: 'Record the manual Discrepancy',
+        }),
+      );
+      const manual = await within(region()).findByRole('listitem', {
+        name: /^Manual Discrepancy 1: Stage type/u,
+      });
+      if (appInterface === 'clarte') {
+        expect(
+          [...manual.querySelectorAll('mark')].map((item) => item.textContent),
+        ).toEqual(['Stage 1', 'Stage 2']);
+        expect(
+          within(manual).queryAllByRole('button', {
+            name: 'Open linked document',
+          }),
+        ).toHaveLength(0);
+      } else {
+        expect(manual).toHaveTextContent('Stage 1 (page 1)');
+        expect(manual).toHaveTextContent(
+          'Source: Editable Stage 2 report draft, version 1',
+        );
+      }
+      expect(server.mutations().at(-1)?.body).toEqual({
+        expectedRevision: 10,
+        verdict: 'to_clarify',
+        subject: 'Stage type',
+        left: { value: 'Stage 1', attachmentId: draft, location: 'page 1' },
+        right: {
+          value: 'Stage 2',
+          attachmentId: expect.any(String),
+          location: null,
+        },
+        note: null,
+      });
+      // The auditor may record it but not resolve it.
+      expect(
+        within(manual).queryByRole('button', { name: 'Resolve as corrected' }),
+      ).toBeNull();
+      if (appInterface !== 'clarte')
+        expect(within(manual).queryByRole('button')).toBeNull();
+      unmount();
+
+      acting = managerActor;
+      renderWorkspace(managerActor, appInterface);
+      await openSeededCase('CERT-MANUAL', appInterface);
+      const listed = within(region()).getByRole('listitem', {
+        name: /^Manual Discrepancy 1/u,
+      });
+      fireEvent.click(
+        within(listed).getByRole('button', { name: 'Resolve as corrected' }),
+      );
+      const correction = within(listed).getByRole('form', {
+        name: 'Close the manual Discrepancy as corrected',
+      });
+      change(
+        within(correction).getByLabelText('Reason'),
+        'The signed report states Stage 2.',
+      );
+      fireEvent.click(
+        within(correction).getByRole('button', {
+          name: 'Record the correction',
+        }),
+      );
+      expect(
+        await within(correction).findByText(
+          'Select the record version or Document Version that corrects it, and state the reason.',
+        ),
+      ).toBeVisible();
+      selectOptionByLabel(
+        within(correction).getByLabelText(
+          'Correcting record version or Document Version',
+        ),
+        'Signed Stage 2 report, version 1',
+      );
+      fireEvent.click(
+        within(correction).getByRole('button', {
+          name: 'Record the correction',
+        }),
+      );
+      await waitFor(() =>
+        expect(
+          within(region()).getByRole('listitem', {
+            name: /^Manual Discrepancy 1/u,
+          }),
+        ).toHaveTextContent(
+          'Closed as corrected; correction: Signed Stage 2 report, version 1',
+        ),
+      );
+    },
+  );
 
   it('retries an uncertain acceptance with the same key and waits for a reload when the Case changed', async () => {
     const { server, actor } = serve({ manager: true });

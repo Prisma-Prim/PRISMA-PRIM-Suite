@@ -55,6 +55,8 @@ To add or migrate a Settings section, change one row of `settingsSections`:
 
 Language and region and the console's home are Clarté-only screens from `useSettingsConsoleScreens`.
 
+The configuration sections of [#1547](https://github.com/Prisma-Prim/PRISMA-PRIM-Suite/issues/1547) live in `settings-config/`. Sales stages, Project templates (with the Mission Plans) and Procedure deadlines sit inside Requests, Projects and a Certification Case in the current interface; in Clarté they are sections App pushes only while the preference is `clarte`, with `content: null`, the same gates as their current place, `mountWhenSelected` and `retainAfterSelection`, and Projects drops its configuration there. Each screen reuses its owner's hook (`useSalesStageSettings`, `useServiceCatalogue`, `usePricingRules`, `useTariffVersions`, `useCompanyModel`, `useTemplateConfiguration`, `useDeadlineAdministration`), so both interfaces send the same commands.
+
 ## Missions and the mission space
 
 Missions and audits ([#1540](https://github.com/Prisma-Prim/PRISMA-PRIM-Suite/issues/1540)) is `missions/ClarteMissions.tsx`: the Project list, its creation panels and the mission space of the opened Project. It renders the Projects session the current interface renders too (`project/use-project-workspace.ts`), so the directory, registration drafts and commands, requested opens and their lifetimes keep one owner. The mission space header keeps the existing lifecycle, owner and next-action owners in side panels that stay mounted while closed.
@@ -85,12 +87,15 @@ The page shows one Case: its header, the steps on the left and one step at a tim
   covers: ['recommendation'],
   recorded: (detail) => detail.recommendation !== null,
   state: (states) => states.recommendation,
-  render: ({ registry, view, busy }) => registry.closing.render(busy, 'recommendation'),
+  render: ({ registry, busy }) => (
+    <ClarteClosing registry={registry} busy={busy} step="recommendation" />
+  ),
 },
 ```
 
 - `covers` marks the step current when the Case's next step is one of them; earlier steps are done and later ones upcoming. On a closed Case, `recorded` marks a step done or never reached.
-- `render` draws the step's body under the page's step heading, or returns `null` while the step waits for earlier ones. The steps up to Stage 2 are Clarté's; from the nonconformity follow-up on, and in `caseRegisters` except the timeline, `render` still shows the current interface's sections of that step, so nothing becomes unreachable. #1539 replaces only those `render` functions and the registers'; it adds no step.
+- `render` draws the step's body under the page's step heading, or returns `null` while the step waits for earlier ones. Findings and closing steps share their commands and drafts with the current interface.
+- `caseRegisters` gives the document archive, exchanges, deadlines, re-verification items, dossier consistency and timeline their own views. The mission space supplies the Project's source list and exact PDF selection to the document archive.
 
 ## Render App in Clarté in a test
 
@@ -141,7 +146,7 @@ The page shows the header, the seven-stage thread, the Next step card and the se
 
 Optional props make an owner fit a stage without changing the current interface: `onChanged`, called after each confirmed command so the page rereads the deal; `besideVersion`, which lays a decision out beside the exact version it decides (the estimate figures and profitability gauge beside the Director's decision; the Offer's exact representation, then its decision, simulated records and checks, then its facts); and `openLatest`, which opens the latest estimate version first. When the current stage awaits a decision the actor may take, `pending-decision.ts` gives the Next step card a command that leads to that stage. `deals/commercial-stages.css` tones them with the tokens under the stage's own class. `deals/commercial-stages.test-fixture.ts` is the fictional API of `App.clarte-deal-offer.test.tsx` and the `clarte-deal-offer` journey.
 
-The Contract and Delivery stages (#1535) plug in the same way: a panel per stage replacing its entry in `dealStagePanels`, `ContractPanel` and its Contract PDF given an `onChanged` that calls `context.onDealChanged()`, and `contract_version: 'contract'` in `requestedVersionStages`.
+The Contract and Delivery entries (#1535) share `deals/AgreementStage.tsx`. It retains one `ContractPanel` owner across stage changes, showing the exact document beside the internal decision in Contract and the Project commands in Delivery. Validated receipts reread the deal through `context.onDealChanged()`. Contract Activity Log links open the exact version in Contract. The Linked Contracts view of a Project opens the linked agreement in that stage.
 
 The Request stage embeds Commercial Intake's own detail through `CommercialIntakeWorkspace`'s `requestStage` presentation, so drafts, retries and receipts stay the existing ones. `src/test/deal-responses.ts` builds the deal reads from a Request fixture, and `src/test/deal-interface.tsx` holds the steps of Request App tests that differ between the two interfaces.
 

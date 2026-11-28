@@ -52,11 +52,13 @@ import {
 } from './project/ProjectTemplateConfiguration';
 import { useAppCopy } from './app.copy';
 import {
+  OFFER_MODEL,
   OfferModelWorkspace,
   offerModelAuthority,
 } from './offer-model/offer-model.kind';
 import { useOfferModelCopy } from './offer-model/offer-model.copy';
 import {
+  CONTRACT_MODEL,
   ContractModelWorkspace,
   contractModelAuthority,
 } from './contract-model/contract-model.kind';
@@ -117,7 +119,11 @@ import type { RecentChangesProps } from './operational-home/RecentChanges';
 import type { CompanySummaryKind } from './operational-home/operational-home-response';
 import { useProductionShellContext } from './production-shell/useProductionShellContext';
 import { ClarteFrame } from './clarte/ClarteFrame';
-import { ClarteDeals } from './clarte/deals/ClarteDeals';
+import {
+  ClarteDeals,
+  type RequestedDealRequest,
+} from './clarte/deals/ClarteDeals';
+import type { LinkedContractTarget } from './contract/contract-projects-response';
 import { ClarteToday } from './clarte/today/ClarteToday';
 import { offersDirectContract } from './clarte/today/TodayQuickActions';
 import {
@@ -140,6 +146,13 @@ import { ClarteCompanies } from './clarte/settings/ClarteCompanies';
 import { ClarteInvitations } from './clarte/settings/ClarteInvitations';
 import { ClarteTeamAccess } from './clarte/settings/ClarteTeamAccess';
 import { useSettingsConsoleScreens } from './clarte/settings/settings-screens';
+import { ClarteCompanyModel } from './clarte/settings-config/ClarteCompanyModel';
+import { ClartePricing } from './clarte/settings-config/ClartePricing';
+import { ClarteProcedureDeadlines } from './clarte/settings-config/ClarteProcedureDeadlines';
+import { ClarteProjectTemplates } from './clarte/settings-config/ClarteProjectTemplates';
+import { ClarteSalesStages } from './clarte/settings-config/ClarteSalesStages';
+import { ClarteServiceCatalogue } from './clarte/settings-config/ClarteServiceCatalogue';
+import { useSettingsConfigCopy } from './clarte/settings-config/settings-config.copy';
 
 /** The Clarté access state shown for each access status before the frame. */
 const clarteAccessStates = {
@@ -162,6 +175,7 @@ export function App({ identity }: { identity: BrowserIdentity }) {
   // Presentation only: both interfaces receive the same composition.
   const { preference: interfacePreference } = useInterfacePreference();
   const settingsScreens = useSettingsConsoleScreens();
+  const settingsConfigCopy = useSettingsConfigCopy();
   const invoiceCopy = useInvoiceRecordCopy();
   const modelCopy = useOfferModelCopy();
   const contractModelCopy = useContractModelCopy();
@@ -194,15 +208,12 @@ export function App({ identity }: { identity: BrowserIdentity }) {
     clientDossierId: string;
     requestId: number;
   }>();
-  const [requestedRequest, setRequestedRequest] = useState<{
-    requestsMount: string;
-    clientRequestId: string;
-    /** The exact version to select in the Request detail, if any. */
-    version?: RequestedVersion;
-    focusTarget?: 'request-detail';
-    sourceSignal?: AbortSignal;
-    requestId: number;
-  }>();
+  const [requestedRequest, setRequestedRequest] = useState<
+    RequestedDealRequest & {
+      requestsMount: string;
+      focusTarget?: 'request-detail';
+    }
+  >();
   const [requestedDocument, setRequestedDocument] = useState<
     RequestedDocument & {
       documentsContext: string;
@@ -248,7 +259,7 @@ export function App({ identity }: { identity: BrowserIdentity }) {
   const documentRequests = useRef(0);
   const sourceNavigationProtected = useRef(false);
   const protectedSection = useRef<
-    'documents' | 'payments' | 'payment-proofs' | 'overview'
+    'documents' | 'payments' | 'payment-proofs' | 'overview' | 'projects'
   >('documents');
   const [paymentProtection, setPaymentProtection] = useState<{
     scope: string;
@@ -271,6 +282,10 @@ export function App({ identity }: { identity: BrowserIdentity }) {
       generation: sourceIdentity.current.generation + 1,
     };
   const [sourceProtection, setSourceProtection] = useState<{
+    scope: string;
+    active: boolean;
+  }>();
+  const [analysisProtection, setAnalysisProtection] = useState<{
     scope: string;
     active: boolean;
   }>();
@@ -365,8 +380,15 @@ export function App({ identity }: { identity: BrowserIdentity }) {
   const overviewProtected =
     overviewProtection?.scope === protectedSourceScope &&
     overviewProtection.active;
+  const analysisProtected =
+    analysisProtection?.scope === protectedSourceScope &&
+    analysisProtection.active;
   const navigationProtected =
-    sourceProtected || paymentProtected || proofProtected || overviewProtected;
+    sourceProtected ||
+    paymentProtected ||
+    proofProtected ||
+    overviewProtected ||
+    analysisProtected;
   sourceNavigationProtected.current = navigationProtected;
   protectedSection.current = paymentProtected
     ? 'payments'
@@ -374,7 +396,20 @@ export function App({ identity }: { identity: BrowserIdentity }) {
       ? 'payment-proofs'
       : overviewProtected
         ? 'overview'
-        : 'documents';
+        : analysisProtected
+          ? 'projects'
+          : 'documents';
+  const reportProtectedAnalysis = useCallback(
+    (active: boolean) =>
+      setAnalysisProtection((current) => {
+        if (sourceScope.current !== protectedSourceScope) return current;
+        return current?.scope === protectedSourceScope &&
+          current.active === active
+          ? current
+          : { scope: protectedSourceScope, active };
+      }),
+    [protectedSourceScope],
+  );
   const reportProtectedPayment = useCallback(
     (active: boolean) =>
       setPaymentProtection((current) => {
@@ -665,7 +700,7 @@ export function App({ identity }: { identity: BrowserIdentity }) {
   const openRequest = canAccessCommercial
     ? (
         clientRequestId: string,
-        version?: RequestedVersion,
+        selection?: RequestedVersion | LinkedContractTarget,
         navigation?: {
           focusTarget: 'request-detail';
           sourceSignal: AbortSignal;
@@ -674,7 +709,9 @@ export function App({ identity }: { identity: BrowserIdentity }) {
         setRequestedRequest((current) => ({
           requestsMount,
           clientRequestId,
-          version,
+          ...(selection && !('type' in selection)
+            ? { agreement: selection }
+            : { version: selection }),
           focusTarget: navigation?.focusTarget,
           sourceSignal: navigation?.sourceSignal,
           requestId: (current?.requestId ?? 0) + 1,
@@ -1123,49 +1160,55 @@ export function App({ identity }: { identity: BrowserIdentity }) {
         />
       ),
     });
-  if (canAccessCatalogue && access.actor.activeCompany)
+  if (canAccessCatalogue && access.actor.activeCompany) {
+    const catalogueKey = `service-catalogue:${access.sessionGeneration}:${access.actor.activeCompany.id}:${JSON.stringify(grantOf(access.actor.activeCompany, 'company_service_catalogue') ?? null)}`;
+    const catalogue = {
+      actor: access.actor,
+      identity,
+      onCompanyContextRejected: rejectCompanyContext,
+      onActorRevalidated: acceptRevalidatedActor,
+      onWorkspaceAccessRejected: rejectWorkspaceAccess,
+    };
     sections.push({
       id: 'catalogue',
       ...prismeCopy.sections.catalogue,
-      content: (
-        <ServiceCatalogueWorkspace
-          key={`service-catalogue:${access.sessionGeneration}:${access.actor.activeCompany.id}:${JSON.stringify(grantOf(access.actor.activeCompany, 'company_service_catalogue') ?? null)}`}
-          actor={access.actor}
-          identity={identity}
-          onCompanyContextRejected={rejectCompanyContext}
-          onActorRevalidated={acceptRevalidatedActor}
-          onWorkspaceAccessRejected={rejectWorkspaceAccess}
-        />
+      content: <ServiceCatalogueWorkspace key={catalogueKey} {...catalogue} />,
+      clarteContent: (
+        <ClarteServiceCatalogue key={catalogueKey} {...catalogue} />
       ),
     });
+  }
   // Any change of session, membership, Company, captured assignment or
   // permission of either bundle remounts both pricing panels, clearing drafts
   // and dropping late replies.
-  if (canReadPricingConfiguration && access.actor.activeCompany)
+  if (canReadPricingConfiguration && access.actor.activeCompany) {
+    const pricingKey = `pricing-configuration:${access.sessionGeneration}:${access.actor.workspaceMembershipId}:${access.actor.activeCompany.id}:${JSON.stringify([grantOf(access.actor.activeCompany, 'company_pricing_configuration') ?? null, grantOf(access.actor.activeCompany, 'company_pricing_user') ?? null])}`;
+    const pricing = {
+      actor: access.actor,
+      identity,
+      onCompanyContextRejected: rejectCompanyContext,
+      onActorRevalidated: acceptRevalidatedActor,
+      onWorkspaceAccessRejected: rejectWorkspaceAccess,
+    };
     sections.push({
       id: 'pricing',
       ...prismeCopy.sections.pricing,
       content: (
-        <Fragment
-          key={`pricing-configuration:${access.sessionGeneration}:${access.actor.workspaceMembershipId}:${access.actor.activeCompany.id}:${JSON.stringify([grantOf(access.actor.activeCompany, 'company_pricing_configuration') ?? null, grantOf(access.actor.activeCompany, 'company_pricing_user') ?? null])}`}
-        >
-          <PricingConfigurationWorkspace
-            actor={access.actor}
-            identity={identity}
-            onCompanyContextRejected={rejectCompanyContext}
-            onActorRevalidated={acceptRevalidatedActor}
-            onWorkspaceAccessRejected={rejectWorkspaceAccess}
-          />
-          <TariffVersionPanel
-            actor={access.actor}
-            identity={identity}
-            onCompanyContextRejected={rejectCompanyContext}
-            onActorRevalidated={acceptRevalidatedActor}
-            onWorkspaceAccessRejected={rejectWorkspaceAccess}
-          />
+        <Fragment key={pricingKey}>
+          <PricingConfigurationWorkspace {...pricing} />
+          <TariffVersionPanel {...pricing} />
         </Fragment>
       ),
+      clarteContent: <ClartePricing key={pricingKey} {...pricing} />,
     });
+  }
+  const companyModel = {
+    actor: access.actor,
+    identity,
+    onActorRevalidated: acceptRevalidatedActor,
+    onCompanyContextRejected: rejectCompanyContext,
+    onWorkspaceAccessRejected: rejectWorkspaceAccess,
+  };
   if (offerModelAuthority(access.actor))
     sections.push({
       id: 'offer-models',
@@ -1174,11 +1217,14 @@ export function App({ identity }: { identity: BrowserIdentity }) {
       content: (
         <OfferModelWorkspace
           key={`offer-model:${access.sessionGeneration}`}
-          actor={access.actor}
-          identity={identity}
-          onActorRevalidated={acceptRevalidatedActor}
-          onCompanyContextRejected={rejectCompanyContext}
-          onWorkspaceAccessRejected={rejectWorkspaceAccess}
+          {...companyModel}
+        />
+      ),
+      clarteContent: (
+        <ClarteCompanyModel
+          key={`offer-model:${access.sessionGeneration}`}
+          kind={OFFER_MODEL}
+          {...companyModel}
         />
       ),
     });
@@ -1190,6 +1236,57 @@ export function App({ identity }: { identity: BrowserIdentity }) {
       content: (
         <ContractModelWorkspace
           key={`contract-model:${access.sessionGeneration}`}
+          {...companyModel}
+        />
+      ),
+      clarteContent: (
+        <ClarteCompanyModel
+          key={`contract-model:${access.sessionGeneration}`}
+          kind={CONTRACT_MODEL}
+          {...companyModel}
+        />
+      ),
+    });
+  // Clarté gathers configuration the current interface keeps inside
+  // Requests and Certification Cases into Settings sections, with the same
+  // gates (#1547).
+  if (
+    interfacePreference === 'clarte' &&
+    canAccessCommercial &&
+    access.actor.activeCompany
+  )
+    sections.push({
+      id: 'sales-stages',
+      label: settingsConfigCopy.salesStagesLabel,
+      description: settingsConfigCopy.salesStagesDescription,
+      content: null,
+      clarteContent: (
+        <ClarteSalesStages
+          key={`sales-stages:${requestsMount}`}
+          actor={access.actor}
+          identity={identity}
+          onActivityRecorded={refreshActivityLog}
+          onActorRevalidated={acceptRevalidatedActor}
+          onCompanyContextRejected={rejectCompanyContext}
+          onWorkspaceAccessRejected={rejectWorkspaceAccess}
+        />
+      ),
+      mountWhenSelected: true,
+      retainAfterSelection: true,
+    });
+  if (
+    interfacePreference === 'clarte' &&
+    access.actor.activeCompany &&
+    access.actor.workspacePermissions.includes('company.assignment.manage')
+  )
+    sections.push({
+      id: 'procedure-deadlines',
+      label: settingsConfigCopy.deadlinesLabel,
+      description: settingsConfigCopy.deadlinesDescription,
+      content: null,
+      clarteContent: (
+        <ClarteProcedureDeadlines
+          key={`procedure-deadlines:${access.sessionGeneration}:${access.actor.activeCompany.id}`}
           actor={access.actor}
           identity={identity}
           onActorRevalidated={acceptRevalidatedActor}
@@ -1197,6 +1294,8 @@ export function App({ identity }: { identity: BrowserIdentity }) {
           onWorkspaceAccessRejected={rejectWorkspaceAccess}
         />
       ),
+      mountWhenSelected: true,
+      retainAfterSelection: true,
     });
   if (access.actor.activeCompany && canAccessClients) {
     const documentsKey = `documents:${access.sessionGeneration}:${access.actor.activeCompany.id}`;
@@ -1349,10 +1448,14 @@ export function App({ identity }: { identity: BrowserIdentity }) {
       clarteContent: <ClarteClients key={clientsKey} {...clients} />,
     });
   }
+  // Clarté shows Mission Plans and Project templates in Settings (#1547);
+  // the current interface keeps them below the Projects.
+  const configurationInSettings = interfacePreference === 'clarte';
+  const configuresProjects =
+    canReadProjectTemplateCatalogue(access.actor) ||
+    missionPlanAuthority(access.actor, 'configure') !== null;
   if (
-    (canAccessProjects ||
-      canReadProjectTemplateCatalogue(access.actor) ||
-      missionPlanAuthority(access.actor, 'configure')) &&
+    (canAccessProjects || (configuresProjects && !configurationInSettings)) &&
     access.actor.activeCompany
   ) {
     const projectsKey = `project:${access.sessionGeneration}:${clientAuthorityGeneration}:${companySelectionGeneration}:${access.actor.activeCompany.id}`;
@@ -1421,19 +1524,49 @@ export function App({ identity }: { identity: BrowserIdentity }) {
           {projectConfiguration}
         </>
       ),
-      // Template and Mission Plan configuration stays reachable under the
-      // Project list until its Settings sections (#1547) take it over.
-      clarteContent: canAccessProjects ? (
+      // Clarté shows Template and Mission Plan configuration in Settings
+      // (#1547), so its Projects section exists only with Project access.
+      clarteContent: (
         <ClarteMissions
           key={projectsKey}
           {...projects}
-          configuration={projectConfiguration}
+          onOpenLinkedContract={
+            openRequest &&
+            ((target) => openRequest(target.clientRequestId, target))
+          }
+          analysisWriteHeld={analysisProtected}
+          onAnalysisWriteHold={reportProtectedAnalysis}
         />
-      ) : (
-        projectConfiguration
       ),
     });
   }
+  if (
+    configurationInSettings &&
+    configuresProjects &&
+    access.actor.activeCompany
+  )
+    sections.push({
+      id: 'project-templates',
+      label: settingsConfigCopy.projectTemplatesLabel,
+      description: settingsConfigCopy.projectTemplatesDescription,
+      content: null,
+      clarteContent: (
+        <ClarteProjectTemplates
+          key={`project-templates:${access.sessionGeneration}`}
+          actor={access.actor}
+          identity={identity}
+          onCatalogueChanged={() =>
+            setTemplateCatalogueRevision((value) => value + 1)
+          }
+          onActivityRecorded={refreshActivityLog}
+          onActorRevalidated={acceptRevalidatedActor}
+          onCompanyContextRejected={rejectCompanyContext}
+          onWorkspaceAccessRejected={rejectWorkspaceAccess}
+        />
+      ),
+      mountWhenSelected: true,
+      retainAfterSelection: true,
+    });
   if (canReadTasks(access.actor))
     sections.push({
       id: 'my-tasks',

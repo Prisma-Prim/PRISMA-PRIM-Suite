@@ -1,4 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import type { BrowserIdentity } from '../access-composition';
 import { createAuthenticatedApiClient } from '../api/authenticated-api-client';
 import { useRequestLifetime } from '../api/use-actor-requests';
@@ -36,6 +42,8 @@ export function ContractRepresentationViewer({
   versionState,
   kind,
   preparation = false,
+  autoOpen = false,
+  review,
   reject,
 }: {
   identity: BrowserIdentity;
@@ -47,6 +55,8 @@ export function ContractRepresentationViewer({
   versionState: ContractVersionState;
   kind: ContractView['kind'];
   preparation?: boolean;
+  autoOpen?: boolean;
+  review?: { checks: ReactNode; decision: ReactNode };
   reject: ContractRejection;
 }) {
   const copy = useContractCopy();
@@ -73,7 +83,7 @@ export function ContractRepresentationViewer({
     callbacks.current = { reject };
   });
   useEffect(() => {
-    if (requestNumber === 0) return;
+    if (!autoOpen && requestNumber === 0) return;
     const request = reads.beginLatest();
     if (!request) return;
     const { signal } = request;
@@ -116,6 +126,7 @@ export function ContractRepresentationViewer({
     return request.retire;
   }, [
     requestNumber,
+    autoOpen,
     identity,
     companyId,
     opportunityId,
@@ -125,7 +136,7 @@ export function ContractRepresentationViewer({
     preparation,
     reads,
   ]);
-  return (
+  const document = (
     <section className="contract-representation" aria-label={copy('document')}>
       <button
         type="button"
@@ -163,6 +174,16 @@ export function ContractRepresentationViewer({
         </>
       )}
     </section>
+  );
+  if (!review) return document;
+  return (
+    <div className="clarte-contract-review">
+      {document}
+      <div className="clarte-contract-review-actions">
+        {review.checks}
+        <fieldset disabled={view.kind !== 'ready'}>{review.decision}</fieldset>
+      </div>
+    </div>
   );
 }
 const BINDINGS = {

@@ -8,6 +8,13 @@ import {
 const focusable =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
+/** The focusable controls a person can reach: none inside a hidden part, such as an inactive tab. */
+function reachable(container: HTMLElement | null): HTMLElement[] {
+  return Array.from(
+    container?.querySelectorAll<HTMLElement>(focusable) ?? [],
+  ).filter((element) => !element.closest('[hidden]'));
+}
+
 /**
  * Modal focus for a Clarté dialog or side panel: focus moves inside on open,
  * Tab stays inside, Escape dismisses without reaching the frame's menus, and
@@ -31,7 +38,7 @@ export function useModalFocus({
     if (!active) return;
     const opener = document.activeElement;
     const root = container.current;
-    const first = root?.querySelector<HTMLElement>(focusable);
+    const [first] = reachable(root);
     (initialFocus?.current ?? first ?? root)?.focus();
     return () => {
       if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
@@ -45,9 +52,7 @@ export function useModalFocus({
       return;
     }
     if (event.key !== 'Tab') return;
-    const items = Array.from(
-      container.current?.querySelectorAll<HTMLElement>(focusable) ?? [],
-    );
+    const items = reachable(container.current);
     const first = items[0];
     const last = items[items.length - 1];
     if (!first || !last) {
