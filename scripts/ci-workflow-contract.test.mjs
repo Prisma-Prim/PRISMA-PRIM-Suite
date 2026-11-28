@@ -614,7 +614,7 @@ test('every test family, host build and production packaging remains uncondition
     [
       'acceptance',
       'Test acceptance',
-      'pnpm --filter @prisma-prim/web test:browser:acceptance --shard=${{ matrix.shard }}/2',
+      'pnpm --filter @prisma-prim/web test:browser:acceptance --shard=${{ matrix.shard }}/3',
     ],
     ['build', 'Build', 'pnpm build'],
     [
@@ -672,7 +672,7 @@ test('sharded families cover every shard and the complete API suite', async () =
   // Acceptance shards never cancel each other: shard 1 owns the probe.
   assert.match(
     jobs.acceptance,
-    /^ {4}strategy:\n(?: {6}#[^\n]*\n)* {6}fail-fast: false\n {6}matrix:\n {8}shard: \[1, 2\]$/m,
+    /^ {4}strategy:\n(?: {6}#[^\n]*\n)* {6}fail-fast: false\n {6}matrix:\n {8}shard: \[1, 2, 3\]$/m,
   );
   for (const job of ['api', 'browser'])
     assert.doesNotMatch(jobs[job], /fail-fast: false|max-parallel/);
