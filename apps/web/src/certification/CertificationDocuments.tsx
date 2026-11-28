@@ -311,6 +311,22 @@ export function useCertificationDocuments({
     }
   }
 
+  function downloadMessage() {
+    if (download.status === 'idle' || download.rights !== documentRights)
+      return null;
+    switch (download.status) {
+      case 'pending':
+        return <p role="status">{copy('documentDownloading')}</p>;
+      case 'failed':
+        return <p role="alert">{copy('documentDownloadFailed')}</p>;
+      case 'denied':
+        return <p role="alert">{copy('documentsDenied')}</p>;
+      case 'unavailable':
+        return <p role="alert">{copy('documentDownloadUnavailable')}</p>;
+    }
+    return unexpected(download);
+  }
+
   /** The exact attachments open through the register's download, if allowed. */
   function registerDownload(
     view: CaseView,
@@ -386,22 +402,6 @@ export function useCertificationDocuments({
           caseId: current.id,
         }),
       );
-    }
-
-    function downloadMessage() {
-      if (download.status === 'idle' || download.rights !== documentRights)
-        return null;
-      switch (download.status) {
-        case 'pending':
-          return <p role="status">{copy('documentDownloading')}</p>;
-        case 'failed':
-          return <p role="alert">{copy('documentDownloadFailed')}</p>;
-        case 'denied':
-          return <p role="alert">{copy('documentsDenied')}</p>;
-        case 'unavailable':
-          return <p role="alert">{copy('documentDownloadUnavailable')}</p>;
-      }
-      return unexpected(download);
     }
 
     /** The attach form, or the plain-language reason it is unavailable. */
@@ -504,6 +504,7 @@ export function useCertificationDocuments({
     renderRegister,
     registerPdfDownload,
     registerDownload,
+    downloadFeedback: downloadMessage,
     reset: () => {
       resetAttachDraft();
       setAttachFeedback(IDLE);

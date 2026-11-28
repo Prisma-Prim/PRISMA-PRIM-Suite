@@ -70,11 +70,15 @@ function readsTemplatePlan(actor: ProjectWorkspaceProps['actor']) {
  */
 export function ClarteMissions({
   configuration,
+  analysisWriteHeld,
+  onAnalysisWriteHold,
   ...props
 }: ProjectWorkspaceProps &
   Readonly<{
     /** Template and Mission Plan configuration, shown under the list. */
     configuration?: ReactNode;
+    analysisWriteHeld?: boolean;
+    onAnalysisWriteHold?: (held: boolean) => void;
   }>) {
   const { actor, identity, onActivityRecorded } = props;
   const clientIdentityRevision = props.clientIdentityRevision ?? 0;
@@ -109,6 +113,8 @@ export function ClarteMissions({
         onActivityRecorded,
         onOpenDocument: props.onOpenDocument,
         onOpenContract: props.onOpenContract,
+        onAnalysisWriteHold,
+        openDossierAnalysis: () => session.setDetailPanel('dossier-analysis'),
         onActorRevalidated: props.onActorRevalidated,
         onCompanyContextRejected: props.onCompanyContextRejected,
         onWorkspaceAccessRejected: props.onWorkspaceAccessRejected,
@@ -187,6 +193,7 @@ export function ClarteMissions({
         <ClarteMissionSpace
           key={selected.project.id}
           hidden={listOver}
+          analysisWriteHeld={analysisWriteHeld}
           props={props}
           session={session}
           selected={selected}

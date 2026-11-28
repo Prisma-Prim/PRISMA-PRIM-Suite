@@ -45,6 +45,8 @@ export type MissionTabContext = Readonly<{
   onActivityRecorded?: () => void | Promise<void>;
   onOpenDocument?: (documentId: string) => void;
   onOpenContract?: (clientRequestId: string) => void;
+  onAnalysisWriteHold?: (held: boolean) => void;
+  openDossierAnalysis: () => void;
   onActorRevalidated?: (actor: ActorContext) => void | Promise<void>;
   onCompanyContextRejected?: (companyId: string) => void;
   onWorkspaceAccessRejected?: () => void | Promise<void>;
@@ -192,6 +194,11 @@ export const missionTabs = [
         identity={context.identity}
         projectId={context.project.id}
         projectTitle={context.project.title}
+        onOpenDossierAnalysis={
+          dossierAnalysisAuthority(context.actor)
+            ? context.openDossierAnalysis
+            : undefined
+        }
         {...recovery(context)}
       />
     ),
@@ -208,6 +215,8 @@ export const missionTabs = [
     available: (context) => Boolean(dossierAnalysisAuthority(context.actor)),
     render: (context) => (
       <DossierAnalysisWorkspace
+        presentation="clarte"
+        onWriteHold={context.onAnalysisWriteHold}
         actor={context.actor}
         identity={context.identity}
         projectId={context.project.id}

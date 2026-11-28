@@ -1,4 +1,6 @@
 import { useCallback, useLayoutEffect, useState, type FormEvent } from 'react';
+import type { BrowserIdentity } from '../access-composition';
+import { dossierAnalysisAuthority } from '../dossier-analysis/analysis-access';
 import { conflictCode } from '../api/authenticated-api-client';
 import {
   useScopedOperation,
@@ -16,6 +18,7 @@ import {
   type ResolutionDraft,
 } from './certification-consistency';
 import { useConsistencyCopy } from './certification-consistency.copy';
+import type { RegisterDownload } from './CertificationDocumentViews';
 import { ConsistencyRegion, ruleLabel } from './CertificationConsistency';
 import {
   deadlinesFromDraft,
@@ -61,6 +64,7 @@ interface DossierContext extends Omit<
   'copy'
 > {
   scope: string;
+  identity: BrowserIdentity;
   query: CertificationQuery;
   updateCase: (update: (current: CaseDetail) => CaseDetail) => void;
   reload: (caseId: string) => void;
@@ -69,6 +73,7 @@ interface DossierContext extends Omit<
 /** Owns dossier consistency, exchanges and procedure-deadline editing for the workspace. */
 export function useCertificationDossier({
   scope,
+  identity,
   view,
   actor,
   authority,
@@ -194,6 +199,7 @@ export function useCertificationDossier({
   function render(
     busy: boolean,
     part: 'consistency' | 'exchanges' | 'all' = 'all',
+    verification?: { download: RegisterDownload | undefined },
   ) {
     if (!view) return null;
     const caseView = view;
@@ -296,6 +302,23 @@ export function useCertificationDossier({
       };
       return (
         <ConsistencyRegion
+          verification={
+            verification && {
+              ...verification,
+              reader:
+                actor.activeCompany && dossierAnalysisAuthority(actor)
+                  ? {
+                      identity,
+                      companyId: actor.activeCompany.id,
+                      projectId: view.caseDetail.projectId,
+                      scope: JSON.stringify([
+                        scope,
+                        actor.activeCompany.grants,
+                      ]),
+                    }
+                  : undefined,
+            }
+          }
           prefix={prefix}
           detail={view.caseDetail}
           register={view.register}

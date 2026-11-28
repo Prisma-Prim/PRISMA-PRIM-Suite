@@ -67,6 +67,7 @@ export interface CertificationWorkspaceProps {
   projectId: string;
   /** The Project's title, which the Clarté Case page names in its header. */
   projectTitle?: string;
+  onOpenDossierAnalysis?: () => void;
   onActorRevalidated?: (actor: ActorContext) => void | Promise<void>;
   onCompanyContextRejected?: (companyId: string) => void;
   onWorkspaceAccessRejected?: () => void | Promise<void>;
@@ -194,6 +195,7 @@ export function useCertificationRegistry(
   });
   const dossier = useCertificationDossier({
     scope: props.scope,
+    identity,
     view: caseView,
     actor,
     authority,
@@ -671,6 +673,7 @@ export function useCertificationRegistry(
 
   return {
     authority,
+    openDossierAnalysis: props.onOpenDossierAnalysis,
     copy,
     prefix,
     /** The Case heading, focused when the Case opened from its list entry. */

@@ -19,5 +19,6 @@ it('has every Clarté frame and component text in the four interface languages',
     'settings/settings-console.copy.ts#settingsConsoleMessages',
     'tasks/clarte-tasks.copy.ts#clarteTasksMessages',
     'today/clarte-today.copy.ts#clarteTodayMessages',
+    'verification/verification.copy.ts#verificationMessages',
   ]);
 });

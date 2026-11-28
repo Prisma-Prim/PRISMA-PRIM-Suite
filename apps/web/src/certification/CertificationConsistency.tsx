@@ -34,6 +34,15 @@ import type {
   CaseTimeline,
   DocumentRegister,
 } from './certification-response';
+import type { RegisterDownload } from './CertificationDocumentViews';
+import { ClarteCard } from '../clarte/components/ClarteCard';
+import { ClarteDiscrepancies } from '../clarte/verification/ClarteDiscrepancies';
+import {
+  ClarteDiscrepancySources,
+  type ComparedSource,
+  type DiscrepancyEvidenceReader,
+} from '../clarte/verification/ClarteDiscrepancySources';
+import { useVerificationCopy } from '../clarte/verification/verification.copy';
 
 /** One command form of the region: its draft, feedback and description. */
 type FormState<Draft> = {
@@ -45,6 +54,10 @@ type FormState<Draft> = {
 };
 
 export interface ConsistencyRegionProps {
+  verification?: {
+    download: RegisterDownload | undefined;
+    reader?: DiscrepancyEvidenceReader;
+  };
   prefix: string;
   detail: CaseDetail;
   register: DocumentRegister;
@@ -68,6 +81,7 @@ export interface ConsistencyRegionProps {
  */
 export function ConsistencyRegion(props: ConsistencyRegionProps) {
   const t = useConsistencyCopy();
+  const verificationCopy = useVerificationCopy();
   const { formatDateTime, formatNumber } = useInterfaceLocale();
   const { detail } = props;
   const consistency = detail.consistency;
@@ -234,6 +248,44 @@ export function ConsistencyRegion(props: ConsistencyRegionProps) {
     );
   }
 
+  function comparedSource(
+    entry: DiscrepancySide,
+    manual: boolean,
+  ): ComparedSource {
+    const reference = entry.source?.attachment;
+    const attachment =
+      reference &&
+      props.register.items.find(
+        (item) =>
+          item.id === reference.attachmentId &&
+          item.documentId === reference.documentId &&
+          item.versionId === reference.versionId,
+      );
+    const download = props.verification?.download;
+    return {
+      title: entry.source
+        ? source(entry.source)
+        : verificationCopy('recordedValue'),
+      value: value(entry.value),
+      detail: entry.detail,
+      document: reference
+        ? {
+            documentId: reference.documentId,
+            versionId: reference.versionId,
+            locator: manual ? (entry.detail ?? undefined) : undefined,
+          }
+        : undefined,
+      original:
+        download && attachment
+          ? {
+              label: verificationCopy('openDocument'),
+              open: () => download.onDownload(attachment),
+              disabled: download.disabled || download.pendingId !== undefined,
+            }
+          : undefined,
+    };
+  }
+
   function resolutionView(entry: DiscrepancyResolution) {
     let line: string;
     switch (entry.via) {
@@ -301,11 +353,8 @@ export function ConsistencyRegion(props: ConsistencyRegionProps) {
       props.roles.manager ||
       props.roles.independentApprover ||
       props.roles.auditorOnTeam;
-    return (
-      <li
-        key={`${entry.id}-${String(entry.openedRevision)}`}
-        aria-labelledby={headingId}
-      >
+    const question = (
+      <>
         <p id={headingId} className="certification-discrepancy-heading">
           <strong>{heading}</strong> <VerdictLabel verdict={entry.verdict} />
         </p>
@@ -316,8 +365,8 @@ export function ConsistencyRegion(props: ConsistencyRegionProps) {
               <dd>{subject(entry.subject)}</dd>
             </div>
           )}
-          {sideView('firstValue', entry.left)}
-          {sideView('secondValue', entry.right)}
+          {!props.verification && sideView('firstValue', entry.left)}
+          {!props.verification && sideView('secondValue', entry.right)}
           {entry.origin === 'manual' && entry.note !== null && (
             <div>
               <dt>{t('note')}</dt>
@@ -325,6 +374,9 @@ export function ConsistencyRegion(props: ConsistencyRegionProps) {
             </div>
           )}
         </dl>
+        {props.verification && entry.status === 'open' && (
+          <p>{verificationCopy('question')}</p>
+        )}
         <p>
           {entry.opened
             ? formatMessage(t('openedSince'), {
@@ -413,6 +465,27 @@ export function ConsistencyRegion(props: ConsistencyRegionProps) {
             )}
             {editing !== null && resolutionForm(editing)}
           </>
+        )}
+      </>
+    );
+    return (
+      <li
+        key={`${entry.id}-${String(entry.openedRevision)}`}
+        aria-labelledby={headingId}
+      >
+        {props.verification ? (
+          <div className="clarte-discrepancy-sheet">
+            <ClarteDiscrepancySources
+              reader={props.verification.reader}
+              sides={[
+                comparedSource(entry.left, entry.origin === 'manual'),
+                comparedSource(entry.right, entry.origin === 'manual'),
+              ]}
+            />
+            <ClarteCard>{question}</ClarteCard>
+          </div>
+        ) : (
+          question
         )}
       </li>
     );
@@ -705,13 +778,22 @@ export function ConsistencyRegion(props: ConsistencyRegionProps) {
       ) : (
         consistency.open.length === 0 && <p>{t('noneOpen')}</p>
       )}
-      {consistency.open.length > 0 && (
-        <>
-          <h6>{t('openTitle')}</h6>
-          <ol className="certification-discrepancies">
-            {consistency.open.map(item)}
-          </ol>
-        </>
+      {props.verification ? (
+        <ClarteDiscrepancies
+          open={consistency.open}
+          resolved={consistency.resolved}
+          busy={props.busy}
+          renderItem={item}
+        />
+      ) : (
+        consistency.open.length > 0 && (
+          <>
+            <h6>{t('openTitle')}</h6>
+            <ol className="certification-discrepancies">
+              {consistency.open.map(item)}
+            </ol>
+          </>
+        )
       )}
       {props.resolution.draft === null && props.resolution.feedback}
       {manual !== null &&
@@ -742,9 +824,11 @@ export function ConsistencyRegion(props: ConsistencyRegionProps) {
               })}
             </p>
           )}
-          <ol className="certification-discrepancies">
-            {consistency.resolved.map(item)}
-          </ol>
+          {!props.verification && (
+            <ol className="certification-discrepancies">
+              {consistency.resolved.map(item)}
+            </ol>
+          )}
         </>
       )}
     </section>
