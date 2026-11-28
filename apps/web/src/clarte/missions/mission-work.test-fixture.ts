@@ -19,6 +19,9 @@ const date = '2026-11-26T09:15:00.000Z';
 const caseId = id(20);
 const evidenceId = id(21);
 const original = '%PDF-1.7\nFictional workshop record\n%%EOF';
+// The SHA-256 of the original bytes; the browser verifies it before saving.
+const originalSha256 =
+  'cc3b984e9f05f371b212a4a2b40472a70239df039f4cd83d1246ccedfc9bd2a3';
 const source = {
   documentId: id(22),
   versionId: id(23),
@@ -250,7 +253,7 @@ export function createMissionWorkApi() {
             filename: 'inspection.pdf',
             mediaType: 'application/pdf',
             sizeBytes: new TextEncoder().encode(original).length,
-            sha256: 'c'.repeat(64),
+            sha256: originalSha256,
             locator: support.locator,
             supportNote: support.supportNote,
           },
