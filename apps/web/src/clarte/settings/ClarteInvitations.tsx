@@ -59,7 +59,6 @@ type InvitationsProps = Readonly<{
 export function ClarteInvitations(props: InvitationsProps) {
   const copy = useWorkspaceInvitationsCopy();
   const accessCopy = useSettingsAccessCopy();
-  const { formatDateTime } = useInterfaceLocale();
   const invitations = useWorkspaceInvitations(props);
   const { allowed, state, busy, failed, reviewing } = invitations;
   const [inviting, setInviting] = useState(false);
@@ -87,7 +86,7 @@ export function ClarteInvitations(props: InvitationsProps) {
   return (
     <>
       <ClarteCard
-        title={copy.title}
+        title={accessCopy.invitationListTitle}
         actions={
           <ClarteButton
             variant="primary"
@@ -96,7 +95,7 @@ export function ClarteInvitations(props: InvitationsProps) {
             onClick={() => setInviting(true)}
           >
             <Plus aria-hidden="true" />
-            {accessCopy.inviteTitle}
+            {accessCopy.inviteAction}
           </ClarteButton>
         }
       >
@@ -108,72 +107,12 @@ export function ClarteInvitations(props: InvitationsProps) {
         {page.invitations.length === 0 ? (
           <ClarteEmptyState title={copy.empty} />
         ) : (
-          <ul className="clarte-list clarte-invitation-list">
-            {page.invitations.map((invitation) => (
-              <li key={invitation.id} data-status={invitation.status}>
-                <div className="clarte-settings-cell-stack">
-                  <strong>{invitation.email}</strong>
-                  <small>
-                    {invitation.consumedAt
-                      ? copy.consumed
-                      : copy.statuses[invitation.status]}
-                  </small>
-                  {invitation.revokedAt &&
-                    (invitation.deliveryStatus === 'pending' ||
-                      invitation.deliveryStatus === 'uncertain') && (
-                      <small>{copy.revocationPending}</small>
-                    )}
-                  {invitation.revokedAt &&
-                    invitation.deliveryStatus === 'accepted' && (
-                      <small role="status">{copy.usedBeforeRevocation}</small>
-                    )}
-                </div>
-                <div className="clarte-settings-cell-stack">
-                  <span>
-                    {copy.expires}:{' '}
-                    <time dateTime={invitation.expiresAt}>
-                      {formatDateTime(invitation.expiresAt)}
-                    </time>
-                  </span>
-                  <small>
-                    {copy.checkAfter}: {formatDateTime(invitation.nextCheckAt)}
-                  </small>
-                </div>
-                <span>
-                  {invitation.consumedAt ? (
-                    <ClarteBadge tone="success">
-                      {accessCopy.invitationConsumed}
-                    </ClarteBadge>
-                  ) : (
-                    <ClarteBadge tone={statusTones[invitation.status]}>
-                      {accessCopy.invitationStatus(invitation.status)}
-                    </ClarteBadge>
-                  )}
-                </span>
-                <div className="clarte-settings-row-actions">
-                  <ClarteButton
-                    size="small"
-                    disabled={busy}
-                    onClick={() => void invitations.checkStatus(invitation.id)}
-                  >
-                    {copy.refresh}
-                  </ClarteButton>
-                  {revocable(invitation) && (
-                    <ClarteButton
-                      size="small"
-                      variant="danger"
-                      disabled={busy}
-                      onClick={() =>
-                        invitations.reviewRevocation(invitation.id)
-                      }
-                    >
-                      {copy.revoke}
-                    </ClarteButton>
-                  )}
-                </div>
-              </li>
-            ))}
-          </ul>
+          <InvitationTable
+            rows={page.invitations}
+            busy={busy}
+            checkStatus={invitations.checkStatus}
+            reviewRevocation={invitations.reviewRevocation}
+          />
         )}
         <div className="clarte-settings-actions clarte-settings-paging">
           <ClarteButton
@@ -220,6 +159,110 @@ export function ClarteInvitations(props: InvitationsProps) {
         />
       )}
     </>
+  );
+}
+
+function InvitationTable({
+  rows,
+  busy,
+  checkStatus,
+  reviewRevocation,
+}: Readonly<{ rows: readonly WorkspaceInvitation[] }> &
+  Pick<
+    ReturnType<typeof useWorkspaceInvitations>,
+    'busy' | 'checkStatus' | 'reviewRevocation'
+  >) {
+  const copy = useWorkspaceInvitationsCopy();
+  const accessCopy = useSettingsAccessCopy();
+  const { formatDate, formatDateTime } = useInterfaceLocale();
+  return (
+    <table className="clarte-table clarte-invitation-table" role="table">
+      <thead role="rowgroup">
+        <tr role="row">
+          <th scope="col">{copy.email}</th>
+          <th scope="col">{accessCopy.invitationCreated}</th>
+          <th scope="col">{copy.expires}</th>
+          <th scope="col">{accessCopy.statusColumn}</th>
+          <th scope="col">{accessCopy.invitationActions}</th>
+        </tr>
+      </thead>
+      <tbody role="rowgroup">
+        {rows.map((invitation) => (
+          <tr key={invitation.id} role="row">
+            <td role="cell" className="clarte-invitation-email">
+              <strong>{invitation.email}</strong>
+            </td>
+            <td role="cell" data-label={accessCopy.invitationCreated}>
+              <time dateTime={invitation.createdAt}>
+                {formatDate(invitation.createdAt)}
+              </time>
+            </td>
+            <td role="cell" data-label={copy.expires}>
+              <div className="clarte-settings-cell-stack">
+                <time dateTime={invitation.expiresAt}>
+                  {formatDateTime(invitation.expiresAt)}
+                </time>
+                <small>
+                  {copy.checkAfter}:{' '}
+                  <time dateTime={invitation.nextCheckAt}>
+                    {formatDateTime(invitation.nextCheckAt)}
+                  </time>
+                </small>
+              </div>
+            </td>
+            <td role="cell" data-label={accessCopy.statusColumn}>
+              <div className="clarte-settings-cell-stack">
+                <ClarteBadge
+                  tone={
+                    invitation.consumedAt
+                      ? 'success'
+                      : statusTones[invitation.status]
+                  }
+                >
+                  {invitation.consumedAt
+                    ? accessCopy.invitationConsumed
+                    : accessCopy.invitationStatus(invitation.status)}
+                </ClarteBadge>
+                <small>
+                  {invitation.consumedAt
+                    ? copy.consumed
+                    : copy.statuses[invitation.status]}
+                </small>
+                {invitation.revokedAt &&
+                  (invitation.deliveryStatus === 'pending' ||
+                    invitation.deliveryStatus === 'uncertain') && (
+                    <small>{copy.revocationPending}</small>
+                  )}
+                {invitation.revokedAt &&
+                  invitation.deliveryStatus === 'accepted' && (
+                    <small role="status">{copy.usedBeforeRevocation}</small>
+                  )}
+              </div>
+            </td>
+            <td role="cell">
+              <div className="clarte-settings-row-actions">
+                <ClarteButton
+                  size="small"
+                  disabled={busy}
+                  onClick={() => void checkStatus(invitation.id)}
+                >
+                  {accessCopy.checkInvitation}
+                </ClarteButton>
+                {revocable(invitation) && (
+                  <ClarteButton
+                    size="small"
+                    disabled={busy}
+                    onClick={() => reviewRevocation(invitation.id)}
+                  >
+                    {accessCopy.revokeInvitation}
+                  </ClarteButton>
+                )}
+              </div>
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 }
 
