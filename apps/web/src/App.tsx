@@ -69,6 +69,7 @@ import { useUnassignedTasksCopy } from './project/unassigned-tasks.copy';
 import { ProjectWorkspace } from './project/ProjectWorkspace';
 import type { ProjectWorkspaceProps } from './project/use-project-workspace';
 import { ClarteMissions } from './clarte/missions/ClarteMissions';
+import { ClarteEvidenceLink } from './clarte/missions/ClarteEvidenceLink';
 import {
   useProjectNavigation,
   type ProjectOpenTarget,
@@ -1679,7 +1680,13 @@ export function App({ identity }: { identity: BrowserIdentity }) {
         }
         clarteOverview={
           <>
-            {workingEvidenceResolver}
+            <ClarteEvidenceLink
+              actor={access.actor}
+              identity={identity}
+              onActorRevalidated={acceptRevalidatedActor}
+              onCompanyContextRejected={rejectCompanyContext}
+              onWorkspaceAccessRejected={rejectWorkspaceAccess}
+            />
             <ClarteToday
               actor={access.actor}
               identity={identity}

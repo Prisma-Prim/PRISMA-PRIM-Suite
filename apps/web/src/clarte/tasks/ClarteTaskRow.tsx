@@ -52,31 +52,39 @@ export function ClarteTaskRow({
   task,
   showAssignee,
   disabled,
+  heading = true,
   onSelect,
   onOpenInProject,
 }: Readonly<{
   task: ClarteTaskItem;
   showAssignee: boolean;
   disabled?: boolean;
+  /** A row inside a view that has its own headings keeps its title as plain text. */
+  heading?: boolean;
   onSelect: (task: ClarteTaskItem, opener: HTMLElement) => void;
   onOpenInProject?: (task: ClarteTaskItem) => void;
 }>) {
   const copy = useMyTasksCopy();
   const native = useProjectTaskCopy();
   const { formatDate } = useInterfaceLocale();
+  const titleButton = (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={(event) => onSelect(task, event.currentTarget)}
+    >
+      {task.title}
+    </button>
+  );
   return (
     <li className="clarte-task-row" data-state={task.status}>
       <ClarteTaskMark state={task.status} />
       <div className="clarte-task-main">
-        <h3 className="clarte-task-title">
-          <button
-            type="button"
-            disabled={disabled}
-            onClick={(event) => onSelect(task, event.currentTarget)}
-          >
-            {task.title}
-          </button>
-        </h3>
+        {heading ? (
+          <h3 className="clarte-task-title">{titleButton}</h3>
+        ) : (
+          <p className="clarte-task-title">{titleButton}</p>
+        )}
         <p className="clarte-task-meta">
           <span className="clarte-task-place">
             <span>{task.project.title}</span>
