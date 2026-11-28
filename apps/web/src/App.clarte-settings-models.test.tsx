@@ -95,7 +95,14 @@ for (const kind of modelKinds)
       expect(
         within(versions).getByText('Awaiting model approval'),
       ).toBeVisible();
-      fireEvent.click(screen.getByRole('button', { name: 'Read' }));
+      if (kind.name === 'Offer') {
+        expect(screen.queryByRole('button', { name: 'Read' })).toBeNull();
+        fireEvent.click(
+          within(versions).getByRole('button', { name: 'Open version 1' }),
+        );
+      } else {
+        fireEvent.click(screen.getByRole('button', { name: 'Read' }));
+      }
       const reading = screen.getByRole('dialog', {
         name: 'Latest submitted version',
       });
@@ -109,7 +116,10 @@ for (const kind of modelKinds)
 
       fireEvent.click(
         screen.getByRole('button', {
-          name: 'Copy current version into a new draft',
+          name:
+            kind.name === 'Offer'
+              ? 'Copy latest submitted version'
+              : 'Copy current version into a new draft',
         }),
       );
       const form = screen.getByRole('dialog', { name: 'New model version' });
@@ -170,10 +180,51 @@ for (const kind of modelKinds)
       );
       open();
 
-      fireEvent.click(await screen.findByRole('button', { name: 'Decide' }));
+      const direct = kind.name === 'Offer';
+      if (direct) {
+        fireEvent.click(
+          await screen.findByRole('button', {
+            name: 'Reject this exact version',
+          }),
+        );
+        const rejecting = screen.getByRole('dialog', {
+          name: 'Reject this exact version',
+        });
+        expect(
+          within(rejecting).getByLabelText('Decision basis'),
+        ).toBeRequired();
+        expect(
+          within(rejecting).queryByRole('button', {
+            name: 'Approve this exact version',
+          }),
+        ).toBeNull();
+        fireEvent.click(
+          within(rejecting).getByRole('button', { name: 'Close' }),
+        );
+      }
+      fireEvent.click(
+        await screen.findByRole('button', {
+          name: direct ? 'Approve this exact version' : 'Decide',
+        }),
+      );
       const deciding = screen.getByRole('dialog', {
-        name: 'Awaiting model approval',
+        name: direct ? 'Approve this exact version' : 'Awaiting model approval',
       });
+      if (direct) {
+        expect(
+          within(deciding).queryByRole('button', {
+            name: 'Reject this exact version',
+          }),
+        ).toBeNull();
+        fireEvent.click(
+          within(deciding).getByRole('button', {
+            name: 'Approve this exact version',
+          }),
+        );
+        expect(
+          commands(sent, `${root}/versions/${model.head.id}/decision`),
+        ).toHaveLength(0);
+      }
       fireEvent.change(within(deciding).getByLabelText('Decision basis'), {
         target: { value: 'Conținut verificat' },
       });
@@ -199,8 +250,13 @@ for (const kind of modelKinds)
         }),
       ).toBeVisible();
 
+      const withdrawalRegion = direct
+        ? within(screen.getByRole('region', { name: 'Versions' }))
+        : screen;
       fireEvent.click(
-        screen.getByRole('button', { name: 'Withdraw the active version' }),
+        withdrawalRegion.getByRole('button', {
+          name: 'Withdraw the active version',
+        }),
       );
       const withdrawing = screen.getByRole('dialog', {
         name: 'Withdraw the active version',
@@ -272,9 +328,35 @@ for (const kind of modelKinds)
       );
       open();
 
-      fireEvent.click(
-        await screen.findByRole('button', { name: 'Version history' }),
-      );
+      if (kind.name === 'Offer') {
+        const active = await screen.findByRole('region', {
+          name: 'Available approved version: 1',
+        });
+        fireEvent.click(within(active).getByRole('button', { name: 'Read' }));
+        const reading = await screen.findByRole('dialog');
+        expect(
+          await within(reading).findByRole('heading', {
+            name: `Version 1: ${content.serviceTitle}`,
+          }),
+        ).toBeVisible();
+        fireEvent.click(within(reading).getByRole('button', { name: 'Close' }));
+        const versions = screen.getByRole('region', { name: 'Versions' });
+        expect(within(versions).getByText(content.serviceTitle)).toBeVisible();
+        fireEvent.click(
+          within(versions).getByRole('button', { name: 'Open version 2' }),
+        );
+        const latest = screen.getByRole('dialog');
+        expect(
+          await within(latest).findByRole('heading', {
+            name: `Version 2: ${kind.successorContent.serviceTitle}`,
+          }),
+        ).toBeVisible();
+        fireEvent.click(within(latest).getByRole('button', { name: 'Close' }));
+      } else {
+        fireEvent.click(
+          await screen.findByRole('button', { name: 'Version history' }),
+        );
+      }
       fireEvent.click(
         await screen.findByRole('button', { name: 'Open version 1' }),
       );
@@ -283,11 +365,12 @@ for (const kind of modelKinds)
           name: `Version 1: ${content.serviceTitle}`,
         }),
       ).toBeVisible();
-      expect(
-        screen.getByText(
-          'Historical content; availability is shown in the current model above.',
-        ),
-      ).toBeVisible();
+      if (kind.name === 'Contract')
+        expect(
+          screen.getByText(
+            'Historical content; availability is shown in the current model above.',
+          ),
+        ).toBeVisible();
       fireEvent.click(
         screen.getByRole('button', {
           name: 'Copy this version into a new draft',

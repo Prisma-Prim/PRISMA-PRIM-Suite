@@ -1,27 +1,16 @@
-import { Pencil, Plus, RefreshCw } from 'lucide-react';
+import { Plus, RefreshCw } from 'lucide-react';
 import { useState } from 'react';
+import { useRequestLifetime } from '../../api/use-actor-requests';
 import { formatMessage } from '../../localization/messages';
 import { useInterfaceLocale } from '../../localization/interface-locale';
-import { MissionPlanContent } from '../../mission-plan/MissionPlanContent';
-import { MissionPlanForm } from '../../mission-plan/MissionPlanForm';
-import { MissionPlanPicker } from '../../mission-plan/MissionPlanPicker';
-import {
-  MissionPlanBoundary,
-  MissionPlanCommandStatus,
-  publishMissionPlan,
-  type MissionPlanProps,
-} from '../../mission-plan/MissionPlanWorkspace';
-import type { PlanAuthority } from '../../mission-plan/mission-plan-authority';
-import type { PlanVersion } from '../../mission-plan/mission-plan-response';
-import { useMissionPlanCopy } from '../../mission-plan/mission-plan.copy';
-import { useMissionPlanCommand } from '../../mission-plan/use-mission-plan-io';
+import type { MissionPlanProps } from '../../mission-plan/MissionPlanWorkspace';
+import { MissionPlanBoundary } from '../../mission-plan/MissionPlanWorkspace';
 import {
   canUsePilotTemplate,
   projectTemplateAuthority,
 } from '../../project/ProjectTemplate';
 import {
   canReadProjectTemplateCatalogue,
-  PilotTemplateInspector,
   projectTemplateConfigurationAuthority,
   useTemplateConfiguration,
   type ProjectTemplateConfigurationProps,
@@ -35,6 +24,10 @@ import {
   ClarteErrorState,
   ClarteLoadingState,
 } from '../components/ClarteState';
+import { ConfigDetailRow } from './ConfigDetailRow';
+import { ClarteMissionPlanList } from './ClarteMissionPlanList';
+import { PilotTemplateRow, PublishedTemplateVersions } from './TemplateDetails';
+import { useSettingsConfigCopy } from './settings-config.copy';
 import './settings-config.css';
 
 type Props = ProjectTemplateConfigurationProps & MissionPlanProps;
@@ -47,26 +40,35 @@ type Props = ProjectTemplateConfigurationProps & MissionPlanProps;
  * panel, through the existing transports.
  */
 export function ClarteProjectTemplates(props: Props) {
-  const { actor, identity } = props;
+  const { actor } = props;
+  const copy = useProjectTemplateVersionCopy();
+  const configurable = canReadProjectTemplateCatalogue(actor);
+  const pilot = canUsePilotTemplate(actor);
+  const templateScope = useRequestLifetime(
+    props.identity,
+    projectTemplateConfigurationAuthority(actor),
+  );
+  const pilotScope = useRequestLifetime(
+    props.identity,
+    projectTemplateAuthority(actor),
+  );
   return (
     <div className="clarte-config clarte-config--split">
-      {canReadProjectTemplateCatalogue(actor) && (
-        <TemplateVersions
-          key={projectTemplateConfigurationAuthority(actor)}
-          {...props}
-        />
-      )}
-      {canUsePilotTemplate(actor) && (
-        <div className="clarte-card clarte-config-embedded">
-          <PilotTemplateInspector
-            key={projectTemplateAuthority(actor)}
-            actor={actor}
-            identity={identity}
-          />
-        </div>
+      {(configurable || pilot) && (
+        <ClarteCard title={copy('region')}>
+          {configurable && (
+            <TemplateVersions
+              key={`configurable:${templateScope}`}
+              {...props}
+            />
+          )}
+          {pilot && <PilotTemplateRow key={`pilot:${pilotScope}`} {...props} />}
+        </ClarteCard>
       )}
       <MissionPlanBoundary {...props} purpose="configure">
-        {(authority) => <MissionPlans {...props} authority={authority} />}
+        {(authority) => (
+          <ClarteMissionPlanList {...props} authority={authority} />
+        )}
       </MissionPlanBoundary>
     </div>
   );
@@ -77,12 +79,13 @@ function TemplateVersions(props: ProjectTemplateConfigurationProps) {
   const { formatNumber } = useInterfaceLocale();
   const template = useTemplateConfiguration(props);
   const { read, mutation, canPublish, blocked, unchanged, valid } = template;
-  const [publishing, setPublishing] = useState(false);
+  const config = useSettingsConfigCopy();
+  const [panel, setPanel] = useState<'detail' | 'publish' | null>(null);
   // A confirmed publication closes the form.
   const [seen, setSeen] = useState(mutation);
   if (mutation !== seen) {
     setSeen(mutation);
-    if (mutation.kind === 'confirmed') setPublishing(false);
+    if (mutation.kind === 'confirmed') setPanel(null);
   }
   const outcome = (
     <>
@@ -118,86 +121,70 @@ function TemplateVersions(props: ProjectTemplateConfigurationProps) {
       )}
     </>
   );
-  const tasks =
-    read.kind === 'ready'
-      ? read.source.stages.flatMap((stage) => stage.tasks)
-      : [];
+  const source = read.kind === 'ready' ? read.source : null;
   return (
     <>
-      <ClarteCard
-        title={copy('region')}
-        actions={
-          <>
-            {read.kind === 'ready' && (
+      {panel !== 'publish' && outcome}
+      {read.kind === 'loading' && (
+        <ClarteLoadingState label={copy('loading')} />
+      )}
+      {(read.kind === 'error' || read.kind === 'denied') && (
+        <ClarteErrorState
+          title={copy(read.kind)}
+          action={
+            <ClarteButton onClick={() => void template.load()}>
+              {copy('reload')}
+            </ClarteButton>
+          }
+        />
+      )}
+      {source && (
+        <ConfigDetailRow
+          title={source.title}
+          version={formatMessage(copy('source'), {
+            version: formatNumber(source.version),
+          })}
+          marker={config.inUse}
+          onOpen={() => setPanel('detail')}
+        />
+      )}
+      {panel === 'detail' && source && (
+        <ClarteSidePanel
+          title={source.title}
+          description={formatMessage(copy('source'), {
+            version: formatNumber(source.version),
+          })}
+          onClose={() => setPanel(null)}
+        >
+          <p className="clarte-settings-hint">{copy('notice')}</p>
+          <div className="clarte-config-row-actions">
+            {canPublish ? (
               <ClarteButton
-                variant="quiet"
-                size="small"
-                disabled={template.protectedCommand}
-                onClick={() => void template.load()}
-              >
-                <RefreshCw aria-hidden="true" />
-                {copy('reload')}
-              </ClarteButton>
-            )}
-            {read.kind === 'ready' && canPublish && (
-              <ClarteButton
-                variant="quiet"
-                size="small"
-                className="clarte-config-soft"
-                onClick={() => setPublishing(true)}
+                variant="primary"
+                onClick={() => setPanel('publish')}
               >
                 <Plus aria-hidden="true" />
                 {copy('heading')}
               </ClarteButton>
-            )}
-          </>
-        }
-      >
-        <p className="clarte-settings-hint">{copy('notice')}</p>
-        {!publishing && outcome}
-        {read.kind === 'loading' && (
-          <ClarteLoadingState label={copy('loading')} />
-        )}
-        {(read.kind === 'error' || read.kind === 'denied') && (
-          <ClarteErrorState
-            title={copy(read.kind)}
-            action={
-              <ClarteButton onClick={() => void template.load()}>
-                {copy('reload')}
-              </ClarteButton>
-            }
-          />
-        )}
-        {read.kind === 'ready' && (
-          <>
-            <p className="clarte-config-literal">
-              <strong>{read.source.title}</strong> —{' '}
-              {formatMessage(copy('source'), {
-                version: formatNumber(read.source.version),
-              })}
-            </p>
-            <ol className="clarte-config-steps">
-              {tasks.map((task, index) => (
-                <li key={task.key}>
-                  <span className="clarte-config-step-dot" aria-hidden="true">
-                    {formatNumber(index + 1)}
-                  </span>
-                  <strong>{task.title}</strong>
-                </li>
-              ))}
-            </ol>
-            {!canPublish && (
+            ) : (
               <p className="clarte-settings-hint">{copy('readOnly')}</p>
             )}
-          </>
-        )}
-      </ClarteCard>
-      {publishing && read.kind === 'ready' && (
+            <ClarteButton variant="quiet" onClick={() => void template.load()}>
+              <RefreshCw aria-hidden="true" />
+              {copy('reload')}
+            </ClarteButton>
+          </div>
+          <PublishedTemplateVersions {...props} current={source} />
+        </ClarteSidePanel>
+      )}
+      {panel === 'publish' && read.kind === 'ready' && (
         <ClarteSidePanel
           title={copy('heading')}
-          description={copy('notice')}
+          description={formatMessage(copy('source'), {
+            version: formatNumber(read.source.version),
+          })}
           dismissible={!template.protectedCommand}
-          onClose={() => setPublishing(false)}
+          onClose={() => setPanel('detail')}
         >
           <form
             className="clarte-settings-form"
@@ -205,6 +192,7 @@ function TemplateVersions(props: ProjectTemplateConfigurationProps) {
             aria-label={copy('heading')}
           >
             {outcome}
+            <p className="clarte-settings-hint">{copy('notice')}</p>
             {read.drafts.map((title, index) => (
               <ClarteField
                 key={index}
@@ -257,108 +245,6 @@ function TemplateVersions(props: ProjectTemplateConfigurationProps) {
               </ClarteButton>
             </div>
           </form>
-        </ClarteSidePanel>
-      )}
-    </>
-  );
-}
-
-function MissionPlans({
-  authority,
-  onActivityRecorded,
-  ...props
-}: MissionPlanProps & { authority: PlanAuthority }) {
-  const context = { ...props, authority };
-  const c = useMissionPlanCopy();
-  const [selected, setSelected] = useState<PlanVersion | null>(null);
-  const [editor, setEditor] = useState<{ basis: PlanVersion | null } | null>(
-    null,
-  );
-  const [revision, setRevision] = useState(0);
-  const command = useMissionPlanCommand<PlanVersion>(
-    context,
-    (version) => {
-      setSelected(version);
-      setEditor(null);
-      setRevision((n) => n + 1);
-      void onActivityRecorded?.();
-    },
-    'saved',
-  );
-  return (
-    <>
-      <ClarteCard
-        title={c('heading')}
-        actions={
-          authority.canPublish && (
-            <>
-              <ClarteButton
-                variant="quiet"
-                size="small"
-                className="clarte-config-soft"
-                disabled={command.blocked}
-                onClick={() => setEditor({ basis: null })}
-              >
-                <Plus aria-hidden="true" />
-                {c('new')}
-              </ClarteButton>
-              {selected && (
-                <ClarteButton
-                  size="small"
-                  disabled={command.blocked}
-                  onClick={() => setEditor({ basis: selected })}
-                >
-                  <Pencil aria-hidden="true" />
-                  {c('edit')}
-                </ClarteButton>
-              )}
-            </>
-          )
-        }
-      >
-        <p className="clarte-settings-hint">{c('help')}</p>
-        {!editor && <MissionPlanCommandStatus command={command} />}
-        <div className="clarte-config-embedded clarte-config-plans">
-          <MissionPlanPicker
-            key={revision}
-            context={context}
-            disabled={command.blocked}
-            onSelected={(version) => {
-              setSelected(version);
-              setEditor(null);
-            }}
-          />
-        </div>
-        {selected && (
-          <div className="clarte-config-embedded clarte-config-plan">
-            <MissionPlanContent version={selected} />
-          </div>
-        )}
-      </ClarteCard>
-      {editor && (
-        <ClarteSidePanel
-          title={editor.basis ? c('edit') : c('new')}
-          description={editor.basis?.title}
-          dismissible={!command.blocked}
-          onClose={() => setEditor(null)}
-        >
-          <div className="clarte-config-plan-form">
-            <MissionPlanCommandStatus command={command} />
-            <MissionPlanForm
-              key={editor.basis?.id ?? 'new'}
-              initial={editor.basis}
-              disabled={command.blocked}
-              onCancel={() => setEditor(null)}
-              onPublish={(content) =>
-                publishMissionPlan({
-                  command,
-                  authority,
-                  basis: editor.basis,
-                  content,
-                })
-              }
-            />
-          </div>
         </ClarteSidePanel>
       )}
     </>

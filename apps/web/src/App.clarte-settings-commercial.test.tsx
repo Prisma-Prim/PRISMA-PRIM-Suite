@@ -71,7 +71,7 @@ describe('Sales stages in the Clarté Settings console', () => {
       within(list)
         .getAllByRole('listitem')
         .map((item) => item.textContent),
-    ).toEqual(['1Lead nouActive', '2CalificareActive']);
+    ).toEqual(['1Lead nou', '2Calificare']);
     expect(
       screen.getByRole('region', { name: 'Fictional Consulting · Stages: 2' }),
     ).toBeVisible();
@@ -384,18 +384,19 @@ describe('Pricing in the Clarté Settings console', () => {
     });
     openSettingsSection('pricing');
 
-    const currentTable = await screen.findByRole('table', {
-      name: 'Current Pricing Rule Version',
+    const versions = await screen.findByRole('table', {
+      name: 'Pricing Rule Versions',
     });
-    expect(
-      within(currentTable).getByText('Regulă demonstrativă A'),
-    ).toBeVisible();
-    expect(within(currentTable).getByText('Current')).toBeVisible();
-    expect(
-      within(
-        screen.getByRole('table', { name: 'Scheduled successors' }),
-      ).getByText('Regulă demonstrativă B'),
-    ).toBeVisible();
+    const currentRow = within(versions).getByRole('row', {
+      name: /^Version 1\b/u,
+    });
+    expect(within(currentRow).getByText(current.label)).toBeVisible();
+    expect(within(currentRow).getByText('Current')).toBeVisible();
+    const scheduledRow = within(versions).getByRole('row', {
+      name: /^Version 2\b/u,
+    });
+    expect(within(scheduledRow).getByText(scheduled.label)).toBeVisible();
+    expect(within(scheduledRow).getByText('Scheduled')).toBeVisible();
 
     fireEvent.click(
       screen.getByRole('button', { name: 'Publish a Pricing Rule Version' }),
@@ -487,6 +488,13 @@ describe('Pricing in the Clarté Settings console', () => {
     const tariffs = await screen.findByRole('region', {
       name: 'Tariff Versions',
     });
+    const rules = screen.getByRole('region', { name: 'Pricing Rule Versions' });
+    expect(
+      await within(rules).findByText(
+        'No current version: no Pricing Rule Version is current at this instant.',
+      ),
+    ).toBeVisible();
+    expect(within(rules).queryByRole('table')).toBeNull();
     selectOption(
       await within(tariffs).findByLabelText('Company Service Offering'),
       offeringId,
