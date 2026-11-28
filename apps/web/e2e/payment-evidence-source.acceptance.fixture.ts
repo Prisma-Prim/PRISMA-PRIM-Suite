@@ -234,15 +234,15 @@ export async function administerPaymentRoles(
     for (const bundle of bundles) {
       await finance.selectRightsCompany(panel, ready.companyName);
       const label = bundleLabel(bundle);
-      const row = panel.getByRole('listitem').filter({
-        has: page.getByText(label, { exact: true }),
-      });
-      await expect(row.getByText('Not granted', { exact: true })).toBeVisible();
-      await row
-        .getByRole('button', { name: 'Grant access — ' + label, exact: true })
-        .click();
+      const right = panel.getByRole('switch', { name: label, exact: true });
+      await expect(right).not.toBeChecked();
+      await right.click();
+      await expect(right).toBeChecked();
       await expect(
-        row.getByText('Granted — captured version v1', { exact: true }),
+        panel
+          .getByRole('listitem')
+          .filter({ hasText: label })
+          .getByText('Granted — captured version v1', { exact: true }),
       ).toBeVisible();
     }
   } else {
