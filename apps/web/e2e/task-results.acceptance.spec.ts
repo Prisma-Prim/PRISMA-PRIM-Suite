@@ -383,7 +383,7 @@ for (const appInterface of taskInterfaces) {
       const companyId = text(process.env.ACCEPTANCE_PRIMARY_COMPANY_ID),
         membershipId = text(process.env.ACCEPTANCE_PRIMARY_MEMBERSHIP_ID);
       const headers = { ...ada, 'x-company-context-id': companyId },
-        title = `Mission readiness DEMO ${narrow ? 'narrow' : 'desktop'}`;
+        title = `Mission readiness DEMO ${appInterface} ${narrow ? 'narrow' : 'desktop'}`;
       // Global setup owns the Project Document Organizer grant.
       const bundles = [
         'mission-result-reviewer',
@@ -428,10 +428,10 @@ for (const appInterface of taskInterfaces) {
         );
         await taskMenu(page, appInterface, narrow, false);
         await navigateTaskApp(page, appInterface, narrow, 'Projects');
-        const projects = page.getByRole('region', {
-          name: 'Projects',
-          exact: true,
-        });
+        // Located by id: the region's accessible name changes with the
+        // language this journey switches to.
+        const projects = page.locator('#projects');
+        await expect(projects).toHaveAccessibleName('Projects');
         await projects
           .getByRole('searchbox', { name: 'Find Projects' })
           .fill(title);
@@ -494,7 +494,7 @@ for (const appInterface of taskInterfaces) {
         });
         const documentId = text(document.id),
           versionId = text(record(document.version).id),
-          declaration = `Literal readiness result ${narrow ? 'narrow' : 'desktop'} DEMO883`;
+          declaration = `Literal readiness result ${appInterface} ${narrow ? 'narrow' : 'desktop'} DEMO883`;
         const upload = await page.request.post(
           `${origin}/documents/${documentId}/versions/${versionId}/content?expectedRevision=1&fileName=readiness-demo.pdf`,
           {
