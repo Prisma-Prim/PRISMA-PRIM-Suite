@@ -216,7 +216,7 @@ export function EvidenceEditor(
       });
     return options;
   }
-  return (
+  const form = (
     <form
       className="working-evidence-editor"
       onSubmit={(event) => void save(event)}
@@ -453,4 +453,12 @@ export function EvidenceEditor(
       </button>
     </form>
   );
+  return props.presentation
+    ? props.presentation.editor({
+        title: copy(revision ? 'correct' : 'create'),
+        pending: state === 'pending',
+        onCancel: props.onCancel,
+        children: form,
+      })
+    : form;
 }

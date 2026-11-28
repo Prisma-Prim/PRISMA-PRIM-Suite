@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import type { ActorContext } from '../access-types';
 import type { BrowserIdentity } from '../access-composition';
 import { useWorkingEvidenceAuthority } from './use-working-evidence-authority';
@@ -24,7 +24,11 @@ function target(hash: string) {
 }
 /** Frozen statements navigate here; current authentication/context headers own every byte read. */
 export function WorkingEvidenceResolver(
-  props: EvidenceCallbacks & { actor: ActorContext; identity: BrowserIdentity },
+  props: EvidenceCallbacks & {
+    actor: ActorContext;
+    identity: BrowserIdentity;
+    present?: (content: ReactNode) => ReactNode;
+  },
 ) {
   const [hash, setHash] = useState(window.location.hash);
   useEffect(() => {
@@ -46,8 +50,12 @@ export function WorkingEvidenceResolver(
     !props.identity.loaded ||
     !props.identity.signedIn
   )
-    return <p role="alert">{copy('sourceUnavailable')}</p>;
-  return (
+    return props.present ? (
+      props.present(<p role="alert">{copy('sourceUnavailable')}</p>)
+    ) : (
+      <p role="alert">{copy('sourceUnavailable')}</p>
+    );
+  const content = (
     <ResolverOwner
       key={JSON.stringify([hash, authority.read, authority.source])}
       {...props}
@@ -55,6 +63,7 @@ export function WorkingEvidenceResolver(
       signature={JSON.stringify([authority.read, authority.source])}
     />
   );
+  return props.present ? props.present(content) : content;
 }
 function ResolverOwner(
   props: EvidenceCallbacks & {

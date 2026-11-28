@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { useInterfaceLocale } from '../localization/interface-locale';
 import { useProjectTaskCopy } from '../project/task.copy';
 import { useTaskResultCopy } from '../project/task-results.copy';
@@ -11,12 +11,16 @@ export function CurrentWorkView({
   onPage,
   onOpenTask,
   focusTask,
+  renderTaskStatus,
 }: {
   value: CurrentWork;
   page: number;
   onPage: (page: number) => void;
   onOpenTask: (id: string) => void;
   focusTask: string | null;
+  renderTaskStatus?: (
+    status: CurrentWork['activities'][number]['task']['status'],
+  ) => ReactNode;
 }) {
   const { c, window: windowLabel } = useCurrentWorkCopy(),
     sourceCopy = useMissionPlanCopy(),
@@ -90,7 +94,11 @@ export function CurrentWorkView({
               </h4>
               <dl>
                 <dt>{taskCopy.statusFilterLabel}</dt>
-                <dd>{taskCopy.states[row.task.status]}</dd>
+                <dd>
+                  {renderTaskStatus
+                    ? renderTaskStatus(row.task.status)
+                    : taskCopy.states[row.task.status]}
+                </dd>
                 <dt>{taskCopy.assignee}</dt>
                 <dd>
                   {row.task.assignee?.displayLabel ?? taskCopy.unassigned}
