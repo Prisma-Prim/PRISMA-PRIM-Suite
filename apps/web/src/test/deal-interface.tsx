@@ -92,9 +92,7 @@ export async function publishAccessInInterface(
     within(panel).getByRole('button', { name: change.company.displayName }),
   );
   fireEvent.click(
-    within(panel).getByRole('button', {
-      name: `${action} — ${change.bundleLabel}`,
-    }),
+    within(panel).getByRole('switch', { name: change.bundleLabel }),
   );
   await within(panel).findByText(done);
   fireEvent.click(within(panel).getByRole('button', { name: 'Close' }));

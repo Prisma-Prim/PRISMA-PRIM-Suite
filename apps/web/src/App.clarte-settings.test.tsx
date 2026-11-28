@@ -3,6 +3,7 @@ import { App } from './App';
 import { deterministicBrowserIdentity } from './access-composition';
 import type { ActorContext } from './access-types';
 import { companyGrants } from './access/company-grants.test-fixture';
+import { deferred } from './production-shell/production-shell-context.test-fixtures';
 import { renderInInterface } from './test/app-interface';
 import {
   act,
@@ -105,9 +106,13 @@ function invitation(index: number, email: string): Invitation {
 function installServer({
   actorFor = administrator,
   administration = 'ok',
+  grantIdeasRecorder,
+  suspensionResponse,
 }: Readonly<{
   actorFor?: () => ActorContext;
   administration?: 'ok' | 'error' | 'no-company';
+  grantIdeasRecorder?: () => Promise<Response | undefined>;
+  suspensionResponse?: Promise<void>;
 }> = {}) {
   const sent: Sent[] = [];
   const members = [ion, maria];
@@ -203,6 +208,8 @@ function installServer({
               assignments,
             });
       if (path === '/api/company-ideas-recorder-assignments') {
+        const failure = await grantIdeasRecorder?.();
+        if (failure) return failure;
         assignments.push({
           id: 'assignment-recorder',
           workspaceMembershipId: ion.workspaceMembershipId,
@@ -231,6 +238,7 @@ function installServer({
           ),
           1,
         );
+        await suspensionResponse;
         return Response.json({
           workspaceMembershipId: maria.workspaceMembershipId,
           status: 'inactive',
@@ -349,6 +357,7 @@ describe('Settings console sections', () => {
       'Companies',
       'Team & access',
       'Invitations',
+      'Procedure deadlines',
       'Activity Log',
     ]);
     expect(
@@ -364,6 +373,7 @@ describe('Settings console sections', () => {
       'Companies',
       'Team & access',
       'Invitations',
+      'Procedure deadlines',
       'Activity Log',
     ]);
     expect(
@@ -451,9 +461,22 @@ describe('Settings console commands', () => {
     const members = await within(team).findByRole('table');
     const ionRow = within(members).getByRole('row', { name: /Ion Popa/u });
     expect(ionRow).toHaveTextContent('PRISMA-PRIM');
+    expect(within(ionRow).getByRole('cell', { name: 'Active' })).toBeVisible();
+    const mariaRow = within(members).getByRole('row', { name: /Maria Rusu/u });
+    expect(mariaRow).toHaveTextContent('No rights yet');
     expect(
-      within(members).getByRole('row', { name: /Maria Rusu/u }),
-    ).toHaveTextContent('No rights yet');
+      within(mariaRow).getByRole('cell', { name: 'Active' }),
+    ).toBeVisible();
+
+    const help = within(team).getByRole('region', { name: 'How rights work' });
+    expect(help).toHaveTextContent(/Activity Log.*version/u);
+    fireEvent.click(
+      within(help).getByRole('link', { name: 'Session follow-up' }),
+    );
+    expect(document.activeElement).toContainElement(
+      within(team).getByRole('region', { name: 'Identity-provider sessions' }),
+    );
+    expect(window.location.hash).toBe('#access');
 
     fireEvent.click(within(ionRow).getByRole('button', { name: 'Ion Popa' }));
     const panel = screen.getByRole('dialog', { name: 'Ion Popa' });
@@ -467,8 +490,10 @@ describe('Settings console commands', () => {
       return item;
     };
     expect(
-      row('Company and Clients', 'Company Context Access'),
-    ).toHaveTextContent('Granted');
+      within(row('Company and Clients', 'Company Context Access')).getByRole(
+        'switch',
+      ),
+    ).toBeChecked();
     expect(
       row('Ideas and Operational Risks', 'Ideas Reader'),
     ).toHaveTextContent('Granted — captured version v1');
@@ -482,35 +507,30 @@ describe('Settings console commands', () => {
       ['Certification', 'Company Certification Auditor'],
       ['Ideas and Operational Risks', 'Company Operational Risk Reader'],
     ] as const)
-      expect(row(group, label)).toHaveTextContent('Not granted');
+      expect(within(row(group, label)).getByRole('switch')).not.toBeChecked();
 
-    fireEvent.click(
-      within(panel).getByRole('button', {
-        name: 'Revoke access — Ideas Reader',
-      }),
-    );
+    const reader = within(panel).getByRole('switch', { name: 'Ideas Reader' });
+    fireEvent.click(reader);
     expect(
       await within(panel).findByText('Access revoked. Server state refreshed.'),
     ).toBeVisible();
-    expect(
-      row('Ideas and Operational Risks', 'Ideas Reader'),
-    ).toHaveTextContent('Not granted');
+    expect(reader).not.toBeChecked();
 
     expect(
       within(panel).getByRole('button', { name: 'PRISMA-PRIM' }),
     ).toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(within(panel).getByRole('button', { name: 'BIC' }));
-    fireEvent.click(
-      within(panel).getByRole('button', {
-        name: 'Grant access — Ideas Recorder',
-      }),
-    );
+    const recorder = within(panel).getByRole('switch', {
+      name: 'Ideas Recorder',
+    });
+    fireEvent.click(recorder);
     expect(
       await within(panel).findByText('Access granted. Server state refreshed.'),
     ).toBeVisible();
     expect(
       row('Ideas and Operational Risks', 'Ideas Recorder'),
     ).toHaveTextContent('Granted — captured version v1');
+    expect(recorder).toBeChecked();
     expect(sent).toEqual([
       {
         method: 'DELETE',
@@ -530,8 +550,49 @@ describe('Settings console commands', () => {
     ]);
   });
 
-  it('suspends a member after review and confirmation, then retries the session revocation', async () => {
-    const { sent } = installServer();
+  it('keeps the confirmed switch state while saving and retries the same failed command', async () => {
+    let completeGrant: ((response: Response) => void) | undefined;
+    const firstGrant = new Promise<Response>((resolve) => {
+      completeGrant = resolve;
+    });
+    const grantIdeasRecorder = vi
+      .fn<() => Promise<Response | undefined>>()
+      .mockReturnValueOnce(firstGrant)
+      .mockResolvedValue(undefined);
+    const { sent } = installServer({ grantIdeasRecorder });
+    await openSettings('#access');
+    fireEvent.click(await screen.findByRole('button', { name: 'Ion Popa' }));
+    const panel = within(screen.getByRole('dialog', { name: 'Ion Popa' }));
+    fireEvent.click(panel.getByRole('button', { name: 'BIC' }));
+    const recorder = panel.getByRole('switch', { name: 'Ideas Recorder' });
+    fireEvent.click(recorder);
+    await waitFor(() => expect(grantIdeasRecorder).toHaveBeenCalledTimes(1));
+    expect(recorder).not.toBeChecked();
+    expect(recorder).toHaveAttribute('aria-disabled', 'true');
+    expect(panel.getByRole('status')).toHaveTextContent('Saving access change');
+    fireEvent.click(recorder);
+
+    if (!completeGrant) throw new Error('Expected a pending grant response.');
+    completeGrant(new Response(null, { status: 500 }));
+    const retry = await panel.findByRole('button', {
+      name: 'Retry: Grant access — Ideas Recorder',
+    });
+    expect(recorder).not.toBeChecked();
+    fireEvent.click(retry);
+    expect(
+      await panel.findByText('Access granted. Server state refreshed.'),
+    ).toBeVisible();
+    expect(recorder).toBeChecked();
+    expect(sent).toHaveLength(2);
+    expect(sent[0]?.key).toEqual(expect.any(String));
+    expect(sent[1]).toEqual(sent[0]);
+  });
+
+  it('keeps the member panel open while suspension is pending, then retries session revocation', async () => {
+    const suspensionResponse = deferred<void>();
+    const { sent } = installServer({
+      suspensionResponse: suspensionResponse.promise,
+    });
     await openSettings('#access');
 
     const team = screen.getByRole('region', { name: 'Team & access' });
@@ -559,6 +620,34 @@ describe('Settings console commands', () => {
       within(confirmation).getByRole('button', { name: 'Suspend access' }),
     );
 
+    const otherMember = within(team).getByRole('button', { name: 'Ion Popa' });
+    try {
+      await waitFor(() => expect(sent).toHaveLength(1));
+      expect(within(panel).getByRole('status')).toHaveTextContent(
+        'Suspending Workspace access',
+      );
+
+      fireEvent.keyDown(panel, { key: 'Escape' });
+      expect(panel).toBeVisible();
+
+      const backdrop = panel.parentElement;
+      if (!backdrop) throw new Error('Expected the member panel backdrop.');
+      fireEvent.pointerDown(backdrop);
+      expect(panel).toBeVisible();
+
+      const close = within(panel).getByRole('button', { name: 'Close' });
+      expect(close).toBeDisabled();
+      fireEvent.click(close);
+      expect(panel).toBeVisible();
+
+      expect(otherMember).toBeDisabled();
+      fireEvent.click(otherMember);
+      expect(panel).toBeVisible();
+      expect(screen.queryByRole('dialog', { name: 'Ion Popa' })).toBeNull();
+    } finally {
+      suspensionResponse.resolve(undefined);
+    }
+
     expect(
       await within(team).findByText(
         'Member suspended. Server state refreshed.',
@@ -568,6 +657,11 @@ describe('Settings console commands', () => {
     expect(
       within(team).queryByRole('button', { name: 'Maria Rusu' }),
     ).toBeNull();
+    expect(otherMember).toBeEnabled();
+    fireEvent.click(otherMember);
+    const nextPanel = screen.getByRole('dialog', { name: 'Ion Popa' });
+    fireEvent.click(within(nextPanel).getByRole('button', { name: 'Close' }));
+    expect(nextPanel).not.toBeInTheDocument();
     expect(sent).toEqual([
       {
         method: 'POST',
@@ -617,6 +711,30 @@ describe('Settings console commands', () => {
     expect(
       await within(sentList).findByText('elena@example.test'),
     ).toBeVisible();
+    const invitationTable = within(sentList).getByRole('table');
+    expect(
+      within(invitationTable)
+        .getAllByRole('columnheader')
+        .map((header) => header.textContent),
+    ).toEqual([
+      'Recipient email',
+      'Created on',
+      'Expires',
+      'Status',
+      'Actions',
+    ]);
+    const firstInvitation = within(invitationTable).getByRole('row', {
+      name: /elena@example\.test/u,
+    });
+    const creation = within(firstInvitation).getByText('Nov 28, 2026', {
+      selector: 'time',
+    });
+    expect(creation).toHaveAttribute('datetime', '2026-11-28T10:00:00.000Z');
+    expect(
+      within(firstInvitation).getByRole('cell', {
+        name: /Next provider check/u,
+      }),
+    ).toHaveTextContent('Dec 5, 2026');
     fireEvent.click(
       within(sentList).getByRole('button', { name: 'Next page' }),
     );
@@ -638,7 +756,7 @@ describe('Settings console commands', () => {
     ).toBeVisible();
 
     fireEvent.click(
-      within(firstPage).getByRole('button', { name: 'Invite a person' }),
+      within(firstPage).getByRole('button', { name: /^Invite$/u }),
     );
     const form = screen.getByRole('dialog', { name: 'Invite a person' });
     fireEvent.change(within(form).getByLabelText('Recipient email'), {
@@ -672,17 +790,12 @@ describe('Settings console commands', () => {
 
     const elena = within(
       screen.getByRole('region', { name: 'Workspace invitations' }),
-    )
-      .getByText('elena@example.test')
-      .closest('li');
-    if (!elena) throw new Error('Expected the invitation row.');
+    ).getByRole('row', { name: /elena@example\.test/u });
     fireEvent.click(
-      within(elena).getByRole('button', { name: 'Check invitation status' }),
+      within(elena).getByRole('button', { name: 'Check status' }),
     );
     await waitFor(() => expect(elena).toHaveTextContent('Used'));
-    fireEvent.click(
-      within(elena).getByRole('button', { name: 'Revoke invitation' }),
-    );
+    fireEvent.click(within(elena).getByRole('button', { name: /^Revoke$/u }));
     const confirmation = screen.getByRole('alertdialog', {
       name: 'Revoke invitation',
     });
@@ -789,6 +902,16 @@ describe('Language and region', () => {
     const choice = within(language).getByRole('group', {
       name: 'Your interface language',
     });
+    for (const [name, subtitle] of [
+      ['Română', 'PRISMA în română'],
+      ['Русский', 'PRISMA на русском'],
+      ['Français', 'PRISMA en français'],
+      ['English', 'PRISMA in English'],
+    ]) {
+      expect(
+        within(choice).getByRole('radio', { name }),
+      ).toHaveAccessibleDescription(subtitle);
+    }
     expect(
       within(choice).getByRole('radio', { name: /English/u }),
     ).toBeChecked();

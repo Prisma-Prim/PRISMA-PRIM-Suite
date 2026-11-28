@@ -1,5 +1,5 @@
 import { unexpected } from './certification-command';
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 import type { BrowserIdentity } from '../access-composition';
 import {
   createAuthenticatedApiClient,
@@ -311,6 +311,22 @@ export function useCertificationDocuments({
     }
   }
 
+  function downloadMessage() {
+    if (download.status === 'idle' || download.rights !== documentRights)
+      return null;
+    switch (download.status) {
+      case 'pending':
+        return <p role="status">{copy('documentDownloading')}</p>;
+      case 'failed':
+        return <p role="alert">{copy('documentDownloadFailed')}</p>;
+      case 'denied':
+        return <p role="alert">{copy('documentsDenied')}</p>;
+      case 'unavailable':
+        return <p role="alert">{copy('documentDownloadUnavailable')}</p>;
+    }
+    return unexpected(download);
+  }
+
   /** The exact attachments open through the register's download, if allowed. */
   function registerDownload(
     view: CaseView,
@@ -346,7 +362,12 @@ export function useCertificationDocuments({
       retry: () => retryUncertainCommand(attachFeedback, execute),
     });
   }
-  function render(busy: boolean) {
+  function render(
+    busy: boolean,
+    presentRegister: (
+      props: Parameters<typeof DossierRegister>[0],
+    ) => ReactNode = (props) => <DossierRegister {...props} />,
+  ) {
     if (!view) return null;
     const caseView = view;
     function submitAttach(event: FormEvent) {
@@ -386,22 +407,6 @@ export function useCertificationDocuments({
           caseId: current.id,
         }),
       );
-    }
-
-    function downloadMessage() {
-      if (download.status === 'idle' || download.rights !== documentRights)
-        return null;
-      switch (download.status) {
-        case 'pending':
-          return <p role="status">{copy('documentDownloading')}</p>;
-        case 'failed':
-          return <p role="alert">{copy('documentDownloadFailed')}</p>;
-        case 'denied':
-          return <p role="alert">{copy('documentsDenied')}</p>;
-        case 'unavailable':
-          return <p role="alert">{copy('documentDownloadUnavailable')}</p>;
-      }
-      return unexpected(download);
     }
 
     /** The attach form, or the plain-language reason it is unavailable. */
@@ -460,10 +465,10 @@ export function useCertificationDocuments({
       <section aria-labelledby={`${prefix}-documents-title`}>
         <h5 id={`${prefix}-documents-title`}>{copy('documentsTitle')}</h5>
         <p>{copy('documentsHelp')}</p>
-        <DossierRegister
-          register={caseView.register}
-          download={registerDownload(caseView, busy)}
-        />
+        {presentRegister({
+          register: caseView.register,
+          download: registerDownload(caseView, busy),
+        })}
         {!documentRights && (
           <p className="certification-note">
             {copy('documentsNoContentRights')}
@@ -504,6 +509,7 @@ export function useCertificationDocuments({
     renderRegister,
     registerPdfDownload,
     registerDownload,
+    downloadFeedback: downloadMessage,
     reset: () => {
       resetAttachDraft();
       setAttachFeedback(IDLE);

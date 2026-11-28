@@ -1,5 +1,5 @@
 import { useScopedOperationGroup } from '../api/use-scoped-operation';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { BrowserIdentity } from '../access-composition';
 import { createAuthenticatedApiClient } from '../api/authenticated-api-client';
 import {
@@ -45,6 +45,7 @@ interface Props {
   onConfirmed: () => void;
   onAuthorizationRefused: (status: ReviewAuthorityRefusal) => void;
   captureSession: () => () => boolean;
+  present?: (view: { locked: boolean; children: ReactNode }) => ReactNode;
 }
 
 /** This owner is retired on any consumed write capture change, without retiring readable history. */
@@ -57,6 +58,7 @@ export function MissionResultReviewForm({
   onConfirmed,
   onAuthorizationRefused,
   captureSession,
+  present,
 }: Props) {
   const copy = useMissionReviewCopy();
   const [draft, setDraft] = useState<Intent>({
@@ -172,7 +174,7 @@ export function MissionResultReviewForm({
       operation.release();
     }
   }
-  return (
+  const form = (
     <form
       onSubmit={(event) => {
         event.preventDefault();
@@ -370,4 +372,5 @@ export function MissionResultReviewForm({
       )}
     </form>
   );
+  return present ? present({ locked, children: form }) : form;
 }
