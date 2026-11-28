@@ -703,6 +703,7 @@ export function useModelContractJourney(
         }
         attempt.current = undefined;
         setFeedback(null);
+        props.onChanged?.();
       } else if (
         result.status === 'validation' ||
         result.status === 'conflict' ||

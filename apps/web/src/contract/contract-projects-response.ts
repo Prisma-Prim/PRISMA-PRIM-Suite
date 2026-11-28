@@ -20,6 +20,10 @@ export interface LinkedContract {
   provisional: true;
   linkedAt: string;
 }
+/** The linked agreement whose current version the destination opens. */
+export type LinkedContractTarget = Readonly<
+  Pick<LinkedContract, 'id' | 'kind' | 'clientRequestId'>
+>;
 export interface ProjectSummary {
   id: string;
   title: string;

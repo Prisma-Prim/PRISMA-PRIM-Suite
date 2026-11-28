@@ -70,11 +70,13 @@ function readsTemplatePlan(actor: ProjectWorkspaceProps['actor']) {
  */
 export function ClarteMissions({
   configuration,
+  onOpenLinkedContract,
   ...props
 }: ProjectWorkspaceProps &
   Readonly<{
     /** Template and Mission Plan configuration, shown under the list. */
     configuration?: ReactNode;
+    onOpenLinkedContract?: MissionTabContext['onOpenLinkedContract'];
   }>) {
   const { actor, identity, onActivityRecorded } = props;
   const clientIdentityRevision = props.clientIdentityRevision ?? 0;
@@ -109,6 +111,7 @@ export function ClarteMissions({
         onActivityRecorded,
         onOpenDocument: props.onOpenDocument,
         onOpenContract: props.onOpenContract,
+        onOpenLinkedContract,
         onActorRevalidated: props.onActorRevalidated,
         onCompanyContextRejected: props.onCompanyContextRejected,
         onWorkspaceAccessRejected: props.onWorkspaceAccessRejected,
