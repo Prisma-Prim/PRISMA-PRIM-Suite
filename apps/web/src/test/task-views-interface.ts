@@ -1,3 +1,7 @@
+import {
+  bundleLabel,
+  type AssignmentBundle,
+} from '../access/assignment-bundles';
 import type { InterfacePreference } from '../clarte/interface-preference';
 import { fireEvent, screen, within } from './render-with-interface-locale';
 
@@ -25,7 +29,8 @@ export function openTaskView(
     fireEvent.click(within(navigation).getByRole('link', { name }));
     return;
   }
-  fireEvent.click(within(navigation).getByRole('link', { name: 'Tasks' }));
+  if (!screen.queryByRole('navigation', { name: 'Tasks views' }))
+    fireEvent.click(within(navigation).getByRole('link', { name: 'Tasks' }));
   fireEvent.click(
     within(screen.getByRole('navigation', { name: 'Tasks views' })).getByRole(
       'link',
@@ -61,6 +66,16 @@ export function navigateIn(appInterface: InterfacePreference, label: string) {
     openTaskView(appInterface, label);
     return;
   }
+  if (appInterface === 'clarte' && label === 'Team & access') {
+    if (!screen.queryByRole('navigation', { name: 'Settings sections' }))
+      navigateIn(appInterface, 'Settings');
+    fireEvent.click(
+      within(
+        screen.getByRole('navigation', { name: 'Settings sections' }),
+      ).getByRole('link', { name: label }),
+    );
+    return;
+  }
   const name =
     appInterface === 'clarte' ? (clarteEntries[label] ?? label) : label;
   fireEvent.click(
@@ -79,4 +94,67 @@ export function taskViewLink(
     name: appInterface === 'current' ? 'Primary navigation' : 'Tasks views',
   });
   return within(navigation).getByRole('link', { name });
+}
+
+/** Opens the same preparatory Project form in either interface. */
+export async function projectTitleEditor(appInterface: InterfacePreference) {
+  const projects = await screen.findByRole('region', { name: 'Projects' });
+  const title = within(projects).queryByRole('textbox', {
+    name: 'Project title',
+  });
+  if (appInterface === 'clarte' && !title)
+    fireEvent.click(
+      await within(projects).findByRole('button', {
+        name: 'Preparatory Project',
+      }),
+    );
+  return within(projects).findByRole('textbox', { name: 'Project title' });
+}
+
+/** Changes a member's Company grant through Clarté Settings. */
+export async function changeCompanyRight({
+  member,
+  company,
+  bundle,
+  operation,
+}: {
+  member: string;
+  company: string;
+  bundle: AssignmentBundle;
+  operation: 'grant' | 'revoke';
+}) {
+  navigateIn('clarte', 'Team & access');
+  const team = await screen.findByRole('region', { name: 'Team & access' });
+  const panel = within(team).queryByRole('dialog', {
+    name: member,
+  });
+  if (!panel)
+    fireEvent.click(await within(team).findByRole('button', { name: member }));
+  const rightsPanel = await within(team).findByRole('dialog', { name: member });
+  const rights = within(rightsPanel);
+  fireEvent.click(rights.getByRole('button', { name: company }));
+  fireEvent.click(
+    rights.getByRole('switch', {
+      name:
+        bundle === 'document-content-reader'
+          ? 'Company confidential PDF reader'
+          : bundleLabel(bundle),
+      checked: operation === 'revoke',
+    }),
+  );
+  await rights.findByText(
+    operation === 'grant'
+      ? 'Access granted. Server state refreshed.'
+      : 'Access revoked. Server state refreshed.',
+  );
+  return rightsPanel;
+}
+
+/** The signed-in Actor name is in the user menu in Clarté. */
+export function actorName(appInterface: InterfacePreference, name: string) {
+  if (appInterface === 'clarte') {
+    const menu = screen.getByRole('button', { name: 'User menu' });
+    if (menu.getAttribute('aria-expanded') !== 'true') fireEvent.click(menu);
+  }
+  return screen.findByText(name);
 }
