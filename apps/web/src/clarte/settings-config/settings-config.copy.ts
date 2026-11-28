@@ -32,8 +32,6 @@ const keys = [
   'inUse',
   'historicalVersion',
   'copyLatestVersion',
-  'pricingNotice',
-  'tariffNotice',
   'browserZone',
   'deadlineVersion',
   'noDeadlineVersion',
@@ -41,9 +39,6 @@ const keys = [
 
 export const settingsConfigMessages = defineMessages(keys, {
   ro: {
-    pricingNotice: 'Reguli ilustrative, fără calcul de preț.',
-    tariffNotice:
-      'Tarife ilustrative, fără prețuri reale sau valabilitate fiscală.',
     browserZone: 'Fusul orar al browserului: {zone}',
     actions: 'Acțiuni',
     inUse: 'În vigoare',
@@ -84,9 +79,6 @@ export const settingsConfigMessages = defineMessages(keys, {
     noDeadlineVersion: 'Niciun termen nu a fost încă configurat.',
   },
   ru: {
-    pricingNotice: 'Правила приведены для примера. Цены не рассчитываются.',
-    tariffNotice:
-      'Тарифы приведены для примера. Суммы и налоговые ставки условные.',
     browserZone: 'Часовой пояс браузера: {zone}',
     actions: 'Действия',
     inUse: 'Действует',
@@ -126,8 +118,6 @@ export const settingsConfigMessages = defineMessages(keys, {
     noDeadlineVersion: 'Сроки ещё не настроены.',
   },
   fr: {
-    pricingNotice: 'Règles illustratives, sans calcul de prix.',
-    tariffNotice: 'Tarifs illustratifs, sans prix réel ni validité fiscale.',
     browserZone: 'Fuseau du navigateur : {zone}',
     actions: 'Actions',
     inUse: 'En application',
@@ -168,8 +158,6 @@ export const settingsConfigMessages = defineMessages(keys, {
     noDeadlineVersion: 'Aucun délai n’est encore configuré.',
   },
   en: {
-    pricingNotice: 'Illustrative rules. No price calculation.',
-    tariffNotice: 'Illustrative tariffs. No real prices or fiscal validity.',
     browserZone: 'Browser time zone: {zone}',
     actions: 'Actions',
     inUse: 'In use',
@@ -244,8 +232,6 @@ export function useSettingsConfigCopy() {
     inUse: message('inUse'),
     historicalVersion: message('historicalVersion'),
     copyLatestVersion: message('copyLatestVersion'),
-    pricingNotice: message('pricingNotice'),
-    tariffNotice: message('tariffNotice'),
     browserZone: message('browserZone'),
     deadlineVersion: message('deadlineVersion'),
     noDeadlineVersion: message('noDeadlineVersion'),

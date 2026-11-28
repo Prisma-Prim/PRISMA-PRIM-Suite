@@ -263,7 +263,7 @@ function ClartePricingRules(props: PricingWorkspaceProps) {
         <aside className="clarte-config-notice" aria-label={copy.noticeLabel}>
           <Info aria-hidden="true" />
           <div>
-            <strong>{config.pricingNotice}</strong>{' '}
+            <strong>{copy.illustrativeMarker}</strong>{' '}
             <span>{formatMessage(config.browserZone, { zone })}</span>
           </div>
         </aside>
@@ -294,7 +294,7 @@ function ClartePricingRules(props: PricingWorkspaceProps) {
                 rows={versions.map(row)}
               />
             ) : (
-              <p className="clarte-settings-hint">{copy.versionsEmpty}</p>
+              <p className="clarte-settings-hint">{copy.noCurrent}</p>
             )}
             {view.olderPage === 'loading' && (
               <p className="clarte-settings-status" role="status">
@@ -545,7 +545,7 @@ function ClarteTariffVersions(props: PricingWorkspaceProps) {
         <aside className="clarte-config-notice" aria-label={copy.noticeLabel}>
           <Info aria-hidden="true" />
           <div>
-            <strong>{config.tariffNotice}</strong>{' '}
+            <strong>{copy.illustrativeMarker}</strong>{' '}
             <span>{formatMessage(config.browserZone, { zone })}</span>
           </div>
         </aside>
@@ -649,7 +649,7 @@ function ClarteTariffVersions(props: PricingWorkspaceProps) {
                     rows={versions.map(row)}
                   />
                 ) : (
-                  <p className="clarte-settings-hint">{copy.versionsEmpty}</p>
+                  <p className="clarte-settings-hint">{copy.noCurrent}</p>
                 )}
                 {view.olderPage === 'loading' && (
                   <p className="clarte-settings-status" role="status">

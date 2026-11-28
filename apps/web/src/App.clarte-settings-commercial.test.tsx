@@ -491,7 +491,7 @@ describe('Pricing in the Clarté Settings console', () => {
     const rules = screen.getByRole('region', { name: 'Pricing Rule Versions' });
     expect(
       await within(rules).findByText(
-        'No Pricing Rule Version has been published yet.',
+        'No current version: no Pricing Rule Version is current at this instant.',
       ),
     ).toBeVisible();
     expect(within(rules).queryByRole('table')).toBeNull();
