@@ -14,6 +14,7 @@ import { useCommercialRequestCopy } from '../../commercial-intake/commercial-req
 import { useSalesStageCopy } from '../../commercial-intake/sales-stage.copy';
 import { useInterfaceLocale } from '../../localization/interface-locale';
 import { formatMessage } from '../../localization/messages';
+import { displayDecimal } from '../../profitability-estimate/profitability-contract';
 import { ClarteBadge } from '../components/ClarteBadge';
 import { ClarteButton } from '../components/ClarteButton';
 import { ClarteCard } from '../components/ClarteCard';
@@ -294,9 +295,24 @@ function DealHeader({
   const copy = useDealCopy();
   const request = useCommercialRequestCopy();
   const stageCopy = useSalesStageCopy();
+  const { locale } = useInterfaceLocale();
   const stage =
     deal.thread.kind === 'in_progress' ? deal.thread.currentStage : undefined;
   const dossier = deal.client?.clientDossierId;
+  const company = context.actor.activeCompany;
+  const pricing = deal.stages.find(
+    (view) => view.stage === 'costing' && view.marker !== 'not_available',
+  )?.pricingSnapshot;
+  const price = pricing?.readable
+    ? pricing.value
+      ? formatMessage(copy('pricingValue'), {
+          total: /^-?\d+(\.\d+)?$/u.test(pricing.value.total)
+            ? displayDecimal(pricing.value.total, locale)
+            : pricing.value.total,
+          currency: pricing.value.currency,
+        })
+      : copy('pricingNone')
+    : copy('notAvailable');
   return (
     <header className="clarte-deal-head">
       <p className="clarte-deal-kicker">
@@ -341,6 +357,16 @@ function DealHeader({
             )}
           </dd>
         </div>
+        {company && (
+          <div>
+            <dt>{copy('headerCompany')}</dt>
+            <dd>{company.displayName}</dd>
+          </div>
+        )}
+        <div>
+          <dt>{copy('headerPrice')}</dt>
+          <dd>{price}</dd>
+        </div>
         <div>
           <dt>{copy('headerOwner')}</dt>
           <dd>{deal.owner.displayName}</dd>
@@ -362,18 +388,16 @@ function DealThread({
   const copy = useDealCopy();
   const request = useCommercialRequestCopy();
   const list = useRef<HTMLOListElement>(null);
-  // On a narrow screen the thread scrolls sideways: show the current stage.
-  useEffect(() => {
+  // Keep the stage whose panel is open in view without moving the page.
+  useLayoutEffect(() => {
     const element = list.current;
-    const current = element?.querySelector<HTMLElement>(
-      '[data-marker="current"]',
-    );
-    if (element && current && element.scrollWidth > element.clientWidth)
+    const selected = element?.querySelector('button[aria-pressed="true"]');
+    if (element && selected && element.scrollWidth > element.clientWidth)
       element.scrollLeft +=
-        current.getBoundingClientRect().left -
+        selected.getBoundingClientRect().left -
         element.getBoundingClientRect().left -
         10;
-  }, []);
+  }, [shown]);
   return (
     <div className="clarte-thread-wrap">
       <ol ref={list} className="clarte-thread" aria-label={copy('threadLabel')}>
@@ -451,6 +475,7 @@ function NextStepCard({
   return (
     <ClarteCard title={copy('nextStepTitle')}>
       <div className="clarte-next-step">
+        <p className="clarte-next-step-action">{deal.nextAction}</p>
         <p className="clarte-next-step-stage">
           {deal.thread.kind === 'in_progress'
             ? formatMessage(copy('nextStepCurrent'), {
@@ -460,8 +485,6 @@ function NextStepCard({
                 status: request.opportunityStatusLabels[deal.thread.status],
               })}
         </p>
-        <p className="clarte-next-step-label">{copy('nextStepAction')}</p>
-        <p className="clarte-next-step-action">{deal.nextAction}</p>
         <p className="clarte-next-step-meta">
           <span>{deal.owner.displayName}</span>
           {followUpOn ? (

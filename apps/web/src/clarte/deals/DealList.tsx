@@ -1,7 +1,10 @@
 import {
   ArrowDown,
+  ArrowRight,
   ArrowUp,
   ArrowUpDown,
+  ChevronDown,
+  Clock,
   Columns3,
   List,
   Search,
@@ -14,6 +17,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { opportunityFollowUpAuthority } from '../../access/opportunity-follow-up-authority';
 import { useActorRequests } from '../../api/use-actor-requests';
 import { useCommercialRequestCopy } from '../../commercial-intake/commercial-request.copy';
 import { useInterfaceLocale } from '../../localization/interface-locale';
@@ -242,6 +246,10 @@ export function DealList({
       ? { kind: 'loading' }
       : state;
   const normalized = filter.trim().toLowerCase();
+  const showFollowUps =
+    context.identity.loaded &&
+    context.identity.signedIn &&
+    opportunityFollowUpAuthority(context.actor) !== undefined;
   const rows =
     visible.kind === 'ready'
       ? sortRows(
@@ -325,18 +333,25 @@ export function DealList({
           </ClarteButton>
         </p>
       ) : null}
-      <div className="clarte-deals-follow-ups">
-        <OpportunityFollowUpDiscovery
-          actor={context.actor}
-          identity={context.identity}
-          clientProjectionAuthority={readAuthority}
-          disabled={false}
-          onCompanyContextRejected={context.onCompanyContextRejected}
-          onActorRevalidated={context.onActorRevalidated}
-          onWorkspaceAccessRejected={context.onWorkspaceAccessRejected}
-          onOpenRequest={onOpenRequest}
-        />
-      </div>
+      {showFollowUps && (
+        <details className="clarte-deals-follow-ups">
+          <summary>
+            <Clock aria-hidden="true" />
+            {copy('followUpBanner')}
+            <ChevronDown aria-hidden="true" />
+          </summary>
+          <OpportunityFollowUpDiscovery
+            actor={context.actor}
+            identity={context.identity}
+            clientProjectionAuthority={readAuthority}
+            disabled={false}
+            onCompanyContextRejected={context.onCompanyContextRejected}
+            onActorRevalidated={context.onActorRevalidated}
+            onWorkspaceAccessRejected={context.onWorkspaceAccessRejected}
+            onOpenRequest={onOpenRequest}
+          />
+        </details>
+      )}
       {visible.kind === 'loading' ? (
         <ClarteLoadingState label={copy('loadingList')} />
       ) : visible.kind === 'denied' ? (
@@ -434,14 +449,17 @@ function DealTable({
           {rows.map((row) => (
             <tr key={row.opportunityId}>
               <td
-                className="clarte-cell-lead"
+                className="clarte-deal-client-cell"
                 data-label={copy('columnClient')}
               >
                 {row.client?.displayName ?? (
                   <span className="clarte-muted">{copy('noClient')}</span>
                 )}
               </td>
-              <td className="clarte-cell-lead" data-label={copy('columnDeal')}>
+              <td
+                className="clarte-deal-title-cell"
+                data-label={copy('columnDeal')}
+              >
                 <button
                   type="button"
                   id={rowTarget(row.opportunityId)}
@@ -452,12 +470,28 @@ function DealTable({
                 </button>
                 {row.subject ? <small>{row.subject}</small> : null}
               </td>
-              <td data-label={copy('columnStage')}>
+              <td
+                className="clarte-deal-stage-cell"
+                data-label={copy('columnStage')}
+              >
                 <ThreadChip deal={row} />
               </td>
-              <td data-label={copy('columnOwner')}>{row.owner.displayName}</td>
-              <td data-label={copy('columnNextAction')}>{row.nextAction}</td>
-              <td data-label={copy('columnFollowUp')}>
+              <td
+                className="clarte-deal-owner-cell"
+                data-label={copy('columnOwner')}
+              >
+                <DealOwner name={row.owner.displayName} />
+              </td>
+              <td
+                className="clarte-deal-action-cell"
+                data-label={copy('columnNextAction')}
+              >
+                {row.nextAction}
+              </td>
+              <td
+                className="clarte-deal-follow-up-cell"
+                data-label={copy('columnFollowUp')}
+              >
                 {!row.followUpOn.readable ? (
                   <span className="clarte-muted">{copy('notAvailable')}</span>
                 ) : row.followUpOn.value ? (
@@ -466,7 +500,10 @@ function DealTable({
                   <span className="clarte-muted">{copy('noFollowUp')}</span>
                 )}
               </td>
-              <td data-label={copy('columnLastChange')}>
+              <td
+                className="clarte-deal-change-cell"
+                data-label={copy('columnLastChange')}
+              >
                 <time dateTime={row.lastChangedAt}>
                   {formatDateTime(row.lastChangedAt)}
                 </time>
@@ -530,9 +567,12 @@ function DealBoard({
                           {row.client?.displayName ?? copy('noClient')}
                         </strong>
                         <span>{row.title}</span>
-                        <small>{row.nextAction}</small>
+                        <span className="clarte-board-action">
+                          <ArrowRight aria-hidden="true" />
+                          {row.nextAction}
+                        </span>
                         <span className="clarte-board-foot">
-                          <span>{row.owner.displayName}</span>
+                          <DealOwner name={row.owner.displayName} />
                           {row.followUpOn.readable && row.followUpOn.value ? (
                             <ClarteBadge tone="warning">
                               {formatDate(row.followUpOn.value)}
@@ -551,6 +591,24 @@ function DealBoard({
         })}
       </div>
     </>
+  );
+}
+
+function DealOwner({ name }: Readonly<{ name: string }>) {
+  const initials = name
+    .trim()
+    .split(/\s+/u)
+    .slice(0, 2)
+    .map((part) => Array.from(part)[0] ?? '')
+    .join('')
+    .toLocaleUpperCase();
+  return (
+    <span className="clarte-deal-owner">
+      <span className="clarte-deal-owner-avatar" aria-hidden="true">
+        {initials}
+      </span>
+      <span>{name}</span>
+    </span>
   );
 }
 

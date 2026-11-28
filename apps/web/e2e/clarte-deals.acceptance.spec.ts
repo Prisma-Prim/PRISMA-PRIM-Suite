@@ -1,5 +1,8 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
-import { companyGrants } from '../src/access/company-grants.test-fixture';
+import {
+  companyGrants,
+  withCompanyGrants,
+} from '../src/access/company-grants.test-fixture';
 import type { ClientRequest } from '../src/commercial-intake/CommercialIntakeWorkspace';
 import { dealDetailFor, dealSummaryFor } from '../src/test/deal-responses';
 import {
@@ -13,7 +16,7 @@ import { selectOption } from './select-option';
 // Every API response is intercepted: fictional Clients, deals and people.
 const company = {
   id: '00000000-0000-4000-8000-000000001533',
-  displayName: 'PRISMA-PRIM',
+  displayName: 'Fictional Services Company',
 };
 const tester = {
   workspaceMembershipId: actorContextFixture.workspaceMembershipId,
@@ -324,6 +327,26 @@ test('lists, sorts and groups deals, then follows one deal through its Request s
     'ISO 14001 certification',
   ]);
   await expect(page.getByText('Not available to you').first()).toBeVisible();
+  await expect(page.getByText('Deal follow-ups')).toHaveCount(0);
+  const requestRow = page.getByRole('row', { name: /HACCP set-up/u });
+  const owner = requestRow.getByRole('cell').filter({
+    hasText: tester.displayName,
+  });
+  await expect(owner).toBeVisible();
+  await expect(owner.locator('[aria-hidden="true"]')).toHaveText('AI');
+  if (isPhoneLayout(page)) {
+    const cells = await requestRow.getByRole('cell').all();
+    const [client, , , ownerCell, action, followUp] = await Promise.all(
+      cells.map((cell) => cell.boundingBox()),
+    );
+    expect(client && action && ownerCell && followUp).toBeTruthy();
+    if (client && action && ownerCell && followUp) {
+      expect(client.y).toBeLessThan(action.y);
+      expect(action.y).toBeLessThan(ownerCell.y);
+      expect(ownerCell.y).toBe(followUp.y);
+      expect(ownerCell.x).toBeLessThan(followUp.x);
+    }
+  }
 
   // Sort by stage, then by stage descending.
   await page.getByRole('button', { name: 'Stage', exact: true }).click();
@@ -361,6 +384,9 @@ test('lists, sorts and groups deals, then follows one deal through its Request s
   ).toBeVisible();
   const offerColumn = page.getByRole('region', { name: /^Offer/u });
   await expect(offerColumn).toContainText('Valea Verde SRL');
+  const boardAction = offerColumn.getByText('Call the Client', { exact: true });
+  await expect(boardAction).toBeVisible();
+  await expect(boardAction.locator('svg[aria-hidden="true"]')).toBeVisible();
   await expect(page.getByRole('region', { name: /^Closed/u })).toContainText(
     'Prut Grain SA',
   );
@@ -384,6 +410,10 @@ test('lists, sorts and groups deals, then follows one deal through its Request s
   const nextStep = page.getByRole('region', { name: 'Next step' });
   await expect(nextStep).toContainText('Current stage: Offer');
   await expect(nextStep).toContainText('Call the Client');
+  await expect(nextStep).not.toContainText('Recorded next action');
+  const dealMetadata = page.locator('.clarte-deal-meta');
+  await expect(dealMetadata).toContainText(company.displayName);
+  await expect(dealMetadata).toContainText('46,000.00 MDL');
   await expect(
     page.getByRole('region', { name: 'Offer', exact: true }),
   ).toContainText('Awaiting the Client’s response');
@@ -396,6 +426,9 @@ test('lists, sorts and groups deals, then follows one deal through its Request s
     expect(
       await thread.evaluate((list) => list.scrollWidth > list.clientWidth),
     ).toBe(true);
+    await expect
+      .poll(() => thread.evaluate((list) => list.scrollLeft))
+      .toBeGreaterThan(0);
   }
   await screenshot(page, 'clarte-deal-page');
 
@@ -405,6 +438,23 @@ test('lists, sorts and groups deals, then follows one deal through its Request s
     .click();
   const field = page.getByLabel('Next action', { exact: true });
   await expect(field).toHaveValue('Call the Client');
+  const requestStage = thread.getByRole('button', { name: /Request.*Done/u });
+  await expect(requestStage).toHaveAttribute('aria-pressed', 'true');
+  if (isPhoneLayout(page)) {
+    await expect
+      .poll(() =>
+        requestStage.evaluate((button) => {
+          const stage = button.getBoundingClientRect();
+          const track = button.closest('ol')?.getBoundingClientRect();
+          return (
+            track !== undefined &&
+            stage.left >= track.left &&
+            stage.right <= track.right
+          );
+        }),
+      )
+      .toBe(true);
+  }
   await field.fill('Send the signed questionnaire');
   await page.getByRole('button', { name: 'Save next action' }).click();
   await expect(nextStep).toContainText('Send the signed questionnaire');
@@ -434,4 +484,61 @@ test('lists, sorts and groups deals, then follows one deal through its Request s
   await expect(
     page.getByRole('row', { name: /Certification ISO 22000/u }),
   ).toContainText('Send the signed questionnaire');
+});
+
+test('opens the collapsed follow-up search for an authorized coordinator', async ({
+  page,
+}) => {
+  const reads = await serveDeals(page);
+  await page.route('**/api/access/current-actor', (route) =>
+    route.fulfill({
+      json: {
+        ...actor,
+        activeCompany: {
+          ...actor.activeCompany,
+          grants: withCompanyGrants(actor.activeCompany.grants, {
+            bundle: 'company_opportunity_follow_up_coordinator',
+            version: 'v1',
+            assignmentId: '00000000-0000-4000-8000-000000001544',
+          }),
+          opportunityFollowUpReadCapture: `opportunity-follow-up-read.v1.${'a'.repeat(64)}`,
+        },
+      },
+    }),
+  );
+  await openClarte(page, '/#requests');
+  const banner = page.getByText('Deal follow-ups', { exact: true });
+  const through = page.getByLabel('Through chosen date, inclusive');
+  await expect(banner).toBeVisible();
+  await expect(through).toBeHidden();
+  await screenshot(page, 'clarte-deals-follow-ups');
+
+  const discoveryPath = '/api/commercial-intake/opportunity-follow-ups';
+  expect(reads.some((read) => read.includes(discoveryPath))).toBe(false);
+  await page.route(`**${discoveryPath}?through=2026-12-02`, (route) =>
+    route.fulfill({
+      json: {
+        format: 'opportunity-follow-up.v1',
+        through: '2026-12-02',
+        items: [
+          {
+            opportunityId: atOffer.initialOpportunity.id,
+            requestId: atOffer.id,
+            title: 'Renewal call',
+            followUpOn: '2026-12-02',
+            recordedBy: {
+              workspaceMembershipId: tester.workspaceMembershipId,
+              displayLabel: tester.displayName,
+            },
+            recordedAt: '2026-11-28T09:00:00.000Z',
+          },
+        ],
+        nextCursor: null,
+      },
+    }),
+  );
+  await banner.click();
+  await through.fill('2026-12-02');
+  await page.getByRole('button', { name: 'Find follow-ups' }).click();
+  await expect(page.getByText('Renewal call')).toBeVisible();
 });
