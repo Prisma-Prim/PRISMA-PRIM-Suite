@@ -9,6 +9,7 @@ import { useProfitabilityCopy } from './profitability.copy';
 
 export function ProfitabilityVersionDetail({
   version,
+  besideVersion = false,
   disabled,
   mayCreate,
   mayDecide,
@@ -16,6 +17,8 @@ export function ProfitabilityVersionDetail({
   onCorrection,
 }: {
   version: EstimateVersion;
+  /** Lays the decision out beside the exact version it decides. */
+  besideVersion?: boolean;
   disabled: boolean;
   mayCreate: boolean;
   mayDecide: boolean;
@@ -28,14 +31,8 @@ export function ProfitabilityVersionDetail({
   const { inputs, results } = version;
   const amount = (value: string) =>
     `${displayDecimal(value, locale)} ${inputs.currency}`;
-  return (
-    <article
-      className="profitability-version"
-      aria-labelledby={`${fieldId}-title`}
-    >
-      <h4 id={`${fieldId}-title`}>
-        {copy('version')} {version.versionNumber}
-      </h4>
+  const record = (
+    <>
       <dl className="profitability-facts">
         <dt>{copy('currency')}</dt>
         <dd>{inputs.currency}</dd>
@@ -64,12 +61,21 @@ export function ProfitabilityVersionDetail({
       {inputs.directCosts.length === 0 ? (
         <p>{copy('noDirect')}</p>
       ) : (
-        <ul>
-          {inputs.directCosts.map((line) => (
-            <li key={line.key}>
-              {copy(line.category)} — {line.label}: {amount(line.amount)}
-            </li>
-          ))}
+        <ul className={besideVersion ? 'profitability-cost-lines' : undefined}>
+          {inputs.directCosts.map((line) =>
+            besideVersion ? (
+              <li key={line.key}>
+                <span>
+                  {copy(line.category)} — {line.label}
+                </span>
+                <span>{amount(line.amount)}</span>
+              </li>
+            ) : (
+              <li key={line.key}>
+                {copy(line.category)} — {line.label}: {amount(line.amount)}
+              </li>
+            ),
+          )}
         </ul>
       )}
       <p>{copy('costConfirmed')}</p>
@@ -97,7 +103,11 @@ export function ProfitabilityVersionDetail({
         <dt>{copy('createdAt')}</dt>
         <dd>{formatDateTime(version.createdAt)}</dd>
       </dl>
-      <h5>{copy('decision')}</h5>
+    </>
+  );
+  const decision = (
+    <>
+      <h5 id={`${fieldId}-decision`}>{copy('decision')}</h5>
       <p>{copy(version.decision?.code ?? 'awaiting')}</p>
       {version.decision ? (
         <dl className="profitability-facts">
@@ -138,6 +148,68 @@ export function ProfitabilityVersionDetail({
           {copy('correction')}
         </button>
       ) : null}
+    </>
+  );
+  return (
+    <article
+      className="profitability-version"
+      aria-labelledby={`${fieldId}-title`}
+    >
+      <h4 id={`${fieldId}-title`}>
+        {copy('version')} {version.versionNumber}
+      </h4>
+      {besideVersion ? (
+        <div className="profitability-version-beside">
+          <div className="profitability-version-record">{record}</div>
+          <section
+            className="profitability-version-decision"
+            aria-labelledby={`${fieldId}-decision`}
+          >
+            <ProfitabilityGauge
+              profitability={results.profitabilityPercent}
+              target={inputs.targetProfitability}
+            />
+            {decision}
+          </section>
+        </div>
+      ) : (
+        <>
+          {record}
+          {decision}
+        </>
+      )}
     </article>
+  );
+}
+
+/**
+ * The version's computed profitability against its own target, drawn on a
+ * 0–100 % bar beside the decision. It only presents the server's figures.
+ */
+function ProfitabilityGauge({
+  profitability,
+  target,
+}: Readonly<{ profitability: string; target: string }>) {
+  const copy = useProfitabilityCopy();
+  const { locale } = useInterfaceLocale();
+  const position = (value: string) =>
+    `${Math.min(100, Math.max(0, Number(value) || 0))}%`;
+  return (
+    <div
+      className="profitability-gauge"
+      data-reached={Number(profitability) >= Number(target)}
+    >
+      <p className="profitability-gauge-figure">
+        <span>{copy('profitability')}</span>
+        <strong>{displayDecimal(profitability, locale)}%</strong>
+      </p>
+      <div className="profitability-gauge-bar" aria-hidden="true">
+        <i style={{ width: position(profitability) }} />
+        <em style={{ left: position(target) }} />
+      </div>
+      <p className="profitability-gauge-target">
+        {copy('targetProfitability')}: {displayDecimal(target, locale)}%
+      </p>
+    </div>
   );
 }
