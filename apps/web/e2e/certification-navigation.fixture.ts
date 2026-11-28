@@ -1,0 +1,145 @@
+import { expect, type Locator, type Page } from '@playwright/test';
+import { certificationMessages } from '../src/certification/certification.copy';
+import { clarteCertificationMessages } from '../src/clarte/certification/clarte-certification.copy';
+import { clarteFrameMessages } from '../src/clarte/clarte-frame.copy';
+import { companyContextMessages } from '../src/company/company-context.copy';
+import type { InterfaceLocale } from '../src/localization/interface-locale';
+import { interfaceLocaleMessages } from '../src/localization/interface-locale.copy';
+import { formatMessage, resolveMessage } from '../src/localization/messages';
+import { projectMessages } from '../src/project/project-localized.copy';
+import { isPhoneLayout, openClarte } from './clarte.fixture';
+import { selectOption } from './select-option';
+
+export const certificationInterfaces = [
+  { mode: 'current', suffix: '' },
+  { mode: 'clarte', suffix: ' [Clarté]' },
+] as const;
+
+export type CertificationInterface =
+  (typeof certificationInterfaces)[number]['mode'];
+
+type CaseLocation = {
+  companyId: string;
+  projectTitle: string;
+  orderReference: string;
+};
+
+export async function openCertificationCase(
+  page: Page,
+  mode: CertificationInterface,
+  location: CaseLocation,
+  { section, locale = 'en' }: { section: string; locale?: InterfaceLocale },
+): Promise<Locator> {
+  const company = resolveMessage(
+    companyContextMessages,
+    locale,
+    'activeCompany',
+  );
+  const narrow = isPhoneLayout(page);
+  const menu = page.locator('.production-menu-button');
+  if (mode === 'clarte') await openClarte(page, '/', locale);
+  else {
+    await page.goto('/');
+    if (narrow) await menu.click();
+  }
+  const companyPicker = page.getByRole('combobox', {
+    name: company,
+    exact: true,
+  });
+  await selectOption(companyPicker, location.companyId);
+  await expect(companyPicker).toHaveAttribute('data-value', location.companyId);
+
+  const projectLabel = resolveMessage(projectMessages, locale, 'title');
+  const searchLabel = resolveMessage(projectMessages, locale, 'searchLabel');
+  if (mode === 'clarte') await page.goto('/#projects');
+  else {
+    if (narrow) {
+      await menu.click();
+      await menu.click();
+    }
+    await page.locator('nav a[href="#projects"]').click();
+  }
+  const projects =
+    mode === 'clarte'
+      ? page.getByRole('region', { name: projectLabel, exact: true })
+      : page.locator('.project-workspace');
+  await projects
+    .getByRole('searchbox', { name: searchLabel, exact: true })
+    .fill(location.projectTitle);
+  const rows =
+    mode === 'clarte'
+      ? projects.getByRole('table', { name: projectLabel, exact: true })
+      : projects.getByRole('list', { name: projectLabel, exact: true });
+  await rows
+    .getByRole('button')
+    .filter({
+      has: page.getByText(location.projectTitle, { exact: true }),
+    })
+    .click();
+  const title = resolveMessage(certificationMessages, locale, 'title');
+  await projects.getByRole('tab', { name: title, exact: true }).click();
+  const panel = page.getByRole('tabpanel', { name: title, exact: true });
+  await panel
+    .getByRole('button', { name: location.orderReference, exact: true })
+    .click();
+  const article = panel.getByRole('article', {
+    name: formatMessage(
+      resolveMessage(certificationMessages, locale, 'caseHeading'),
+      {
+        reference: location.orderReference,
+      },
+    ),
+    exact: true,
+  });
+  await expect(article).toBeVisible();
+  await showCertificationStep(article, mode, section, locale);
+  return article;
+}
+
+/** Both the step and register buttons live in the Case's navigation. */
+export async function showCertificationStep(
+  article: Locator,
+  mode: CertificationInterface,
+  label: string,
+  locale: InterfaceLocale = 'en',
+) {
+  if (mode === 'current') return;
+  const name = resolveMessage(
+    clarteCertificationMessages,
+    locale,
+    'stepsNavigation',
+  );
+  const button = article
+    .getByRole('navigation', { name, exact: true })
+    .getByRole('button')
+    .filter({ has: article.page().getByText(label, { exact: true }) });
+  await button.click();
+  await expect(button).toHaveAttribute('aria-current', 'true');
+}
+
+export async function changeCertificationLocale(
+  page: Page,
+  mode: CertificationInterface,
+  from: InterfaceLocale,
+  to: InterfaceLocale,
+) {
+  const label = resolveMessage(interfaceLocaleMessages, from, 'label');
+  if (mode === 'current') {
+    await selectOption(
+      page.getByRole('combobox', { name: label, exact: true }),
+      to,
+    );
+    return;
+  }
+  const menu = page.getByRole('button', {
+    name: resolveMessage(clarteFrameMessages, from, 'userMenu'),
+    exact: true,
+  });
+  await menu.click();
+  const option = page
+    .getByRole('group', { name: label, exact: true })
+    .getByRole('radio')
+    .and(page.locator(`input[value="${to}"]`));
+  await option.check();
+  await page.keyboard.press('Escape');
+}

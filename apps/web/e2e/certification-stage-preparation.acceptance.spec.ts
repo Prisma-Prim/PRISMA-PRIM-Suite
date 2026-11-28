@@ -1,7 +1,13 @@
 import { randomUUID, createHash } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import { strToU8, zipSync } from 'fflate';
-import { expect, test, type Locator } from '@playwright/test';
+import {
+  expect,
+  test,
+  type Locator,
+  type Page,
+  type TestInfo,
+} from '@playwright/test';
 import {
   certificationMessages,
   type CertificationMessageKey,
@@ -18,10 +24,23 @@ import {
   addDays,
 } from './certification-journey.acceptance.fixture';
 import { openSelect, selectOption } from './select-option';
+import {
+  certificationInterfaces,
+  openCertificationCase,
+  type CertificationInterface,
+} from './certification-navigation.fixture';
 
-test('a manager reuses reviewed scope and a leader appends cited RU/RO context before ordinary native plan and report submission', async ({
-  page,
-}, info) => {
+for (const { mode, suffix } of certificationInterfaces) {
+  test(`a manager reuses reviewed scope and a leader appends cited RU/RO context before ordinary native plan and report submission${suffix}`, ({
+    page,
+  }, info) => runStagePreparation(page, info, mode));
+}
+
+async function runStagePreparation(
+  page: Page,
+  info: TestInfo,
+  interfaceMode: CertificationInterface,
+) {
   test.setTimeout(300_000);
   const narrow = info.project.name.endsWith('narrow'),
     locale = narrow ? 'ru' : 'ro';
@@ -140,32 +159,12 @@ test('a manager reuses reviewed scope and a leader appends cited RU/RO context b
   await page.route('**/api/**', (route) =>
     route.fallback({ headers: { ...route.request().headers(), ...member } }),
   );
-  async function openCase(next: Identity) {
+  async function openCase(next: Identity, step: CertificationMessageKey) {
     member = next;
-    await page.goto('/');
-    if (narrow) await page.locator('.production-menu-button').click();
-    await selectOption(
-      page.locator('.prisme-company-selector').getByRole('combobox'),
-      { value: f.companyId },
-    );
-    if (narrow) {
-      await page.locator('.production-menu-button').click();
-      await page.locator('.production-menu-button').click();
-    }
-    await page.locator('nav a[href="#projects"]').click();
-    const projects = page.locator('.project-workspace');
-    await projects.getByRole('searchbox').fill(f.projectTitle);
-    await projects
-      .locator('.project-list')
-      .getByRole('button')
-      .filter({ hasText: f.projectTitle })
-      .click();
-    await projects
-      .getByRole('tab', { name: copy('title'), exact: true })
-      .click();
-    await page
-      .getByRole('button', { name: f.orderReference, exact: true })
-      .click();
+    return openCertificationCase(page, interfaceMode, f, {
+      locale,
+      section: copy(step),
+    });
   }
   async function prepare(region: Locator, runId: string) {
     await region
@@ -218,8 +217,8 @@ test('a manager reuses reviewed scope and a leader appends cited RU/RO context b
   const run1 = await reviewedRun();
   const beforePlan = await f.read(manager, f.base);
   const confirmed = record(record(record(beforePlan.duration).value).confirmed);
-  await openCase(manager);
-  const stage1 = page.getByRole('region', {
+  const managerCase = await openCase(manager, 'stepStage1');
+  const stage1 = managerCase.getByRole('region', {
     name: copy('stage1Title'),
     exact: true,
   });
@@ -293,8 +292,8 @@ test('a manager reuses reviewed scope and a leader appends cited RU/RO context b
   const report2 = await f.attach('report', 'Fictional Stage 2 report');
   const run2 = await reviewedRun();
   const beforeReport = await f.read(auditor, f.base);
-  await openCase(auditor);
-  const stage2 = page.getByRole('region', {
+  const auditorCase = await openCase(auditor, 'stepStage2');
+  const stage2 = auditorCase.getByRole('region', {
     name: copy('stage2Title'),
     exact: true,
   });
@@ -378,4 +377,4 @@ test('a manager reuses reviewed scope and a leader appends cited RU/RO context b
       2,
     ),
   );
-});
+}
