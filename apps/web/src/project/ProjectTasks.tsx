@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { BrowserIdentity } from '../access-composition';
 import type { ActorContext } from '../access-types';
 import { TaskResults } from './TaskResults';
@@ -27,6 +27,7 @@ import {
   useProjectTaskOwner,
   type DateBound,
   type RequestedTask,
+  type ProjectTaskOwner,
 } from './use-project-task-owner';
 
 export type { RequestedTask } from './use-project-task-owner';
@@ -41,6 +42,23 @@ type Props = {
   onActivityRecorded?: () => void | Promise<void>;
   /** Opens this Task of the selected Project as choosing its row would; each new request id once. */
   requestedTask?: RequestedTask;
+  presentation?: {
+    visible: boolean;
+    rows: (view: {
+      tasks: ProjectTaskOwner['visibleTasks'];
+      disabled: boolean;
+      onOpen: (taskId: string) => void;
+    }) => ReactNode;
+    detail: (view: {
+      owner: ProjectTaskOwner;
+      taskId: string;
+      projectId: string;
+      projectStatus: ProjectStatus | null;
+      active: boolean;
+      open: boolean;
+      onClose: () => void;
+    }) => ReactNode;
+  };
 };
 export function ProjectTasks(props: Props) {
   return (
@@ -138,6 +156,9 @@ function TaskProject(props: Props & { projectId: string; active: boolean }) {
   const copy = useProjectTaskCopy();
   const { locale } = useInterfaceLocale();
   const dateRangeErrorId = useId();
+  const owner = useProjectTaskOwner(props);
+  const [closedSelection, setClosedSelection] = useState<string | null>(null);
+  const [panelTask, setPanelTask] = useState<string | null>(null);
   const {
     load,
     readOnlyRevision,
@@ -180,12 +201,22 @@ function TaskProject(props: Props & { projectId: string; active: boolean }) {
     choose,
     declare,
     updateDraft,
-  } = useProjectTaskOwner(props);
+  } = owner;
   const { active, clientIdentityRevision = 0 } = props;
+  const present = props.presentation;
+  const selection = JSON.stringify([selected, props.requestedTask?.requestId]);
+  // A Task chosen from the presented rows opens in the presenter's panel; one
+  // requested from another view keeps the Task detail of this component.
+  const panel =
+    present !== undefined && selected !== null && panelTask === selected;
   return (
     <section
       aria-label={copy.title}
-      className="project-tasks project-tasks--prisme"
+      className={
+        present
+          ? 'project-tasks clarte-mission-tasks'
+          : 'project-tasks project-tasks--prisme'
+      }
     >
       <header className="task-header">
         <div>
@@ -354,30 +385,42 @@ function TaskProject(props: Props & { projectId: string; active: boolean }) {
               {load.listing.tasks.length > 0 && visibleTasks.length === 0 && (
                 <p className="task-no-match">{copy.noMatch}</p>
               )}
-              <ul className="task-list">
-                {visibleTasks.map((task) => (
-                  <li key={task.id}>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      aria-current={selected === task.id ? 'true' : undefined}
-                      onClick={() => void open(task.id)}
-                    >
-                      {task.title}
-                    </button>
-                    <span className="task-status">
-                      {copy.states[task.status]}
-                    </span>
-                    <span className="task-priority">
-                      {copy.priority}: {copy.priorities[task.priority]}
-                    </span>
-                    <span>
-                      {task.assignee?.displayLabel ?? copy.unassigned} ·{' '}
-                      <TaskCalendarDate value={task.dueDate} />
-                    </span>
-                  </li>
-                ))}
-              </ul>
+              {present ? (
+                present.rows({
+                  tasks: visibleTasks,
+                  disabled: busy,
+                  onOpen: (taskId) => {
+                    setClosedSelection(null);
+                    setPanelTask(taskId);
+                    void open(taskId);
+                  },
+                })
+              ) : (
+                <ul className="task-list">
+                  {visibleTasks.map((task) => (
+                    <li key={task.id}>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        aria-current={selected === task.id ? 'true' : undefined}
+                        onClick={() => void open(task.id)}
+                      >
+                        {task.title}
+                      </button>
+                      <span className="task-status">
+                        {copy.states[task.status]}
+                      </span>
+                      <span className="task-priority">
+                        {copy.priority}: {copy.priorities[task.priority]}
+                      </span>
+                      <span>
+                        {task.assignee?.displayLabel ?? copy.unassigned} ·{' '}
+                        <TaskCalendarDate value={task.dueDate} />
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
               {selected && (
                 <button
                   type="button"
@@ -388,134 +431,158 @@ function TaskProject(props: Props & { projectId: string; active: boolean }) {
                 </button>
               )}
             </nav>
-            <div className="task-panel">
-              {detail?.kind === 'loading' && (
-                <p role="status">{copy.loading}</p>
-              )}
-              {detail?.kind === 'error' && <p role="alert">{copy.error}</p>}
-              {detail?.kind === 'missing' && <p role="alert">{copy.missing}</p>}
-              {current && (
-                <>
-                  <h5 ref={taskHeading} tabIndex={-1}>
-                    {current.task.title}
-                  </h5>
-                  <dl className="task-description">
-                    <dt>{copy.description}</dt>
-                    <dd>{current.task.description ?? copy.noDescription}</dd>
-                  </dl>
-                  <p className="task-status">
-                    {copy.states[current.task.status]}
-                  </p>
-                  <dl className="task-facts">
-                    <div>
-                      <dt>{copy.assignee}</dt>
-                      <dd>
-                        {current.task.assignee?.displayLabel ?? copy.unassigned}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt>{copy.dueDate}</dt>
-                      <dd>
-                        <TaskCalendarDate value={current.task.dueDate} />
-                      </dd>
-                    </div>
-                    <div>
-                      <dt>{copy.priority}</dt>
-                      <dd>{copy.priorities[current.task.priority]}</dd>
-                    </div>
-                    <div>
-                      <dt>{copy.createdBy}</dt>
-                      <dd>{current.task.createdBy.displayName}</dd>
-                    </div>
-                  </dl>
-                  {current.task.status === 'done' && (
-                    <p>
-                      {copy.completion}{' '}
-                      {current.task.completion.actor.displayName} {copy.at}{' '}
-                      <time dateTime={current.task.completion.occurredAt}>
-                        {formatTime(current.task.completion.occurredAt, locale)}
-                      </time>
+            {!panel && (
+              <div className="task-panel">
+                {detail?.kind === 'loading' && (
+                  <p role="status">{copy.loading}</p>
+                )}
+                {detail?.kind === 'error' && <p role="alert">{copy.error}</p>}
+                {detail?.kind === 'missing' && (
+                  <p role="alert">{copy.missing}</p>
+                )}
+                {current && (
+                  <>
+                    <h5 ref={taskHeading} tabIndex={-1}>
+                      {current.task.title}
+                    </h5>
+                    <dl className="task-description">
+                      <dt>{copy.description}</dt>
+                      <dd>{current.task.description ?? copy.noDescription}</dd>
+                    </dl>
+                    <p className="task-status">
+                      {copy.states[current.task.status]}
                     </p>
-                  )}
-                  {current.task.status === 'blocked' && (
-                    <TaskDeclarationFacts
-                      kind="blocked"
-                      declaration={current.task.blockage}
+                    <dl className="task-facts">
+                      <div>
+                        <dt>{copy.assignee}</dt>
+                        <dd>
+                          {current.task.assignee?.displayLabel ??
+                            copy.unassigned}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>{copy.dueDate}</dt>
+                        <dd>
+                          <TaskCalendarDate value={current.task.dueDate} />
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>{copy.priority}</dt>
+                        <dd>{copy.priorities[current.task.priority]}</dd>
+                      </div>
+                      <div>
+                        <dt>{copy.createdBy}</dt>
+                        <dd>{current.task.createdBy.displayName}</dd>
+                      </div>
+                    </dl>
+                    {current.task.status === 'done' && (
+                      <p>
+                        {copy.completion}{' '}
+                        {current.task.completion.actor.displayName} {copy.at}{' '}
+                        <time dateTime={current.task.completion.occurredAt}>
+                          {formatTime(
+                            current.task.completion.occurredAt,
+                            locale,
+                          )}
+                        </time>
+                      </p>
+                    )}
+                    {current.task.status === 'blocked' && (
+                      <TaskDeclarationFacts
+                        kind="blocked"
+                        declaration={current.task.blockage}
+                      />
+                    )}
+                    {current.task.status === 'cancelled' && (
+                      <TaskDeclarationFacts
+                        kind="cancelled"
+                        declaration={current.task.cancellation}
+                      />
+                    )}
+                  </>
+                )}
+                {canManage &&
+                  mutable &&
+                  (!selected ||
+                    (current && isOpenTaskState(current.task.status))) && (
+                    <TaskFieldsForm
+                      draft={draft}
+                      descriptionInvalid={feedback === 'descriptionValidation'}
+                      members={members}
+                      current={current?.task ?? null}
+                      disabled={!editable}
+                      editing={selected !== null}
+                      onChange={updateDraft}
+                      onSubmit={save}
                     />
                   )}
-                  {current.task.status === 'cancelled' && (
-                    <TaskDeclarationFacts
-                      kind="cancelled"
-                      declaration={current.task.cancellation}
-                    />
-                  )}
-                </>
-              )}
-              {canManage &&
-                mutable &&
-                (!selected ||
-                  (current && isOpenTaskState(current.task.status))) && (
-                  <TaskFieldsForm
-                    draft={draft}
-                    descriptionInvalid={feedback === 'descriptionValidation'}
-                    members={members}
-                    current={current?.task ?? null}
-                    disabled={!editable}
-                    editing={selected !== null}
-                    onChange={updateDraft}
-                    onSubmit={save}
+                {current && canManage && mutable && reasonDraft && (
+                  <TaskReasonForm
+                    draft={reasonDraft}
+                    onChange={(next) =>
+                      setReasonDraft((previous) =>
+                        previous ? { ...previous, ...next } : null,
+                      )
+                    }
+                    onSubmit={declare}
+                    onDismiss={() => setReasonDraft(null)}
                   />
                 )}
-              {current && canManage && mutable && reasonDraft && (
-                <TaskReasonForm
-                  draft={reasonDraft}
-                  onChange={(next) =>
-                    setReasonDraft((previous) =>
-                      previous ? { ...previous, ...next } : null,
-                    )
-                  }
-                  onSubmit={declare}
-                  onDismiss={() => setReasonDraft(null)}
-                />
-              )}
-              {current && canManage && mutable && !reasonDraft && (
-                <div
-                  className="task-actions"
-                  role="group"
-                  aria-label={copy.actions}
-                >
-                  {taskMoves(current.task.status).map((move) => (
-                    <button
-                      key={move}
-                      type="button"
-                      disabled={mutation.kind !== 'idle' || planningProtected}
-                      onClick={() => choose(current.task, move)}
-                    >
-                      {copy.moves[move]}
-                    </button>
-                  ))}
-                </div>
-              )}
-              {current && <TaskHistory events={current.events} />}
-            </div>
+                {current && canManage && mutable && !reasonDraft && (
+                  <div
+                    className="task-actions"
+                    role="group"
+                    aria-label={copy.actions}
+                  >
+                    {taskMoves(current.task.status).map((move) => (
+                      <button
+                        key={move}
+                        type="button"
+                        disabled={mutation.kind !== 'idle' || planningProtected}
+                        onClick={() => choose(current.task, move)}
+                      >
+                        {copy.moves[move]}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {current && <TaskHistory events={current.events} />}
+              </div>
+            )}
           </div>
         </>
       )}
-      {feedback && <p role="status">{copy[feedback]}</p>}
-      {selected && load.kind !== 'denied' && detail?.kind !== 'missing' && (
-        <TaskResults
-          active={active}
-          actor={actor}
-          identity={identity}
-          taskId={selected}
-          projectId={projectId}
-          observedProjectStatus={projectStatus}
-          observedTaskVersion={
-            detail?.kind === 'ready' ? detail.task.version : undefined
-          }
-        />
-      )}
-      {mutation.kind === 'uncertain' && (
+      {present &&
+        panel &&
+        selected &&
+        load.kind !== 'denied' &&
+        present.detail({
+          owner,
+          taskId: selected,
+          projectId,
+          projectStatus,
+          active,
+          open: active && present.visible && closedSelection !== selection,
+          onClose: () => setClosedSelection(selection),
+        })}
+      {!panel && feedback && <p role="status">{copy[feedback]}</p>}
+      {!panel &&
+        selected &&
+        load.kind !== 'denied' &&
+        detail?.kind !== 'missing' && (
+          <TaskResults
+            active={active}
+            actor={actor}
+            identity={identity}
+            taskId={selected}
+            projectId={projectId}
+            observedProjectStatus={projectStatus}
+            observedTaskVersion={
+              detail?.kind === 'ready' ? detail.task.version : undefined
+            }
+          />
+        )}
+      {!panel && mutation.kind === 'uncertain' && (
         <button type="button" onClick={() => void run(mutation.command)}>
           {copy.retry}
         </button>

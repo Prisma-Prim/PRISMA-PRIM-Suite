@@ -1,19 +1,14 @@
+import { useId } from 'react';
 import {
   interfaceLocales,
   useInterfaceLocale,
-  type InterfaceLocale,
 } from '../../localization/interface-locale';
 import { ClarteBadge } from '../components/ClarteBadge';
 import { ClarteCard } from '../components/ClarteCard';
-import { useSettingsConsoleCopy } from './settings-console.copy';
-
-/** Each language named in itself, so a reader finds it in any interface language. */
-const languageNames = {
-  ro: 'Română',
-  ru: 'Русский',
-  fr: 'Français',
-  en: 'English',
-} as const satisfies Record<InterfaceLocale, string>;
+import {
+  settingsLanguages,
+  useSettingsConsoleCopy,
+} from './settings-console.copy';
 
 /** A fixed example, so the preview shows only how the language writes it. */
 const exampleDate = '2026-11-30T00:00:00.000Z';
@@ -25,6 +20,7 @@ const exampleNumber = 41200.5;
  */
 export function ClarteLanguageSettings() {
   const copy = useSettingsConsoleCopy();
+  const optionId = useId();
   const { locale, changeLocale, formatDate, formatNumber } =
     useInterfaceLocale();
   return (
@@ -33,21 +29,39 @@ export function ClarteLanguageSettings() {
         <legend>{copy.languageChoice}</legend>
         <p className="clarte-settings-hint">{copy.languageSynced}</p>
         <div className="clarte-settings-language-options">
-          {interfaceLocales.map((language) => (
-            <label key={language}>
-              <input
-                type="radio"
-                name="clarte-settings-language"
-                value={language}
-                checked={locale === language}
-                onChange={() => changeLocale(language)}
-              />
-              <span lang={language}>{languageNames[language]}</span>
-              {language === 'ro' && (
-                <ClarteBadge tone="neutral">{copy.languageDefault}</ClarteBadge>
-              )}
-            </label>
-          ))}
+          {interfaceLocales.map((language) => {
+            const { name, subtitle } = settingsLanguages[language];
+            const nameId = `${optionId}-${language}`;
+            const subtitleId = `${nameId}-subtitle`;
+            return (
+              <label key={language}>
+                <input
+                  type="radio"
+                  name="clarte-settings-language"
+                  value={language}
+                  checked={locale === language}
+                  aria-labelledby={nameId}
+                  aria-describedby={subtitleId}
+                  onChange={() => changeLocale(language)}
+                />
+                <span className="clarte-settings-cell-stack">
+                  <span className="clarte-settings-language-name">
+                    <span id={nameId} lang={language}>
+                      {name}
+                    </span>
+                    {language === 'ro' && (
+                      <ClarteBadge tone="neutral">
+                        {copy.languageDefault}
+                      </ClarteBadge>
+                    )}
+                  </span>
+                  <small id={subtitleId} lang={language}>
+                    {subtitle}
+                  </small>
+                </span>
+              </label>
+            );
+          })}
         </div>
       </fieldset>
       <dl className="clarte-settings-formats">

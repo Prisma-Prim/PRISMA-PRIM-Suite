@@ -1,4 +1,16 @@
+import type { InterfaceLocale } from '../../localization/interface-locale';
 import { defineMessages, useMessages } from '../../localization/messages';
+
+// Each choice stays readable in its own language as the interface changes.
+export const settingsLanguages = {
+  ro: { name: 'Română', subtitle: 'PRISMA în română' },
+  ru: { name: 'Русский', subtitle: 'PRISMA на русском' },
+  fr: { name: 'Français', subtitle: 'PRISMA en français' },
+  en: { name: 'English', subtitle: 'PRISMA in English' },
+} as const satisfies Record<
+  InterfaceLocale,
+  { name: string; subtitle: string }
+>;
 
 const keys = [
   'sections',

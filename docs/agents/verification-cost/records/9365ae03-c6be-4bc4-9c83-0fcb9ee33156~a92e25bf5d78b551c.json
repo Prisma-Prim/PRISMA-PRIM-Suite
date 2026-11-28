@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "runId": "9365ae03-c6be-4bc4-9c83-0fcb9ee33156:a92e25bf5d78b551c",
+  "date": "2026-11-28",
+  "runType": "pull-request-proof",
+  "issue": 1584,
+  "pullRequest": "not reported",
+  "harness": "claude-code-local",
+  "figuresSource": "claude-code-transcript",
+  "time": {
+    "start": "2026-11-28T15:02:18.432Z",
+    "end": "2026-11-28T15:11:48.080Z",
+    "durationSeconds": 570
+  },
+  "tokens": {
+    "input": 48,
+    "output": 8236,
+    "cacheCreation": 132107,
+    "cacheRead": 2564642
+  },
+  "models": [
+    {
+      "model": "claude-sonnet-5-5",
+      "tokens": {
+        "input": 48,
+        "output": 8236,
+        "cacheCreation": 132107,
+        "cacheRead": 2564642
+      },
+      "estimatedPriceUsd": 0.669188
+    }
+  ],
+  "price": {
+    "estimatedUsd": 0.669188,
+    "priceTable": "2026-11-11"
+  },
+  "outcome": {
+    "result": "pass",
+    "findings": {
+      "P0": 0,
+      "P1": 0,
+      "P2": 0,
+      "P3": 1
+    },
+    "notes": "Shepherd review of a local Codex change; French wording corrected"
+  }
+}
