@@ -258,7 +258,7 @@ export function App({ identity }: { identity: BrowserIdentity }) {
   const documentRequests = useRef(0);
   const sourceNavigationProtected = useRef(false);
   const protectedSection = useRef<
-    'documents' | 'payments' | 'payment-proofs' | 'overview'
+    'documents' | 'payments' | 'payment-proofs' | 'overview' | 'projects'
   >('documents');
   const [paymentProtection, setPaymentProtection] = useState<{
     scope: string;
@@ -281,6 +281,10 @@ export function App({ identity }: { identity: BrowserIdentity }) {
       generation: sourceIdentity.current.generation + 1,
     };
   const [sourceProtection, setSourceProtection] = useState<{
+    scope: string;
+    active: boolean;
+  }>();
+  const [analysisProtection, setAnalysisProtection] = useState<{
     scope: string;
     active: boolean;
   }>();
@@ -375,8 +379,15 @@ export function App({ identity }: { identity: BrowserIdentity }) {
   const overviewProtected =
     overviewProtection?.scope === protectedSourceScope &&
     overviewProtection.active;
+  const analysisProtected =
+    analysisProtection?.scope === protectedSourceScope &&
+    analysisProtection.active;
   const navigationProtected =
-    sourceProtected || paymentProtected || proofProtected || overviewProtected;
+    sourceProtected ||
+    paymentProtected ||
+    proofProtected ||
+    overviewProtected ||
+    analysisProtected;
   sourceNavigationProtected.current = navigationProtected;
   protectedSection.current = paymentProtected
     ? 'payments'
@@ -384,7 +395,20 @@ export function App({ identity }: { identity: BrowserIdentity }) {
       ? 'payment-proofs'
       : overviewProtected
         ? 'overview'
-        : 'documents';
+        : analysisProtected
+          ? 'projects'
+          : 'documents';
+  const reportProtectedAnalysis = useCallback(
+    (active: boolean) =>
+      setAnalysisProtection((current) => {
+        if (sourceScope.current !== protectedSourceScope) return current;
+        return current?.scope === protectedSourceScope &&
+          current.active === active
+          ? current
+          : { scope: protectedSourceScope, active };
+      }),
+    [protectedSourceScope],
+  );
   const reportProtectedPayment = useCallback(
     (active: boolean) =>
       setPaymentProtection((current) => {
@@ -1499,7 +1523,14 @@ export function App({ identity }: { identity: BrowserIdentity }) {
       ),
       // Clarté shows Template and Mission Plan configuration in Settings
       // (#1547), so its Projects section exists only with Project access.
-      clarteContent: <ClarteMissions key={projectsKey} {...projects} />,
+      clarteContent: (
+        <ClarteMissions
+          key={projectsKey}
+          {...projects}
+          analysisWriteHeld={analysisProtected}
+          onAnalysisWriteHold={reportProtectedAnalysis}
+        />
+      ),
     });
   }
   if (
