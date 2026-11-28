@@ -299,8 +299,8 @@ async function grantDirectorClientAccess() {
       within(panel).getByRole('button', { name: companyA.displayName }),
     );
     fireEvent.click(
-      within(panel).getByRole('button', {
-        name: 'Grant access — Company Director Client Access',
+      within(panel).getByRole('switch', {
+        name: 'Company Director Client Access',
       }),
     );
   }
