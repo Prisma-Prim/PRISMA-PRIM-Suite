@@ -26,6 +26,7 @@ import {
 import { openSelect, selectOption } from './select-option';
 import {
   certificationInterfaces,
+  certificationStageScope,
   openCertificationCase,
   type CertificationInterface,
 } from './certification-navigation.fixture';
@@ -218,10 +219,12 @@ async function runStagePreparation(
   const beforePlan = await f.read(manager, f.base);
   const confirmed = record(record(record(beforePlan.duration).value).confirmed);
   const managerCase = await openCase(manager, 'stepStage1');
-  const stage1 = managerCase.getByRole('region', {
-    name: copy('stage1Title'),
-    exact: true,
-  });
+  const { scope: stage1, heading: stage1Heading } = certificationStageScope(
+    managerCase,
+    interfaceMode,
+    'stage1',
+    locale,
+  );
   const planForm = stage1.getByRole('form', {
     name: copy('recordStage1Plan'),
     exact: true,
@@ -253,9 +256,7 @@ async function runStagePreparation(
     planForm.getByLabel(copy('stagePlanDocument'), { exact: true }),
     { value: plan1 },
   );
-  await stage1
-    .getByRole('heading', { name: copy('stage1Title'), exact: true })
-    .click();
+  await stage1Heading.click();
   await planForm
     .getByLabel(copy('stageObjectives'), { exact: true })
     .scrollIntoViewIfNeeded();
@@ -293,10 +294,12 @@ async function runStagePreparation(
   const run2 = await reviewedRun();
   const beforeReport = await f.read(auditor, f.base);
   const auditorCase = await openCase(auditor, 'stepStage2');
-  const stage2 = auditorCase.getByRole('region', {
-    name: copy('stage2Title'),
-    exact: true,
-  });
+  const { scope: stage2, heading: stage2Heading } = certificationStageScope(
+    auditorCase,
+    interfaceMode,
+    'stage2',
+    locale,
+  );
   const reportForm = stage2.getByRole('form', {
     name: copy('recordStage2Report'),
     exact: true,
@@ -330,9 +333,7 @@ async function runStagePreparation(
     reportForm.getByLabel(copy('stageReportDocument'), { exact: true }),
     { value: report2 },
   );
-  await stage2
-    .getByRole('heading', { name: copy('stage2Title'), exact: true })
-    .click();
+  await stage2Heading.click();
   await reportForm
     .getByLabel(copy('stageSummary'), { exact: true })
     .press('Control+Home');

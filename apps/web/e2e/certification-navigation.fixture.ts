@@ -117,6 +117,47 @@ export async function showCertificationStep(
   await expect(button).toHaveAttribute('aria-current', 'true');
 }
 
+/**
+ * One Stage of the Case. The current interface shows it as one region named
+ * after the Stage; Clarté shows its plan and its report as two regions in the
+ * Stage step, so `scope` matches both of them and `plan` only the plan.
+ */
+export function certificationStageScope(
+  article: Locator,
+  mode: CertificationInterface,
+  stage: 'stage1' | 'stage2',
+  locale: InterfaceLocale = 'en',
+): { scope: Locator; plan: Locator; heading: Locator } {
+  const copy = (
+    key: 'stage1Title' | 'stage2Title' | 'stagePlanTitle' | 'stageReportTitle',
+  ) => resolveMessage(certificationMessages, locale, key);
+  if (mode === 'current') {
+    const name = copy(stage === 'stage1' ? 'stage1Title' : 'stage2Title');
+    const region = article.getByRole('region', { name, exact: true });
+    return {
+      scope: region,
+      plan: region,
+      heading: article.getByRole('heading', { name, exact: true }),
+    };
+  }
+  const plan = article.getByRole('region', {
+    name: copy('stagePlanTitle'),
+    exact: true,
+  });
+  const report = article.getByRole('region', {
+    name: copy('stageReportTitle'),
+    exact: true,
+  });
+  return {
+    scope: plan.or(report),
+    plan,
+    heading: plan.getByRole('heading', {
+      name: copy('stagePlanTitle'),
+      exact: true,
+    }),
+  };
+}
+
 export async function changeCertificationLocale(
   page: Page,
   mode: CertificationInterface,

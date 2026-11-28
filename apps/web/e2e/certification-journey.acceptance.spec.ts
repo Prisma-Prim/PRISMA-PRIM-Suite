@@ -43,6 +43,7 @@ import { selectOption } from './select-option';
 import { expect, test } from './ui-chaos.fixture';
 import {
   certificationInterfaces,
+  certificationStageScope,
   openCertificationCase,
   showCertificationStep,
   type CertificationInterface,
@@ -149,6 +150,8 @@ async function runJourney(
       section: label,
     });
   }
+  const stage1Plan = (article: Locator) =>
+    certificationStageScope(article, interfaceMode, 'stage1').plan;
   function region(article: Locator, title: CertificationMessageKey) {
     return article.getByRole('region', { name: copy(title), exact: true });
   }
@@ -493,7 +496,7 @@ async function runJourney(
     // The Stage 1 plan shows its sending.
     await show(article, copy('stepStage1'));
     await expect(
-      region(article, 'stage1Title').getByRole('list', {
+      stage1Plan(article).getByRole('list', {
         name: exchangeCopy('stepSendingsTitle'),
         exact: true,
       }),
@@ -2071,7 +2074,7 @@ async function runJourney(
     ).toHaveCount(200);
     await show(article, copy('stepStage1'));
     await expect(
-      region(article, 'stage1Title').getByRole('list', {
+      stage1Plan(article).getByRole('list', {
         name: exchangeCopy('stepSendingsTitle'),
         exact: true,
       }),

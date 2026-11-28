@@ -22,6 +22,7 @@ import {
 import { resolveMessage } from '../src/localization/messages';
 import {
   certificationInterfaces,
+  certificationStageScope,
   openCertificationCase,
   showCertificationStep,
   type CertificationInterface,
@@ -243,6 +244,11 @@ async function runTeamSelection(
   });
   await capture(
     'selected-auditor-stage-report-confirmed',
-    article.getByRole('region', { name: copy('stage1Title'), exact: true }),
+    certificationStageScope(
+      article,
+      interfaceMode,
+      'stage1',
+      locale,
+    ).scope.first(),
   );
 }
