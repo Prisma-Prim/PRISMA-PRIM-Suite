@@ -191,7 +191,7 @@ describe.each(appInterfaces)('in the %s interface', (appInterface) => {
     );
     const projects = await screen.findByRole('region', { name: 'Projects' });
     if (appInterface === 'clarte')
-      await within(projects).findByRole('button', { name: 'From a template' });
+      await within(projects).findByRole('button', { name: 'New Project' });
     const form = () =>
       projectInterface.registrationForm(appInterface, projects, 'template');
     const selector = await within(form()).findByRole('combobox', {

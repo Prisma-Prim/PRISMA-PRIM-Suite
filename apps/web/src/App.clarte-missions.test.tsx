@@ -72,6 +72,12 @@ async function projectList() {
   return region;
 }
 
+function chooseCreationSource(list: HTMLElement, name: string) {
+  fireEvent.click(within(list).getByRole('button', { name: 'New Project' }));
+  const chooser = screen.getByRole('dialog', { name: 'New Project' });
+  fireEvent.click(within(chooser).getByRole('button', { name }));
+}
+
 /** The visible title of each listed Project, in list order. */
 function rowTitles() {
   return within(within(missions()).getByRole('table', { name: 'Projects' }))
@@ -126,9 +132,10 @@ describe('Clarté Missions and audits', () => {
     openMissions();
     const list = await projectList();
 
-    fireEvent.click(
-      within(list).getByRole('button', { name: 'From a template' }),
-    );
+    expect(
+      within(list).queryByRole('button', { name: 'From a template' }),
+    ).not.toBeInTheDocument();
+    chooseCreationSource(list, 'From a template');
     const panel = screen.getByRole('dialog', {
       name: 'Create a Project from a template',
     });
@@ -170,7 +177,9 @@ describe('Clarté Missions and audits', () => {
       ),
     ).toBeInTheDocument();
     expect(
-      within(plan).getByText(`${missionsTemplate.title} — version 1`),
+      within(plan).getByRole('heading', {
+        name: `Plan copied from ${missionsTemplate.title} — version 1`,
+      }),
     ).toBeInTheDocument();
     expect(routes(api, '/projects/from-template')).toHaveLength(1);
     expect(
@@ -242,9 +251,7 @@ describe('Clarté Missions and audits', () => {
     );
     expect(rowTitles()).toEqual([titles.certification, titles.diagnosis]);
 
-    fireEvent.click(
-      within(list).getByRole('button', { name: 'Preparatory Project' }),
-    );
+    chooseCreationSource(list, 'Preparatory Project');
     const panel = screen.getByRole('dialog', {
       name: 'New preparatory Project',
     });
@@ -319,9 +326,7 @@ describe('Clarté Missions and audits', () => {
     const { api } = serve();
     openMissions();
     const list = await projectList();
-    fireEvent.click(
-      within(list).getByRole('button', { name: 'From a Mission Plan' }),
-    );
+    chooseCreationSource(list, 'From a Mission Plan');
     const panel = screen.getByRole('dialog', {
       name: 'Create a Project from a Mission Plan',
     });
@@ -374,6 +379,9 @@ describe('Clarté Missions and audits', () => {
     expect(within(headerOf(space)).getByText('Active')).toBeVisible();
     const plan = within(space).getByRole('tabpanel', { name: 'Plan' });
     const [first] = pilotSourceFixture.activities;
+    expect(
+      await within(plan).findByText(/Illustrative pilot plan/),
+    ).toBeVisible();
     fireEvent.click(
       await within(plan).findByRole('button', {
         name: `Open linked Task — ${first.key}`,
@@ -417,6 +425,7 @@ describe('Clarté Missions and audits', () => {
 
     // A preparatory Project needs an owner before it can be activated.
     let lifecycle = openPanel(space, 'Lifecycle', 'Project lifecycle');
+    expect(within(lifecycle).getByText(titles.diagnosis)).toBeVisible();
     expect(
       await within(lifecycle).findByRole('button', {
         name: 'Activate Project',

@@ -22,6 +22,7 @@ import {
 } from './access/company-grants.test-fixture';
 import { documentGrantRequests } from './documents/document-grants.test-fixture';
 import { appInterfaces, renderInInterface } from './test/app-interface';
+import { registrationForm } from './test/project-interface';
 import { clarteScreenName } from './test/clarte-screen-name';
 
 /** The interface the running parameterized test renders. */
@@ -592,21 +593,18 @@ describe.each(appInterfaces)(
         waiting: 'a Project registration is pending',
         prepare: async (server: ReturnType<typeof installServer>) => {
           await projectRow(betaRow);
-          // Clarté registers a preparatory Project from its side panel.
-          if (shown === 'clarte')
-            fireEvent.click(
-              within(projectsRegion()).getByRole('button', {
-                name: 'Preparatory Project',
-              }),
-            );
+          const registration = registrationForm(
+            shown,
+            projectsRegion(),
+            'preparatory',
+          );
           changeValue(
-            within(projectsRegion()).getByLabelText('Project title'),
+            within(registration).getByRole('textbox', {
+              name: 'Project title',
+            }),
             registeredProject.title,
           );
-          changeValue(
-            within(projectsRegion()).getByLabelText('Client'),
-            beta.id,
-          );
+          changeValue(within(registration).getByLabelText('Client'), beta.id);
           server.hold('POST /api/projects');
           fireEvent.click(
             within(projectsRegion()).getByRole('button', {

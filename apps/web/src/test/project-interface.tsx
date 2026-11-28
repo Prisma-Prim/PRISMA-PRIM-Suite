@@ -67,11 +67,11 @@ export function showProjectList(
 
 const registrationPanels = {
   preparatory: {
-    opener: 'Preparatory Project',
+    source: 'Preparatory Project',
     panel: 'New preparatory Project',
   },
   template: {
-    opener: 'From a template',
+    source: 'From a template',
     panel: 'Create a Project from a template',
   },
 } as const;
@@ -86,11 +86,15 @@ export function registrationForm(
   kind: keyof typeof registrationPanels,
 ): HTMLElement {
   if (appInterface === 'current') return projects;
-  const { opener, panel } = registrationPanels[kind];
+  const { source, panel } = registrationPanels[kind];
   const open = screen.queryByRole('dialog', { name: panel });
   if (open) return open;
   showProjectList(appInterface, projects);
-  fireEvent.click(within(projects).getByRole('button', { name: opener }));
+  fireEvent.click(
+    within(projects).getByRole('button', { name: 'New Project' }),
+  );
+  const chooser = screen.getByRole('dialog', { name: 'New Project' });
+  fireEvent.click(within(chooser).getByRole('button', { name: source }));
   return screen.getByRole('dialog', { name: panel });
 }
 

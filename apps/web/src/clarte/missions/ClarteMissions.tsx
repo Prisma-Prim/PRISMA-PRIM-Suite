@@ -8,10 +8,10 @@ import {
 import {
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   type FormEvent,
-  type ReactNode,
 } from 'react';
 import { holds } from '../../access/company-grants';
 import { useInterfaceLocale } from '../../localization/interface-locale';
@@ -47,7 +47,8 @@ import { ClarteMissionSpace, ClarteProjectStatus } from './ClarteMissionSpace';
 import { missionTabs, type MissionTabContext } from './mission-tabs';
 import './clarte-missions.css';
 
-type CreationPanel = 'preparatory' | 'template' | 'mission-plan' | null;
+type CreationSource = 'preparatory' | 'template' | 'mission-plan';
+type CreationPanel = 'sources' | CreationSource | null;
 type TemplatePlanSource = {
   key: string;
   read: CopiedTemplatePlanRead;
@@ -69,15 +70,12 @@ function readsTemplatePlan(actor: ProjectWorkspaceProps['actor']) {
  * every read, creation and command.
  */
 export function ClarteMissions({
-  configuration,
   onOpenLinkedContract,
   analysisWriteHeld,
   onAnalysisWriteHold,
   ...props
 }: ProjectWorkspaceProps &
   Readonly<{
-    /** Template and Mission Plan configuration, shown under the list. */
-    configuration?: ReactNode;
     onOpenLinkedContract?: MissionTabContext['onOpenLinkedContract'];
     analysisWriteHeld?: boolean;
     onAnalysisWriteHold?: (held: boolean) => void;
@@ -165,7 +163,6 @@ export function ClarteMissions({
         props={props}
         session={session}
         hidden={selected !== null && !listOver}
-        configuration={configuration}
         returnTo={
           listOver && selected
             ? {
@@ -270,13 +267,11 @@ function ProjectList({
   props,
   session,
   hidden,
-  configuration,
   returnTo,
 }: Readonly<{
   props: ProjectWorkspaceProps;
   session: ProjectWorkspaceSession;
   hidden: boolean;
-  configuration: ReactNode;
   /** The opened Project the list was shown over, and the way back to it. */
   returnTo?: Readonly<{ title: string; onReturn: () => void }>;
 }>) {
@@ -285,30 +280,71 @@ function ProjectList({
   const clarte = useClarteMissionsCopy();
   const { formatDateTime } = useInterfaceLocale();
   const [panel, setPanel] = useState<CreationPanel>(null);
+  const panelTitle = useRef<HTMLHeadingElement>(null);
+  const formId = useId();
+  const componentCopy = useClarteComponentCopy();
+  const templateCopy = useProjectTemplateCopy();
   const { load, pending, filter } = session;
   const selectedId = session.selected?.project.id;
   // A confirmed creation opens its Project's mission space and ends the panel.
   useEffect(() => {
     if (selectedId !== undefined) setPanel(null);
   }, [selectedId]);
+  useLayoutEffect(() => {
+    if (panel !== null && panel !== 'sources')
+      panelTitle.current?.focus({ preventScroll: true });
+  }, [panel]);
+  const canCreatePreparatory = session.canCreate && load.kind === 'ready';
   const canUseTemplates =
-    session.canCreate &&
+    canCreatePreparatory &&
     canInstantiateProjectTemplate(actor) &&
     !session.templateDenied;
   const canUseMissionPlans =
     load.kind !== 'denied' && missionPlanAuthority(actor, 'create') !== null;
+  const sources = [
+    ...(canCreatePreparatory
+      ? [
+          {
+            id: 'preparatory',
+            label: clarte.text('newPreparatory'),
+            icon: Plus,
+          } as const,
+        ]
+      : []),
+    ...(canUseTemplates
+      ? [
+          {
+            id: 'template',
+            label: clarte.text('fromTemplate'),
+            icon: LayoutTemplate,
+          } as const,
+        ]
+      : []),
+    ...(canUseMissionPlans
+      ? [
+          {
+            id: 'mission-plan',
+            label: clarte.text('fromMissionPlan'),
+            icon: ClipboardList,
+          } as const,
+        ]
+      : []),
+  ];
+  const registration =
+    canCreatePreparatory && (panel === 'preparatory' || panel === 'template')
+      ? panel
+      : null;
+  const fromTemplate = registration === 'template';
+  const awaitsTemplate = fromTemplate && session.templateSelection === null;
+  const clients = load.kind === 'ready' ? load.clients : [];
+  const closeCreation = () => setPanel(null);
+
+  function chooseSource(source: CreationSource) {
+    if (source === 'preparatory') session.setTemplateSelection(null);
+    setPanel(source);
+  }
+
   const retryLabel = load.view === 'mine_open' ? copy.retryView : copy.retry;
-  const retry = (
-    <ClarteButton
-      variant="quiet"
-      size="small"
-      disabled={pending}
-      onClick={session.retryDirectory}
-    >
-      <RefreshCw aria-hidden="true" />
-      {retryLabel}
-    </ClarteButton>
-  );
   return (
     <div className="clarte-missions-list" hidden={hidden}>
       {/* The screen itself is the Projects region; the card only groups it. */}
@@ -324,6 +360,7 @@ function ProjectList({
           </ClarteButton>
         </div>
       )}
+      <p className="clarte-missions-intro">{clarte.text('listIntroduction')}</p>
       <div className="clarte-card clarte-missions-card">
         <h2 className="clarte-visually-hidden">{copy.title}</h2>
         <div className="clarte-card-head">
@@ -364,44 +401,19 @@ function ProjectList({
           ) : (
             <span />
           )}
-          <div className="clarte-card-actions">
-            {session.canCreate && load.kind === 'ready' && (
+          {sources.length > 0 && (
+            <div className="clarte-card-actions">
               <ClarteButton
                 size="small"
+                className="clarte-missions-accent"
                 aria-haspopup="dialog"
-                onClick={() => {
-                  // The preparatory form never carries a template choice.
-                  session.setTemplateSelection(null);
-                  setPanel('preparatory');
-                }}
+                onClick={() => setPanel('sources')}
               >
                 <Plus aria-hidden="true" />
-                {clarte.text('newPreparatory')}
+                {clarte.text('newProject')}
               </ClarteButton>
-            )}
-            {canUseTemplates && load.kind === 'ready' && (
-              <ClarteButton
-                size="small"
-                className="clarte-missions-accent"
-                aria-haspopup="dialog"
-                onClick={() => setPanel('template')}
-              >
-                <LayoutTemplate aria-hidden="true" />
-                {clarte.text('fromTemplate')}
-              </ClarteButton>
-            )}
-            {canUseMissionPlans && (
-              <ClarteButton
-                size="small"
-                className="clarte-missions-accent"
-                aria-haspopup="dialog"
-                onClick={() => setPanel('mission-plan')}
-              >
-                <ClipboardList aria-hidden="true" />
-                {clarte.text('fromMissionPlan')}
-              </ClarteButton>
-            )}
-          </div>
+            </div>
+          )}
         </div>
         <div className="clarte-missions-toolbar">
           {load.kind === 'ready' && session.directoryProjects.length > 0 && (
@@ -430,7 +442,18 @@ function ProjectList({
               </ClarteField>
             </div>
           )}
-          <div className="clarte-missions-retry">{retry}</div>
+          <ClarteButton
+            className="clarte-missions-retry"
+            variant="quiet"
+            size="small"
+            aria-label={retryLabel}
+            title={retryLabel}
+            disabled={pending}
+            onClick={session.retryDirectory}
+          >
+            <RefreshCw aria-hidden="true" />
+            <span>{retryLabel}</span>
+          </ClarteButton>
         </div>
         {session.feedback && panel === null && (
           <FeedbackAlert session={session} />
@@ -520,38 +543,97 @@ function ProjectList({
           </>
         )}
       </div>
-      {load.kind === 'ready' &&
-        (panel === 'preparatory' || panel === 'template') && (
-          <RegistrationPanel
+      <ClarteSidePanel
+        open={
+          (panel === 'sources' && sources.length > 0) ||
+          registration !== null ||
+          (panel === 'mission-plan' && canUseMissionPlans)
+        }
+        titleRef={panelTitle}
+        title={clarte.text(
+          panel === 'mission-plan'
+            ? 'missionPlanPanelTitle'
+            : fromTemplate
+              ? 'templatePanelTitle'
+              : registration === 'preparatory'
+                ? 'preparatoryPanelTitle'
+                : 'newProject',
+        )}
+        description={clarte.text(
+          panel === 'mission-plan'
+            ? 'missionPlanPanelDescription'
+            : fromTemplate
+              ? 'templatePanelDescription'
+              : registration === 'preparatory'
+                ? 'preparatoryPanelDescription'
+                : 'chooseCreationSource',
+        )}
+        icon={
+          panel === 'mission-plan' ? (
+            <ClipboardList />
+          ) : fromTemplate ? (
+            <LayoutTemplate />
+          ) : (
+            <Plus />
+          )
+        }
+        dismissible={registration === null || !pending}
+        onClose={closeCreation}
+        footer={
+          registration && (
+            <>
+              <ClarteButton disabled={pending} onClick={closeCreation}>
+                {componentCopy.cancel}
+              </ClarteButton>
+              <ClarteButton
+                variant="primary"
+                type="submit"
+                form={formId}
+                disabled={pending || clients.length === 0 || awaitsTemplate}
+              >
+                {fromTemplate
+                  ? templateCopy('create')
+                  : clarte.text('createPreparatory')}
+              </ClarteButton>
+            </>
+          )
+        }
+      >
+        {panel === 'sources' && (
+          <div className="clarte-missions-sources">
+            {sources.map(({ id, label, icon: Icon }) => (
+              <ClarteButton key={id} onClick={() => chooseSource(id)}>
+                <Icon aria-hidden="true" />
+                {label}
+              </ClarteButton>
+            ))}
+          </div>
+        )}
+        {registration && (
+          <RegistrationForm
             props={props}
             session={session}
-            kind={panel}
-            onClose={() => setPanel(null)}
+            kind={registration}
+            formId={formId}
           />
         )}
-      {canUseMissionPlans && (
-        <ClarteSidePanel
-          open={panel === 'mission-plan'}
-          title={clarte.text('missionPlanPanelTitle')}
-          description={clarte.text('missionPlanPanelDescription')}
-          icon={<ClipboardList />}
-          onClose={() => setPanel(null)}
-        >
-          <div className="clarte-mission-owner-panel">
-            <MissionPlanProjectCreator
-              actor={actor}
-              identity={props.identity}
-              clients={load.kind === 'ready' ? load.clients : null}
-              onActivityRecorded={props.onActivityRecorded}
-              onActorRevalidated={props.onActorRevalidated}
-              onCompanyContextRejected={props.onCompanyContextRejected}
-              onWorkspaceAccessRejected={props.onWorkspaceAccessRejected}
-              onCreated={session.acceptMissionPlanProject}
-            />
+        {canUseMissionPlans && (
+          <div hidden={panel !== 'mission-plan'}>
+            <div className="clarte-mission-owner-panel">
+              <MissionPlanProjectCreator
+                actor={actor}
+                identity={props.identity}
+                clients={load.kind === 'ready' ? load.clients : null}
+                onActivityRecorded={props.onActivityRecorded}
+                onActorRevalidated={props.onActorRevalidated}
+                onCompanyContextRejected={props.onCompanyContextRejected}
+                onWorkspaceAccessRejected={props.onWorkspaceAccessRejected}
+                onCreated={session.acceptMissionPlanProject}
+              />
+            </div>
           </div>
-        </ClarteSidePanel>
-      )}
-      {configuration}
+        )}
+      </ClarteSidePanel>
     </div>
   );
 }
@@ -571,123 +653,87 @@ function FeedbackAlert({ session }: { session: ProjectWorkspaceSession }) {
 }
 
 /** A preparatory Project, or one created from a chosen Project Template. */
-function RegistrationPanel({
+function RegistrationForm({
   props,
   session,
   kind,
-  onClose,
+  formId,
 }: Readonly<{
   props: ProjectWorkspaceProps;
   session: ProjectWorkspaceSession;
   kind: 'preparatory' | 'template';
-  onClose: () => void;
+  formId: string;
 }>) {
   const copy = useProjectCopy();
   const clarte = useClarteMissionsCopy();
-  const componentCopy = useClarteComponentCopy();
-  const templateCopy = useProjectTemplateCopy();
-  const formId = useId();
   const { load, pending } = session;
   const clients = load.kind === 'ready' ? load.clients : [];
   const fromTemplate = kind === 'template';
   const awaitsTemplate = fromTemplate && session.templateSelection === null;
   return (
-    <ClarteSidePanel
-      title={clarte.text(
-        fromTemplate ? 'templatePanelTitle' : 'preparatoryPanelTitle',
-      )}
-      description={clarte.text(
-        fromTemplate
-          ? 'templatePanelDescription'
-          : 'preparatoryPanelDescription',
-      )}
-      icon={fromTemplate ? <LayoutTemplate /> : <Plus />}
-      dismissible={!pending}
-      onClose={onClose}
-      footer={
-        <>
-          <ClarteButton disabled={pending} onClick={onClose}>
-            {componentCopy.cancel}
-          </ClarteButton>
-          <ClarteButton
-            variant="primary"
-            type="submit"
-            form={formId}
-            disabled={pending || clients.length === 0 || awaitsTemplate}
-          >
-            {fromTemplate
-              ? templateCopy('create')
-              : clarte.text('createPreparatory')}
-          </ClarteButton>
-        </>
-      }
+    <form
+      id={formId}
+      className="clarte-missions-form"
+      onSubmit={(event: FormEvent) => {
+        if (awaitsTemplate) {
+          event.preventDefault();
+          return;
+        }
+        session.submit(event);
+      }}
     >
-      <form
-        id={formId}
-        className="clarte-missions-form"
-        onSubmit={(event: FormEvent) => {
-          if (awaitsTemplate) {
-            event.preventDefault();
-            return;
-          }
-          session.submit(event);
-        }}
-      >
-        {fromTemplate && !session.templateDenied && (
-          <div className="clarte-mission-owner-panel">
-            <ProjectTemplateSelector
-              key={session.templateAuthority}
-              actor={props.actor}
-              identity={props.identity}
-              catalogueRevision={props.catalogueRevision}
-              selection={session.templateSelection}
-              onSelection={session.setTemplateSelection}
-              disabled={pending}
-            />
-          </div>
+      {fromTemplate && !session.templateDenied && (
+        <div className="clarte-mission-owner-panel">
+          <ProjectTemplateSelector
+            key={session.templateAuthority}
+            actor={props.actor}
+            identity={props.identity}
+            catalogueRevision={props.catalogueRevision}
+            selection={session.templateSelection}
+            onSelection={session.setTemplateSelection}
+            disabled={pending}
+          />
+        </div>
+      )}
+      {awaitsTemplate && !session.templateDenied && (
+        <p className="clarte-field-hint">
+          {clarte.text('chooseTemplateFirst')}
+        </p>
+      )}
+      <ClarteField label={copy.projectTitle}>
+        {(control) => (
+          <input
+            {...control}
+            className="clarte-input"
+            value={session.title}
+            maxLength={200}
+            disabled={pending}
+            onChange={(event) => session.setTitle(event.target.value)}
+          />
         )}
-        {awaitsTemplate && !session.templateDenied && (
-          <p className="clarte-field-hint">
-            {clarte.text('chooseTemplateFirst')}
-          </p>
+      </ClarteField>
+      <ClarteField label={copy.client}>
+        {(control) => (
+          <Select
+            id={control.id}
+            describedBy={control['aria-describedby']}
+            invalid={control['aria-invalid']}
+            value={session.clientAccountId}
+            disabled={pending}
+            placeholder={copy.selectClient}
+            options={clients.map((client) => ({
+              value: client.id,
+              label: client.displayName,
+            }))}
+            onValueChange={session.setClientAccountId}
+          />
         )}
-        <ClarteField label={copy.projectTitle}>
-          {(control) => (
-            <input
-              {...control}
-              className="clarte-input"
-              value={session.title}
-              maxLength={200}
-              disabled={pending}
-              onChange={(event) => session.setTitle(event.target.value)}
-            />
-          )}
-        </ClarteField>
-        <ClarteField label={copy.client}>
-          {(control) => (
-            <Select
-              id={control.id}
-              describedBy={control['aria-describedby']}
-              invalid={control['aria-invalid']}
-              value={session.clientAccountId}
-              disabled={pending}
-              placeholder={copy.selectClient}
-              options={clients.map((client) => ({
-                value: client.id,
-                label: client.displayName,
-              }))}
-              onValueChange={session.setClientAccountId}
-            />
-          )}
-        </ClarteField>
-        {clients.length === 0 && (
-          <p className="clarte-field-hint">{copy.noClients}</p>
-        )}
-        {!fromTemplate && (
-          <p className="clarte-mission-notice">{copy.warning}</p>
-        )}
-        <FeedbackAlert session={session} />
-      </form>
-    </ClarteSidePanel>
+      </ClarteField>
+      {clients.length === 0 && (
+        <p className="clarte-field-hint">{copy.noClients}</p>
+      )}
+      {!fromTemplate && <p className="clarte-mission-notice">{copy.warning}</p>}
+      <FeedbackAlert session={session} />
+    </form>
   );
 }

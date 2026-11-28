@@ -6,7 +6,7 @@
 }
 
 .clarte-frame .clarte-missions:focus,
-.clarte-frame .clarte-missions h2:focus {
+.clarte-frame .clarte-mission-identity h1:focus {
   outline: none;
 }
 
@@ -15,14 +15,31 @@
   min-width: 0;
 }
 
+/* The directory supplies its own introduction. The open Project supplies its
+   own heading, with no directory content above it. */
+.clarte-content:has(
+    > .clarte-sections > .clarte-section:not([hidden]) .clarte-missions
+  )
+  > .clarte-screen-head
+  > .clarte-screen-description,
+.clarte-content:has(
+    > .clarte-sections
+      > .clarte-section:not([hidden])
+      .clarte-mission:not([hidden])
+  )
+  > .clarte-screen-head {
+  display: none;
+}
+
 /* Project list */
-.clarte-frame .clarte-missions-card .clarte-card-head h2 {
-  font-size: 17px;
+.clarte-frame .clarte-missions-intro {
+  margin: 0;
+  color: var(--clarte-muted);
+  font-size: 14px;
 }
 
 .clarte-frame .clarte-missions-toolbar {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 10px 14px;
   margin-bottom: 8px;
@@ -94,7 +111,8 @@
 }
 
 .clarte-frame .clarte-missions-search {
-  flex: 1 1 220px;
+  flex: 1;
+  min-width: 0;
   max-width: 360px;
 }
 
@@ -159,9 +177,14 @@
   font-size: 12.5px;
 }
 
-.clarte-frame .clarte-missions-form {
+.clarte-frame .clarte-missions-form,
+.clarte-frame .clarte-missions-sources {
   display: grid;
   gap: 14px;
+}
+
+.clarte-frame .clarte-missions-sources .clarte-button {
+  justify-content: flex-start;
 }
 
 /* Mission space */
@@ -200,12 +223,13 @@
   min-width: 0;
 }
 
-.clarte-frame .clarte-mission-identity h2 {
+.clarte-frame .clarte-mission-identity h1 {
   margin: 0;
   font-family: var(--clarte-font-heading);
   font-size: 28px;
   line-height: 1.15;
   overflow-wrap: anywhere;
+  scroll-margin-top: calc(2 * var(--clarte-touch-target) + 20px);
 }
 
 .clarte-frame .clarte-mission-meta {
@@ -242,7 +266,7 @@
   font-weight: 600;
 }
 
-.clarte-frame .clarte-mission-next {
+.clarte-frame .clarte-card.clarte-mission-next {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -253,6 +277,7 @@
 
 .clarte-frame .clarte-mission-next > div {
   display: grid;
+  flex: 1 1 12rem;
   gap: 4px;
   min-width: 0;
 }
@@ -342,15 +367,14 @@
   gap: 14px;
 }
 
-.clarte-frame .clarte-mission-plan-source {
-  margin: 0 0 6px;
-  font-weight: 700;
+.clarte-frame .clarte-mission-plan-notice {
+  margin: 0 0 8px;
+  color: var(--clarte-muted);
+  font-size: 12.5px;
 }
 
-.clarte-frame .clarte-mission-plan-help {
-  margin: 8px 0 12px;
-  color: var(--clarte-muted);
-  font-size: 13px;
+.clarte-frame .clarte-mission-plan-notice strong {
+  color: var(--clarte-warning);
 }
 
 .clarte-frame .clarte-mission-table td small {
@@ -639,12 +663,30 @@
 
 @media (max-width: 768px) {
   .clarte-frame .clarte-missions-search {
-    flex-basis: 100%;
     max-width: none;
   }
 
-  .clarte-frame .clarte-missions-retry {
-    margin-left: 0;
+  .clarte-frame .clarte-button.clarte-missions-retry {
+    min-width: var(--clarte-touch-target);
+    padding: 0;
+  }
+
+  .clarte-frame .clarte-missions-retry span {
+    display: none;
+  }
+
+  .clarte-frame .clarte-card.clarte-missions-card {
+    padding: 12px;
+  }
+
+  .clarte-frame .clarte-missions-card .clarte-card-head {
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+
+  .clarte-frame .clarte-missions-toolbar {
+    gap: 8px;
+    margin-bottom: 0;
   }
 
   .clarte-frame .clarte-segmented {
@@ -658,6 +700,7 @@
     flex: 1;
     justify-content: center;
     min-height: var(--clarte-touch-target);
+    padding: 0 6px;
     text-align: center;
   }
 
@@ -720,12 +763,41 @@
     min-height: var(--clarte-touch-target);
   }
 
-  .clarte-frame .clarte-mission-identity h2 {
+  .clarte-frame .clarte-mission-identity h1 {
     font-size: 23px;
   }
 
   .clarte-frame .clarte-mission-tabs [role='tab'] {
     min-height: var(--clarte-touch-target);
+  }
+
+  .clarte-frame .clarte-card.clarte-mission-next {
+    gap: 8px;
+    padding: 14px 16px;
+  }
+
+  .clarte-frame
+    .clarte-side-panel-body:has(
+      .clarte-mission-lifecycle .project-lifecycle-form
+    ) {
+    scroll-padding-bottom: 5rem;
+  }
+
+  .clarte-frame
+    .clarte-mission-lifecycle
+    .project-lifecycle-form
+    > .project-lifecycle-actions,
+  .clarte-frame
+    .clarte-mission-lifecycle
+    .project-lifecycle-confirm
+    > .project-lifecycle-actions {
+    position: sticky;
+    z-index: 1;
+    bottom: 0;
+    justify-content: flex-end;
+    padding: 8px 0;
+    border-top: 1px solid var(--clarte-line);
+    background: var(--clarte-bg);
   }
 
   .clarte-frame .clarte-mission-owner-panel dl > div {

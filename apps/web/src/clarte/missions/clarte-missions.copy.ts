@@ -5,6 +5,9 @@ import {
 } from '../../localization/messages';
 
 const keys = [
+  'listIntroduction',
+  'newProject',
+  'chooseCreationSource',
   'newPreparatory',
   'preparatoryPanelTitle',
   'preparatoryPanelDescription',
@@ -44,6 +47,8 @@ const keys = [
   'tabReview',
   'tabContracts',
   'planCopied',
+  'pilotPlanNotice',
+  'templatePlanNotice',
   'planEmpty',
   'planStage',
   'planTask',
@@ -55,6 +60,10 @@ const keys = [
 
 export const clarteMissionsMessages = defineMessages(keys, {
   ro: {
+    listIntroduction:
+      'Căutați Proiecte și continuați lucrul la misiunile active.',
+    newProject: 'Proiect nou',
+    chooseCreationSource: 'Alegeți cum doriți să creați Proiectul.',
     newPreparatory: 'Proiect pregătitor',
     preparatoryPanelTitle: 'Proiect pregătitor nou',
     preparatoryPanelDescription:
@@ -99,7 +108,11 @@ export const clarteMissionsMessages = defineMessages(keys, {
     tabWork: 'Lucrul în curs',
     tabReview: 'Revizuirea rezultatelor',
     tabContracts: 'Contracte',
-    planCopied: '{title} — versiunea {version}',
+    planCopied: 'Plan copiat din {title} — versiunea {version}',
+    pilotPlanNotice:
+      'Activitățile și rezultatele provin din sursă. Ele nu dovedesc realizarea, aprobarea sau certificarea și nu definesc etapele Proiectului.',
+    templatePlanNotice:
+      'Planul păstrează definițiile sursă. Atribuiți și finalizați Sarcinile și confirmați separat trecerea la altă etapă.',
     planEmpty:
       'Acest Proiect nu are un plan copiat. Sarcinile sale sunt în fila Sarcini.',
     planStage: 'Etapă',
@@ -111,6 +124,9 @@ export const clarteMissionsMessages = defineMessages(keys, {
     registeredOn: 'Înregistrat la {date}',
   },
   ru: {
+    listIntroduction: 'Ищите проекты и продолжайте работу по активным миссиям.',
+    newProject: 'Новый проект',
+    chooseCreationSource: 'Выберите способ создания проекта.',
     newPreparatory: 'Подготовительный проект',
     preparatoryPanelTitle: 'Новый подготовительный проект',
     preparatoryPanelDescription:
@@ -155,7 +171,11 @@ export const clarteMissionsMessages = defineMessages(keys, {
     tabWork: 'Текущая работа',
     tabReview: 'Проверка результатов',
     tabContracts: 'Договоры',
-    planCopied: '{title} — версия {version}',
+    planCopied: 'План из шаблона «{title}» — версия {version}',
+    pilotPlanNotice:
+      'Действия и ожидаемые результаты взяты из источника. Они не подтверждают выполнение, утверждение или сертификацию и не определяют этапы проекта.',
+    templatePlanNotice:
+      'План сохраняет исходные определения. Назначайте и завершайте задачи, а переход между этапами подтверждайте отдельно.',
     planEmpty:
       'У этого проекта нет скопированного плана. Его задачи находятся во вкладке «Задачи».',
     planStage: 'Этап',
@@ -166,6 +186,10 @@ export const clarteMissionsMessages = defineMessages(keys, {
     registeredOn: 'Зарегистрирован {date}',
   },
   fr: {
+    listIntroduction:
+      'Retrouvez les projets et reprenez le travail sur les missions en cours.',
+    newProject: 'Nouveau projet',
+    chooseCreationSource: 'Choisissez comment créer le projet.',
     newPreparatory: 'Projet préparatoire',
     preparatoryPanelTitle: 'Nouveau projet préparatoire',
     preparatoryPanelDescription:
@@ -211,7 +235,11 @@ export const clarteMissionsMessages = defineMessages(keys, {
     tabWork: 'Travail en cours',
     tabReview: 'Revue des résultats',
     tabContracts: 'Contrats',
-    planCopied: '{title} — version {version}',
+    planCopied: 'Plan issu du modèle « {title} » — version {version}',
+    pilotPlanNotice:
+      'Les activités et les résultats attendus reprennent la source. Ils ne prouvent ni réalisation, ni approbation, ni certification et ne fixent pas les étapes du projet.',
+    templatePlanNotice:
+      'Le plan conserve les définitions d’origine. Attribuez et terminez les tâches, puis confirmez séparément le passage d’étape.',
     planEmpty:
       'Ce projet n’a pas de plan copié. Ses tâches se trouvent sous Tâches.',
     planStage: 'Étape',
@@ -222,6 +250,9 @@ export const clarteMissionsMessages = defineMessages(keys, {
     registeredOn: 'Enregistré le {date}',
   },
   en: {
+    listIntroduction: 'Find Projects and pick up work on active missions.',
+    newProject: 'New Project',
+    chooseCreationSource: 'Choose how to create the Project.',
     newPreparatory: 'Preparatory Project',
     preparatoryPanelTitle: 'New preparatory Project',
     preparatoryPanelDescription:
@@ -266,7 +297,11 @@ export const clarteMissionsMessages = defineMessages(keys, {
     tabWork: 'Current work',
     tabReview: 'Results review',
     tabContracts: 'Contracts',
-    planCopied: '{title} — version {version}',
+    planCopied: 'Plan copied from {title} — version {version}',
+    pilotPlanNotice:
+      'Activities and intended results come from the source. They do not prove completion, approval or certification, or define Project stages.',
+    templatePlanNotice:
+      'The plan preserves the source definitions. Assign and complete Tasks explicitly, and confirm stage changes separately.',
     planEmpty:
       'This Project has no copied plan. Its Tasks are under the Tasks view.',
     planStage: 'Stage',

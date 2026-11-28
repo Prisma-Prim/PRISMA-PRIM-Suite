@@ -23,6 +23,7 @@ export function ClarteMissionPlan(context: MissionTabContext) {
   const templateCopy = useProjectTemplateCopy();
   const read = context.templatePlan;
   const template = read?.kind === 'ready' ? read.template : null;
+  const isPilot = template?.templateKey === pilotTemplateKey;
   const mayBeEmpty =
     read === undefined || (read.kind === 'ready' && read.template === null);
   return (
@@ -46,23 +47,12 @@ export function ClarteMissionPlan(context: MissionTabContext) {
         </ClarteCard>
       )}
       {template && (
-        <ClarteCard title={templateCopy('plan')}>
-          <p className="clarte-mission-plan-source">
-            {copy.planCopied(template.title, template.version)}
-          </p>
-          <p className="clarte-mission-notice">
-            {templateCopy(
-              template.templateKey === pilotTemplateKey
-                ? 'pilotWarning'
-                : 'warning',
-            )}
-          </p>
-          <p className="clarte-mission-plan-help">
-            {templateCopy(
-              template.templateKey === pilotTemplateKey
-                ? 'pilotNotice'
-                : 'planNotice',
-            )}
+        <ClarteCard title={copy.planCopied(template.title, template.version)}>
+          <p className="clarte-mission-plan-notice">
+            <strong>
+              {templateCopy(isPilot ? 'pilotWarning' : 'warning')}
+            </strong>{' '}
+            {copy.text(isPilot ? 'pilotPlanNotice' : 'templatePlanNotice')}
           </p>
           <div className="clarte-table-wrap">
             {template.templateKey === pilotTemplateKey ? (

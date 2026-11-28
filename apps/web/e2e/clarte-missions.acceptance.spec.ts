@@ -79,11 +79,41 @@ test('lists Projects, creates one from a template, opens its mission space and r
   await expect(projectRow(page, diagnosis)).toBeHidden();
   await missions.getByRole('button', { name: 'All Projects' }).click();
   await expect(projectRow(page, diagnosis)).toBeVisible();
+  const introduction = page.getByText(
+    'Find Projects and pick up work on active missions.',
+  );
+  await expect(introduction).toBeVisible();
+  if (isPhoneLayout(page)) {
+    const search = missions.getByRole('searchbox', { name: 'Find Projects' });
+    const reload = missions.getByRole('button', { name: 'Reload Projects' });
+    await expect
+      .poll(async () => {
+        const searchBox = await search.boundingBox();
+        const reloadBox = await reload.boundingBox();
+        return Boolean(
+          searchBox &&
+          reloadBox &&
+          searchBox.x + searchBox.width <= reloadBox.x &&
+          reloadBox.y < searchBox.y + searchBox.height &&
+          reloadBox.width >= 44 &&
+          reloadBox.height >= 44,
+        );
+      })
+      .toBe(true);
+  }
   await noHorizontalScroll(page);
   await screenshot(page, 'clarte-missions-list');
 
   // Create a Project from a template in its side panel.
-  await missions.getByRole('button', { name: 'From a template' }).click();
+  await missions.getByRole('button', { name: 'New Project' }).click();
+  const sources = page.getByRole('dialog', { name: 'New Project' });
+  await expect(
+    sources.getByRole('button', { name: 'Preparatory Project' }),
+  ).toBeVisible();
+  await expect(
+    sources.getByRole('button', { name: 'From a Mission Plan' }),
+  ).toBeVisible();
+  await sources.getByRole('button', { name: 'From a template' }).click();
   const creation = page.getByRole('dialog', {
     name: 'Create a Project from a template',
   });
@@ -94,7 +124,7 @@ test('lists Projects, creates one from a template, opens its mission space and r
     },
   );
   await creation
-    .getByLabel('Project title')
+    .getByRole('textbox', { name: 'Project title', exact: true })
     .fill('Fictional ISO 22000 preparation');
   await selectOption(creation.getByRole('combobox', { name: 'Client' }), {
     label: lumen.displayName,
@@ -122,6 +152,36 @@ test('lists Projects, creates one from a template, opens its mission space and r
   const [first] = pilotSourceFixture.activities;
   await expect(space.getByText(first.intendedResult)).toBeVisible();
   await expect(space.getByText(`Owner: ${ana.displayLabel}`)).toBeVisible();
+  await expect(introduction).toBeHidden();
+  await expect(
+    space.getByRole('button', { name: 'Back to Projects' }),
+  ).toBeInViewport();
+  const nextCard = space.getByRole('group', { name: 'Project next action' });
+  await expect(nextCard).toHaveCSS('border-left-width', '3px');
+  await expect
+    .poll(() =>
+      nextCard.evaluate((card) => {
+        const style = getComputedStyle(card);
+        return style.borderLeftColor !== style.borderRightColor;
+      }),
+    )
+    .toBe(true);
+  if (isPhoneLayout(page)) {
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+    const change = nextCard.getByRole('button', { name: 'Change' });
+    await expect
+      .poll(() =>
+        change.evaluate((button) => {
+          const text = button.previousElementSibling;
+          return (
+            text !== null &&
+            text.getBoundingClientRect().right <=
+              button.getBoundingClientRect().left
+          );
+        }),
+      )
+      .toBe(true);
+  }
   await noHorizontalScroll(page);
   await screenshot(page, 'clarte-missions-space');
   await space
@@ -173,11 +233,22 @@ test('lists Projects, creates one from a template, opens its mission space and r
 
   await prepared.getByRole('button', { name: 'Lifecycle' }).click();
   const lifecycle = page.getByRole('dialog', { name: 'Project lifecycle' });
+  await expect(lifecycle.getByText(diagnosis, { exact: true })).toBeVisible();
   await lifecycle.getByRole('button', { name: 'Activate Project' }).click();
   const items = lifecycle.getByRole('group').filter({
     has: page.getByRole('radio', { name: 'Present' }),
   });
   await expect(items).toHaveCount(7);
+  const activate = lifecycle.getByRole('button', {
+    name: 'Activate',
+    exact: true,
+  });
+  const cancel = lifecycle.getByRole('button', { name: 'Cancel', exact: true });
+  if (isPhoneLayout(page)) {
+    await expect(items.first()).toBeInViewport({ ratio: 1 });
+    await expect(activate).toBeInViewport({ ratio: 1 });
+    await expect(cancel).toBeInViewport({ ratio: 1 });
+  }
   for (let index = 0; index < 7; index += 1)
     await items
       .nth(index)
@@ -191,16 +262,25 @@ test('lists Projects, creates one from a template, opens its mission space and r
     { label: ion.displayLabel },
   );
   await lifecycle.getByLabel('Completion deadline').fill('2026-12-05');
+  if (isPhoneLayout(page)) {
+    await expect(activate).toBeInViewport({ ratio: 1 });
+    await expect(cancel).toBeInViewport({ ratio: 1 });
+  }
   await screenshot(page, 'clarte-missions-activation');
-  await lifecycle
-    .getByRole('button', { name: 'Activate', exact: true })
-    .click();
+  await activate.click();
   await expect(lifecycle.getByText('Project lifecycle updated.')).toBeVisible();
   await lifecycle.getByRole('button', { name: 'Put on hold' }).click();
   await lifecycle
     .getByLabel('Hold reason')
     .fill('The Client postpones the visits.');
-  await lifecycle.getByRole('button', { name: 'Put Project on hold' }).click();
+  const hold = lifecycle.getByRole('button', { name: 'Put Project on hold' });
+  await expect(lifecycle.getByLabel('Hold reason')).toBeInViewport({
+    ratio: 1,
+  });
+  await expect(hold).toBeInViewport({ ratio: 1 });
+  await expect(cancel).toBeInViewport({ ratio: 1 });
+  await screenshot(page, 'clarte-missions-hold');
+  await hold.click();
   await expect(prepared.locator('header').getByText('On hold')).toBeVisible();
   await lifecycle.getByRole('button', { name: 'Resume Project' }).click();
   await lifecycle.getByRole('button', { name: 'Confirm resumption' }).click();
