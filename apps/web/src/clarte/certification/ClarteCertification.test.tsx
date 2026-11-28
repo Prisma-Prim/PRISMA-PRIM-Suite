@@ -21,6 +21,7 @@ import {
 import { assertEveryLocalizedCatalogCovered } from '../../test/localized-catalog-coverage';
 import * as clarteCertificationCopy from './clarte-certification.copy';
 
+const CASE_HEADING = 'Certification Case · ISO 22000:2018';
 const PROJECT_TITLE = 'Fictional dairy certification';
 const STEP_NAMES = [
   'Application',
@@ -80,7 +81,7 @@ function region(name: string) {
 async function openCase(reference: string) {
   fireEvent.click(await screen.findByRole('button', { name: reference }));
   return screen.findByRole('heading', {
-    name: `Certification Case ${reference}`,
+    name: CASE_HEADING,
   });
 }
 
@@ -253,12 +254,16 @@ describe('Certification Case page in Clarté', () => {
       within(cases).getByRole('button', { name: 'CERT-LIST-B' }),
     ).toBeVisible();
     expect(within(cases).getByText('Cases: 2')).toBeVisible();
+    expect(
+      within(cases).getAllByText('ISO 22000:2018 · Initial certification'),
+    ).toHaveLength(2);
 
     const listReads = () =>
       server.requests.filter((request) =>
         request.path.endsWith('/certification-cases'),
       ).length;
     expect(listReads()).toBe(1);
+    expect(within(cases).getAllByText(/Opened \w+/u)).toHaveLength(2);
     fireEvent.click(
       within(cases).getByRole('button', {
         name: 'Refresh Certification Cases',
@@ -276,7 +281,7 @@ describe('Certification Case page in Clarté', () => {
     ).not.toBeInTheDocument();
     expect(
       screen.getByText(
-        `Lactis Demo SRL · ISO 22000:2018 · Initial certification · Project: ${PROJECT_TITLE}`,
+        `CERT-LIST-A · Lactis Demo SRL · Initial certification · Project: ${PROJECT_TITLE}`,
       ),
     ).toBeVisible();
     expect(screen.getByText('Step 3 of 13')).toBeVisible();
@@ -307,6 +312,7 @@ describe('Certification Case page in Clarté', () => {
     expect(screen.queryByRole('region', { name: 'Application' })).toBeNull();
 
     chooseStep('Application');
+    expect(screen.queryByRole('button', { name: 'Prefill draft' })).toBeNull();
     expect(stepButton('Application')).toHaveAttribute('aria-current', 'true');
     expect(
       within(region('Application')).getByText(
@@ -314,6 +320,22 @@ describe('Certification Case page in Clarté', () => {
       ),
     ).toBeVisible();
     expect(screen.queryByRole('region', { name: 'Audit duration' })).toBeNull();
+
+    expect(
+      within(region('Application documents')).getByText(
+        'No application documents attached.',
+      ),
+    ).toBeVisible();
+    expect(
+      within(region('Application versions')).getByText(
+        'Application — version 1',
+      ),
+    ).toBeVisible();
+    expect(
+      within(region('Application versions')).queryByText(
+        'Application review — Accepted',
+      ),
+    ).toBeNull();
 
     // A step not open yet says what it waits for.
     chooseStep('Stage 1 audit');
@@ -335,6 +357,35 @@ describe('Certification Case page in Clarté', () => {
     expect(
       await screen.findByRole('button', { name: 'CERT-LIST-B' }),
     ).toBeVisible();
+    expect(server.mutations()).toEqual([]);
+  });
+
+  it('opens another Case from the current Case without leaving the Project', async () => {
+    const { server, actor } = serve({ manager: true });
+    server.seed({ orderReference: 'CERT-SWITCH-A' });
+    server.seed({ orderReference: 'CERT-SWITCH-B', accepted: true });
+    server.install();
+    renderClarte(actor);
+    await openCase('CERT-SWITCH-A');
+
+    const browse = screen.getByRole('button', { name: 'Browse Cases' });
+    fireEvent.click(browse);
+    const panel = screen.getByRole('dialog', {
+      name: 'Certification Cases of this Project',
+    });
+    expect(within(panel).getByText('Current Case')).toBeVisible();
+    fireEvent.click(
+      within(panel).getByRole('button', { name: 'CERT-SWITCH-B' }),
+    );
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(
+      await screen.findByText(/CERT-SWITCH-B · Lactis Demo SRL/u),
+    ).toBeVisible();
+    expect(stepButton('Audit duration')).toHaveAttribute(
+      'aria-current',
+      'true',
+    );
     expect(server.mutations()).toEqual([]);
   });
 
@@ -373,7 +424,7 @@ describe('Certification Case page in Clarté', () => {
     );
     expect(
       await screen.findByRole('heading', {
-        name: 'Certification Case CERT-NEW/01',
+        name: CASE_HEADING,
       }),
     ).toBeVisible();
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -444,6 +495,32 @@ describe('Certification Case page in Clarté', () => {
     expect(
       within(stepButton('Application')).getByText('Recorded — version 2'),
     ).toBeVisible();
+    expect(
+      within(region('Application versions')).getByText(
+        'Application — version 2',
+      ),
+    ).toBeVisible();
+  });
+
+  it('opens the existing correction draft from the prefill shortcut', async () => {
+    const { server, actor } = serve({ manager: true, documents: true });
+    server.seed({ orderReference: 'CERT-PREFILL-CORRECTION', accepted: true });
+    server.interceptions.push({
+      match: (request) => request.path.endsWith('/dossier-analysis'),
+      respond: () => Response.json({ runs: [], runsNextCursor: null }),
+    });
+    server.install();
+    renderClarte(actor);
+    await openCase('CERT-PREFILL-CORRECTION');
+    chooseStep('Application');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Prefill draft' }));
+    const draft = screen.getByRole('form', { name: 'Correct the application' });
+    expect(within(draft).getByLabelText('Declared legal name')).toHaveValue(
+      'Lactis Demo SRL',
+    );
+    expect(await screen.findByLabelText('Analysis run')).toBeVisible();
+    expect(server.mutations()).toEqual([]);
   });
 
   it('prefills the application from a human-verified dossier analysis without recording it (EX-205)', async () => {
@@ -507,7 +584,7 @@ describe('Certification Case page in Clarté', () => {
     const form = screen.getByRole('form', { name: 'Record the application' });
     fireEvent.click(
       await screen.findByRole('button', {
-        name: 'Prepare from reviewed analysis',
+        name: 'Prefill draft',
       }),
     );
     selectOption(await screen.findByLabelText('Analysis run'), runId);
@@ -881,6 +958,18 @@ describe('Certification Case page in Clarté', () => {
     server.install();
     renderClarte(actor);
     await openCase('CERT-TEAM-DECISION');
+    const membersTable = screen.getByRole('table', { name: 'Team members' });
+    expect(
+      within(membersTable).getByRole('row', {
+        name: /Ion Demo.*Dairy technologist.*Declarations confirmed/u,
+      }),
+    ).toBeVisible();
+    const details = screen.getByRole('button', {
+      name: 'Declarations and details',
+    });
+    expect(details).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(details);
+    expect(details).toHaveAttribute('aria-expanded', 'true');
     decide('Return the team', 'Add an auditor for the second shift.');
     await waitFor(() =>
       expect(definition(region('Team decision'), 'Decision')).toBe('Returned'),
@@ -902,6 +991,9 @@ describe('Certification Case page in Clarté', () => {
     await waitFor(() =>
       expect(stepStatus('Stage 1 audit')).toBe('Current step'),
     );
+    expect(screen.getByText(/^Decision recorded by /u)).toBeVisible();
+    expect(within(region('Team decision')).queryByRole('form')).toBeNull();
+
     expect(stepStatus('Audit team')).toBe('Done');
     expect(server.mutations()).toEqual([
       expect.objectContaining({
@@ -1002,7 +1094,7 @@ describe('Certification Case page in Clarté', () => {
     );
     fireEvent.click(screen.getByRole('button', { name: 'Reload Case' }));
     await screen.findByRole('heading', {
-      name: 'Certification Case CERT-STAGES',
+      name: CASE_HEADING,
     });
     chooseStep('Stage 2 audit');
     const plan2Form = within(region('Audit plan')).getByRole('form', {
@@ -1116,15 +1208,10 @@ describe('Certification Case page in Clarté', () => {
     const download = installDownload();
     renderClarte(actor);
     await openCase('CERT-REGISTER');
-    expect(
-      screen.getByText(
-        'You can consult this Case. Recording a step requires Company Certification Programme Manager.',
-      ),
-    ).toBeVisible();
     expect(screen.queryByRole('form')).toBeNull();
     fireEvent.click(
       screen.getByRole('button', {
-        name: 'Download the dossier register (PDF)',
+        name: 'Register PDF',
       }),
     );
     await waitFor(() => expect(download.click).toHaveBeenCalledOnce());

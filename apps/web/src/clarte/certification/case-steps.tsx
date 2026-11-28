@@ -26,6 +26,9 @@ import type { CertificationRegistry } from '../../certification/use-certificatio
 import { clarteFindingPresentation } from './ClarteFindings';
 import { ClarteClosing } from './ClarteClosing';
 import { ClarteCaseDocuments } from './ClarteCaseDocuments';
+import { ClarteApplicationStep } from './ClarteApplicationStep';
+import { ClarteTeamStep } from './ClarteTeamStep';
+import { useClarteCertificationCopy } from './clarte-certification.copy';
 import { OpenDossierAnalysis } from '../verification/ClarteAnalysisLayout';
 
 /** What a step or register renderer receives: the Case owner and its read Case. */
@@ -68,7 +71,9 @@ export const caseSteps = [
     covers: ['application'],
     recorded: (detail) => detail.application !== null,
     state: (states) => states.application,
-    render: ({ registry, busy }) => registry.intake.render(busy, 'application'),
+    render: ({ registry, view, busy }) => (
+      <ClarteApplicationStep registry={registry} view={view} busy={busy} />
+    ),
   },
   {
     id: 'review',
@@ -102,9 +107,14 @@ export const caseSteps = [
     state: (states, detail) =>
       detail.team === null ? states.team : states.teamDecision,
     render: ({ registry, view, busy }) =>
-      view.caseDetail.agreement === null && view.caseDetail.team === null
-        ? null
-        : registry.team.render(busy),
+      view.caseDetail.agreement === null &&
+      view.caseDetail.team === null ? null : (
+        <ClarteTeamStep
+          registry={registry}
+          detail={view.caseDetail}
+          busy={busy}
+        />
+      ),
   },
   {
     id: 'stage1',
@@ -112,14 +122,24 @@ export const caseSteps = [
     covers: ['stage_1_plan', 'stage_1_report'],
     recorded: (detail) => detail.stage1Report !== null,
     state: (states) => states.stage1,
-    render: ({ registry, busy, reload }) =>
-      registry.stages.renderStage(busy, 'stage_1', (stage) =>
+    render: ({ registry, view, busy, reload }) => {
+      const stage = registry.stages.renderStage(busy, 'stage_1', (stage) =>
         registry.findings.render(
           stage,
           busy,
           clarteFindingPresentation(reload),
         ),
-      ),
+      );
+      if (stage === null) return null;
+      return (
+        <>
+          {view.caseDetail.status === 'open' &&
+            view.caseDetail.stage1Plan !== null &&
+            !registry.authority.manage && <PlanRestriction />}
+          {stage}
+        </>
+      );
+    },
   },
   {
     id: 'stage2',
@@ -341,4 +361,13 @@ export function landingStep(detail: CaseDetail): CaseStepId {
   if (current) return current.id;
   const recorded = caseSteps.filter((step) => step.recorded(detail)).at(-1);
   return recorded?.id ?? 'application';
+}
+
+function PlanRestriction() {
+  const copy = useClarteCertificationCopy();
+  return (
+    <p className="certification-note clarte-certification-plan-note">
+      {copy('planRestriction')}
+    </p>
+  );
 }

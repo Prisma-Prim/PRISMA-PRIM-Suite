@@ -162,7 +162,7 @@ async function openCase(page: Page) {
   const panel = page.getByRole('tabpanel', { name: 'Certification' });
   await panel.getByRole('button', { name: reference, exact: true }).click();
   const casePage = panel.getByRole('article', {
-    name: `Certification Case ${reference}`,
+    name: 'Certification Case · ISO 22000:2018',
   });
   await expect(casePage).toBeVisible();
   return casePage;

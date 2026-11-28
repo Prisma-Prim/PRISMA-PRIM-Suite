@@ -189,6 +189,9 @@ test('opens a Case, records and reviews the application, confirms the duration, 
     cases.getByRole('button', { name: 'CERT-2026/07' }),
   ).toBeVisible();
   await noHorizontalScroll(page);
+  await expect(
+    cases.getByText('ISO 22000:2018 · Initial certification'),
+  ).toBeVisible();
   await screenshot(page, 'clarte-certification-cases', cases);
   await cases
     .getByRole('button', { name: 'Open a Certification Case' })
@@ -204,11 +207,11 @@ test('opens a Case, records and reviews the application, confirms the duration, 
     .getByRole('button', { name: 'Open Certification Case' })
     .click();
   await expect(
-    panel.getByRole('heading', { name: `Certification Case ${reference}` }),
+    panel.getByRole('heading', { name: 'Certification Case · ISO 22000:2018' }),
   ).toBeVisible();
   await expect(
     panel.getByText(
-      `Lactis Demo SRL · ISO 22000:2018 · Initial certification · Project: ${project.title}`,
+      `CERT-2026/11 · Lactis Demo SRL · Initial certification · Project: ${project.title}`,
     ),
   ).toBeVisible();
   await expectStatus(panel, 'Application', 'Current step');
@@ -220,9 +223,33 @@ test('opens a Case, records and reviews the application, confirms the duration, 
     ['Signed certification agreement', 'agreement'],
     ['Stage 1 plan', 'plan'],
     ['Stage 1 report', 'report'],
+    ['Signed questionnaire', 'questionnaire'],
+    ['Food safety annex', 'iso22000_annex'],
   ] as const)
     api.server.attachAsColleague(caseId, api.server.addSource(title), role);
+  await panel.getByRole('button', { name: 'Browse Cases' }).click();
+  const browse = page.getByRole('dialog', {
+    name: 'Certification Cases of this Project',
+  });
+  await expect(browse.getByText('Current Case')).toBeVisible();
+  await expect(
+    browse.getByRole('button', { name: 'CERT-2026/07' }),
+  ).toBeVisible();
+  await browse.getByRole('button', { name: 'Close', exact: true }).click();
   await panel.getByRole('button', { name: 'Reload Case' }).click();
+
+  const documents = panel.getByRole('region', {
+    name: 'Application documents',
+  });
+  await expect(
+    documents.getByText('Application questionnaire', { exact: false }),
+  ).toBeVisible();
+  await expect(
+    documents.getByText('ISO 22000 annex', { exact: false }),
+  ).toBeVisible();
+  await expect(
+    documents.getByText('Signed certification agreement', { exact: false }),
+  ).toHaveCount(0);
 
   // The client's application.
   const application = panel.getByRole('form', {
@@ -348,6 +375,11 @@ test('opens a Case, records and reviews the application, confirms the duration, 
       .getByRole('radio', { name: 'Confirmed' })
       .check();
   await team.getByRole('button', { name: 'Propose the team' }).click();
+  await expect(
+    panel.getByRole('table', { name: 'Team members' }).getByRole('row', {
+      name: /Ion Fictional Auditor.*Declarations confirmed/u,
+    }),
+  ).toBeVisible();
   const decision = panel
     .getByRole('region', { name: 'Team decision' })
     .getByRole('form', { name: 'Record the decision' });
@@ -358,6 +390,7 @@ test('opens a Case, records and reviews the application, confirms the duration, 
     })
     .check();
   await decision.getByRole('button', { name: 'Record the decision' }).click();
+  await expect(panel.getByText(/^Decision recorded by /u)).toBeVisible();
   await expectStatus(panel, 'Audit team', 'Done');
   await noHorizontalScroll(page);
   await screenshot(page, 'clarte-certification-team', casePage(panel));
@@ -389,6 +422,15 @@ test('opens a Case, records and reviews the application, confirms the duration, 
   api.becomeIon();
   const leaderPanel = await openCertification(page);
   await leaderPanel.getByRole('button', { name: reference }).click();
+  const leaderPlan = leaderPanel.getByRole('region', { name: 'Audit plan' });
+  if (isPhoneLayout(page))
+    await expect(leaderPlan.getByRole('heading')).toBeInViewport();
+  await expect(
+    leaderPanel.getByText('Only a programme manager can edit the plan.'),
+  ).toBeVisible();
+  await expect(
+    leaderPlan.getByRole('button', { name: 'Correct the Stage 1 plan' }),
+  ).toHaveCount(0);
   await expectStatus(leaderPanel, 'Stage 1 audit', 'Current step');
   const report = leaderPanel
     .getByRole('region', { name: 'Audit report' })
@@ -421,9 +463,7 @@ test('opens a Case, records and reviews the application, confirms the duration, 
 
   // The dossier register, generated in the interface language.
   const pending = page.waitForEvent('download');
-  await leaderPanel
-    .getByRole('button', { name: 'Download the dossier register (PDF)' })
-    .click();
+  await leaderPanel.getByRole('button', { name: 'Register PDF' }).click();
   const saved = await (await pending).path();
   if (!saved) throw new Error('Missing register download');
   expect((await readFile(saved)).subarray(0, 5).toString()).toBe('%PDF-');

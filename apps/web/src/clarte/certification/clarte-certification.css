@@ -37,6 +37,12 @@
   min-width: 0;
 }
 
+.clarte-frame .clarte-certification-case-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
 .clarte-frame .clarte-certification-case-name small,
 .clarte-frame .clarte-certification-case-next {
   color: var(--clarte-muted);
@@ -286,6 +292,14 @@
   min-width: 0;
 }
 
+.clarte-frame .clarte-certification-step-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 .clarte-frame .clarte-certification-step-head h5 {
   margin: 0;
   font-family: var(--clarte-font-heading);
@@ -310,23 +324,62 @@
   align-items: start;
 }
 
-/* The plan and the report sit side by side: each value under its label. */
+/* Stage 1 keeps dates and durations in pairs and evidence below. */
+.clarte-frame .clarte-certification-step-body[data-step='stage1'] > section {
+  container-type: inline-size;
+}
+
 .clarte-frame
-  .clarte-certification-step-body:is([data-step='stage1'], [data-step='stage2'])
+  .clarte-certification-step-body[data-step='stage1']
+  > section
+  > .certification-facts
+  > div:nth-child(n + 5) {
+  grid-column: 1 / -1;
+}
+
+@container (max-width: 249px) {
+  .clarte-frame
+    .clarte-certification-step-body[data-step='stage1']
+    > section
+    > .certification-facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.clarte-frame .clarte-certification-step-body[data-step='stage1'] {
+  container-type: inline-size;
+}
+
+.clarte-frame .clarte-certification-plan-note {
+  grid-column: 1;
+}
+
+@container (min-width: 614px) {
+  .clarte-frame .clarte-certification-plan-note + section {
+    grid-column: 1;
+  }
+
+  .clarte-frame .clarte-certification-plan-note + section + section {
+    grid-column: 2;
+  }
+}
+
+.clarte-frame
+  .clarte-certification-step-body[data-step='stage2']
   .certification-facts {
   grid-template-columns: minmax(0, 1fr);
   gap: 2px;
 }
 
 .clarte-frame
-  .clarte-certification-step-body:is([data-step='stage1'], [data-step='stage2'])
+  .clarte-certification-step-body[data-step='stage2']
   .certification-facts
   > :is(dt, dd):nth-of-type(n) {
   grid-column: 1;
 }
 
 .clarte-frame
-  .clarte-certification-step-body:is([data-step='stage1'], [data-step='stage2'])
+  .clarte-certification-step-body[data-step='stage2']
   .certification-facts
   dd {
   margin-bottom: 8px;
@@ -779,9 +832,88 @@
   overflow-wrap: anywhere;
 }
 
+.clarte-frame
+  .certification-documents
+  > .clarte-certification-application-document {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+
+.clarte-frame .clarte-certification-application-document small {
+  display: block;
+  color: var(--clarte-muted);
+}
+
+.clarte-frame .clarte-certification-team-summary,
+.clarte-frame .clarte-certification-team-content,
+.clarte-frame .clarte-certification-team-content > section {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.clarte-frame .clarte-certification-team-content > section + section {
+  padding-top: 14px;
+  border-top: 1px solid var(--clarte-line);
+}
+
+.clarte-frame
+  .clarte-certification-team-content[data-details='collapsed']
+  .certification-team {
+  display: none;
+}
+
+.clarte-frame .clarte-certification-team-summary > button {
+  justify-self: start;
+}
+
+.clarte-frame .clarte-certification-team-table small {
+  display: block;
+  color: var(--clarte-muted);
+}
+
+.clarte-frame .clarte-certification-team-table td:last-child {
+  min-width: 0;
+}
+
+.clarte-frame .clarte-certification-team-table td:last-child .clarte-badge {
+  white-space: normal;
+  margin: 2px;
+}
+
+.clarte-frame button.clarte-certification-reload {
+  min-width: var(--clarte-touch-target);
+}
+
 @media (max-width: 768px) {
+  .clarte-frame .clarte-certification .clarte-certification-page {
+    gap: 10px;
+    scroll-margin-top: 0;
+  }
+
+  .clarte-frame .clarte-certification-head {
+    gap: 8px;
+  }
+
+  .clarte-frame .clarte-certification-head-text {
+    gap: 4px;
+    font-size: 13px;
+  }
+
   .clarte-frame .clarte-certification-head h4 {
-    font-size: 22px;
+    font-size: 21px;
+  }
+
+  .clarte-frame .clarte-certification-head-actions {
+    gap: 6px;
+  }
+
+  .clarte-frame .clarte-certification-head-actions .clarte-button {
+    min-height: var(--clarte-touch-target);
+  }
+
+  .clarte-frame .clarte-certification-step {
+    gap: 10px;
   }
 
   .clarte-frame .clarte-certification-console {
