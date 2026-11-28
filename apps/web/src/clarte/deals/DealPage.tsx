@@ -270,6 +270,9 @@ function DealHeader({
   const dossier = deal.client?.clientDossierId;
   return (
     <header className="clarte-deal-head">
+      <h1 ref={heading} tabIndex={-1}>
+        {deal.title}
+      </h1>
       <p className="clarte-deal-kicker">
         {stage ? (
           <span className="clarte-stage-chip" data-stage={stageNumber(stage)}>
@@ -285,9 +288,6 @@ function DealHeader({
           </ClarteBadge>
         ) : null}
       </p>
-      <h2 ref={heading} tabIndex={-1}>
-        {deal.title}
-      </h2>
       {deal.subject ? (
         <p className="clarte-deal-subject">{deal.subject}</p>
       ) : null}

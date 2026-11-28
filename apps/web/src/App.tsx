@@ -1654,7 +1654,6 @@ export function App({ identity }: { identity: BrowserIdentity }) {
       <ClarteFrame
         context={{
           actorName: access.actor.displayName,
-          workspaceName: access.actor.workspaceName,
           companyName: access.actor.activeCompany?.displayName,
         }}
         sections={sections}

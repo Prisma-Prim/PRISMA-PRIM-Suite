@@ -692,9 +692,9 @@ describe('Clarté top bar', () => {
     );
 
     await waitFor(() =>
-      expect(document.querySelector('.clarte-eyebrow')).toHaveTextContent(
-        'BIC',
-      ),
+      expect(
+        screen.getByRole('combobox', { name: 'Active Company' }),
+      ).toHaveTextContent('BIC'),
     );
     fireEvent.click(await screen.findByRole('button', { name: 'New Client' }));
     expect(screen.getByLabelText('Client display name')).toHaveValue('');

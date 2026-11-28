@@ -154,7 +154,7 @@ function ClarteProofOwner(
         {list?.length === 0 && <ClarteEmptyState title={copy('empty')} />}
         {list && list.length > 0 && (
           <div className="clarte-table-wrap">
-            <table className="clarte-table clarte-finance-table">
+            <table className="clarte-table clarte-finance-table clarte-table--phone-fields">
               <thead>
                 <tr>
                   <th scope="col">{finance.text('proofColumn')}</th>

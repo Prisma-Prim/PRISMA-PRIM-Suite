@@ -401,7 +401,7 @@
   box-shadow: var(--clarte-focus);
 }
 
-.clarte-frame .clarte-finance button[type='submit'] {
+.clarte-frame .clarte-finance button[type='submit']:not(.clarte-button--soft) {
   border-color: var(--clarte-accent);
   color: var(--clarte-accent-ink);
   background: var(--clarte-accent);
@@ -491,32 +491,8 @@
   }
 
   .clarte-frame .clarte-finance-table td {
-    display: grid;
-    grid-template-columns: minmax(7rem, 38%) minmax(0, 1fr);
-    gap: 2px 12px;
     padding: 4px 0;
     border: 0;
-  }
-
-  .clarte-frame .clarte-finance-table td:first-child {
-    display: block;
-  }
-
-  .clarte-frame .clarte-finance-table td[data-label]::before {
-    content: attr(data-label);
-    grid-row: span 2;
-    color: var(--clarte-muted);
-    font-size: 12.5px;
-  }
-
-  .clarte-frame .clarte-finance-table td > small,
-  .clarte-frame .clarte-finance-table td > .clarte-badge {
-    grid-column: 2;
-    justify-self: start;
-  }
-
-  .clarte-frame .clarte-finance-table .clarte-badge {
-    white-space: normal;
   }
 
   .clarte-frame .clarte-finance-table .clarte-finance-chevron {

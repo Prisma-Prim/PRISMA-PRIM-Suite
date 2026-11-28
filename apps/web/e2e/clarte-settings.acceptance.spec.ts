@@ -290,6 +290,16 @@ test('administers access from the Settings console and switches the interface la
   await openSection(page, 'Team & access');
   const team = page.getByRole('region', { name: 'Team & access', exact: true });
   await expect(team.getByRole('button', { name: 'Ion Popa' })).toBeVisible();
+  if (isPhoneLayout(page)) {
+    const member = team.getByRole('row').filter({
+      has: page.getByRole('button', { name: 'Ion Popa' }),
+    });
+    await expect(member.locator('td[data-label]')).toHaveCSS(
+      'text-align',
+      'end',
+    );
+    await expect(member).toHaveCSS('border-bottom-width', '1px');
+  }
   await screenshot(page, 'clarte-settings-team');
   await team.getByRole('button', { name: 'Ion Popa' }).click();
   const panel = page.getByRole('dialog', { name: 'Ion Popa' });
@@ -330,10 +340,14 @@ test('administers access from the Settings console and switches the interface la
   const confirmation = page.getByRole('alertdialog', {
     name: 'Confirm Workspace access suspension',
   });
+  await expect(confirmation.locator('footer')).toHaveCSS('flex-wrap', 'wrap');
   await expect(
     confirmation.getByRole('button', { name: 'Cancel' }),
   ).toBeFocused();
-  await confirmation.getByRole('button', { name: 'Suspend access' }).click();
+  await confirmation
+    .locator('footer')
+    .getByRole('button', { name: 'Suspend access' })
+    .click();
   await expect(
     team.getByText('Member suspended. Server state refreshed.'),
   ).toBeVisible();

@@ -44,7 +44,6 @@ it('shows the Clarté screen App composed once its tab renderer is replaced', ()
       <ClarteFrame
         context={{
           actorName: 'Ada Ionescu',
-          workspaceName: 'PRISMA Workspace',
           companyName: 'PRISMA-PRIM',
         }}
         sections={[

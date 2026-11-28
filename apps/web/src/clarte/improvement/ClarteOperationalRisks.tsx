@@ -23,7 +23,8 @@ import {
   ClarteErrorState,
   ClarteLoadingState,
 } from '../components/ClarteState';
-import { ClartePanelParts } from './ClartePanelParts';
+import { ClartePageActions } from '../components/ClartePageActions';
+import { ClartePanelSections } from '../components/ClartePanelSections';
 import { ClarteRiskEditor } from './ClarteRiskEditor';
 import { ClarteRiskNotePicker } from './ClarteRiskNotePicker';
 import { ClarteRiskStatement } from './ClarteRiskStatement';
@@ -55,6 +56,18 @@ export function ClarteOperationalRisks(props: OperationalRiskWorkspaceProps) {
       className="clarte-improvement"
       aria-label={copy('title')}
     >
+      {!denied && canRecord && (
+        <ClartePageActions>
+          <ClarteButton
+            variant="primary"
+            disabled={busy}
+            onClick={owner.startRecord}
+          >
+            <Plus aria-hidden="true" />
+            {copy('newIntake')}
+          </ClarteButton>
+        </ClartePageActions>
+      )}
       <p className="clarte-improvement-banner">{copy('limits')}</p>
       {denied ? (
         <ClarteErrorState title={copy('denied')} />
@@ -67,27 +80,15 @@ export function ClarteOperationalRisks(props: OperationalRiskWorkspaceProps) {
           <ClarteCard
             title={copy('list')}
             actions={
-              <>
-                <ClarteButton
-                  disabled={busy}
-                  onClick={() => {
-                    void owner.reload();
-                  }}
-                >
-                  <RotateCw aria-hidden="true" />
-                  {copy('retryRead')}
-                </ClarteButton>
-                {canRecord && (
-                  <ClarteButton
-                    variant="primary"
-                    disabled={busy}
-                    onClick={owner.startRecord}
-                  >
-                    <Plus aria-hidden="true" />
-                    {copy('newIntake')}
-                  </ClarteButton>
-                )}
-              </>
+              <ClarteButton
+                disabled={busy}
+                onClick={() => {
+                  void owner.reload();
+                }}
+              >
+                <RotateCw aria-hidden="true" />
+                {copy('retryRead')}
+              </ClarteButton>
             }
           >
             {list.kind === 'loading' ? (
@@ -249,36 +250,29 @@ function RiskPanel({ owner }: Readonly<{ owner: OperationalRiskOwner }>) {
           : undefined
       }
       icon={<TriangleAlert />}
+      navigation={
+        risk && (
+          <ClartePanelSections
+            label={text('panelParts')}
+            selection={{ current: activePart, select: setActivePart }}
+            sections={[
+              { id: 'facts', label: text('factsPart'), target: factsHeading },
+              { id: 'log', label: text('logPart'), target: historyHeading },
+              {
+                id: 'history',
+                label: text('historyPart'),
+                target: historyHeading,
+              },
+            ]}
+          />
+        )
+      }
       dismissible={!busy}
       onClose={owner.close}
     >
       <div className="clarte-improvement-panel">
         {(selectedId !== undefined || owner.conflict) && (
           <div className="clarte-improvement-toolbar">
-            {risk && (
-              <ClartePanelParts
-                parts={[
-                  {
-                    label: text('factsPart'),
-                    heading: factsHeading,
-                    selected: activePart === 'facts',
-                    onSelect: () => setActivePart('facts'),
-                  },
-                  {
-                    label: text('logPart'),
-                    heading: historyHeading,
-                    selected: activePart === 'log',
-                    onSelect: () => setActivePart('log'),
-                  },
-                  {
-                    label: text('historyPart'),
-                    heading: historyHeading,
-                    selected: activePart === 'history',
-                    onSelect: () => setActivePart('history'),
-                  },
-                ]}
-              />
-            )}
             <ClarteButton
               size="small"
               disabled={busy}
@@ -400,6 +394,7 @@ function RiskPanel({ owner }: Readonly<{ owner: OperationalRiskOwner }>) {
                 {canRecord && !editor && (
                   <div className="clarte-improvement-actions">
                     <ClarteButton
+                      variant="soft"
                       disabled={busy || historical}
                       onClick={() => owner.startCorrection(risk)}
                     >

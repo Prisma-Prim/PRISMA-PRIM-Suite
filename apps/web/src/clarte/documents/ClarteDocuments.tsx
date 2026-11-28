@@ -1,12 +1,5 @@
 import { FilePlus2, FileText, FolderKanban, Search } from 'lucide-react';
-import {
-  Fragment,
-  useEffect,
-  useRef,
-  useState,
-  type ReactNode,
-  type RefObject,
-} from 'react';
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { holds } from '../../access/company-grants';
 import { DocumentCorrectionHistory } from '../../documents/DocumentCorrectionHistory';
 import { DocumentVersions } from '../../documents/DocumentVersions';
@@ -27,6 +20,8 @@ import { formatApplicationDateTime } from '../../presentation/date-time';
 import { Select } from '../../presentation/Select';
 import { ClarteBadge } from '../components/ClarteBadge';
 import { ClarteButton } from '../components/ClarteButton';
+import { ClartePageActions } from '../components/ClartePageActions';
+import { ClartePanelSections } from '../components/ClartePanelSections';
 import { ClarteCard } from '../components/ClarteCard';
 import { ClarteField } from '../components/ClarteField';
 import { ClarteSidePanel } from '../components/ClarteSidePanel';
@@ -124,37 +119,34 @@ function ClarteDocumentSession(props: DocumentWorkspaceProps) {
       className="clarte-documents"
       aria-label={copy.title}
     >
-      <div className="clarte-documents-toolbar">
-        <div className="clarte-documents-actions">
-          {onSelectPaymentEvidence && (
-            <ClarteButton
-              disabled={hostProtected}
-              onClick={() => onSelectPaymentEvidence()}
-            >
-              {paymentCopy('title')}
-            </ClarteButton>
-          )}
-          {canOrganizeByProject && state.status === 'ready' && (
-            <ClarteButton
-              disabled={rowsBusy}
-              onClick={() => setOrganizing(true)}
-            >
-              <FolderKanban aria-hidden="true" />
-              {clarte.projectsAction}
-            </ClarteButton>
-          )}
-          {canRegister && state.status === 'ready' && (
-            <ClarteButton
-              variant="primary"
-              disabled={rowsBusy}
-              onClick={() => setRegistering(true)}
-            >
-              <FilePlus2 aria-hidden="true" />
-              {clarte.registerAction}
-            </ClarteButton>
-          )}
+      <ClartePageActions>
+        {canRegister && state.status === 'ready' && (
+          <ClarteButton
+            variant="primary"
+            disabled={rowsBusy}
+            onClick={() => setRegistering(true)}
+          >
+            <FilePlus2 aria-hidden="true" />
+            {clarte.registerAction}
+          </ClarteButton>
+        )}
+        {canOrganizeByProject && state.status === 'ready' && (
+          <ClarteButton disabled={rowsBusy} onClick={() => setOrganizing(true)}>
+            <FolderKanban aria-hidden="true" />
+            {clarte.projectsAction}
+          </ClarteButton>
+        )}
+      </ClartePageActions>
+      {onSelectPaymentEvidence && (
+        <div className="clarte-documents-toolbar">
+          <ClarteButton
+            disabled={hostProtected}
+            onClick={() => onSelectPaymentEvidence()}
+          >
+            {paymentCopy('title')}
+          </ClarteButton>
         </div>
-      </div>
+      )}
       {state.status === 'loading' && (
         <ClarteLoadingState label={copy.loading} />
       )}
@@ -568,15 +560,26 @@ function DocumentPanel({
       description={screen.status(familyCopies, detail.version.status)}
       titleRef={detailHeading}
       icon={<FileText />}
+      width="wide"
+      navigation={
+        <ClartePanelSections
+          key={detail.id}
+          label={clarte.sections}
+          sections={[
+            { id: 'details', target: detailsPart, label: clarte.details },
+            { id: 'versions', target: versionsPart, label: clarte.versions },
+            {
+              id: 'corrections',
+              target: correctionsPart,
+              label: clarte.corrections,
+            },
+          ]}
+        />
+      }
       dismissible={!protectedWorkActive}
       onClose={onClose}
     >
-      <nav className="clarte-document-parts" aria-label={clarte.sections}>
-        <PartLink part={detailsPart} label={clarte.details} />
-        <PartLink part={versionsPart} label={clarte.versions} />
-        <PartLink part={correctionsPart} label={clarte.corrections} />
-      </nav>
-      <div className="clarte-document-stack" ref={detailsPart}>
+      <div className="clarte-document-stack" ref={detailsPart} tabIndex={-1}>
         <p className="clarte-documents-note">
           {screen.warning(familyCopies) ??
             (detail.version.status === 'official'
@@ -798,7 +801,7 @@ function DocumentPanel({
               onWorkspaceAccessRejected={onWorkspaceAccessRejected}
             />
           )}
-          <div ref={versionsPart}>
+          <div ref={versionsPart} tabIndex={-1}>
             <DocumentVersions
               key={familyAuthority.ownerKey('versions', detail.type)}
               actor={actor}
@@ -813,7 +816,7 @@ function DocumentPanel({
               onWorkspaceAccessRejected={onWorkspaceAccessRejected}
             />
           </div>
-          <div ref={correctionsPart}>
+          <div ref={correctionsPart} tabIndex={-1}>
             <DocumentCorrectionHistory
               key={familyAuthority.ownerKey('corrections', detail.type)}
               actor={actor}
@@ -826,23 +829,6 @@ function DocumentPanel({
         </div>
       </div>
     </ClarteSidePanel>
-  );
-}
-
-/** Brings one part of the Document panel into view; every part stays mounted. */
-function PartLink({
-  part,
-  label,
-}: Readonly<{ part: RefObject<HTMLDivElement | null>; label: string }>) {
-  return (
-    <button
-      type="button"
-      onClick={() =>
-        part.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
-      }
-    >
-      {label}
-    </button>
   );
 }
 

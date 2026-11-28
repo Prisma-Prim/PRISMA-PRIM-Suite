@@ -455,7 +455,7 @@ function ProjectList({
             )}
             {session.filteredProjects.length > 0 && (
               <div className="clarte-table-wrap">
-                <table className="clarte-table clarte-missions-table">
+                <table className="clarte-table clarte-missions-table clarte-table--phone-fields">
                   <caption className="clarte-visually-hidden">
                     {copy.title}
                   </caption>

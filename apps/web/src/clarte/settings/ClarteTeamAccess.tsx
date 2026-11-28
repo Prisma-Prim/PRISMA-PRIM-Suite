@@ -170,7 +170,7 @@ export function ClarteTeamAccess({
           <ClarteEmptyState title={copy('empty')} />
         ) : (
           <div className="clarte-table-wrap">
-            <table className="clarte-table clarte-members">
+            <table className="clarte-table clarte-members clarte-table--phone-fields">
               <thead>
                 <tr>
                   <th scope="col">{teamCopy.personColumn}</th>

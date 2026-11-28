@@ -102,7 +102,7 @@ export const clarteFrameMessages = defineMessages(keys, {
     phoneNavigation: 'Navigation rapide',
     skipToContent: 'Aller au contenu',
     brandHome: 'Accueil de PRISMA-PRIM Suite',
-    brandTagline: 'Une expertise reliée.',
+    brandTagline: 'L’expertise connectée.',
     entryToday: 'Aujourd’hui',
     entryDeals: 'Affaires',
     entryClients: 'Clients',

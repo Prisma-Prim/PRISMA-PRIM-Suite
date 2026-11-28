@@ -181,7 +181,7 @@ function ClarteInvoiceTable(
       )}
       {items.length > 0 && (
         <div className="clarte-table-wrap">
-          <table className="clarte-table clarte-finance-table">
+          <table className="clarte-table clarte-finance-table clarte-table--phone-fields">
             <thead>
               <tr>
                 <th scope="col">{finance.text('invoiceColumn')}</th>

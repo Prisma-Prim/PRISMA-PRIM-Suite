@@ -74,7 +74,6 @@ function renderFrame(props: Partial<ClarteFrameProps> = {}) {
       <ClarteFrame
         context={{
           actorName: 'Ada Ionescu',
-          workspaceName: 'PRISMA Workspace',
           companyName: 'PRISMA-PRIM',
         }}
         sections={everySection}
@@ -118,6 +117,26 @@ afterEach(() => {
 });
 
 describe('Clarté entries and tabs', () => {
+  it('shows the missing Company state without adding context above an active screen', () => {
+    const active = renderFrame();
+    expect(
+      screen.queryByText('PRISMA-PRIM', { exact: true }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText('No active Company')).not.toBeInTheDocument();
+    active.unmount();
+
+    renderFrame({
+      context: {
+        actorName: 'Ada Ionescu',
+        companyName: undefined,
+      },
+    });
+    expect(screen.getByText('No active Company')).toBeVisible();
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Today' }),
+    ).toBeVisible();
+  });
+
   it('places every section of the composition under its entry and tab in order', () => {
     renderFrame();
 
@@ -251,7 +270,6 @@ describe('Clarté entries and tabs', () => {
       screen.getByRole('heading', { level: 1, name: 'Today' }),
     ).toBeInTheDocument();
     expect(screen.getByText('Overview content')).toBeVisible();
-    expect(screen.getByText('Hello, Ada Ionescu.')).toBeInTheDocument();
   });
 
   it('keeps hidden sections mounted and follows the mounting rules of the current shell', () => {
@@ -415,7 +433,7 @@ describe('Clarté navigation', () => {
       within(languages)
         .getAllByRole('radio')
         .map((radio) => radio.closest('label')?.textContent),
-    ).toEqual(['Română', 'Русский', 'Français', 'English']);
+    ).toEqual(['Français', 'Română', 'Русский', 'English']);
     expect(
       within(languages).getByRole('radio', { name: 'English' }),
     ).toBeChecked();

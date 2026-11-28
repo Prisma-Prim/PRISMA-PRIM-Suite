@@ -69,6 +69,13 @@ test('lists Projects, creates one from a template, opens its mission space and r
 
   // The list: search, then the open-only view and back.
   await expect(projectRow(page, certification)).toBeVisible();
+  if (isPhoneLayout(page)) {
+    const row = projectRow(page, certification).locator('../..');
+    const client = row.locator('td[data-label]').first();
+    await expect(client).toHaveCSS('text-align', 'end');
+    await expect(client).toHaveCSS('border-bottom-width', '0px');
+    await expect(row).toHaveCSS('border-bottom-width', '1px');
+  }
   await expect(projectRow(page, diagnosis)).toBeVisible();
   await missions
     .getByRole('searchbox', { name: 'Find Projects' })

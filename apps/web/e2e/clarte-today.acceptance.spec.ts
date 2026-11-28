@@ -53,6 +53,11 @@ test('walks Today in order, reviews an Offer, records a Client Request and conti
   const api = await serveToday(page);
   await openClarte(page, '/#overview');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Today');
+  const welcome = page.locator('.clarte-today-hero');
+  await expect(
+    welcome.getByRole('heading', { name: 'Hello, Ada Ionescu.' }),
+  ).toBeVisible();
+  await expect(welcome.locator('time')).toBeVisible();
   const decisions = page.getByRole('region', { name: 'To decide' });
   await expect(
     decisions.getByRole('button', {

@@ -767,6 +767,9 @@ async function expectPhoneList(title: Locator, page: Page) {
   if (!isPhoneLayout(page)) return;
   await expect(title.locator('..')).toHaveCSS('display', 'block');
   await expect(
+    title.locator('../..').locator('td[data-label]').first(),
+  ).toHaveCSS('text-align', 'end');
+  await expect(
     page.getByRole('navigation', { name: 'Finance views' }).locator('ul'),
   ).toHaveCSS('flex-wrap', 'wrap');
 }
@@ -931,7 +934,11 @@ test('records an invoice and a collection beside their exact source, confirms, r
     })
     .check();
   await screenshot(page, `clarte-finance-collection-record-${width}`);
-  await observe.getByRole('button', { name: 'Record observation' }).click();
+  const saveObservation = observe.getByRole('button', {
+    name: 'Record observation',
+  });
+  await expect(saveObservation).toHaveClass(/clarte-button--soft/u);
+  await saveObservation.click();
   const payment = page.getByRole('dialog', { name: '12,600.00 MDL' });
   await expect(payment).toContainText('Draft observation · Revision 1');
   await payment

@@ -21,7 +21,8 @@ import {
   ClarteLoadingState,
 } from '../components/ClarteState';
 import { useClarteComponentCopy } from '../components/clarte-components.copy';
-import { ClartePanelParts } from './ClartePanelParts';
+import { ClartePageActions } from '../components/ClartePageActions';
+import { ClartePanelSections } from '../components/ClartePanelSections';
 import { RowChevron, RowChevronHead, openRowButton } from './ClarteRow';
 import { useClarteImprovementCopy } from './clarte-improvement.copy';
 import './clarte-improvement.css';
@@ -67,25 +68,22 @@ function ClarteIdeasRegistry(props: IdeasWorkspaceProps) {
       className="clarte-improvement"
       aria-label={copy('label')}
     >
+      {authority.record && (
+        <ClartePageActions>
+          <ClarteButton variant="primary" onClick={() => setProposing(true)}>
+            <Plus aria-hidden="true" />
+            {text('proposeIdea')}
+          </ClarteButton>
+        </ClartePageActions>
+      )}
       {!selectedId && !proposing && recordNotices}
       <ClarteCard
         title={text('ideasHeading')}
         actions={
-          <>
-            <ClarteButton disabled={busy} onClick={registry.refresh}>
-              <RotateCw aria-hidden="true" />
-              {copy('refresh')}
-            </ClarteButton>
-            {authority.record && (
-              <ClarteButton
-                variant="primary"
-                onClick={() => setProposing(true)}
-              >
-                <Plus aria-hidden="true" />
-                {text('proposeIdea')}
-              </ClarteButton>
-            )}
-          </>
+          <ClarteButton disabled={busy} onClick={registry.refresh}>
+            <RotateCw aria-hidden="true" />
+            {copy('refresh')}
+          </ClarteButton>
         }
       >
         {page.status === 'loading' && (
@@ -347,22 +345,31 @@ function IdeaPanel({
       title={title}
       description={shown ? `${copy('origin')}: ${shown.origin}` : undefined}
       icon={<Lightbulb />}
+      navigation={
+        ready && (
+          <ClartePanelSections
+            key={selectedId}
+            label={text('panelParts')}
+            sections={[
+              {
+                id: 'decision',
+                label: text('decisionPart'),
+                target: registry.heading,
+              },
+              {
+                id: 'history',
+                label: text('historyPart'),
+                target: historyHeading,
+              },
+            ]}
+          />
+        )
+      }
       dismissible={!busy}
       onClose={onClose}
     >
       <div className="clarte-improvement-panel">
         <div className="clarte-improvement-toolbar">
-          {ready && (
-            <ClartePanelParts
-              parts={[
-                {
-                  label: text('decisionPart'),
-                  heading: registry.heading,
-                },
-                { label: text('historyPart'), heading: historyHeading },
-              ]}
-            />
-          )}
           <ClarteButton
             size="small"
             disabled={busy}

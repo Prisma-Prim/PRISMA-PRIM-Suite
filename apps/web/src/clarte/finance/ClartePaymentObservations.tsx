@@ -133,6 +133,15 @@ function ClartePaymentOwner(
       onClose={owner.closeEditor}
       onReload={(id) => owner.load(id, undefined, true)}
       onSaved={owner.saved}
+      renderSubmit={
+        editor.action === 'CREATE'
+          ? (label) => (
+              <ClarteButton variant="soft" type="submit">
+                {label}
+              </ClarteButton>
+            )
+          : undefined
+      }
     />
   );
   return (
@@ -288,7 +297,7 @@ function ClartePaymentTable({
       {inventory.items.length === 0 && <ClarteEmptyState title={copy.empty} />}
       {inventory.items.length > 0 && (
         <div className="clarte-table-wrap">
-          <table className="clarte-table clarte-finance-table">
+          <table className="clarte-table clarte-finance-table clarte-table--phone-fields">
             <thead>
               <tr>
                 <th scope="col">{finance.text('paymentColumn')}</th>

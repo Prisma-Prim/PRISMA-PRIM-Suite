@@ -409,7 +409,7 @@ async function openOfferDeal() {
     fireEvent.click(row);
   });
   await screen.findByRole('heading', {
-    level: 2,
+    level: 1,
     name: 'Certification ISO 22000',
   });
   // The Request stage stays mounted, hidden while another stage is shown.
@@ -529,7 +529,7 @@ describe('Deals in the Clarté interface', () => {
       );
     });
     await screen.findByRole('heading', {
-      level: 2,
+      level: 1,
       name: 'Certification ISO 22000',
     });
     expect(api.unexpected).toEqual([]);
@@ -840,7 +840,7 @@ describe('Deals in the Clarté interface', () => {
     ).toBeVisible();
     expect(screen.queryByText('Version 1')).not.toBeInTheDocument();
     const header = screen
-      .getByRole('heading', { level: 2, name: 'Certification ISO 22000' })
+      .getByRole('heading', { level: 1, name: 'Certification ISO 22000' })
       .closest('header');
     if (!header) throw new Error('Expected the deal header.');
     expect(
@@ -882,7 +882,7 @@ describe('Deals in the Clarté interface', () => {
     fireEvent.click(back);
     expect(
       screen.getByRole('heading', {
-        level: 2,
+        level: 1,
         name: 'Certification ISO 22000',
       }),
     ).toBeVisible();

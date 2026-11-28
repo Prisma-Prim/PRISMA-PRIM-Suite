@@ -32,6 +32,7 @@ import {
   type ClarteTabRenderer,
 } from './clarte-entries';
 import { useClarteFrameCopy } from './clarte-frame.copy';
+import { ClartePageActionsTarget } from './components/ClartePageActions';
 import { ClarteTabs } from './components/ClarteTabs';
 import { useInterfacePreference } from './InterfacePreferenceProvider';
 import './clarte-tokens.css';
@@ -40,7 +41,6 @@ import './components/clarte-components.css';
 
 export type ClarteFrameContext = Readonly<{
   actorName: string;
-  workspaceName: string;
   companyName: string | undefined;
 }>;
 
@@ -139,6 +139,8 @@ export function ClarteFrame({
   const navigation = useRef({ protected: navigationProtected, href: location });
   navigation.current.protected = navigationProtected;
   const [openMenu, setOpenMenu] = useState<MenuId>();
+  const [actionTarget, setActionTarget] = useState<HTMLDivElement | null>(null);
+  const mainRef = useRef<HTMLElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const jumpTrigger = useRef<HTMLButtonElement>(null);
   const recentTrigger = useRef<HTMLButtonElement>(null);
@@ -307,7 +309,10 @@ export function ClarteFrame({
   const overviewScreen: ClarteScreen = {
     id: 'overview',
     label: copy.entry('today'),
-    description: copy.greeting(context.actorName),
+    description:
+      clarteOverview && context.companyName !== undefined
+        ? ''
+        : copy.greeting(context.actorName),
     content: overview,
     clarteContent: clarteOverview,
   };
@@ -345,9 +350,15 @@ export function ClarteFrame({
   );
   const renderScreen = (screen: ClarteScreen) => {
     const render = renderers.get(screen.id);
-    return render
-      ? render(screen)
-      : renderCurrentScreen(screen, { views: [], onNavigate: navigate });
+    return (
+      <ClartePageActionsTarget
+        value={screen.id === selectedId ? actionTarget : null}
+      >
+        {render
+          ? render(screen)
+          : renderCurrentScreen(screen, { views: [], onNavigate: navigate })}
+      </ClartePageActionsTarget>
+    );
   };
   const jumpDestinations: ClarteJumpDestination[] = entries.flatMap((offered) =>
     offered.tabs.map((tab) => ({
@@ -393,7 +404,14 @@ export function ClarteFrame({
         onClick={(event) => {
           event.preventDefault();
           setOpenMenu(undefined);
-          titleRef.current?.focus();
+          const ownHeader = mainRef.current?.querySelector<HTMLElement>(
+            '.clarte-section:not([hidden]) > [data-page-header="owned"]',
+          );
+          (
+            ownHeader?.querySelector('h1') ??
+            ownHeader ??
+            titleRef.current
+          )?.focus();
         }}
       >
         {copy.skipToContent}
@@ -494,7 +512,7 @@ export function ClarteFrame({
                   <strong>{user.name}</strong>
                   <span>{user.email}</span>
                 </p>
-                <ClarteLanguageChoice />
+                <ClarteLanguageChoice order={['fr', 'ro', 'ru', 'en']} />
                 <div className="clarte-user-actions">
                   <button
                     type="button"
@@ -518,20 +536,24 @@ export function ClarteFrame({
             )}
           </div>
         </header>
-        <main className="clarte-content">
+        <main className="clarte-content" ref={mainRef}>
+          {context.companyName === undefined && (
+            <p className="clarte-eyebrow">{copy.noCompany}</p>
+          )}
           <div className="clarte-screen-head">
-            <p className="clarte-eyebrow">
-              <span>{context.workspaceName}</span>
-              <span>{context.companyName ?? copy.noCompany}</span>
-            </p>
-            <h1 id="clarte-screen-title" tabIndex={-1} ref={titleRef}>
-              {activeEntry?.label ?? overviewScreen.label}
-            </h1>
-            {!screenDrawsViews && (
-              <p className="clarte-screen-description">
-                {selectedScreen.description}
-              </p>
-            )}
+            <div className="clarte-screen-title-row">
+              <div>
+                <h1 id="clarte-screen-title" tabIndex={-1} ref={titleRef}>
+                  {activeEntry?.label ?? overviewScreen.label}
+                </h1>
+                {!screenDrawsViews && selectedScreen.description && (
+                  <p className="clarte-screen-description">
+                    {selectedScreen.description}
+                  </p>
+                )}
+              </div>
+              <div className="clarte-screen-actions" ref={setActionTarget} />
+            </div>
             {activeEntry &&
               !screenDrawsViews &&
               activeEntry.tabs.length > 1 && (

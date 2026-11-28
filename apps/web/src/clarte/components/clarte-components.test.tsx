@@ -9,6 +9,7 @@ import { ClarteBadge } from './ClarteBadge';
 import { ClarteButton } from './ClarteButton';
 import { ClarteCard } from './ClarteCard';
 import { ClarteConfirmDialog } from './ClarteConfirmDialog';
+import { ClarteDialog } from './ClarteDialog';
 import { ClarteField } from './ClarteField';
 import { ClarteSidePanel } from './ClarteSidePanel';
 import {
@@ -144,6 +145,72 @@ describe('Clarté confirmation dialog', () => {
       screen.getByRole('button', { name: 'Withdraw draft' }),
     ).toBeDisabled();
   });
+});
+
+it('submits a short dialog form from its footer and keeps it open during a write', () => {
+  const onSubmit = vi.fn();
+  function FormHost() {
+    const [open, setOpen] = useState(false);
+    const [saving, setSaving] = useState(false);
+    return (
+      <>
+        <ClarteButton onClick={() => setOpen(true)}>Edit note</ClarteButton>
+        {open && (
+          <ClarteDialog
+            title="Edit fictional note"
+            dismissible={!saving}
+            onDismiss={() => setOpen(false)}
+            actions={
+              <>
+                <ClarteButton onClick={() => setOpen(false)} disabled={saving}>
+                  Cancel
+                </ClarteButton>
+                <ClarteButton
+                  type="submit"
+                  form="note"
+                  variant="primary"
+                  disabled={saving}
+                >
+                  Save note
+                </ClarteButton>
+              </>
+            }
+          >
+            <form
+              id="note"
+              onSubmit={(event) => {
+                event.preventDefault();
+                onSubmit(new FormData(event.currentTarget).get('note'));
+                setSaving(true);
+              }}
+            >
+              <label>
+                Note <input name="note" defaultValue="Fictional note" />
+              </label>
+              {saving && <p role="alert">The note needs another review.</p>}
+            </form>
+          </ClarteDialog>
+        )}
+      </>
+    );
+  }
+  render(<FormHost />);
+  const opener = screen.getByRole('button', { name: 'Edit note' });
+  opener.focus();
+  fireEvent.click(opener);
+  const dialog = screen.getByRole('dialog', { name: 'Edit fictional note' });
+  expect(screen.getByRole('textbox', { name: 'Note' })).toHaveFocus();
+  fireEvent.keyDown(dialog, { key: 'Escape' });
+  expect(opener).toHaveFocus();
+
+  fireEvent.click(opener);
+  fireEvent.click(screen.getByRole('button', { name: 'Save note' }));
+  expect(onSubmit).toHaveBeenCalledWith('Fictional note');
+  fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+  expect(screen.getByRole('alert')).toHaveTextContent(
+    'The note needs another review.',
+  );
+  expect(screen.getByRole('button', { name: 'Save note' })).toBeDisabled();
 });
 
 describe('Clarté field', () => {

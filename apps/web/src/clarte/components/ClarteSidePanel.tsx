@@ -17,20 +17,24 @@ import { useModalFocus } from './use-modal-focus';
 export function ClarteSidePanel({
   title,
   description,
+  navigation,
   footer,
   dismissible = true,
   titleRef,
   icon,
+  width = 'standard',
   open = true,
   onClose,
   children,
 }: Readonly<{
   title: string;
   description?: string;
+  navigation?: ReactNode;
   footer?: ReactNode;
   dismissible?: boolean;
   titleRef?: Ref<HTMLHeadingElement>;
   icon?: ReactNode;
+  width?: 'standard' | 'wide';
   open?: boolean;
   onClose: () => void;
   children: ReactNode;
@@ -57,6 +61,7 @@ export function ClarteSidePanel({
       <div
         ref={panel}
         className="clarte-side-panel"
+        data-width={width === 'wide' ? width : undefined}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
@@ -89,6 +94,7 @@ export function ClarteSidePanel({
             <X aria-hidden="true" />
           </button>
         </header>
+        {navigation}
         <div className="clarte-side-panel-body">{children}</div>
         {footer && <footer className="clarte-side-panel-foot">{footer}</footer>}
       </div>

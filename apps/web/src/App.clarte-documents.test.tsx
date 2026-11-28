@@ -225,7 +225,7 @@ describe('Clarté Documents register', () => {
     expect(within(list).getAllByRole('listitem')).toHaveLength(3);
 
     fireEvent.click(
-      within(register()).getByRole('button', { name: 'Register a Document' }),
+      screen.getByRole('button', { name: 'Register a Document' }),
     );
     const form = screen.getByRole('dialog', { name: 'Register a Document' });
     changeValue(
@@ -380,7 +380,7 @@ describe('Clarté Documents register', () => {
     const { bodies } = serve();
     openDocuments();
     fireEvent.click(
-      await within(await registerLoaded()).findByRole('button', {
+      await screen.findByRole('button', {
         name: 'Register a Document',
       }),
     );
@@ -456,7 +456,7 @@ describe('Clarté Documents register', () => {
     serve({ actor });
     openDocuments();
     fireEvent.click(
-      await within(await registerLoaded()).findByRole('button', {
+      await screen.findByRole('button', {
         name: 'Register a Document',
       }),
     );
@@ -497,7 +497,7 @@ describe('Clarté Documents register', () => {
     const { api } = serve();
     openDocuments();
     fireEvent.click(
-      await within(await registerLoaded()).findByRole('button', {
+      await screen.findByRole('button', {
         name: 'Documents of a Project',
       }),
     );

@@ -352,7 +352,7 @@
   margin: 0;
 }
 
-.clarte-frame .clarte-deal-head h2 {
+.clarte-frame .clarte-deal-head h1 {
   margin: 0;
   font-size: 28px;
   line-height: 1.2;
@@ -688,7 +688,7 @@
     margin-left: 0;
   }
 
-  .clarte-frame .clarte-deal-head h2 {
+  .clarte-frame .clarte-deal-head h1 {
     font-size: 23px;
   }
 

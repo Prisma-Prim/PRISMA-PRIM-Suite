@@ -316,6 +316,9 @@ test('lists, sorts and groups deals, then follows one deal through its Request s
   const reads = await serveDeals(page);
   await openClarte(page, '/#requests');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Deals');
+  await expect(
+    page.locator('.clarte-screen-head').getByRole('button', { name: 'Board' }),
+  ).toBeVisible();
   const dealLinks = page.locator('.clarte-row-link');
   await expect(dealLinks).toHaveText([
     'HACCP set-up',
@@ -369,8 +372,9 @@ test('lists, sorts and groups deals, then follows one deal through its Request s
   // Open the deal at the Offer stage.
   await offerColumn.getByRole('button').click();
   await expect(
-    page.getByRole('heading', { level: 2, name: 'Certification ISO 22000' }),
+    page.getByRole('heading', { level: 1, name: 'Certification ISO 22000' }),
   ).toBeFocused();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
   const thread = page.getByRole('list', { name: 'Deal stages' });
   await expect(thread.getByRole('button')).toHaveText([
     /Request.*Done/u,

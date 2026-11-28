@@ -63,6 +63,11 @@
   text-transform: uppercase;
 }
 
+.clarte-frame .clarte-today-hero-greeting {
+  margin: 0;
+  font-size: clamp(21px, 2.5vw, 30px);
+}
+
 .clarte-frame .clarte-today-hero-lead {
   color: var(--clarte-ink);
   font-family: var(--clarte-font-heading);

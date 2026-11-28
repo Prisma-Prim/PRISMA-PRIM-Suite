@@ -21,6 +21,7 @@ import { formatMessage } from '../../localization/messages';
 import { OpportunityFollowUpDiscovery } from '../../opportunity-follow-up/OpportunityFollowUpDiscovery';
 import { ClarteBadge } from '../components/ClarteBadge';
 import { ClarteButton } from '../components/ClarteButton';
+import { ClartePageActions } from '../components/ClartePageActions';
 import {
   ClarteEmptyState,
   ClarteErrorState,
@@ -87,6 +88,7 @@ export type ClientRestriction = {
  * groups the same loaded rows by current stage.
  */
 export function DealList({
+  showPageActions,
   companyId,
   context,
   readAuthority,
@@ -96,6 +98,7 @@ export function DealList({
   onOpen,
   onOpenRequest,
 }: Readonly<{
+  showPageActions: boolean;
   companyId: string;
   context: Pick<
     DealStagePanelContext,
@@ -275,28 +278,32 @@ export function DealList({
             </button>
           ))}
         </div>
-        <div
-          className="clarte-segmented"
-          role="group"
-          aria-label={copy('layoutLabel')}
-        >
-          <button
-            type="button"
-            aria-pressed={layout === 'list'}
-            onClick={() => setLayout('list')}
-          >
-            <List aria-hidden="true" />
-            {copy('layoutList')}
-          </button>
-          <button
-            type="button"
-            aria-pressed={layout === 'board'}
-            onClick={() => setLayout('board')}
-          >
-            <Columns3 aria-hidden="true" />
-            {copy('layoutBoard')}
-          </button>
-        </div>
+        {showPageActions && (
+          <ClartePageActions>
+            <div
+              className="clarte-segmented"
+              role="group"
+              aria-label={copy('layoutLabel')}
+            >
+              <button
+                type="button"
+                aria-pressed={layout === 'list'}
+                onClick={() => setLayout('list')}
+              >
+                <List aria-hidden="true" />
+                {copy('layoutList')}
+              </button>
+              <button
+                type="button"
+                aria-pressed={layout === 'board'}
+                onClick={() => setLayout('board')}
+              >
+                <Columns3 aria-hidden="true" />
+                {copy('layoutBoard')}
+              </button>
+            </div>
+          </ClartePageActions>
+        )}
         <label className="clarte-deals-filter">
           <Search aria-hidden="true" />
           <span className="clarte-visually-hidden">{copy('filterLabel')}</span>

@@ -98,7 +98,10 @@ test('registers a reference, makes it official with its PDF, links a received Co
   await screenshot(page, 'clarte-documents-register');
 
   // Record an external work reference.
-  await register.getByRole('button', { name: 'Register a Document' }).click();
+  await page
+    .locator('.clarte-screen-head')
+    .getByRole('button', { name: 'Register a Document' })
+    .click();
   const form = page.getByRole('dialog', { name: 'Register a Document' });
   await selectOption(form.getByLabel('Client'), { label: client.displayName });
   await form.getByLabel('Title').fill('Fictional supplier questionnaire');
@@ -121,6 +124,18 @@ test('registers a reference, makes it official with its PDF, links a received Co
   await expect(
     versions.getByRole('heading', { name: 'Version 1' }),
   ).toBeVisible();
+  await expect(panel).toHaveCSS(
+    'width',
+    isPhoneLayout(page) ? '390px' : '680px',
+  );
+  await expect(panel.locator('..')).toHaveCSS('backdrop-filter', 'blur(3px)');
+  const sections = panel.getByRole('navigation', { name: 'Document sections' });
+  await expect(
+    sections.getByRole('button', { name: 'Details' }),
+  ).toHaveAttribute('aria-current', 'location');
+  const versionsShortcut = sections.getByRole('button', { name: 'Versions' });
+  await versionsShortcut.click();
+  await expect(versionsShortcut).toHaveAttribute('aria-current', 'location');
   await noHorizontalScroll(page);
   await screenshot(page, 'clarte-documents-panel');
   await versions.getByLabel('Choose the PDF file').setInputFiles({
@@ -149,7 +164,10 @@ test('registers a reference, makes it official with its PDF, links a received Co
   await expect(panel).toHaveCount(0);
 
   // Record a received Contract PDF linked to its exact Contract version.
-  await register.getByRole('button', { name: 'Register a Document' }).click();
+  await page
+    .locator('.clarte-screen-head')
+    .getByRole('button', { name: 'Register a Document' })
+    .click();
   await selectOption(form.getByLabel('Document family'), {
     label: 'Received Contract PDF',
   });
@@ -169,7 +187,8 @@ test('registers a reference, makes it official with its PDF, links a received Co
   await received.getByRole('button', { name: 'Close' }).click();
 
   // Associate working Documents with a Project, remove one and open another.
-  await register
+  await page
+    .locator('.clarte-screen-head')
     .getByRole('button', { name: 'Documents of a Project' })
     .click();
   const organizer = page.getByRole('dialog', {

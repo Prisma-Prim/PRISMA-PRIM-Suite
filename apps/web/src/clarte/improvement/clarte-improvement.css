@@ -172,40 +172,6 @@
   margin-left: auto;
 }
 
-/* The parts of a long panel, shown as the panel's tabs */
-.clarte-frame .clarte-improvement-parts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-
-.clarte-frame .clarte-improvement-parts button {
-  min-height: 34px;
-  padding: 0 10px;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  color: var(--clarte-ink-soft);
-  background: none;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.clarte-frame .clarte-improvement-parts button:hover {
-  border-bottom-color: var(--clarte-accent-line);
-  color: var(--clarte-accent-text);
-}
-
-.clarte-frame .clarte-improvement-parts button[aria-pressed='true'] {
-  border-bottom-color: var(--clarte-accent-text);
-  color: var(--clarte-accent-text);
-}
-
-.clarte-frame .clarte-improvement-parts button:focus-visible {
-  border-radius: 6px;
-  outline: none;
-  box-shadow: var(--clarte-focus);
-}
-
 .clarte-frame .clarte-improvement-form .clarte-improvement-actions {
   justify-content: flex-end;
   padding-top: 4px;

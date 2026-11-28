@@ -697,23 +697,17 @@
     border: 0;
   }
 
-  .clarte-frame .clarte-missions-table td[data-label],
   .clarte-frame .clarte-mission-table td[data-label] {
     display: grid;
     grid-template-columns: minmax(6.5rem, 36%) minmax(0, 1fr);
     gap: 2px 12px;
   }
 
-  .clarte-frame .clarte-missions-table td[data-label]::before,
   .clarte-frame .clarte-mission-table td[data-label]::before {
     grid-row: span 2;
     color: var(--clarte-muted);
     font-size: 12.5px;
     content: attr(data-label);
-  }
-
-  .clarte-frame .clarte-missions-table td > .clarte-badge {
-    justify-self: start;
   }
 
   .clarte-frame .clarte-missions-open {

@@ -1,6 +1,7 @@
 import type { ComponentProps } from 'react';
 
-export type ClarteButtonVariant = 'primary' | 'secondary' | 'quiet' | 'danger';
+export type ClarteButtonVariant =
+  'primary' | 'soft' | 'secondary' | 'quiet' | 'danger';
 
 /**
  * A Clarté button. `primary` carries the one accent colour and is kept for

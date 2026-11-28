@@ -19,7 +19,6 @@
   gap: 10px;
 }
 
-.clarte-frame .clarte-documents-actions,
 .clarte-frame .clarte-document-actions {
   display: flex;
   flex-wrap: wrap;
@@ -257,37 +256,6 @@
 }
 
 /* Side panels */
-.clarte-frame .clarte-document-parts {
-  position: sticky;
-  z-index: 2;
-  top: -18px;
-  display: flex;
-  gap: 4px;
-  margin: -18px -20px 16px;
-  padding: 0 20px;
-  border-bottom: 1px solid var(--clarte-line);
-  background: var(--clarte-surface);
-}
-
-.clarte-frame .clarte-document-parts button {
-  min-height: 42px;
-  padding: 0 10px;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  border-radius: 0;
-  background: transparent;
-  color: var(--clarte-muted);
-  font: inherit;
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.clarte-frame .clarte-document-parts button:hover {
-  border-bottom-color: var(--clarte-accent-line);
-  color: var(--clarte-accent-text);
-}
-
 .clarte-frame .clarte-document-stack {
   display: grid;
   gap: 16px;
@@ -622,10 +590,6 @@
     border-radius: 999px;
     background: var(--clarte-surface);
     white-space: nowrap;
-  }
-
-  .clarte-frame .clarte-documents-actions {
-    width: 100%;
   }
 
   .clarte-frame .clarte-documents-toolbar {

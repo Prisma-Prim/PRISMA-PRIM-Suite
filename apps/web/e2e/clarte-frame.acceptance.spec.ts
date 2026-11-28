@@ -287,6 +287,30 @@ test('opens the latest changes from the bell and switches the interface language
   await page.getByRole('button', { name: 'User menu' }).click();
   const languages = page.getByRole('group', { name: 'Interface language' });
   await expect(languages.getByRole('radio', { name: 'English' })).toBeChecked();
+  await expect(languages.getByRole('radio')).toHaveCount(4);
+  expect(
+    await languages
+      .getByRole('radio')
+      .evaluateAll((radios) =>
+        radios.map((radio) => radio.getAttribute('value')),
+      ),
+  ).toEqual(['fr', 'ro', 'ru', 'en']);
+  if (isPhoneLayout(page)) {
+    const menu = page.getByRole('group', { name: 'User menu' });
+    await expect(menu).toHaveCSS('width', '300px');
+    const avatar = await page
+      .getByRole('button', { name: 'User menu' })
+      .boundingBox();
+    const panel = await menu.boundingBox();
+    if (!avatar || !panel)
+      throw new Error('The avatar and user menu must be visible.');
+    expect(panel.y).toBeGreaterThanOrEqual(avatar.y + avatar.height);
+    expect(panel.x + panel.width).toBeCloseTo(avatar.x + avatar.width, 0);
+    for (const label of await languages.locator('label').all()) {
+      const box = await label.boundingBox();
+      expect(box?.height).toBeGreaterThanOrEqual(44);
+    }
+  }
   await screenshot(page, 'clarte-user-menu-today');
   await languages.getByRole('radio', { name: 'Русский' }).check();
   await expect(screenTitle(page)).toHaveText('Сегодня');
@@ -421,13 +445,13 @@ test('holds navigation and Company during a protected write', async ({
 test('changes the active Company from the top bar', async ({ page }) => {
   await serveTester(page);
   await openClarte(page, '/#clients');
-  await expect(page.locator('.clarte-eyebrow')).toContainText('PRISMA-PRIM');
+  const company = page.getByRole('combobox', { name: 'Active Company' });
+  await expect(company).toContainText('PRISMA-PRIM');
 
-  await selectOption(page.getByRole('combobox', { name: 'Active Company' }), {
-    label: 'BIC',
-  });
+  await selectOption(company, { label: 'BIC' });
 
-  await expect(page.locator('.clarte-eyebrow')).toContainText('BIC');
+  await expect(company).toContainText('BIC');
+  await expect(page.locator('.clarte-eyebrow')).toHaveCount(0);
   await expect(screenTitle(page)).toHaveText('Clients');
   await screenshot(page, 'clarte-company-changed');
 });

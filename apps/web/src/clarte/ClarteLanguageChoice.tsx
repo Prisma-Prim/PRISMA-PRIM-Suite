@@ -17,14 +17,16 @@ const languageNames = {
  * The interface language as one click among the four languages, through the
  * existing locale preference.
  */
-export function ClarteLanguageChoice() {
+export function ClarteLanguageChoice({
+  order = interfaceLocales,
+}: Readonly<{ order?: readonly InterfaceLocale[] }>) {
   const copy = useInterfaceLocaleCopy();
   const { locale, changeLocale } = useInterfaceLocale();
   return (
     <fieldset className="clarte-language">
       <legend>{copy.label}</legend>
       <div className="clarte-language-options">
-        {interfaceLocales.map((language) => (
+        {order.map((language) => (
           <label key={language}>
             <input
               type="radio"

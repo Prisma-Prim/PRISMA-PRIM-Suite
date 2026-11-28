@@ -19,6 +19,7 @@ import {
 import { OverdueTasksPanel } from '../../operational-home/OverdueTasksPanel';
 import { readCompanyOverdueTasks } from '../../operational-home/operational-home-response';
 import { readUpcomingDeadlines } from '../../operational-home/upcoming-deadlines-response';
+import { useClarteFrameCopy } from '../clarte-frame.copy';
 import { ClarteButton } from '../components/ClarteButton';
 import { ClarteSidePanel } from '../components/ClarteSidePanel';
 import { ClarteEmptyState } from '../components/ClarteState';
@@ -117,6 +118,7 @@ function TodayScreen({
   directContract,
 }: Omit<ClarteTodayProps, 'summary'> & { summary: SummaryOwner | undefined }) {
   const copy = useClarteTodayCopy();
+  const { greeting } = useClarteFrameCopy();
   const { locale } = useInterfaceLocale();
   const company = actor.activeCompany;
   const companyId = company?.id ?? '';
@@ -317,6 +319,9 @@ function TodayScreen({
             <span aria-hidden="true"> · </span>
             <span>{company.displayName}</span>
           </p>
+          <h2 className="clarte-today-hero-greeting">
+            {greeting(actor.displayName)}
+          </h2>
           <p className="clarte-today-hero-lead">{copy.message('heroLead')}</p>
           <div className="clarte-today-hero-actions">
             <ClarteButton
