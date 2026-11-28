@@ -9,6 +9,7 @@ import {
   type RefObject,
 } from 'react';
 import { holds } from '../../access/company-grants';
+import type { LinkedContractTarget } from '../../contract/contract-projects-response';
 import { useActorRequests } from '../../api/use-actor-requests';
 import { useCommercialRequestCopy } from '../../commercial-intake/commercial-request.copy';
 import { useSalesStageCopy } from '../../commercial-intake/sales-stage.copy';
@@ -32,6 +33,7 @@ import {
   type DealSummary,
 } from './deal-response';
 import { useDealCopy } from './deals.copy';
+import { ContractNextStep } from './AgreementStage';
 import { useCommercialStageCopy } from './commercial-stages.copy';
 import { pendingDecision, type PendingDecision } from './pending-decision';
 import {
@@ -71,6 +73,7 @@ type PageContext = Omit<
 export function DealPage({
   target,
   requestedVersion,
+  agreement,
   companyId,
   context,
   readAuthority,
@@ -82,6 +85,8 @@ export function DealPage({
   target: DealTarget;
   /** Opens its owning stage at this exact version. */
   requestedVersion?: DealRequestedVersion;
+  /** Opens this linked agreement's current version in the Contract stage. */
+  agreement?: LinkedContractTarget;
   companyId: string;
   context: PageContext;
   /**
@@ -107,10 +112,17 @@ export function DealPage({
     scope: 'clarte-deal',
   });
   const [state, setState] = useState<PageState>({ kind: 'loading' });
-  const [selected, setSelected] = useState<DealStage | undefined>(
-    () =>
-      requestedVersion && requestedVersionStages[requestedVersion.version.type],
+  const [selected, setSelected] = useState<DealStage | undefined>(() =>
+    agreement
+      ? 'contract'
+      : requestedVersion &&
+        requestedVersionStages[requestedVersion.version.type],
   );
+  const [requestProtected, setRequestProtected] = useState(false);
+  const [agreementProtected, setAgreementProtected] = useState(false);
+  useEffect(() => {
+    onProtectedChange(requestProtected || agreementProtected);
+  }, [requestProtected, agreementProtected, onProtectedChange]);
   const [command, setCommand] =
     useState<DealStagePanelContext['requestCommand']>();
   const opportunity = useRef(
@@ -178,6 +190,7 @@ export function DealPage({
     void load();
   }, [readAuthority, load]);
 
+  const onDealChanged = useCallback(() => void load(), [load]);
   const heading = useRef<HTMLHeadingElement>(null);
   const panel = useRef<HTMLElement>(null);
   const focused = useRef(false);
@@ -235,10 +248,12 @@ export function DealPage({
   const shown: DealStage = selected ?? current ?? 'request';
   const panelContext: DealStagePanelContext = {
     ...context,
-    onDealChanged: () => void load(),
-    onRequestProtectedChange: onProtectedChange,
+    onDealChanged,
+    onRequestProtectedChange: setRequestProtected,
+    onAgreementProtectedChange: setAgreementProtected,
     requestCommand: command,
     requestedVersion,
+    requestedAgreement: agreement,
   };
   const openCommand = (kind: 'next-action' | 'outcome') => {
     setSelected('request');
@@ -255,6 +270,7 @@ export function DealPage({
         deal={deal}
         shown={shown}
         onSelect={(stage) => setSelected(stage)}
+        selectionHeld={agreementProtected}
       />
       <div className="clarte-deal-layout">
         <aside className="clarte-deal-side">
@@ -262,6 +278,7 @@ export function DealPage({
             deal={deal}
             context={context}
             onCommand={openCommand}
+            selectionHeld={agreementProtected}
             onDecide={(stage) => {
               setSelected(stage);
               window.requestAnimationFrame(() =>
@@ -277,6 +294,7 @@ export function DealPage({
           current={current}
           context={panelContext}
           onReturn={() => setSelected(current)}
+          selectionHeld={agreementProtected}
         />
       </div>
     </div>
@@ -380,7 +398,9 @@ function DealThread({
   deal,
   shown,
   onSelect,
+  selectionHeld,
 }: Readonly<{
+  selectionHeld: boolean;
   deal: DealDetail;
   shown: DealStage;
   onSelect: (stage: DealStage) => void;
@@ -410,6 +430,7 @@ function DealThread({
             <button
               type="button"
               aria-pressed={shown === view.stage}
+              disabled={selectionHeld && shown !== view.stage}
               aria-current={view.marker === 'current' ? 'step' : undefined}
               onClick={() => onSelect(view.stage)}
             >
@@ -442,7 +463,9 @@ function NextStepCard({
   context,
   onCommand,
   onDecide,
+  selectionHeld,
 }: Readonly<{
+  selectionHeld: boolean;
   deal: DealDetail;
   context: PageContext;
   onCommand: (kind: 'next-action' | 'outcome') => void;
@@ -485,6 +508,12 @@ function NextStepCard({
                 status: request.opportunityStatusLabels[deal.thread.status],
               })}
         </p>
+        {deal.thread.kind === 'in_progress' &&
+          deal.thread.currentStage === 'contract' && (
+            <ContractNextStep
+              view={deal.stages.find(({ stage }) => stage === 'contract')}
+            />
+          )}
         <p className="clarte-next-step-meta">
           <span>{deal.owner.displayName}</span>
           {followUpOn ? (
@@ -499,6 +528,7 @@ function NextStepCard({
           canChangeOutcome ? (
             <ClarteButton
               variant="primary"
+              disabled={selectionHeld}
               onClick={() => onCommand('outcome')}
             >
               {copy('commandStatus')}
@@ -510,6 +540,7 @@ function NextStepCard({
             {decision ? (
               <ClarteButton
                 variant="primary"
+                disabled={selectionHeld}
                 onClick={() => onDecide(decision.stage)}
               >
                 {formatMessage(
@@ -526,6 +557,7 @@ function NextStepCard({
             {canEditNextAction ? (
               <ClarteButton
                 variant={decision ? 'secondary' : 'primary'}
+                disabled={selectionHeld}
                 onClick={() => onCommand('next-action')}
               >
                 {copy('commandNextAction')}
@@ -546,7 +578,9 @@ function StagePanel({
   context,
   onReturn,
   panelRef,
+  selectionHeld,
 }: Readonly<{
+  selectionHeld: boolean;
   deal: DealDetail;
   shown: DealStage;
   current: DealStage | undefined;
@@ -560,6 +594,37 @@ function StagePanel({
   const view = deal.stages.find((stage) => stage.stage === shown);
   const requestView = deal.stages.find((stage) => stage.stage === 'request');
   const RequestPanel = dealStagePanels.request;
+  // The agreement owner keeps its drafts when a read under changed
+  // authority withdraws the stage facts: it rechecks its own authority.
+  const [lastAgreement, setLastAgreement] = useState<{
+    stage: 'contract' | 'delivery';
+    view: DealStageView;
+  }>();
+  // Refusing the current head does not decide access to a historical
+  // version named by the Activity Log. Its exact read decides that access.
+  const exactContract =
+    context.requestedVersion?.version.type === 'contract_version';
+  const available = (stage: DealStageView) =>
+    stage.marker !== 'not_available' ||
+    (stage.stage === 'contract' && exactContract);
+  const showingAgreement = shown === 'contract' || shown === 'delivery';
+  const shownAgreement =
+    (shown === 'contract' || shown === 'delivery') &&
+    view !== undefined &&
+    available(view)
+      ? { stage: shown, view }
+      : undefined;
+  const canShowAgreement = shownAgreement !== undefined;
+  if (
+    shownAgreement &&
+    (lastAgreement?.stage !== shownAgreement.stage ||
+      lastAgreement.view !== shownAgreement.view)
+  )
+    setLastAgreement(shownAgreement);
+  const retainedAgreement = shownAgreement ?? lastAgreement;
+  const AgreementPanel = retainedAgreement
+    ? dealStagePanels[retainedAgreement.stage]
+    : undefined;
   return (
     <section
       ref={panelRef}
@@ -574,7 +639,12 @@ function StagePanel({
           {formatMessage(copy('viewingStage'), {
             stage: copy(stageLabelKeys[shown]),
           })}{' '}
-          <button type="button" className="clarte-link" onClick={onReturn}>
+          <button
+            type="button"
+            className="clarte-link"
+            disabled={selectionHeld}
+            onClick={onReturn}
+          >
             {copy('returnToCurrent')}
           </button>
         </p>
@@ -585,11 +655,20 @@ function StagePanel({
           <RequestPanel deal={deal} view={requestView} context={context} />
         </div>
       ) : null}
-      {shown === 'request' || !view ? null : view.marker === 'not_available' ? (
+      {retainedAgreement && AgreementPanel ? (
+        <div hidden={!canShowAgreement}>
+          <AgreementPanel
+            deal={deal}
+            view={retainedAgreement.view}
+            context={context}
+          />
+        </div>
+      ) : null}
+      {shown === 'request' || !view ? null : !available(view) ? (
         <ClarteEmptyState title={copy('panelNotAvailable')}>
           <p>{copy('panelNotAvailableHelp')}</p>
         </ClarteEmptyState>
-      ) : (
+      ) : showingAgreement ? null : (
         <Panel deal={deal} view={view} context={context} />
       )}
     </section>

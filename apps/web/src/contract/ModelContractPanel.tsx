@@ -23,6 +23,7 @@ import { useModelOfferCopy } from '../offer/model-offer.copy';
 import { useModelContractCopy } from './model-contract.copy';
 import { ModelContractForm } from './ModelContractForm';
 import { ModelContractDetails } from './ModelContractDetails';
+import { ContractStageContent } from './ContractStageContent';
 import { ModelContractChecks } from './ModelContractChecks';
 import {
   useModelContractJourney,
@@ -65,6 +66,12 @@ export function ModelContractPanel(
     props.actor.workspacePermissions.includes('client.manage'),
   ]);
   const { contract, locked } = journey;
+  const contractVisible = props.dealStage
+    ? props.dealStage === 'contract'
+    : undefined;
+  const deliveryVisible = props.dealStage
+    ? props.dealStage === 'delivery'
+    : undefined;
   useEffect(() => {
     props.onProtectedWorkChange?.(locked);
     return () => props.onProtectedWorkChange?.(false);
@@ -181,214 +188,234 @@ export function ModelContractPanel(
               ? signingCopy('declared')
               : common('execution')}
           </p>
-          <ModelContractDetails
-            key={contract.version.id}
-            contract={contract}
-            locked={journey.ownProtected}
-            pdfAction={props.pdf?.action}
-          />
-          <ModelContractChecks journey={journey} />
-          {contract.version.signature && company && (
-            <ReportedSigningHistory
-              declaration={contract.version.signature}
-              pdfAllowed={pdfAuthority.allowed}
+          <ContractStageContent visible={contractVisible}>
+            <ModelContractDetails
+              key={contract.version.id}
+              contract={contract}
+              locked={journey.ownProtected}
+              pdfAction={props.pdf?.action}
+              besideDocument={
+                props.dealStage ? (
+                  <ModelContractChecks journey={journey} />
+                ) : undefined
+              }
             />
-          )}
-          {company && pdfAuthority.allowed && pdf && (
-            <SigningPdfDownload
-              key={JSON.stringify([
-                contract.version.id,
-                pdfAuthority.key,
-                pdf.documentId,
-                pdf.documentVersionId,
-                pdf.representationId,
-              ])}
-              identity={props.identity}
-              companyId={company.id}
-              pdf={pdf}
-              reject={reject}
-            />
-          )}
-          {company &&
-            (declarationAuthority.allowed ? (
-              <ReportedSigningForm
-                key={contract.version.id + declarationAuthority.key}
+            {!props.dealStage && <ModelContractChecks journey={journey} />}
+            {contract.version.signature && company && (
+              <ReportedSigningHistory
+                declaration={contract.version.signature}
+                pdfAllowed={pdfAuthority.allowed}
+              />
+            )}
+            {company && pdfAuthority.allowed && pdf && (
+              <SigningPdfDownload
+                key={JSON.stringify([
+                  contract.version.id,
+                  pdfAuthority.key,
+                  pdf.documentId,
+                  pdf.documentVersionId,
+                  pdf.representationId,
+                ])}
                 identity={props.identity}
                 companyId={company.id}
-                membershipId={props.actor.workspaceMembershipId}
-                opportunityId={props.opportunityId}
-                contract={contract}
-                protectedCommand={journey.ownProtected || projectProtected}
+                pdf={pdf}
                 reject={reject}
-                onProtectionChange={setDeclarationProtected}
-                onPdfSelected={setSelectedPdf}
-                onReload={journey.reload}
-                onDeclared={(declaration) =>
+              />
+            )}
+            {company &&
+              (declarationAuthority.allowed ? (
+                <ReportedSigningForm
+                  key={contract.version.id + declarationAuthority.key}
+                  identity={props.identity}
+                  companyId={company.id}
+                  membershipId={props.actor.workspaceMembershipId}
+                  opportunityId={props.opportunityId}
+                  contract={contract}
+                  protectedCommand={journey.ownProtected || projectProtected}
+                  reject={reject}
+                  onProtectionChange={setDeclarationProtected}
+                  onPdfSelected={setSelectedPdf}
+                  onReload={journey.reload}
+                  onDeclared={(declaration) => {
+                    journey.applyContract({
+                      ...contract,
+                      revision: Math.max(
+                        contract.revision,
+                        declaration.revision,
+                      ),
+                      version: {
+                        ...contract.version,
+                        signature: declaration,
+                        executionState: 'EXECUTED',
+                        latestQualityRun: declaration.qualityRun,
+                      },
+                    });
+                    props.onChanged?.();
+                  }}
+                />
+              ) : (
+                <p>{signingCopy('prerequisites')}</p>
+              ))}
+          </ContractStageContent>
+          <ContractStageContent visible={deliveryVisible}>
+            {company && (
+              <ContractProjectsPanel
+                key={contract.id + projectKey}
+                missionPlan={{
+                  actor: props.actor,
+                  onActorRevalidated: props.onActorRevalidated,
+                  onCompanyContextRejected: props.onCompanyContextRejected,
+                  onWorkspaceAccessRejected: props.onWorkspaceAccessRejected,
+                }}
+                identity={props.identity}
+                companyId={company.id}
+                opportunityId={props.opportunityId}
+                opportunityTitle={props.opportunityTitle ?? ''}
+                contract={contract}
+                mayCreate={holds(
+                  company,
+                  'company_project_access',
+                  'project.create',
+                )}
+                mayLink={
+                  holds(
+                    company,
+                    'company_contract_preparer',
+                    'commercial.contract.project.link',
+                  ) &&
+                  holds(company, 'company_project_access', 'project.read') &&
+                  (holds(
+                    company,
+                    'company_director_client_access',
+                    'client.read',
+                  ) ||
+                    props.actor.workspacePermissions.includes('client.manage'))
+                }
+                protectedCommand={journey.ownProtected || declarationProtected}
+                reject={reject}
+                onProtectionChange={setProjectProtected}
+                onReload={() => void journey.reload()}
+                hideLinkedProjects={props.dealStage !== undefined}
+                onOpenProject={props.onOpenProject}
+                onLinked={(link, project) => {
                   journey.applyContract({
                     ...contract,
-                    revision: Math.max(contract.revision, declaration.revision),
-                    version: {
-                      ...contract.version,
-                      signature: declaration,
-                      executionState: 'EXECUTED',
-                      latestQualityRun: declaration.qualityRun,
-                    },
-                  })
-                }
+                    revision: Math.max(contract.revision, link.revision),
+                    linkedProjects: contract.linkedProjects.some(
+                      (existing) => existing.link.id === link.id,
+                    )
+                      ? contract.linkedProjects
+                      : [{ ...project, link }, ...contract.linkedProjects],
+                  });
+                  props.onChanged?.();
+                }}
               />
-            ) : (
-              <p>{signingCopy('prerequisites')}</p>
-            ))}
-          {company && (
-            <ContractProjectsPanel
-              key={contract.id + projectKey}
-              missionPlan={{
-                actor: props.actor,
-                onActorRevalidated: props.onActorRevalidated,
-                onCompanyContextRejected: props.onCompanyContextRejected,
-                onWorkspaceAccessRejected: props.onWorkspaceAccessRejected,
-              }}
-              identity={props.identity}
-              companyId={company.id}
-              opportunityId={props.opportunityId}
-              opportunityTitle={props.opportunityTitle ?? ''}
-              contract={contract}
-              mayCreate={holds(
-                company,
-                'company_project_access',
-                'project.create',
+            )}
+          </ContractStageContent>
+          <ContractStageContent visible={contractVisible}>
+            {journey.mayPrepare &&
+              contract.version.executionState === 'NOT_EXECUTED' && (
+                <button
+                  type="button"
+                  disabled={locked}
+                  onClick={() => void journey.startSuccessor()}
+                >
+                  {copy('copy')}
+                </button>
               )}
-              mayLink={
-                holds(
-                  company,
-                  'company_contract_preparer',
-                  'commercial.contract.project.link',
-                ) &&
-                holds(company, 'company_project_access', 'project.read') &&
-                (holds(
-                  company,
-                  'company_director_client_access',
-                  'client.read',
-                ) ||
-                  props.actor.workspacePermissions.includes('client.manage'))
-              }
-              protectedCommand={journey.ownProtected || declarationProtected}
-              reject={reject}
-              onProtectionChange={setProjectProtected}
-              onReload={() => void journey.reload()}
-              onOpenProject={props.onOpenProject}
-              onLinked={(link, project) =>
-                journey.applyContract({
-                  ...contract,
-                  revision: Math.max(contract.revision, link.revision),
-                  linkedProjects: contract.linkedProjects.some(
-                    (existing) => existing.link.id === link.id,
-                  )
-                    ? contract.linkedProjects
-                    : [{ ...project, link }, ...contract.linkedProjects],
-                })
-              }
-            />
-          )}
-
-          {journey.mayPrepare &&
-            contract.version.executionState === 'NOT_EXECUTED' && (
+            <section aria-label={versions('history')}>
+              <h5>{versions('history')}</h5>
               <button
                 type="button"
-                disabled={locked}
-                onClick={() => void journey.startSuccessor()}
+                disabled={
+                  journey.ownProtected || journey.readState === 'loading'
+                }
+                onClick={() => void journey.loadHistory()}
               >
-                {copy('copy')}
+                {versions('history')}
               </button>
+              {journey.history && (
+                <>
+                  <ol>
+                    {journey.history.items.map((item) => (
+                      <li key={item.id}>
+                        <button
+                          type="button"
+                          disabled={
+                            locked ||
+                            journey.readState === 'loading' ||
+                            item.id === contract.version.id
+                          }
+                          onClick={() => {
+                            props.pdf?.navigate();
+                            void journey.openVersion(item.id);
+                          }}
+                        >
+                          {versions('version')} {item.versionNumber}
+                        </button>
+                      </li>
+                    ))}
+                  </ol>
+                  {journey.history.nextCursor && (
+                    <button
+                      type="button"
+                      disabled={
+                        journey.ownProtected || journey.readState === 'loading'
+                      }
+                      onClick={() =>
+                        void journey.loadHistory(
+                          journey.history?.nextCursor ?? undefined,
+                        )
+                      }
+                    >
+                      {versions('more')}
+                    </button>
+                  )}
+                </>
+              )}
+            </section>
+            <h5>{versions('differences')}</h5>
+            {contract.version.differences.length ? (
+              <dl>
+                {contract.version.differences.map((d) => (
+                  <div key={d.field}>
+                    <dt>{differenceLabel(d.field)}</dt>
+                    <dd>
+                      {versions('before')}: {d.before ?? common('missing')}
+                      <br />
+                      {versions('after')}: {d.after ?? common('missing')}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            ) : (
+              <p>{versions('unchanged')}</p>
             )}
-          <section aria-label={versions('history')}>
-            <h5>{versions('history')}</h5>
             <button
               type="button"
-              disabled={journey.ownProtected || journey.readState === 'loading'}
-              onClick={() => void journey.loadHistory()}
+              disabled={journey.ownProtected}
+              onClick={() => void journey.reload()}
             >
-              {versions('history')}
+              {common('refresh')}
             </button>
-            {journey.history && (
-              <>
-                <ol>
-                  {journey.history.items.map((item) => (
-                    <li key={item.id}>
-                      <button
-                        type="button"
-                        disabled={
-                          locked ||
-                          journey.readState === 'loading' ||
-                          item.id === contract.version.id
-                        }
-                        onClick={() => {
-                          props.pdf?.navigate();
-                          void journey.openVersion(item.id);
-                        }}
-                      >
-                        {versions('version')} {item.versionNumber}
-                      </button>
-                    </li>
-                  ))}
-                </ol>
-                {journey.history.nextCursor && (
-                  <button
-                    type="button"
-                    disabled={
-                      journey.ownProtected || journey.readState === 'loading'
-                    }
-                    onClick={() =>
-                      void journey.loadHistory(
-                        journey.history?.nextCursor ?? undefined,
-                      )
-                    }
-                  >
-                    {versions('more')}
-                  </button>
-                )}
-              </>
-            )}
-          </section>
-          <h5>{versions('differences')}</h5>
-          {contract.version.differences.length ? (
-            <dl>
-              {contract.version.differences.map((d) => (
-                <div key={d.field}>
-                  <dt>{differenceLabel(d.field)}</dt>
-                  <dd>
-                    {versions('before')}: {d.before ?? common('missing')}
-                    <br />
-                    {versions('after')}: {d.after ?? common('missing')}
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          ) : (
-            <p>{versions('unchanged')}</p>
-          )}
-          <button
-            type="button"
-            disabled={journey.ownProtected}
-            onClick={() => void journey.reload()}
-          >
-            {common('refresh')}
-          </button>
+          </ContractStageContent>
         </>
       )}
-      {journey.mode !== 'view' &&
-        (journey.mayPrepare ? (
-          <>
-            <ModelContractForm journey={journey} />
-            {journey.sources.model &&
-              journey.draft.modelVersionId ===
-                journey.sources.model.versionId && (
-                <ContractModelBody content={journey.sources.model.content} />
-              )}
-          </>
-        ) : (
-          <p>{copy('newPermissions')}</p>
-        ))}
+      <ContractStageContent visible={contractVisible}>
+        {journey.mode !== 'view' &&
+          (journey.mayPrepare ? (
+            <>
+              <ModelContractForm journey={journey} />
+              {journey.sources.model &&
+                journey.draft.modelVersionId ===
+                  journey.sources.model.versionId && (
+                  <ContractModelBody content={journey.sources.model.content} />
+                )}
+            </>
+          ) : (
+            <p>{copy('newPermissions')}</p>
+          ))}
+      </ContractStageContent>
     </section>
   );
 }

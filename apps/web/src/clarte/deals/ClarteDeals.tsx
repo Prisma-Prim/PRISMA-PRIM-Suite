@@ -6,6 +6,7 @@ import {
   useState,
 } from 'react';
 import { SectionVisibility } from '../../production-shell/section-visibility';
+import type { LinkedContractTarget } from '../../contract/contract-projects-response';
 import {
   CommercialIntakeWorkspace,
   type RequestedVersion,
@@ -25,16 +26,19 @@ type OpenedDeal = {
   target: DealTarget;
   /** The exact version its owning stage opens. */
   requestedVersion?: DealRequestedVersion;
+  agreement?: LinkedContractTarget;
   /** Numbers each opening, so reopening the same deal remounts its page. */
   opening: number;
 };
 
-type RequestedRequest = {
+export type RequestedDealRequest = {
   clientRequestId: string;
-  version?: RequestedVersion;
   sourceSignal?: AbortSignal;
   requestId: number;
-};
+} & (
+  | { version?: RequestedVersion; agreement?: never }
+  | { version?: never; agreement: LinkedContractTarget }
+);
 
 /**
  * The Clarté Deals screen (#1533): the list and board of deals and one
@@ -57,18 +61,17 @@ export function ClarteDeals({
     clientRestriction?: ClientRestriction;
     /**
      * A new object opens that Request's deal. One naming an exact version
-     * opens the deal at the stage that owns it (`requestedVersionStages`);
-     * an agreement version still opens in the current Request screens until
-     * #1535 brings it to the deal page.
+     * opens the deal at the stage that owns it (`requestedVersionStages`).
+     * A linked agreement opens its current version in the Contract stage.
      */
-    requestedRequest?: RequestedRequest;
+    requestedRequest?: RequestedDealRequest;
   }>) {
   const company = context.actor.activeCompany;
   const copy = useDealCopy();
   const [opened, setOpened] = useState<OpenedDeal>();
   // The current Request screens stay mounted once used, hidden while the
   // list or a deal shows, so leaving them never discards their work.
-  const [versioned, setVersioned] = useState<RequestedRequest>();
+  const [versioned, setVersioned] = useState<RequestedDealRequest>();
   const [versionShown, setVersionShown] = useState(false);
   // The frame keeps every section mounted; the list reads only once the
   // Deals list is first shown, then keeps its rows.
@@ -110,6 +113,7 @@ export function ClarteDeals({
         kind: 'request',
         clientRequestId: requestedRequest.clientRequestId,
       },
+      agreement: requestedRequest.agreement,
       ...(version
         ? {
             requestedVersion: {
@@ -183,6 +187,7 @@ export function ClarteDeals({
             key={opened.opening}
             target={opened.target}
             requestedVersion={opened.requestedVersion}
+            agreement={opened.agreement}
             companyId={company.id}
             context={context}
             readAuthority={readAuthority}
