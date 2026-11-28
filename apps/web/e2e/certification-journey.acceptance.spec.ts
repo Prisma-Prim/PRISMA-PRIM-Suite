@@ -414,7 +414,14 @@ async function runJourney(
       view,
     );
     const before = record(await journey.read(manager, journey.base)).revision;
-    const form = await fillExchange(exchanges(article), {
+    const panel =
+      view === 'clarte'
+        ? article.getByRole('region', {
+            name: exchangeCopy('registerTitle'),
+            exact: true,
+          })
+        : exchanges(article);
+    const form = await fillExchange(panel, {
       direction: 'directionSent',
       kind: 'kindStagePlan',
       document: 'Stage 1 audit plan',
