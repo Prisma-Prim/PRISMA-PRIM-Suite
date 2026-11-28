@@ -523,6 +523,8 @@ describe('Dossier consistency region', () => {
       expect(
         within(manual).queryByRole('button', { name: 'Resolve as corrected' }),
       ).toBeNull();
+      if (appInterface !== 'clarte')
+        expect(within(manual).queryByRole('button')).toBeNull();
       unmount();
 
       acting = managerActor;
