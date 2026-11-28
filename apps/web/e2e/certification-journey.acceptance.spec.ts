@@ -148,9 +148,13 @@ async function runJourney(
 
   const show = (article: Locator, label: string) =>
     showCertificationStep(article, interfaceMode, label);
-  async function openCase(next: Identity, label: string): Promise<Locator> {
+  async function openCase(
+    next: Identity,
+    label: string,
+    view: CertificationInterface = interfaceMode,
+  ): Promise<Locator> {
     member = next;
-    return openCertificationCase(page, interfaceMode, journey, {
+    return openCertificationCase(page, view, journey, {
       section: label,
     });
   }
@@ -200,7 +204,7 @@ async function runJourney(
     `${exchangeCopy('deadlineStagePlan')} — ${exchangeCopy(stage)}`;
   /** Opens and fills the same exchange controls for accepted and refused commands. */
   async function fillExchange(
-    article: Locator,
+    panel: Locator,
     fields: {
       direction: ExchangeMessageKey;
       kind: ExchangeMessageKey;
@@ -212,7 +216,6 @@ async function runJourney(
       reference: string | null;
     },
   ) {
-    const panel = exchanges(article);
     await panel
       .getByRole('button', { name: exchangeCopy('recordAction'), exact: true })
       .click();
@@ -261,7 +264,7 @@ async function runJourney(
     article: Locator,
     fields: Parameters<typeof fillExchange>[1],
   ) {
-    const form = await fillExchange(article, fields);
+    const form = await fillExchange(exchanges(article), fields);
     await form
       .getByRole('button', { name: exchangeCopy('formSubmit'), exact: true })
       .click();
@@ -279,9 +282,6 @@ async function runJourney(
       await expect(consistency(article)).toBeVisible();
   }
 
-  const fieldBorder =
-    interfaceMode === 'clarte' ? 'rgb(230, 234, 241)' : 'rgb(217, 209, 237)';
-  const invalidBorder = 'rgb(167, 51, 73)';
   const registerButton = (article: Locator) =>
     (interfaceMode === 'clarte'
       ? article
@@ -347,8 +347,30 @@ async function runJourney(
     );
   });
 
-  await test.step('a missing application fact marks only its text input at desktop and narrow widths', async () => {
-    const article = await openCase(manager, copy('stepApplication'));
+  const fieldBorders = {
+    current: { invalid: 'rgb(167, 51, 73)', valid: 'rgb(217, 209, 237)' },
+    clarte: { invalid: 'rgb(196, 48, 63)', valid: 'rgb(230, 234, 241)' },
+  };
+
+  async function expectInvalidBorder(
+    field: Locator,
+    view: CertificationInterface,
+  ) {
+    const color = fieldBorders[view].invalid;
+    await expect(field).toHaveAttribute('aria-invalid', 'true');
+    await field.blur();
+    await expect(field).toHaveCSS('border-top-color', color);
+    if (view === 'clarte') {
+      await page.keyboard.press('Tab');
+      await field.focus();
+      await expect(field).toBeFocused();
+      await expect(field).toHaveCSS('border-top-color', color);
+      await expect(field).not.toHaveCSS('box-shadow', 'none');
+    }
+  }
+
+  async function checkMissingApplicationFact(view: CertificationInterface) {
+    const article = await openCase(manager, copy('stepApplication'), view);
     const before = record(await journey.read(manager, journey.base)).revision;
     await article
       .getByRole('button', { name: copy('correctApplication'), exact: true })
@@ -366,15 +388,15 @@ async function runJourney(
       .getByRole('button', { name: copy('saveCorrection'), exact: true })
       .click();
     await expect(form.locator('[aria-invalid="true"]')).toHaveCount(1);
-    await expect(name).toHaveAttribute('aria-invalid', 'true');
-    if (interfaceMode === 'current')
-      await expect(name).toHaveCSS('border-top-color', invalidBorder);
+    await expectInvalidBorder(name, view);
     await expect(
       form.getByLabel(copy('declaredAddress'), { exact: true }),
-    ).toHaveCSS('border-top-color', fieldBorder);
+    ).toHaveCSS('border-top-color', fieldBorders[view].valid);
     await name.scrollIntoViewIfNeeded();
     await page.screenshot({
-      path: info.outputPath(`application-refused-field-${width}.png`),
+      path: info.outputPath(
+        `application-refused-field-${view === 'clarte' ? `${width}-clarity` : width}.png`,
+      ),
     });
     await form
       .getByRole('button', { name: copy('cancel'), exact: true })
@@ -383,12 +405,16 @@ async function runJourney(
     expect(record(await journey.read(manager, journey.base)).revision).toBe(
       before,
     );
-  });
+  }
 
-  await test.step('a refused future exchange marks only its date at desktop and narrow widths', async () => {
-    const article = await openCase(manager, exchangeCopy('registerTitle'));
+  async function checkFutureExchangeDate(view: CertificationInterface) {
+    const article = await openCase(
+      manager,
+      exchangeCopy('registerTitle'),
+      view,
+    );
     const before = record(await journey.read(manager, journey.base)).revision;
-    const form = await fillExchange(article, {
+    const form = await fillExchange(exchanges(article), {
       direction: 'directionSent',
       kind: 'kindStagePlan',
       document: 'Stage 1 audit plan',
@@ -412,18 +438,18 @@ async function runJourney(
     );
     const date = form.getByLabel(exchangeCopy('formDate'), { exact: true });
     await expect(form.locator('[aria-invalid="true"]')).toHaveCount(1);
-    await expect(date).toHaveAttribute('aria-invalid', 'true');
-    if (interfaceMode === 'current')
-      await expect(date).toHaveCSS('border-top-color', invalidBorder);
+    await expectInvalidBorder(date, view);
     await expect(
       form.getByLabel(exchangeCopy('formCounterpartName'), { exact: true }),
-    ).toHaveCSS('border-top-color', fieldBorder);
+    ).toHaveCSS('border-top-color', fieldBorders[view].valid);
     await expect(
       form.getByLabel(exchangeCopy('formNote'), { exact: true }),
-    ).toHaveCSS('border-top-color', fieldBorder);
+    ).toHaveCSS('border-top-color', fieldBorders[view].valid);
     await date.scrollIntoViewIfNeeded();
     await page.screenshot({
-      path: info.outputPath(`exchange-refused-date-${width}.png`),
+      path: info.outputPath(
+        `exchange-refused-date-${view === 'clarte' ? `${width}-clarity` : width}.png`,
+      ),
     });
     await form
       .getByRole('button', { name: exchangeCopy('cancel'), exact: true })
@@ -432,7 +458,17 @@ async function runJourney(
     expect(record(await journey.read(manager, journey.base)).revision).toBe(
       before,
     );
-  });
+  }
+
+  // The Clarté journey variant is deferred (#1615), so the current-interface
+  // run still checks both interfaces here.
+  for (const view of ['current', 'clarte'] as const) {
+    const screen = view === 'clarte' ? 'Clarity' : 'the current interface';
+    await test.step(`a missing application fact marks only its text input with the error border in ${screen}`, () =>
+      checkMissingApplicationFact(view));
+    await test.step(`a refused future exchange marks only its date with the error border in ${screen}`, () =>
+      checkFutureExchangeDate(view));
+  }
 
   await test.step('the programme manager records the questionnaire received by e-mail and the Stage plans sent, met and met late', async () => {
     await journey.attach('questionnaire', 'Fictional questionnaire');
@@ -1019,9 +1055,12 @@ async function runJourney(
     await expect(rationale).toHaveAttribute('aria-invalid', 'true');
     await expect(rationale).toHaveCSS(
       'border-top-color',
-      interfaceMode === 'clarte' ? 'rgb(196, 48, 63)' : invalidBorder,
+      fieldBorders[interfaceMode].invalid,
     );
-    await expect(scope).toHaveCSS('border-top-color', fieldBorder);
+    await expect(scope).toHaveCSS(
+      'border-top-color',
+      fieldBorders[interfaceMode].valid,
+    );
     await panel.screenshot({
       path: info.outputPath(`decision-blank-rationale-${width}.png`),
     });
@@ -1034,7 +1073,10 @@ async function runJourney(
     // A blocked precondition is a state of the Case, not a field error.
     await expect(form.locator('[aria-invalid="true"]')).toHaveCount(0);
     for (const field of [scope, rationale, additional])
-      await expect(field).toHaveCSS('border-top-color', fieldBorder);
+      await expect(field).toHaveCSS(
+        'border-top-color',
+        fieldBorders[interfaceMode].valid,
+      );
     await panel.screenshot({
       path: info.outputPath(`decision-blocked-${width}.png`),
     });

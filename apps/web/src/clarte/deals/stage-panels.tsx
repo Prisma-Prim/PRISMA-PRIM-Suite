@@ -1,28 +1,25 @@
 import { useState, type ReactNode } from 'react';
 import type { BrowserIdentity } from '../../access-composition';
 import type { ActorContext } from '../../access-types';
+import type { LinkedContractTarget } from '../../contract/contract-projects-response';
 import {
   CommercialIntakeWorkspace,
   type RequestedVersion,
   type RequestStagePresentation,
 } from '../../commercial-intake/CommercialIntakeWorkspace';
-import { formatMessage } from '../../localization/messages';
 import { ClarteBadge, type ClarteTone } from '../components/ClarteBadge';
-import { ClarteButton } from '../components/ClarteButton';
 import { ClarteCard } from '../components/ClarteCard';
 import { ClarteEmptyState } from '../components/ClarteState';
 import type {
   DealDetail,
   DealStage,
   DealStageView,
-  AgreementFact,
   CertificationCaseFact,
-  ProjectFact,
 } from './deal-response';
 import { useDealCopy, type DealMessageKey } from './deals.copy';
-import { decisionLabelKeys, decisionTone } from './deal-labels';
 import { CostingStagePanel } from './CostingStage';
 import { OfferStagePanel } from './OfferStage';
+import { AgreementStagePanel } from './AgreementStage';
 
 /**
  * What App composed for the deal page, handed to every stage panel with
@@ -49,6 +46,9 @@ export type DealStagePanelContext = {
   requestCommand?: RequestStagePresentation['command'];
   /** The exact version this page was opened for, if any. */
   requestedVersion?: DealRequestedVersion;
+  requestedAgreement?: LinkedContractTarget;
+  /** Protects the shared Contract and Delivery command owner. */
+  onAgreementProtectedChange?: (active: boolean) => void;
 };
 
 /**
@@ -63,16 +63,15 @@ export type DealRequestedVersion = Readonly<{
 
 /**
  * The stage whose panel opens each kind of exact version on the deal page.
- * A version kind without a stage here still opens in the current Request
- * screens; Contract versions join when #1535 brings them to the page.
+ * The panel reads and validates that version through its existing owner.
  */
 export const requestedVersionStages: Readonly<
   Partial<Record<RequestedVersion['type'], DealStage>>
-> = { offer_version: 'offer' };
+> = { offer_version: 'offer', contract_version: 'contract' };
 
 export type DealStagePanelProps = Readonly<{
   deal: DealDetail;
-  /** The stage's facts; never `not_available`, which the page shows itself. */
+  /** The stage's facts, or an unavailable head when opening an exact Contract. */
   view: DealStageView;
   context: DealStagePanelContext;
 }>;
@@ -89,8 +88,8 @@ export const dealStagePanels: Readonly<Record<DealStage, DealStagePanel>> = {
   request: RequestStagePanel,
   costing: CostingStagePanel,
   offer: OfferStagePanel,
-  contract: ContractSummary,
-  delivery: DeliverySummary,
+  contract: AgreementStagePanel,
+  delivery: AgreementStagePanel,
   closure: ClosureSummary,
   collection: CollectionSummary,
 };
@@ -129,71 +128,6 @@ function RequestStagePanel({ deal, context }: DealStagePanelProps) {
         }}
       />
     </div>
-  );
-}
-
-function ContractSummary({ view }: DealStagePanelProps) {
-  const copy = useDealCopy();
-  if (view.stage !== 'contract' || view.marker === 'not_available') return null;
-  if (view.agreements.length === 0) return <EmptyStage />;
-  return (
-    <ClarteCard>
-      <ul className="clarte-list">
-        {view.agreements.map((agreement: AgreementFact) => (
-          <li key={agreement.id} className="clarte-fact-line">
-            <strong>{copy(agreementLabel(agreement.kind))}</strong>
-            <span>
-              {formatMessage(copy('offerVersion'), {
-                version: agreement.versionNumber,
-              })}
-            </span>
-            <ClarteBadge tone={decisionTone(agreement.decisionState)}>
-              {copy(decisionLabelKeys[agreement.decisionState])}
-            </ClarteBadge>
-            <ClarteBadge
-              tone={
-                agreement.executionState === 'EXECUTED' ? 'success' : 'neutral'
-              }
-            >
-              {copy(
-                agreement.executionState === 'EXECUTED'
-                  ? 'agreementSigned'
-                  : 'agreementNotSigned',
-              )}
-            </ClarteBadge>
-          </li>
-        ))}
-      </ul>
-    </ClarteCard>
-  );
-}
-
-function DeliverySummary({ view, context }: DealStagePanelProps) {
-  const copy = useDealCopy();
-  if (view.stage !== 'delivery' || view.marker === 'not_available') return null;
-  if (view.projects.length === 0) return <EmptyStage />;
-  return (
-    <ClarteCard title={copy('projectsTitle')}>
-      <ul className="clarte-list">
-        {view.projects.map((project: ProjectFact) => (
-          <li key={project.id} className="clarte-fact-line">
-            <strong>{project.title}</strong>
-            <ClarteBadge tone={projectTone(project.status)}>
-              {copy(projectLabel(project.status))}
-            </ClarteBadge>
-            {context.onOpenProject ? (
-              <ClarteButton
-                size="small"
-                variant="quiet"
-                onClick={() => context.onOpenProject?.(project.id)}
-              >
-                {copy('openProject')}
-              </ClarteButton>
-            ) : null}
-          </li>
-        ))}
-      </ul>
-    </ClarteCard>
   );
 }
 
@@ -241,36 +175,6 @@ function CollectionSummary({ context }: DealStagePanelProps) {
 function EmptyStage() {
   const copy = useDealCopy();
   return <ClarteEmptyState title={copy('panelEmpty')} />;
-}
-
-function agreementLabel(kind: AgreementFact['kind']) {
-  const labels = {
-    CONTRACT: 'agreementContract',
-    PRECONTRACT: 'agreementPrecontract',
-    ADDENDUM: 'agreementAddendum',
-  } as const satisfies Record<AgreementFact['kind'], DealMessageKey>;
-  return labels[kind];
-}
-
-function projectLabel(status: ProjectFact['status']) {
-  const labels = {
-    preparatory: 'projectPreparatory',
-    active: 'projectActive',
-    on_hold: 'projectOnHold',
-    completed: 'projectCompleted',
-    cancelled: 'projectCancelled',
-  } as const satisfies Record<ProjectFact['status'], DealMessageKey>;
-  return labels[status];
-}
-
-function projectTone(status: ProjectFact['status']): ClarteTone {
-  return status === 'active'
-    ? 'info'
-    : status === 'completed'
-      ? 'success'
-      : status === 'on_hold'
-        ? 'warning'
-        : 'neutral';
 }
 
 function caseLabel(status: CertificationCaseFact['status']) {

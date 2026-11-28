@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "runId": "9365ae03-c6be-4bc4-9c83-0fcb9ee33156:a00dd16c913425602",
+  "date": "2026-11-28",
+  "runType": "pull-request-proof",
+  "issue": 1537,
+  "pullRequest": 1598,
+  "harness": "claude-code-local",
+  "figuresSource": "claude-code-transcript",
+  "time": {
+    "start": "2026-11-28T15:47:28.624Z",
+    "end": "2026-11-28T15:57:56.831Z",
+    "durationSeconds": 628
+  },
+  "tokens": {
+    "input": 76,
+    "output": 16272,
+    "cacheCreation": 119627,
+    "cacheRead": 4564749
+  },
+  "models": [
+    {
+      "model": "claude-sonnet-5-5",
+      "tokens": {
+        "input": 76,
+        "output": 16272,
+        "cacheCreation": 119627,
+        "cacheRead": 4564749
+      },
+      "estimatedPriceUsd": 0.918414
+    }
+  ],
+  "price": {
+    "estimatedUsd": 0.918414,
+    "priceTable": "2026-11-11"
+  },
+  "outcome": {
+    "result": "pass",
+    "findings": {
+      "P0": 0,
+      "P1": 0,
+      "P2": 1,
+      "P3": 0
+    },
+    "notes": "Shepherd of a Codex-written change; weakened current-interface assertion restored."
+  }
+}

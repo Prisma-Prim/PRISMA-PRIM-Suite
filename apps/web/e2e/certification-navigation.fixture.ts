@@ -39,7 +39,7 @@ export async function openCertificationCase(
   const menu = page.locator('.production-menu-button');
   if (mode === 'clarte') await openClarte(page, '/', locale);
   else {
-    await page.goto('/');
+    await page.goto('/?interface=current');
     if (narrow) await menu.click();
   }
   const companyPicker = page.getByRole('combobox', {

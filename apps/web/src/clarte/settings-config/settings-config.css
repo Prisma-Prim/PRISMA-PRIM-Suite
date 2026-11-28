@@ -73,7 +73,7 @@
   gap: 4px;
 }
 
-/* Ordered steps: a numbered dot, the label, its state. */
+/* Ordered steps with a numbered marker. */
 .clarte-frame .clarte-config-steps {
   display: grid;
   margin: 4px 0 12px;
@@ -196,38 +196,6 @@
   border: 0;
 }
 
-/* The plan list as rows: the plan, then its actions. */
-.clarte-frame .clarte-config-plans ul {
-  width: 100%;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.clarte-frame .clarte-config-plans ul > li {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 0;
-  border-top: 1px solid var(--clarte-line-soft);
-}
-
-.clarte-frame .clarte-config-plans ul > li > span {
-  flex: 1 1 240px;
-  font-weight: 600;
-}
-
-/* The card title already names the plan list. */
-.clarte-frame .clarte-config-plans legend {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-}
-
 .clarte-frame .clarte-config-embedded legend {
   margin-bottom: 6px;
   color: var(--clarte-muted);
@@ -304,10 +272,6 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
     align-items: start;
   }
-
-  .clarte-frame .clarte-config--split > .clarte-config-embedded {
-    grid-column: 1 / -1;
-  }
 }
 
 @media (max-width: 768px) {
@@ -349,5 +313,122 @@
 
   .clarte-frame .clarte-config-steps > li {
     padding: 6px 0;
+  }
+}
+
+.clarte-frame .clarte-config-offer-summary .clarte-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 12px;
+}
+
+.clarte-frame .clarte-config-offer-summary .clarte-card-head {
+  grid-area: 1 / 1;
+  margin: 0;
+}
+
+.clarte-frame .clarte-config-offer-summary .clarte-config-literal {
+  grid-area: 2 / 1;
+  margin: 6px 0 0;
+  color: var(--clarte-muted);
+  font-size: 13px;
+}
+
+.clarte-frame .clarte-config-offer-summary .clarte-settings-actions {
+  grid-area: 1 / 2 / span 2;
+  justify-content: end;
+  margin: 0;
+}
+
+.clarte-frame .clarte-config-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.clarte-frame .clarte-config-row-actions > button {
+  white-space: normal;
+  text-align: start;
+}
+
+.clarte-frame .clarte-button.clarte-config-icon-action {
+  min-width: 36px;
+  padding-inline: 7px;
+}
+
+.clarte-frame .clarte-button.clarte-config-entry {
+  display: flex;
+  width: 100%;
+  min-height: 48px;
+  justify-content: flex-start;
+  padding: 8px 6px;
+  border-bottom: 1px solid var(--clarte-line-soft);
+  text-align: start;
+  white-space: normal;
+}
+
+.clarte-frame .clarte-config-entry-text {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.clarte-frame .clarte-config-entry-text small {
+  color: var(--clarte-muted);
+}
+
+.clarte-frame .clarte-config-entry > svg {
+  flex: none;
+  margin-inline-start: auto;
+}
+
+.clarte-frame .clarte-config-entry > .clarte-badge {
+  flex: none;
+}
+
+@media (max-width: 768px) {
+  .clarte-frame .clarte-config-sales-stages .clarte-card-head {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .clarte-frame .clarte-config-sales-stages .clarte-card-actions button {
+    min-height: 44px;
+  }
+
+  .clarte-frame .clarte-config-offer-summary .clarte-card {
+    display: block;
+  }
+
+  .clarte-frame
+    .clarte-config-offer-summary
+    .clarte-card
+    > .clarte-settings-actions {
+    justify-content: start;
+    margin-top: 8px;
+  }
+
+  .clarte-frame
+    .clarte-config-offer-summary
+    + .clarte-card
+    .clarte-config-table
+    td[data-label]:not(:empty) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 4px 10px;
+  }
+
+  .clarte-frame
+    .clarte-config-offer-summary
+    + .clarte-card
+    .clarte-config-table
+    td:first-child::before {
+    display: none;
   }
 }

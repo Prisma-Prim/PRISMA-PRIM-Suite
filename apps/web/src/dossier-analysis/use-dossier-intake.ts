@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { BrowserIdentity } from '../access-composition';
 import {
   createAuthenticatedApiClient,
@@ -23,6 +23,7 @@ export interface IntakePanelProps {
   scope: string;
   onDenied: (result: ApiResult<unknown>) => void;
   onImported: () => Promise<void>;
+  onWriteHold?: (held: boolean) => void;
 }
 class ConfirmedIntakeRejection extends Error {}
 
@@ -57,6 +58,14 @@ export function useDossierIntake(props: IntakePanelProps) {
     admission = useRef<{ body: string; key: string } | null>(null),
     [uncertainAdmission, setUncertainAdmission] = useState(false);
   const cursors = useRef(new Set<string>());
+  const [controlBusy, setControlBusy] = useState(false);
+  const { onWriteHold } = props;
+  const held = !denied && (busy || controlBusy);
+  useLayoutEffect(() => {
+    if (!held || !onWriteHold) return;
+    onWriteHold(true);
+    return () => onWriteHold(false);
+  }, [held, onWriteHold]);
 
   async function request(path: string, init: ApiRequest, group: typeof reads) {
     const op = group.begin();
@@ -392,6 +401,7 @@ export function useDossierIntake(props: IntakePanelProps) {
     ++epoch.current;
     const selected = current.current;
     if (!selected) return;
+    setControlBusy(true);
     try {
       const next = await detail(selected, controls);
       if (next && next.phase !== 'completed')
@@ -403,6 +413,8 @@ export function useDossierIntake(props: IntakePanelProps) {
         );
     } catch {
       if (controls.isLive()) setError(c('error'));
+    } finally {
+      if (controls.isLive()) setControlBusy(false);
     }
   }
   async function skip(itemId: string) {

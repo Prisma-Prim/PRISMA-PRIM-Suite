@@ -119,7 +119,11 @@ import type { RecentChangesProps } from './operational-home/RecentChanges';
 import type { CompanySummaryKind } from './operational-home/operational-home-response';
 import { useProductionShellContext } from './production-shell/useProductionShellContext';
 import { ClarteFrame } from './clarte/ClarteFrame';
-import { ClarteDeals } from './clarte/deals/ClarteDeals';
+import {
+  ClarteDeals,
+  type RequestedDealRequest,
+} from './clarte/deals/ClarteDeals';
+import type { LinkedContractTarget } from './contract/contract-projects-response';
 import { ClarteToday } from './clarte/today/ClarteToday';
 import { offersDirectContract } from './clarte/today/TodayQuickActions';
 import {
@@ -204,15 +208,12 @@ export function App({ identity }: { identity: BrowserIdentity }) {
     clientDossierId: string;
     requestId: number;
   }>();
-  const [requestedRequest, setRequestedRequest] = useState<{
-    requestsMount: string;
-    clientRequestId: string;
-    /** The exact version to select in the Request detail, if any. */
-    version?: RequestedVersion;
-    focusTarget?: 'request-detail';
-    sourceSignal?: AbortSignal;
-    requestId: number;
-  }>();
+  const [requestedRequest, setRequestedRequest] = useState<
+    RequestedDealRequest & {
+      requestsMount: string;
+      focusTarget?: 'request-detail';
+    }
+  >();
   const [requestedDocument, setRequestedDocument] = useState<
     RequestedDocument & {
       documentsContext: string;
@@ -258,7 +259,7 @@ export function App({ identity }: { identity: BrowserIdentity }) {
   const documentRequests = useRef(0);
   const sourceNavigationProtected = useRef(false);
   const protectedSection = useRef<
-    'documents' | 'payments' | 'payment-proofs' | 'overview'
+    'documents' | 'payments' | 'payment-proofs' | 'overview' | 'projects'
   >('documents');
   const [paymentProtection, setPaymentProtection] = useState<{
     scope: string;
@@ -281,6 +282,10 @@ export function App({ identity }: { identity: BrowserIdentity }) {
       generation: sourceIdentity.current.generation + 1,
     };
   const [sourceProtection, setSourceProtection] = useState<{
+    scope: string;
+    active: boolean;
+  }>();
+  const [analysisProtection, setAnalysisProtection] = useState<{
     scope: string;
     active: boolean;
   }>();
@@ -375,8 +380,15 @@ export function App({ identity }: { identity: BrowserIdentity }) {
   const overviewProtected =
     overviewProtection?.scope === protectedSourceScope &&
     overviewProtection.active;
+  const analysisProtected =
+    analysisProtection?.scope === protectedSourceScope &&
+    analysisProtection.active;
   const navigationProtected =
-    sourceProtected || paymentProtected || proofProtected || overviewProtected;
+    sourceProtected ||
+    paymentProtected ||
+    proofProtected ||
+    overviewProtected ||
+    analysisProtected;
   sourceNavigationProtected.current = navigationProtected;
   protectedSection.current = paymentProtected
     ? 'payments'
@@ -384,7 +396,20 @@ export function App({ identity }: { identity: BrowserIdentity }) {
       ? 'payment-proofs'
       : overviewProtected
         ? 'overview'
-        : 'documents';
+        : analysisProtected
+          ? 'projects'
+          : 'documents';
+  const reportProtectedAnalysis = useCallback(
+    (active: boolean) =>
+      setAnalysisProtection((current) => {
+        if (sourceScope.current !== protectedSourceScope) return current;
+        return current?.scope === protectedSourceScope &&
+          current.active === active
+          ? current
+          : { scope: protectedSourceScope, active };
+      }),
+    [protectedSourceScope],
+  );
   const reportProtectedPayment = useCallback(
     (active: boolean) =>
       setPaymentProtection((current) => {
@@ -675,7 +700,7 @@ export function App({ identity }: { identity: BrowserIdentity }) {
   const openRequest = canAccessCommercial
     ? (
         clientRequestId: string,
-        version?: RequestedVersion,
+        selection?: RequestedVersion | LinkedContractTarget,
         navigation?: {
           focusTarget: 'request-detail';
           sourceSignal: AbortSignal;
@@ -684,7 +709,9 @@ export function App({ identity }: { identity: BrowserIdentity }) {
         setRequestedRequest((current) => ({
           requestsMount,
           clientRequestId,
-          version,
+          ...(selection && !('type' in selection)
+            ? { agreement: selection }
+            : { version: selection }),
           focusTarget: navigation?.focusTarget,
           sourceSignal: navigation?.sourceSignal,
           requestId: (current?.requestId ?? 0) + 1,
@@ -1499,7 +1526,18 @@ export function App({ identity }: { identity: BrowserIdentity }) {
       ),
       // Clarté shows Template and Mission Plan configuration in Settings
       // (#1547), so its Projects section exists only with Project access.
-      clarteContent: <ClarteMissions key={projectsKey} {...projects} />,
+      clarteContent: (
+        <ClarteMissions
+          key={projectsKey}
+          {...projects}
+          onOpenLinkedContract={
+            openRequest &&
+            ((target) => openRequest(target.clientRequestId, target))
+          }
+          analysisWriteHeld={analysisProtected}
+          onAnalysisWriteHold={reportProtectedAnalysis}
+        />
+      ),
     });
   }
   if (

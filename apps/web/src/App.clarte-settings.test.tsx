@@ -3,6 +3,7 @@ import { App } from './App';
 import { deterministicBrowserIdentity } from './access-composition';
 import type { ActorContext } from './access-types';
 import { companyGrants } from './access/company-grants.test-fixture';
+import { deferred } from './production-shell/production-shell-context.test-fixtures';
 import { renderInInterface } from './test/app-interface';
 import {
   act,
@@ -106,10 +107,12 @@ function installServer({
   actorFor = administrator,
   administration = 'ok',
   grantIdeasRecorder,
+  suspensionResponse,
 }: Readonly<{
   actorFor?: () => ActorContext;
   administration?: 'ok' | 'error' | 'no-company';
   grantIdeasRecorder?: () => Promise<Response | undefined>;
+  suspensionResponse?: Promise<void>;
 }> = {}) {
   const sent: Sent[] = [];
   const members = [ion, maria];
@@ -235,6 +238,7 @@ function installServer({
           ),
           1,
         );
+        await suspensionResponse;
         return Response.json({
           workspaceMembershipId: maria.workspaceMembershipId,
           status: 'inactive',
@@ -584,8 +588,11 @@ describe('Settings console commands', () => {
     expect(sent[1]).toEqual(sent[0]);
   });
 
-  it('suspends a member after review and confirmation, then retries the session revocation', async () => {
-    const { sent } = installServer();
+  it('keeps the member panel open while suspension is pending, then retries session revocation', async () => {
+    const suspensionResponse = deferred<void>();
+    const { sent } = installServer({
+      suspensionResponse: suspensionResponse.promise,
+    });
     await openSettings('#access');
 
     const team = screen.getByRole('region', { name: 'Team & access' });
@@ -613,6 +620,34 @@ describe('Settings console commands', () => {
       within(confirmation).getByRole('button', { name: 'Suspend access' }),
     );
 
+    const otherMember = within(team).getByRole('button', { name: 'Ion Popa' });
+    try {
+      await waitFor(() => expect(sent).toHaveLength(1));
+      expect(within(panel).getByRole('status')).toHaveTextContent(
+        'Suspending Workspace access',
+      );
+
+      fireEvent.keyDown(panel, { key: 'Escape' });
+      expect(panel).toBeVisible();
+
+      const backdrop = panel.parentElement;
+      if (!backdrop) throw new Error('Expected the member panel backdrop.');
+      fireEvent.pointerDown(backdrop);
+      expect(panel).toBeVisible();
+
+      const close = within(panel).getByRole('button', { name: 'Close' });
+      expect(close).toBeDisabled();
+      fireEvent.click(close);
+      expect(panel).toBeVisible();
+
+      expect(otherMember).toBeDisabled();
+      fireEvent.click(otherMember);
+      expect(panel).toBeVisible();
+      expect(screen.queryByRole('dialog', { name: 'Ion Popa' })).toBeNull();
+    } finally {
+      suspensionResponse.resolve(undefined);
+    }
+
     expect(
       await within(team).findByText(
         'Member suspended. Server state refreshed.',
@@ -622,6 +657,11 @@ describe('Settings console commands', () => {
     expect(
       within(team).queryByRole('button', { name: 'Maria Rusu' }),
     ).toBeNull();
+    expect(otherMember).toBeEnabled();
+    fireEvent.click(otherMember);
+    const nextPanel = screen.getByRole('dialog', { name: 'Ion Popa' });
+    fireEvent.click(within(nextPanel).getByRole('button', { name: 'Close' }));
+    expect(nextPanel).not.toBeInTheDocument();
     expect(sent).toEqual([
       {
         method: 'POST',

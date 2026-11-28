@@ -74,6 +74,7 @@ export interface CertificationWorkspaceProps {
   projectId: string;
   /** The Project's title, which the Clarté Case page names in its header. */
   projectTitle?: string;
+  onOpenDossierAnalysis?: () => void;
   /** The Project's existing source list and PDF selection, mounted in the Case documents register. */
   projectSources?: ReactNode;
   onActorRevalidated?: (actor: ActorContext) => void | Promise<void>;
@@ -203,6 +204,7 @@ export function useCertificationRegistry(
   });
   const dossier = useCertificationDossier({
     scope: props.scope,
+    identity,
     view: caseView,
     actor,
     authority,
@@ -680,6 +682,7 @@ export function useCertificationRegistry(
 
   return {
     authority,
+    openDossierAnalysis: props.onOpenDossierAnalysis,
     copy,
     prefix,
     /** The Case heading, focused when the Case opened from its list entry. */

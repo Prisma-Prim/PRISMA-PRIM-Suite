@@ -26,6 +26,7 @@ import type { CertificationRegistry } from '../../certification/use-certificatio
 import { clarteFindingPresentation } from './ClarteFindings';
 import { ClarteClosing } from './ClarteClosing';
 import { ClarteCaseDocuments } from './ClarteCaseDocuments';
+import { OpenDossierAnalysis } from '../verification/ClarteAnalysisLayout';
 
 /** What a step or register renderer receives: the Case owner and its read Case. */
 export type CaseStepContext = Readonly<{
@@ -269,8 +270,20 @@ export const caseRegisters = [
     id: 'consistency',
     label: { catalogue: 'consistency', key: 'title' },
     icon: ShieldCheck,
-    render: ({ registry, busy }) =>
-      registry.dossier.render(busy, 'consistency'),
+    render: ({ registry, view, busy }) => (
+      <>
+        {registry.openDossierAnalysis && (
+          <OpenDossierAnalysis
+            open={registry.openDossierAnalysis}
+            disabled={busy}
+          />
+        )}
+        {registry.dossier.render(busy, 'consistency', {
+          download: registry.documents.registerDownload(view, busy),
+        })}
+        {registry.documents.downloadFeedback()}
+      </>
+    ),
   },
   {
     id: 'timeline',

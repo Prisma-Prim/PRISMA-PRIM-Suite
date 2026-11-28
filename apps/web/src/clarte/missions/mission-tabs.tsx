@@ -5,6 +5,7 @@ import { holds } from '../../access/company-grants';
 import { CertificationWorkspace } from '../../certification/CertificationWorkspace';
 import { certificationAuthority } from '../../certification/certification-access';
 import { ProjectContracts } from '../../contract/ProjectContracts';
+import type { LinkedContractTarget } from '../../contract/contract-projects-response';
 import { holdsContractRead } from '../../contract/contract-grants';
 import { DossierAnalysisWorkspace } from '../../dossier-analysis/DossierAnalysisWorkspace';
 import { dossierAnalysisAuthority } from '../../dossier-analysis/analysis-access';
@@ -43,6 +44,9 @@ export type MissionTabContext = Readonly<{
   onActivityRecorded?: () => void | Promise<void>;
   onOpenDocument?: (documentId: string) => void;
   onOpenContract?: (clientRequestId: string) => void;
+  onOpenLinkedContract?: (target: LinkedContractTarget) => void;
+  onAnalysisWriteHold?: (held: boolean) => void;
+  openDossierAnalysis: () => void;
   onActorRevalidated?: (actor: ActorContext) => void | Promise<void>;
   onCompanyContextRejected?: (companyId: string) => void;
   onWorkspaceAccessRejected?: () => void | Promise<void>;
@@ -195,6 +199,11 @@ export const missionTabs = [
         identity={context.identity}
         projectId={context.project.id}
         projectTitle={context.project.title}
+        onOpenDossierAnalysis={
+          dossierAnalysisAuthority(context.actor)
+            ? context.openDossierAnalysis
+            : undefined
+        }
         projectSources={
           <>
             <ProjectDocuments
@@ -229,6 +238,8 @@ export const missionTabs = [
     available: (context) => Boolean(dossierAnalysisAuthority(context.actor)),
     render: (context) => (
       <DossierAnalysisWorkspace
+        presentation="clarte"
+        onWriteHold={context.onAnalysisWriteHold}
         actor={context.actor}
         identity={context.identity}
         projectId={context.project.id}
@@ -253,6 +264,7 @@ function Contracts(context: MissionTabContext) {
         identity={context.identity}
         projectId={context.project.id}
         onOpenContract={context.onOpenContract}
+        onOpenLinkedContract={context.onOpenLinkedContract}
       />
       <div className="clarte-mission-work-empty">
         <ClarteEmptyState title={copy.text('contractsEmpty')} />

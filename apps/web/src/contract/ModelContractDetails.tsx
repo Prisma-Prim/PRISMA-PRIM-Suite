@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { ContractModelBody } from '../contract-model/ContractModelBody';
 import { useModelOfferCopy } from '../offer/model-offer.copy';
 import { useInterfaceLocale } from '../localization/interface-locale';
@@ -11,10 +11,12 @@ export function ModelContractDetails({
   contract,
   locked,
   pdfAction,
+  besideDocument,
 }: {
   contract: ModelContractView;
   locked: boolean;
   pdfAction?: ReactNode;
+  besideDocument?: ReactNode;
 }) {
   const copy = useModelContractCopy(),
     common = useContractCopy(),
@@ -22,6 +24,7 @@ export function ModelContractDetails({
     { formatDecimal, formatCalendarDate } = useContractRecordedValues(),
     { formatDateTime } = useInterfaceLocale();
   const [preview, setPreview] = useState(false);
+  const documentFrame = useRef<HTMLIFrameElement>(null);
   const { version } = contract,
     { modelSource, offerSource, caseDetails, financials } =
       version.modelGeneration;
@@ -41,8 +44,46 @@ export function ModelContractDetails({
       URL.revokeObjectURL(url);
     }
   }
+  const exactDocument = (
+    <>
+      <button
+        type="button"
+        disabled={locked}
+        onClick={() => {
+          if (besideDocument) documentFrame.current?.focus();
+          else setPreview((current) => !current);
+        }}
+      >
+        {common('openDocument')}
+      </button>
+      <button type="button" disabled={locked} onClick={download}>
+        {copy('download')}
+      </button>
+      {pdfAction}
+      {(preview || besideDocument) && (
+        <div className="contract-representation">
+          <p>
+            {common('checksum')}: <code>{version.representation.sha256}</code>
+          </p>
+          <iframe
+            ref={documentFrame}
+            title={copy('title')}
+            sandbox=""
+            referrerPolicy="no-referrer"
+            srcDoc={version.representation.html}
+          />
+        </div>
+      )}
+    </>
+  );
   return (
     <section aria-label={copy('sourceData')} className="model-contract-details">
+      {besideDocument && (
+        <div className="clarte-contract-review">
+          <div>{exactDocument}</div>
+          <div className="clarte-contract-review-actions">{besideDocument}</div>
+        </div>
+      )}
       <h5>{copy('sourceData')}</h5>
       <dl>
         <dt>{common('reference')}</dt>
@@ -123,30 +164,7 @@ export function ModelContractDetails({
         </dd>
       </dl>
       <ContractModelBody content={modelSource.content} />
-      <button
-        type="button"
-        disabled={locked}
-        onClick={() => setPreview((current) => !current)}
-      >
-        {common('openDocument')}
-      </button>
-      <button type="button" disabled={locked} onClick={download}>
-        {copy('download')}
-      </button>
-      {pdfAction}
-      {preview && (
-        <div className="contract-representation">
-          <p>
-            {common('checksum')}: <code>{version.representation.sha256}</code>
-          </p>
-          <iframe
-            title={copy('title')}
-            sandbox=""
-            referrerPolicy="no-referrer"
-            srcDoc={version.representation.html}
-          />
-        </div>
-      )}
+      {!besideDocument && exactDocument}
     </section>
   );
 }
