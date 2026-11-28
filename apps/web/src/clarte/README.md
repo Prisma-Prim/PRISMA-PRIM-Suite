@@ -134,9 +134,21 @@ The page shows the header, the seven-stage thread, the Next step card and the se
 
 The Request stage embeds Commercial Intake's own detail through `CommercialIntakeWorkspace`'s `requestStage` presentation, so drafts, retries and receipts stay the existing ones. `src/test/deal-responses.ts` builds the deal reads from a Request fixture, and `src/test/deal-interface.tsx` holds the steps of Request App tests that differ between the two interfaces.
 
+## Clients
+
+[#1536](https://github.com/Prisma-Prim/PRISMA-PRIM-Suite/issues/1536) replaces the Clients tab with `clients/ClarteClients.tsx`: the active Company's directory, the Workspace search, registration in a side panel and the possible duplicates, then one dossier page per Client. Both interfaces share the owners in `client/`: `useClientWorkspace` (list, search, attachment, registration draft and retry key, selected dossier, union outcome) and `useClientDossier` (the dossier read, the correction draft with the version it observed and its retry key). The other parts stay the existing components: legal entities, correction history, duplicate review, union comparison and history, and the commercial, mission and Document overviews App composes.
+
+The dossier page shows its identity, legal entities and status, then its views. Each part is mounted once and `viewParts` in `ClarteClientDossier.tsx` lists the views showing it, so a draft survives a change of view. Leaving a dossier only hides its page: a command already sent completes, and opening another Client replaces it. `src/test/client-interface.tsx` holds the steps of the Client App tests that differ between the interfaces, and `clients/clarte-clients.test-fixture.ts` is the fictional API of the App tests and the `clarte-clients` journey.
+
 ## Today
 
 [#1532](https://github.com/Prisma-Prim/PRISMA-PRIM-Suite/issues/1532) renders Today with `today/ClarteToday.tsx`, passed as `clarteOverview`. It renders the existing owners, each once: the Company summary through `useCompanySummary` (shared with the current overview), the three decision queues through their `present` prop, `MyAttention`, `UpcomingDeadlines`, `OverdueTasksPanel`, `MultiCompanySummary`, the Request capture through `CommercialIntakeWorkspace`'s `requestCapture` presentation and the direct Contract through `ContractPanel`. A decision opens its existing review in a side panel. `today/work-order.ts` documents the order of work in order; it presents the lists the server returned and adds no priority rule. `today/clarte-today.test-fixture.ts` is the fictional API of the App tests and the `clarte-today` journey.
+
+## Tasks
+
+[#1542](https://github.com/Prisma-Prim/PRISMA-PRIM-Suite/issues/1542) renders the five Tasks views with `tasks/ClarteTaskViews.tsx` and `tasks/ClarteInternalTasks.tsx`. Each view keeps the current interface's read owner, now a hook both interfaces call: `useAssignedTasks` (My Tasks), `useTaskDiscovery` (Unassigned and Blocked), `useTeamTasks` (Team) and `useInternalTaskWorkspace` (Internal). A row's title opens `tasks/ClarteTaskPanel.tsx`; its Open button opens the Task in its Project as before.
+
+The panel mounts `useProjectTaskOwner` (`project/use-project-task-owner.ts`), the owner `ProjectTasks` renders inside a Project, on the Task's Project with the Task requested: the same reads, drafts, commands, exact retries and access recovery. Its tabs show the Task with its moves and edit form, the existing `TaskResults`, the history, and the Project part, which creates a Task in that Project and holds the existing `TaskPlanning`. The Mission space slice ([#1541](https://github.com/Prisma-Prim/PRISMA-PRIM-Suite/issues/1541)) can present a Project's Tasks from the same owner. `tasks/clarte-tasks.test-fixture.ts` is the fictional API of the App tests and the `clarte-tasks` journey; `src/test/task-views-interface.ts` opens a Tasks view in either interface.
 
 ## Tokens and base components
 
