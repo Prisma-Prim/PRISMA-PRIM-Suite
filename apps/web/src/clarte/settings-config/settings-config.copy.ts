@@ -28,12 +28,27 @@ const keys = [
   'readVersion',
   'decide',
   'edit',
+  'actions',
+  'inUse',
+  'historicalVersion',
+  'copyLatestVersion',
+  'pricingNotice',
+  'tariffNotice',
+  'browserZone',
   'deadlineVersion',
   'noDeadlineVersion',
 ] as const;
 
 export const settingsConfigMessages = defineMessages(keys, {
   ro: {
+    pricingNotice: 'Reguli ilustrative, fără calcul de preț.',
+    tariffNotice:
+      'Tarife ilustrative, fără prețuri reale sau valabilitate fiscală.',
+    browserZone: 'Fusul orar al browserului: {zone}',
+    actions: 'Acțiuni',
+    inUse: 'În vigoare',
+    historicalVersion: 'Versiune anterioară',
+    copyLatestVersion: 'Copiați ultima versiune propusă',
     salesStagesLabel: 'Etape de vânzare',
     salesStagesDescription:
       'Etapele comerciale ale companiei active, în ordinea lor.',
@@ -69,6 +84,14 @@ export const settingsConfigMessages = defineMessages(keys, {
     noDeadlineVersion: 'Niciun termen nu a fost încă configurat.',
   },
   ru: {
+    pricingNotice: 'Правила приведены для примера. Цены не рассчитываются.',
+    tariffNotice:
+      'Тарифы приведены для примера. Суммы и налоговые ставки условные.',
+    browserZone: 'Часовой пояс браузера: {zone}',
+    actions: 'Действия',
+    inUse: 'Действует',
+    historicalVersion: 'Предыдущая версия',
+    copyLatestVersion: 'Скопировать последнюю предложенную версию',
     salesStagesLabel: 'Этапы продаж',
     salesStagesDescription: 'Коммерческие этапы активной компании по порядку.',
     projectTemplatesLabel: 'Шаблоны проектов',
@@ -103,6 +126,13 @@ export const settingsConfigMessages = defineMessages(keys, {
     noDeadlineVersion: 'Сроки ещё не настроены.',
   },
   fr: {
+    pricingNotice: 'Règles illustratives, sans calcul de prix.',
+    tariffNotice: 'Tarifs illustratifs, sans prix réel ni validité fiscale.',
+    browserZone: 'Fuseau du navigateur : {zone}',
+    actions: 'Actions',
+    inUse: 'En application',
+    historicalVersion: 'Version précédente',
+    copyLatestVersion: 'Copier la dernière version soumise',
     salesStagesLabel: 'Étapes de vente',
     salesStagesDescription:
       'Les étapes commerciales de la société active, dans leur ordre.',
@@ -138,6 +168,13 @@ export const settingsConfigMessages = defineMessages(keys, {
     noDeadlineVersion: 'Aucun délai n’est encore configuré.',
   },
   en: {
+    pricingNotice: 'Illustrative rules. No price calculation.',
+    tariffNotice: 'Illustrative tariffs. No real prices or fiscal validity.',
+    browserZone: 'Browser time zone: {zone}',
+    actions: 'Actions',
+    inUse: 'In use',
+    historicalVersion: 'Earlier version',
+    copyLatestVersion: 'Copy latest submitted version',
     salesStagesLabel: 'Sales stages',
     salesStagesDescription: 'The active Company’s commercial stages, in order.',
     projectTemplatesLabel: 'Project templates',
@@ -203,6 +240,13 @@ export function useSettingsConfigCopy() {
     readVersion: message('readVersion'),
     decide: message('decide'),
     edit: message('edit'),
+    actions: message('actions'),
+    inUse: message('inUse'),
+    historicalVersion: message('historicalVersion'),
+    copyLatestVersion: message('copyLatestVersion'),
+    pricingNotice: message('pricingNotice'),
+    tariffNotice: message('tariffNotice'),
+    browserZone: message('browserZone'),
     deadlineVersion: message('deadlineVersion'),
     noDeadlineVersion: message('noDeadlineVersion'),
   };

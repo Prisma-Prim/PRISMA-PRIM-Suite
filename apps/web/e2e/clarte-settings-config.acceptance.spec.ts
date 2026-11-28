@@ -327,7 +327,29 @@ async function serveConfigurator(page: Page) {
         },
       });
     if (path === '/api/offer-models/consulting-ro/versions' && method === 'GET')
-      return route.fulfill({ json: { versions: [], nextCursor: null } });
+      return route.fulfill({
+        json: {
+          versions: [
+            {
+              id: firstOffer.id,
+              versionNumber: firstOffer.versionNumber,
+              predecessorVersionId: firstOffer.predecessorVersionId,
+              serviceTitle: firstOffer.content.serviceTitle,
+              sourceKind: firstOffer.content.sourceKind,
+              ...attribution,
+              decision: null,
+            },
+          ],
+          nextCursor: null,
+        },
+      });
+    if (path === `/api/offer-models/consulting-ro/versions/${firstOffer.id}`)
+      return route.fulfill({
+        json: {
+          version: firstOffer,
+          currentSelection: { activeVersionId: secondOffer.id },
+        },
+      });
     if (path === '/api/offer-models/consulting-ro/versions') {
       offerModelRevision = 'proposed';
       return route.fulfill({
@@ -484,6 +506,20 @@ test('configures sales stages, catalogue, pricing, models, plans and deadlines f
 
   // Sales stages: add a stage at the end of the list.
   const stages = await openSection(page, 'Sales stages', '#sales-stages');
+  const addStage = stages.getByRole('button', { name: 'Add a stage' });
+  if (isPhoneLayout(page)) {
+    const title = await stages
+      .getByRole('heading', { name: /Stages:/u })
+      .boundingBox();
+    const add = await addStage.boundingBox();
+    expect(title).not.toBeNull();
+    expect(add).not.toBeNull();
+    if (title && add) {
+      expect(add.y).toBeGreaterThanOrEqual(title.y + title.height);
+      expect(add.x).toBeCloseTo(title.x, 0);
+      expect(add.height).toBeGreaterThanOrEqual(44);
+    }
+  }
   await stages.getByRole('button', { name: 'Add a stage' }).click();
   const stageForm = page.getByRole('dialog', { name: 'Sales Stage settings' });
   await stageForm.getByLabel('New stage label').fill('Închidere');
@@ -519,7 +555,9 @@ test('configures sales stages, catalogue, pricing, models, plans and deadlines f
     .getByRole('option', { name: /Serviciu demonstrativ Alfa/u })
     .click();
   await expect(
-    tariffs.getByRole('table', { name: 'Current Tariff Version' }),
+    tariffs.getByRole('table', {
+      name: 'All Tariff Versions of this offering',
+    }),
   ).toContainText('1,250.0000 MDL');
   await screenshot(page, 'clarte-settings-config-pricing');
   await tariffs
@@ -548,7 +586,7 @@ test('configures sales stages, catalogue, pricing, models, plans and deadlines f
     '#offer-models',
   );
   await offerModelSection
-    .getByRole('button', { name: 'Copy current version into a new draft' })
+    .getByRole('button', { name: 'Copy latest submitted version' })
     .click();
   const offerForm = page.getByRole('dialog', { name: 'New model version' });
   await offerForm
@@ -556,9 +594,20 @@ test('configures sales stages, catalogue, pricing, models, plans and deadlines f
     .click();
   await expect(offerForm).toHaveCount(0);
   await expect(offerModelSection.getByText('Version 2 saved.')).toBeVisible();
-  await offerModelSection.getByRole('button', { name: 'Decide' }).click();
+  const versions = offerModelSection.getByRole('region', { name: 'Versions' });
+  await versions.getByRole('button', { name: 'Open version 2' }).click();
+  const submitted = page.getByRole('dialog', {
+    name: 'Latest submitted version',
+  });
+  await expect(
+    submitted.getByRole('heading', { name: /^Version 2:/u }),
+  ).toBeVisible();
+  await submitted.getByRole('button', { name: 'Close' }).click();
+  await versions
+    .getByRole('button', { name: 'Approve this exact version' })
+    .click();
   const decision = page.getByRole('dialog', {
-    name: 'Awaiting model approval',
+    name: 'Approve this exact version',
   });
   await decision.getByLabel('Decision basis').fill('Text verificat integral');
   await decision
@@ -570,6 +619,21 @@ test('configures sales stages, catalogue, pricing, models, plans and deadlines f
       name: 'Available approved version: 2',
     }),
   ).toBeVisible();
+  const activeOffer = offerModelSection.getByRole('region', {
+    name: 'Available approved version: 2',
+  });
+  await activeOffer.getByRole('button', { name: 'Read', exact: true }).click();
+  const approved = page.getByRole('dialog', { name: 'Version 2', exact: true });
+  await expect(
+    approved.getByRole('heading', { name: /^Version 2:/u }),
+  ).toBeVisible();
+  await approved.getByRole('button', { name: 'Close' }).click();
+  await versions.getByRole('button', { name: 'Open version 1' }).click();
+  const earlier = page.getByRole('dialog', { name: 'Version 1', exact: true });
+  await expect(
+    earlier.getByRole('heading', { name: /^Version 1:/u }),
+  ).toBeVisible();
+  await earlier.getByRole('button', { name: 'Close' }).click();
   await screenshot(page, 'clarte-settings-config-offer-model');
 
   // Contract model: nothing configured yet in this Company.
@@ -590,20 +654,36 @@ test('configures sales stages, catalogue, pricing, models, plans and deadlines f
     'Project templates',
     '#project-templates',
   );
-  await expect(
-    templates
-      .getByRole('region', { name: 'Template Versions' })
-      .getByText('Clarifier la demande'),
-  ).toBeVisible();
+  const templateList = templates.getByRole('region', {
+    name: 'Template Versions',
+  });
+  const template = templateList.getByRole('button', {
+    name: /Source Version 1/u,
+  });
+  await expect(template).toBeVisible();
+  await expect(templateList.getByRole('listitem')).toHaveCount(0);
   const plans = templates.getByRole('region', { name: 'Mission plans' });
-  await plans
-    .getByRole('button', { name: `Open Version: ${plan.title}`, exact: true })
-    .click();
-  await plans
-    .getByRole('button', { name: `Open Version: ${plan.title} · Version 1` })
-    .click();
+  const planRow = plans.getByRole('button', {
+    name: /^Plan demonstrativ.*Version 1/u,
+  });
+  await expect(planRow).toBeVisible();
   await screenshot(page, 'clarte-settings-config-project-templates');
-  await plans.getByRole('button', { name: 'Successor Version' }).click();
+  await template.click();
+  const templateDetail = page.getByRole('dialog', {
+    name: templateFixture.title,
+  });
+  await expect(templateDetail.getByRole('listitem')).toHaveCount(4);
+  await templateDetail.getByRole('button', { name: 'Close' }).click();
+  await planRow.click();
+  const planDetail = page.getByRole('dialog', { name: plan.title });
+  await expect(
+    planDetail.getByRole('heading', { name: 'Activitate demonstrativă 1' }),
+  ).toBeVisible();
+  await planDetail.getByRole('button', { name: 'Version history' }).click();
+  await expect(
+    planDetail.getByRole('button', { name: /^Plan demonstrativ.*Version 1/u }),
+  ).toBeVisible();
+  await planDetail.getByRole('button', { name: 'Successor Version' }).click();
   const planForm = page.getByRole('dialog', { name: 'Successor Version' });
   await planForm.getByLabel('Plan name').fill('Plan demonstrativ revizuit');
   await planForm.getByRole('button', { name: 'Publish plan' }).click();
