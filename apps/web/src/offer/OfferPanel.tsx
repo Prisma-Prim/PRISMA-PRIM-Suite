@@ -11,7 +11,7 @@ import {
   type CommercialPdfCallbacks,
 } from '../commercial-pdf/CommercialPdfDownload';
 import { useModelOfferCopy } from './model-offer.copy';
-import { OfferSummary } from './OfferSummary';
+import { OfferSummary, OfferVersionRecap } from './OfferSummary';
 import { useOfferCommandLock } from './use-offer-command-lock';
 import {
   useCallback,
@@ -136,6 +136,8 @@ function OfferPanelOwner({
   onProtectedWorkChange,
   currentClientId,
   clientDisplayName,
+  besideVersion = false,
+  onChanged,
   onCompanyContextRejected,
   onActorRevalidated = ignoreActor,
   onWorkspaceAccessRejected = ignoreWorkspace,
@@ -143,6 +145,13 @@ function OfferPanelOwner({
   actor: ActorContext;
   identity: BrowserIdentity;
   opportunityId: string;
+  /**
+   * Lays the version's commands out beside its exact representation, so a
+   * decision is never taken without the version it decides.
+   */
+  besideVersion?: boolean;
+  /** After each confirmed command: preparation, version, check or record. */
+  onChanged?: () => void;
   /**
    * The exact Offer Version to open instead of the head, superseded or not.
    * The Offer read decides what is shown; nothing else is requested.
@@ -501,6 +510,7 @@ function OfferPanelOwner({
         attempt.current = undefined;
         setView({ kind: 'offer', offer });
         if (view.kind === 'version') setFeedback('created');
+        onChanged?.();
       } else if (result.status === 'notFound') {
         attempt.current = undefined;
         setFeedback('targetUnavailable');
@@ -533,6 +543,273 @@ function OfferPanelOwner({
     view.kind === 'offer' && !estimateOpen
       ? supportedOfferMessageTarget({ actor, opportunityId, offer: view.offer })
       : null;
+  // The shown version and its commands; `besideVersion` only arranges them.
+  const shown = view.kind === 'offer' ? view.offer : undefined;
+  const summary = shown && (
+    <OfferSummary offer={shown} pdfAction={pdf?.action} />
+  );
+  const messageCommand = onPrepareMessage && messageTarget && (
+    <button
+      type="button"
+      disabled={pending || workflowCommand !== null}
+      onClick={() => onPrepareMessage(messageTarget)}
+    >
+      {messageCopy('prepare')}
+    </button>
+  );
+  const estimateSource = shown && !isIllustrativeOffer(shown) && (
+    <OfferEstimateSource
+      actor={actor}
+      identity={identity}
+      opportunityId={opportunityId}
+      source={shown.version.priceSource}
+      reject={reject}
+    />
+  );
+  const history = shown && companyId && (
+    <fieldset
+      className="offer-command-boundary"
+      disabled={workflowCommand !== null}
+    >
+      <OfferVersionHistory
+        key={`${authorityStamp}:${companyId}:${opportunityId}:${shown.id}:${shown.version.id}`}
+        identity={identity}
+        companyId={companyId}
+        opportunityId={opportunityId}
+        offer={shown}
+        reject={reject}
+        onNavigate={() => {
+          pdf?.navigate();
+          onMessageNavigate?.();
+        }}
+        onSelect={(offer) => {
+          if (estimateOpenRef.current || workflowCommandRef.current !== null)
+            return;
+          reads.retire();
+          preparation.retire();
+          writes.retire();
+          setPending(false);
+          attempt.current = undefined;
+          setFeedback(undefined);
+          setView({ kind: 'offer', offer });
+        }}
+      />
+    </fieldset>
+  );
+  const versionCommand = shown &&
+    mayPrepare &&
+    currentClientId &&
+    !shown.version.supersededByVersionId &&
+    shown.version.clientResponseState !== 'ACCEPTED' && (
+      <button
+        type="button"
+        disabled={pending || workflowCommand !== null}
+        onClick={() => void beginVersion()}
+      >
+        {offerVersionCopy.prepare}
+      </button>
+    );
+  const versionFeedback = shown && feedback && (
+    <p role={feedback === 'created' ? 'status' : 'alert'}>{copy[feedback]}</p>
+  );
+  const qualityCommand = shown && companyId && isExecutableOffer(shown) && (
+    <fieldset
+      className="offer-command-boundary"
+      disabled={workflowCommand !== null && workflowCommand !== 'quality'}
+    >
+      <OfferQualityPanel
+        key={`${authorityStamp}:${companyId}:${opportunityId}:${shown.version.id}`}
+        onCommandLockChange={commandLocks.quality}
+        identity={identity}
+        companyId={companyId}
+        opportunityId={opportunityId}
+        offerVersionId={shown.version.id}
+        qualityRuleSet={shown.version.qualityRuleSet}
+        qualityRuleSetVersion={shown.version.qualityRuleSetVersion}
+        initialRun={shown.version.latestQualityRun}
+        mayRun={
+          !shown.version.supersededByVersionId &&
+          (isModelOffer(shown)
+            ? prepares('commercial.offer.model_based.prepare') ||
+              approves('commercial.offer.model_based.approve')
+            : prepares('commercial.offer.prepare') || mayApprove)
+        }
+        reject={reject}
+        onRun={(run) => {
+          setView((current) =>
+            !estimateOpenRef.current && current.kind === 'offer'
+              ? {
+                  kind: 'offer',
+                  offer: applyOfferQuality(current.offer, run),
+                }
+              : current,
+          );
+          onChanged?.();
+        }}
+      />
+    </fieldset>
+  );
+  const decisionCommand = shown &&
+    companyId &&
+    mayApprove &&
+    (!isModelOffer(shown) ||
+      approves('commercial.offer.model_based.approve')) &&
+    !shown.version.supersededByVersionId && (
+      <fieldset
+        className="offer-command-boundary"
+        disabled={workflowCommand !== null && workflowCommand !== 'decision'}
+      >
+        <OfferDecisionPanel
+          key={`decision:${authorityStamp}:${companyId}:${opportunityId}:${shown.version.id}`}
+          onCommandLockChange={commandLocks.decision}
+          identity={identity}
+          companyId={companyId}
+          opportunityId={opportunityId}
+          offer={shown}
+          reject={reject}
+          onDecision={(decision) => {
+            setView((current) =>
+              !estimateOpenRef.current && current.kind === 'offer'
+                ? {
+                    kind: 'offer',
+                    offer: applyOfferDecision(current.offer, decision),
+                  }
+                : current,
+            );
+            onChanged?.();
+          }}
+        />
+      </fieldset>
+    );
+  const transmissionCommand = shown &&
+    companyId &&
+    isExecutableOffer(shown) &&
+    mayTransmit &&
+    (!isModelOffer(shown) ||
+      prepares('commercial.offer.model_based.transmission.record')) &&
+    !shown.version.supersededByVersionId &&
+    shown.version.decisionState === 'APPROVED' &&
+    shown.version.transmissionState === 'NOT_TRANSMITTED' && (
+      <fieldset
+        className="offer-command-boundary"
+        disabled={
+          workflowCommand !== null && workflowCommand !== 'transmission'
+        }
+      >
+        <OfferTransmissionPanel
+          key={`transmission:${authorityStamp}:${companyId}:${opportunityId}:${shown.version.id}`}
+          onCommandLockChange={commandLocks.transmission}
+          identity={identity}
+          companyId={companyId}
+          opportunityId={opportunityId}
+          offer={shown}
+          reject={reject}
+          onTransmission={(transmission) => {
+            setView((current) =>
+              !estimateOpenRef.current && current.kind === 'offer'
+                ? {
+                    kind: 'offer',
+                    offer: applyOfferTransmission(current.offer, transmission),
+                  }
+                : current,
+            );
+            onChanged?.();
+          }}
+        />
+      </fieldset>
+    );
+  const responseCommand = shown &&
+    companyId &&
+    isExecutableOffer(shown) &&
+    mayRespond &&
+    (!isModelOffer(shown) ||
+      approves('commercial.offer.model_based.response.record')) &&
+    !shown.version.supersededByVersionId &&
+    shown.version.clientResponseState === 'PENDING' && (
+      <fieldset
+        className="offer-command-boundary"
+        disabled={workflowCommand !== null && workflowCommand !== 'response'}
+      >
+        <OfferClientResponsePanel
+          key={`response:${authorityStamp}:${companyId}:${opportunityId}:${shown.version.id}`}
+          onCommandLockChange={commandLocks.response}
+          identity={identity}
+          companyId={companyId}
+          opportunityId={opportunityId}
+          offer={shown}
+          reject={reject}
+          onResponse={(response) => {
+            setView((current) =>
+              !estimateOpenRef.current && current.kind === 'offer'
+                ? {
+                    kind: 'offer',
+                    offer: applyOfferResponse(current.offer, response),
+                  }
+                : current,
+            );
+            onChanged?.();
+          }}
+        />
+      </fieldset>
+    );
+  const existingVersion = shown && (
+    <fieldset
+      className="offer-existing-version"
+      disabled={estimateOpen}
+      aria-labelledby="offer-title"
+    >
+      {besideVersion ? (
+        <div className="offer-version-beside">
+          <div className="offer-version-document">
+            <OfferSummary
+              offer={shown}
+              pdfAction={pdf?.action}
+              part="representation"
+            />
+          </div>
+          <div className="offer-version-commands">
+            {versionFeedback}
+            <OfferVersionRecap offer={shown} />
+            {decisionCommand}
+            {transmissionCommand}
+            {responseCommand}
+            {qualityCommand}
+            {messageCommand}
+            {versionCommand}
+            {history}
+          </div>
+          <div className="offer-version-details">
+            <OfferSummary offer={shown} pdfAction={pdf?.action} part="facts" />
+            {estimateSource}
+          </div>
+        </div>
+      ) : (
+        <>
+          {summary}
+          {messageCommand}
+          {estimateSource}
+          {history}
+          {versionCommand}
+          {versionFeedback}
+          {qualityCommand}
+          {decisionCommand}
+          {transmissionCommand}
+          {responseCommand}
+        </>
+      )}
+    </fieldset>
+  );
+  const explanation = (
+    <p>
+      {(estimateOpen && preparationMode === 'COMPANY_MODEL') ||
+      (view.kind === 'offer' && isModelOffer(view.offer))
+        ? modelCopy('notice')
+        : estimateOpen ||
+            (view.kind === 'offer' && !isExecutableOffer(view.offer))
+          ? estimateCopy('notice')
+          : copy.explanation}
+    </p>
+  );
   return (
     <section className="offer-panel" aria-labelledby="offer-title">
       <CommercialPdfSelection
@@ -579,15 +856,7 @@ function OfferPanelOwner({
             ? estimateCopy('internal')
             : copy.title}
       </h4>
-      <p>
-        {(estimateOpen && preparationMode === 'COMPANY_MODEL') ||
-        (view.kind === 'offer' && isModelOffer(view.offer))
-          ? modelCopy('notice')
-          : estimateOpen ||
-              (view.kind === 'offer' && !isExecutableOffer(view.offer))
-            ? estimateCopy('notice')
-            : copy.explanation}
-      </p>
+      {besideVersion ? null : explanation}
       {view.kind === 'loading' && <p role="status">{copy.loading}</p>}
       {view.kind === 'denied' && <p role="status">{copy.denied}</p>}
       {view.kind === 'error' && (
@@ -598,6 +867,8 @@ function OfferPanelOwner({
           </button>
         </div>
       )}
+      {besideVersion ? existingVersion : null}
+      {besideVersion ? explanation : null}
       {(view.kind === 'empty' ||
         (view.kind === 'offer' &&
           !view.offer.version.supersededByVersionId &&
@@ -647,6 +918,7 @@ function OfferPanelOwner({
                     attempt.current = undefined;
                     setFeedback(undefined);
                     setView({ kind: 'offer', offer });
+                    onChanged?.();
                   }}
                 />
               ))}
@@ -771,225 +1043,7 @@ function OfferPanelOwner({
             )}
           </form>
         )}
-      {view.kind === 'offer' && (
-        <fieldset
-          className="offer-existing-version"
-          disabled={estimateOpen}
-          aria-labelledby="offer-title"
-        >
-          <OfferSummary offer={view.offer} pdfAction={pdf?.action} />
-          {onPrepareMessage && messageTarget && (
-            <button
-              type="button"
-              disabled={pending || workflowCommand !== null}
-              onClick={() => onPrepareMessage(messageTarget)}
-            >
-              {messageCopy('prepare')}
-            </button>
-          )}
-          {!isIllustrativeOffer(view.offer) && (
-            <OfferEstimateSource
-              actor={actor}
-              identity={identity}
-              opportunityId={opportunityId}
-              source={view.offer.version.priceSource}
-              reject={reject}
-            />
-          )}
-          {companyId && (
-            <fieldset
-              className="offer-command-boundary"
-              disabled={workflowCommand !== null}
-            >
-              <OfferVersionHistory
-                key={`${authorityStamp}:${companyId}:${opportunityId}:${view.offer.id}:${view.offer.version.id}`}
-                identity={identity}
-                companyId={companyId}
-                opportunityId={opportunityId}
-                offer={view.offer}
-                reject={reject}
-                onNavigate={() => {
-                  pdf?.navigate();
-                  onMessageNavigate?.();
-                }}
-                onSelect={(offer) => {
-                  if (
-                    estimateOpenRef.current ||
-                    workflowCommandRef.current !== null
-                  )
-                    return;
-                  reads.retire();
-                  preparation.retire();
-                  writes.retire();
-                  setPending(false);
-                  attempt.current = undefined;
-                  setFeedback(undefined);
-                  setView({ kind: 'offer', offer });
-                }}
-              />
-            </fieldset>
-          )}
-          {mayPrepare &&
-            currentClientId &&
-            !view.offer.version.supersededByVersionId &&
-            view.offer.version.clientResponseState !== 'ACCEPTED' && (
-              <button
-                type="button"
-                disabled={pending || workflowCommand !== null}
-                onClick={() => void beginVersion()}
-              >
-                {offerVersionCopy.prepare}
-              </button>
-            )}
-          {feedback && (
-            <p role={feedback === 'created' ? 'status' : 'alert'}>
-              {copy[feedback]}
-            </p>
-          )}
-          {companyId && isExecutableOffer(view.offer) && (
-            <fieldset
-              className="offer-command-boundary"
-              disabled={
-                workflowCommand !== null && workflowCommand !== 'quality'
-              }
-            >
-              <OfferQualityPanel
-                key={`${authorityStamp}:${companyId}:${opportunityId}:${view.offer.version.id}`}
-                onCommandLockChange={commandLocks.quality}
-                identity={identity}
-                companyId={companyId}
-                opportunityId={opportunityId}
-                offerVersionId={view.offer.version.id}
-                qualityRuleSet={view.offer.version.qualityRuleSet}
-                qualityRuleSetVersion={view.offer.version.qualityRuleSetVersion}
-                initialRun={view.offer.version.latestQualityRun}
-                mayRun={
-                  !view.offer.version.supersededByVersionId &&
-                  (isModelOffer(view.offer)
-                    ? prepares('commercial.offer.model_based.prepare') ||
-                      approves('commercial.offer.model_based.approve')
-                    : prepares('commercial.offer.prepare') || mayApprove)
-                }
-                reject={reject}
-                onRun={(run) =>
-                  setView((current) =>
-                    !estimateOpenRef.current && current.kind === 'offer'
-                      ? {
-                          kind: 'offer',
-                          offer: applyOfferQuality(current.offer, run),
-                        }
-                      : current,
-                  )
-                }
-              />
-            </fieldset>
-          )}
-          {companyId &&
-            mayApprove &&
-            (!isModelOffer(view.offer) ||
-              approves('commercial.offer.model_based.approve')) &&
-            !view.offer.version.supersededByVersionId && (
-              <fieldset
-                className="offer-command-boundary"
-                disabled={
-                  workflowCommand !== null && workflowCommand !== 'decision'
-                }
-              >
-                <OfferDecisionPanel
-                  key={`decision:${authorityStamp}:${companyId}:${opportunityId}:${view.offer.version.id}`}
-                  onCommandLockChange={commandLocks.decision}
-                  identity={identity}
-                  companyId={companyId}
-                  opportunityId={opportunityId}
-                  offer={view.offer}
-                  reject={reject}
-                  onDecision={(decision) =>
-                    setView((current) =>
-                      !estimateOpenRef.current && current.kind === 'offer'
-                        ? {
-                            kind: 'offer',
-                            offer: applyOfferDecision(current.offer, decision),
-                          }
-                        : current,
-                    )
-                  }
-                />
-              </fieldset>
-            )}
-          {companyId &&
-            isExecutableOffer(view.offer) &&
-            mayTransmit &&
-            (!isModelOffer(view.offer) ||
-              prepares('commercial.offer.model_based.transmission.record')) &&
-            !view.offer.version.supersededByVersionId &&
-            view.offer.version.decisionState === 'APPROVED' &&
-            view.offer.version.transmissionState === 'NOT_TRANSMITTED' && (
-              <fieldset
-                className="offer-command-boundary"
-                disabled={
-                  workflowCommand !== null && workflowCommand !== 'transmission'
-                }
-              >
-                <OfferTransmissionPanel
-                  key={`transmission:${authorityStamp}:${companyId}:${opportunityId}:${view.offer.version.id}`}
-                  onCommandLockChange={commandLocks.transmission}
-                  identity={identity}
-                  companyId={companyId}
-                  opportunityId={opportunityId}
-                  offer={view.offer}
-                  reject={reject}
-                  onTransmission={(transmission) =>
-                    setView((current) =>
-                      !estimateOpenRef.current && current.kind === 'offer'
-                        ? {
-                            kind: 'offer',
-                            offer: applyOfferTransmission(
-                              current.offer,
-                              transmission,
-                            ),
-                          }
-                        : current,
-                    )
-                  }
-                />
-              </fieldset>
-            )}
-          {companyId &&
-            isExecutableOffer(view.offer) &&
-            mayRespond &&
-            (!isModelOffer(view.offer) ||
-              approves('commercial.offer.model_based.response.record')) &&
-            !view.offer.version.supersededByVersionId &&
-            view.offer.version.clientResponseState === 'PENDING' && (
-              <fieldset
-                className="offer-command-boundary"
-                disabled={
-                  workflowCommand !== null && workflowCommand !== 'response'
-                }
-              >
-                <OfferClientResponsePanel
-                  key={`response:${authorityStamp}:${companyId}:${opportunityId}:${view.offer.version.id}`}
-                  onCommandLockChange={commandLocks.response}
-                  identity={identity}
-                  companyId={companyId}
-                  opportunityId={opportunityId}
-                  offer={view.offer}
-                  reject={reject}
-                  onResponse={(response) =>
-                    setView((current) =>
-                      !estimateOpenRef.current && current.kind === 'offer'
-                        ? {
-                            kind: 'offer',
-                            offer: applyOfferResponse(current.offer, response),
-                          }
-                        : current,
-                    )
-                  }
-                />
-              </fieldset>
-            )}
-        </fieldset>
-      )}
+      {besideVersion ? null : existingVersion}
     </section>
   );
 }
