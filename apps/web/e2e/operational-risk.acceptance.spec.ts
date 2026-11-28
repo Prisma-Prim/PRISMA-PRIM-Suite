@@ -2,6 +2,13 @@ import { removeRoute } from './route-removal';
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { selectOption } from './select-option';
+import { openClarteEntry } from './clarte.fixture';
+import {
+  changeImprovementLocale,
+  improvementInterfaces,
+  improvementView,
+  type ImprovementInterface,
+} from './improvement-browser.fixture';
 
 import {
   ada,
@@ -17,14 +24,31 @@ import {
 
 // Every identity, fact, Company and observation is synthetic. Commands reach
 // the real API/PostgreSQL; interception loses only one committed response.
-test('explicitly records, replays, follows and corrects a confidential Company Risk while preserving independent access', async ({
-  page,
-}, testInfo) => {
-  test.setTimeout(120_000);
+for (const browserInterface of improvementInterfaces) {
+  test(`[${browserInterface}] explicitly records, replays, follows and corrects a confidential Company Risk while preserving independent access`, async ({
+    page,
+  }, testInfo) => {
+    test.setTimeout(120_000);
+    await riskJourney(page, testInfo, browserInterface);
+  });
+}
+
+async function riskJourney(
+  page: Page,
+  testInfo: TestInfo,
+  browserInterface: ImprovementInterface,
+) {
   const narrow = testInfo.project.name.endsWith('narrow');
+  const redesign = browserInterface === 'clarte';
+  const view = improvementView(page, {
+    interface: browserInterface,
+    view: 'operational-risks',
+    narrow,
+  });
+  const risks = view.workspace;
   const company = await createCompany(
     page.request,
-    `Synthetic Risk ${narrow ? '390' : '1440'}`,
+    `Synthetic Risk ${browserInterface} ${narrow ? '390' : '1440'}`,
   );
   const membershipId = required('ACCEPTANCE_PRIMARY_MEMBERSHIP_ID');
   for (const path of [
@@ -57,24 +81,15 @@ test('explicitly records, replays, follows and corrects a confidential Company R
     },
   );
   expect(rejectedWrite.status()).toBe(403);
-  await page.goto('/');
-  await expect(
-    page.getByRole('heading', { name: 'Hello, Ada Ionescu.' }),
-  ).toBeVisible();
-  if (narrow)
-    await page.getByRole('button', { name: 'Open navigation' }).click();
-  await selectOption(
-    page.getByRole('combobox', { name: 'Active Company', exact: true }),
-    company.id,
-  );
-  if (narrow)
-    await page.getByRole('button', { name: 'Close navigation' }).click();
-  await navigate(page, 'Operational risks', narrow);
-  const risks = page.locator('.risk-workspace');
+  await view.start();
+  if (!redesign)
+    await expect(
+      page.getByRole('heading', { name: 'Hello, Ada Ionescu.' }),
+    ).toBeVisible();
+  await view.selectCompany(company.id);
+  await view.open();
   await expect(risks.getByText('No risks recorded.')).toBeVisible();
-  await expect(
-    risks.getByRole('button', { name: 'Record a risk' }),
-  ).toHaveCount(0);
+  await expect(view.recordButton).toHaveCount(0);
   await grant({
     request: page.request,
     path: 'company-operational-risk-recorder-assignments',
@@ -82,23 +97,18 @@ test('explicitly records, replays, follows and corrects a confidential Company R
     companyId: company.id,
   });
   await page.reload();
-  const create = risks.getByRole('button', {
-    name: 'Record a risk',
-    exact: true,
-  });
-  await expect(create).toBeVisible();
-  await create.focus();
-  await page.keyboard.press('Enter');
+  await expect(view.recordButton).toBeVisible();
+  const panel = await view.openRecording('keyboard');
   const literal = ` Synthetic literal risk ${narrow ? '390' : '1440'}\n${'LongText'.repeat(15)}\n<script>safe text</script> `;
-  await risks.getByLabel(/^Process \/ activity/u).fill(literal);
-  await risks
+  await panel.getByLabel(/^Process \/ activity/u).fill(literal);
+  await panel
     .getByLabel(/^Possible cause/u)
     .fill(' Synthetic cause\nwith a preserved second line ');
-  await risks.getByLabel(/^Possible effect/u).fill(' Synthetic effect ');
-  await risks
+  await panel.getByLabel(/^Possible effect/u).fill(' Synthetic effect ');
+  await panel
     .getByLabel(/^Planned measure/u)
     .fill(' Synthetic manual measure ');
-  await risks
+  await panel
     .getByLabel('Planned date (optional)', { exact: true })
     .fill('2024-02-29');
   const writes: {
@@ -126,7 +136,7 @@ test('explicitly records, replays, follows and corrects a confidential Company R
     }
     return route.continue();
   });
-  await risks.getByRole('button', { name: 'Record', exact: true }).click();
+  await panel.getByRole('button', { name: 'Record', exact: true }).click();
   await expect(
     risks.getByRole('button', { name: 'Retry the same record' }),
   ).toBeVisible();
@@ -135,12 +145,12 @@ test('explicitly records, replays, follows and corrects a confidential Company R
     ['ru', /^Процесс \/ деятельность/u, 'Повторить ту же запись'],
     ['ro', /^Proces \/ activitate/u, 'Reîncercați aceeași înregistrare'],
     ['en', /^Process \/ activity/u, 'Retry the same record'],
-  ] satisfies [string, RegExp, string][]) {
-    await selectOption(page.locator('#interface-locale'), locale);
-    await expect(risks.getByLabel(process)).toHaveValue(literal);
-    await expect(risks.getByLabel(process)).toBeDisabled();
+  ] as const) {
+    await changeImprovementLocale(page, browserInterface, locale);
+    await expect(panel.getByLabel(process)).toHaveValue(literal);
+    await expect(panel.getByLabel(process)).toBeDisabled();
     await expect(
-      risks.getByRole('button', { name: retry, exact: true }),
+      panel.getByRole('button', { name: retry, exact: true }),
     ).toBeEnabled();
     expect(writes).toHaveLength(1);
     await page.screenshot({
@@ -148,7 +158,7 @@ test('explicitly records, replays, follows and corrects a confidential Company R
       fullPage: true,
     });
   }
-  await risks
+  await panel
     .getByRole('button', { name: 'Retry the same record', exact: true })
     .click();
   await expect(risks.getByText('Recorded.', { exact: true })).toBeVisible();
@@ -156,7 +166,7 @@ test('explicitly records, replays, follows and corrects a confidential Company R
   expect(writes[1]).toEqual(writes[0]);
   expect(writes[0]?.company).toBe(company.id);
   if (!recordedId) throw new Error('The real committed Risk was not observed.');
-  await expect(risks.getByText('Assessment: not assessed')).toBeVisible();
+  await expect(panel.getByText('Assessment: not assessed')).toBeVisible();
   await expect(
     risks.getByText(/The note author is not the risk owner/u),
   ).toBeVisible();
@@ -166,17 +176,25 @@ test('explicitly records, replays, follows and corrects a confidential Company R
   await removeRoute(page, '**/api/operational-risks');
   await expect(risks.locator('script')).toHaveCount(0);
 
-  for (const kind of ['observation', 'reassessment']) {
-    await risks
+  for (const [kind, label] of [
+    ['observation', 'Observation'],
+    ['reassessment', 'Narrative reassessment'],
+  ]) {
+    await panel
       .getByRole('button', {
-        name: 'Observation / Narrative reassessment',
+        name: redesign
+          ? 'Add a log note'
+          : 'Observation / Narrative reassessment',
         exact: true,
       })
       .click();
-    await selectOption(
-      risks.getByRole('combobox', { name: 'Note type', exact: true }),
-      kind,
-    );
+    if (redesign)
+      await panel.getByRole('radio', { name: label, exact: true }).check();
+    else
+      await selectOption(
+        panel.getByRole('combobox', { name: 'Note type', exact: true }),
+        kind,
+      );
     await risks
       .getByLabel('Note', { exact: true })
       .fill(` Synthetic ${kind}\n<literal note> `);
@@ -215,22 +233,25 @@ test('explicitly records, replays, follows and corrects a confidential Company R
   await risks.getByRole('button', { name: 'Record', exact: true }).click();
   expect((await corrected).status()).toBe(201);
   await expect(risks.getByText('Recorded.', { exact: true })).toBeVisible();
+  if (redesign) await expect(panel.getByText(/^Revision 4 ·/u)).toBeVisible();
   await page.reload();
-  await risks.getByRole('button', { name: /Synthetic literal risk/u }).click();
+  await view.openRecord(/Synthetic literal risk/u);
+  const history = redesign
+    ? panel.getByRole('region', { name: 'Immutable history', exact: true })
+    : panel.locator('.risk-history');
   await expect(
-    risks.getByRole('heading', { name: 'Immutable history' }),
+    panel.getByRole('heading', { name: 'Immutable history' }),
   ).toBeVisible();
-  await expect(risks.locator('.risk-history > li')).toHaveCount(4);
-  await expect(risks.locator('.risk-revision')).toHaveText('Revision 4');
-  await risks.locator('summary').click();
-  await expect(risks.locator('details')).toContainText('Synthetic cause');
-  await expect(risks.locator('details')).not.toContainText(
+  await expect(history.getByRole('listitem')).toHaveCount(4);
+  if (redesign) await expect(panel.getByText(/^Revision 4 ·/u)).toBeVisible();
+  else await expect(panel.locator('.risk-revision')).toHaveText('Revision 4');
+  await panel.locator('summary').click();
+  await expect(panel.locator('details')).toContainText('Synthetic cause');
+  await expect(panel.locator('details')).not.toContainText(
     'Corrected synthetic cause',
   );
-  await expect(risks.locator('.risk-history')).toContainText(
-    'Synthetic verified source',
-  );
-  await expect(risks.locator('select, input[type=checkbox]')).toHaveCount(0);
+  await expect(history).toContainText('Synthetic verified source');
+  await expect(panel.locator('select, input[type=checkbox]')).toHaveCount(0);
   const fits = await page.evaluate(
     () => document.documentElement.scrollWidth <= window.innerWidth,
   );
@@ -242,17 +263,19 @@ test('explicitly records, replays, follows and corrects a confidential Company R
 
   const correctedOriginalId = await journalCorrectionJourney({
     page,
-    risks,
+    view,
+    history,
     riskId: recordedId,
     companyId: company.id,
     membershipId,
     narrow,
     testInfo,
+    browserInterface,
   });
 
   const foreign = await createCompany(
     page.request,
-    'Synthetic separate Risk Company',
+    `Synthetic separate Risk Company ${browserInterface} ${narrow ? '390' : '1440'}`,
   );
   for (const path of [
     'company-context-assignments',
@@ -285,45 +308,95 @@ test('explicitly records, replays, follows and corrects a confidential Company R
 
   // Feature-only revocation must not discard independently valid Company,
   // Project, Client and Task authority. The same Company survives revalidation.
-  await navigate(page, 'Projects', narrow);
-  const projectTitle = page
-    .locator('.project-workspace')
-    .getByRole('textbox', { name: 'Project title', exact: true });
+  await view.closePanel();
+  const openProjects = () =>
+    redesign
+      ? openClarteEntry(page, 'Missions and audits')
+      : navigate(page, 'Projects', narrow);
+  const projects = redesign
+    ? page.getByRole('region', { name: 'Projects', exact: true })
+    : page.locator('.project-workspace');
+  const registration = redesign
+    ? projects.getByRole('dialog', { name: 'New preparatory Project' })
+    : projects;
+  const openProjectDraft = async () => {
+    if (redesign)
+      await projects
+        .getByRole('button', { name: 'Preparatory Project', exact: true })
+        .click();
+  };
+  const closeProjectDraft = async () => {
+    if (redesign)
+      await registration
+        .getByRole('button', { name: 'Close', exact: true })
+        .click();
+  };
+  await openProjects();
+  await openProjectDraft();
+  const projectTitle = registration.getByRole('textbox', {
+    name: 'Project title',
+    exact: true,
+  });
   await projectTitle.fill('Synthetic independent Project draft');
-  await navigate(page, 'Operational risks', narrow);
+  await closeProjectDraft();
+  await view.open();
   const revoke = await page.request.delete(
     `${apiOrigin}/api/company-operational-risk-reader-assignments/${membershipId}/${company.id}`,
     { headers: { ...owner, 'idempotency-key': randomUUID() } },
   );
   expect(revoke.status()).toBe(200);
-  await risks.getByRole('button', { name: 'Reload', exact: true }).click();
-  await expect(page.locator('.risk-workspace')).toHaveCount(0);
-  await navigate(page, 'Projects', narrow);
-  await expect(page.locator('.project-workspace')).toBeVisible();
+  await view.register
+    .getByRole('button', { name: 'Reload', exact: true })
+    .click();
+  await expect(risks).toHaveCount(0);
+  await openProjects();
+  await expect(projects).toBeVisible();
+  await openProjectDraft();
   await expect(projectTitle).toHaveValue('Synthetic independent Project draft');
-  await navigate(page, 'My Tasks', narrow);
-  await expect(page.locator('.my-tasks')).toBeVisible();
-  await navigate(page, 'Clients', narrow);
-  await expect(page.locator('.client-workspace')).toBeVisible();
-});
+  await closeProjectDraft();
+  if (redesign) {
+    await openClarteEntry(page, 'Tasks');
+    await expect(
+      page.getByRole('region', { name: 'My Tasks', exact: true }),
+    ).toBeVisible();
+    await openClarteEntry(page, 'Clients');
+    await expect(page.locator('.clarte-clients-directory')).toBeVisible();
+  } else {
+    await navigate(page, 'My Tasks', narrow);
+    await expect(page.locator('.my-tasks')).toBeVisible();
+    await navigate(page, 'Clients', narrow);
+    await expect(page.locator('.client-workspace')).toBeVisible();
+  }
+}
 
 async function journalCorrectionJourney({
   page,
-  risks,
+  view,
+  history,
   riskId,
   companyId,
   membershipId,
   narrow,
   testInfo,
+  browserInterface,
 }: {
   page: Page;
-  risks: ReturnType<Page['locator']>;
+  view: ReturnType<typeof improvementView>;
+  history: ReturnType<Page['locator']>;
   riskId: string;
   companyId: string;
   membershipId: string;
   narrow: boolean;
   testInfo: TestInfo;
+  browserInterface: ImprovementInterface;
 }): Promise<string> {
+  const redesign = browserInterface === 'clarte';
+  const risks = view.panel;
+  const historyRows = history.getByRole('listitem');
+  const reload = (redesign ? risks : view.register).getByRole('button', {
+    name: 'Reload',
+    exact: true,
+  });
   const headers = { ...ada, 'x-company-context-id': companyId };
   const response = await page.request.get(
     `${apiOrigin}/api/operational-risks/${riskId}/history`,
@@ -345,8 +418,7 @@ async function journalCorrectionJourney({
     const root = `${apiOrigin}/api/operational-risks/${riskId}/journal/${originalId}`;
     const browserRoot = new URL(new URL(root).pathname, page.url()).href;
     if (original.kind === 'observation') observationId = originalId;
-    const originalRow = risks
-      .locator('.risk-history > li')
+    const originalRow = historyRows
       .filter({ has: page.getByText(originalNarrative, { exact: true }) })
       .filter({
         has: page.getByText(`Revision ${original.revision}`, { exact: true }),
@@ -364,7 +436,9 @@ async function journalCorrectionJourney({
         exact: true,
       }),
     ).toBeVisible();
-    await expect(statement).toContainText('Original author:');
+    await expect(statement).toContainText(
+      redesign ? 'Original author' : 'Original author:',
+    );
     await expect(statement).toContainText(
       'This statement has not been corrected.',
     );
@@ -446,8 +520,8 @@ async function journalCorrectionJourney({
           ['ru', 'Заметка', 'Повторить то же исправление'],
           ['ro', 'Notă', 'Reîncercați aceeași corectare'],
           ['en', 'Note', 'Retry the same correction'],
-        ]) {
-          await selectOption(page.locator('#interface-locale'), locale);
+        ] as const) {
+          await changeImprovementLocale(page, browserInterface, locale);
           await expect(risks.getByLabel(label, { exact: true })).toHaveValue(
             narrative,
           );
@@ -461,7 +535,12 @@ async function journalCorrectionJourney({
               () => document.documentElement.scrollWidth <= window.innerWidth,
             ),
           ).toBe(true);
-          await risks.locator('.risk-editor').screenshot({
+          const editor = redesign
+            ? risks
+                .getByRole('form')
+                .filter({ has: page.getByLabel(label, { exact: true }) })
+            : risks.locator('.risk-editor');
+          await editor.screenshot({
             path: testInfo.outputPath(`risk-journal-uncertain-${locale}.png`),
           });
         }
@@ -493,10 +572,7 @@ async function journalCorrectionJourney({
           }),
         ).toContainText(originalNarrative);
         await removeRoute(page, browserRoot);
-        await risks
-          .getByRole('region', { name: 'Recorded risks', exact: true })
-          .getByRole('button', { name: 'Reload', exact: true })
-          .click();
+        await reload.click();
         await expect(
           risks.getByText(/The record is confirmed, but refresh failed/u),
         ).toHaveCount(0);
@@ -505,8 +581,12 @@ async function journalCorrectionJourney({
           risks.getByText('Recorded.', { exact: true }),
         ).toBeVisible();
       await expect(statement).toContainText(narrative);
-      await expect(statement).toContainText('Correction author:');
-      await expect(statement).toContainText('Original author:');
+      await expect(statement).toContainText(
+        redesign ? 'Correction author' : 'Correction author:',
+      );
+      await expect(statement).toContainText(
+        redesign ? 'Original author' : 'Original author:',
+      );
       await expect(risks.getByText('Assessment: not assessed')).toBeVisible();
       // The corrected statement is the refresh's last read: no read is in
       // flight when this unroute turns request interception off (#1082).
@@ -539,17 +619,13 @@ async function journalCorrectionJourney({
     );
     expect(appended.status()).toBe(201);
   }
-  await risks
-    .getByRole('region', { name: 'Recorded risks', exact: true })
-    .getByRole('button', { name: 'Reload', exact: true })
-    .click();
-  await expect(risks.locator('.risk-history > li')).toHaveCount(25);
+  await reload.click();
+  await expect(historyRows).toHaveCount(25);
   await risks.getByRole('button', { name: 'Load more', exact: true }).click();
-  await expect(risks.locator('.risk-history > li')).toHaveCount(34);
+  await expect(historyRows).toHaveCount(34);
   const observation = originals.find((entry) => entry.kind === 'observation');
   if (!observation) throw new Error('Missing original observation.');
-  await risks
-    .locator('.risk-history > li')
+  await historyRows
     .filter({
       has: page.getByText(string(observation.narrative), { exact: true }),
     })
@@ -569,8 +645,8 @@ async function journalCorrectionJourney({
     ['ru', 'Текущее заявление журнала'],
     ['ro', 'Declarația actuală din jurnal'],
     ['en', 'Current journal statement'],
-  ]) {
-    await selectOption(page.locator('#interface-locale'), locale);
+  ] as const) {
+    await changeImprovementLocale(page, browserInterface, locale);
     await expect(
       risks.getByRole('region', { name: label, exact: true }),
     ).toContainText(string(observation.narrative));
@@ -594,10 +670,9 @@ async function journalCorrectionJourney({
   );
   expect(revoked.status()).toBe(200);
   await page.reload();
-  await risks.getByRole('button', { name: /Synthetic literal risk/u }).click();
+  await view.openRecord(/Synthetic literal risk/u);
   await risks.getByRole('button', { name: 'Load more', exact: true }).click();
-  await risks
-    .locator('.risk-history > li')
+  await historyRows
     .filter({
       has: page.getByText(string(observation.narrative), { exact: true }),
     })
@@ -619,9 +694,7 @@ async function journalCorrectionJourney({
       exact: true,
     }),
   ).toHaveCount(0);
-  await expect(
-    risks.getByRole('button', { name: 'Record a risk', exact: true }),
-  ).toHaveCount(0);
+  await expect(view.recordButton).toHaveCount(0);
   const denied = await page.request.post(
     `${apiOrigin}/api/operational-risks/${riskId}/journal/${observationId}/corrections`,
     {
