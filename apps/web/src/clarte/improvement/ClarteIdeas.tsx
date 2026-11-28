@@ -379,6 +379,7 @@ function IdeaPanel({
             {copy('reload')}
           </ClarteButton>
         </div>
+        <ReviewNotices registry={registry} />
         {ready ? (
           <article
             aria-label={copy('original')}
@@ -425,6 +426,58 @@ function IdeaPanel({
   );
 }
 
+/** The panel's one review outcome notice, which the reason field cites. */
+const reviewNoticeId = 'clarte-idea-review-notice';
+
+/**
+ * A decision's outcome, stated at the top of the Idea's panel: it stays
+ * visible while the Idea reloads after a confirmed decision and when that
+ * reload fails, so a committed decision never looks lost.
+ */
+function ReviewNotices({ registry }: Readonly<{ registry: IdeasRegistry }>) {
+  const copy = useIdeasCopy();
+  const { reviewSave, busy } = registry;
+  if (reviewSave.status === 'saved')
+    return (
+      <p role="status" className="clarte-improvement-notice">
+        {copy('saveConfirmed')}
+      </p>
+    );
+  if (reviewSave.status === 'uncertain')
+    return (
+      <div
+        role="alert"
+        className="clarte-improvement-notice clarte-improvement-notice--warning"
+      >
+        <p>{copy('uncertain')}</p>
+        <ClarteButton
+          variant="primary"
+          size="small"
+          disabled={busy}
+          onClick={registry.retryReview}
+        >
+          {copy('retry')}
+        </ClarteButton>
+      </div>
+    );
+  if (
+    reviewSave.status === 'stale' ||
+    reviewSave.status === 'conflict' ||
+    reviewSave.status === 'validation' ||
+    reviewSave.status === 'denied'
+  )
+    return (
+      <p
+        id={reviewNoticeId}
+        role="alert"
+        className="clarte-improvement-notice clarte-improvement-notice--danger"
+      >
+        {copy(reviewSave.status)}
+      </p>
+    );
+  return null;
+}
+
 function DecisionForm({ registry }: Readonly<{ registry: IdeasRegistry }>) {
   const copy = useIdeasCopy();
   const text = useClarteImprovementCopy();
@@ -432,46 +485,13 @@ function DecisionForm({ registry }: Readonly<{ registry: IdeasRegistry }>) {
   const { reviewSave, kind, busy, reviewLocked } = registry;
   const locked = busy || reviewLocked;
   const invalid = reviewSave.status === 'validation';
-  const noticeId = `${id}-notice`;
+  const noticeId = reviewNoticeId;
   return (
     <section
       aria-labelledby={`${id}-title`}
       className="clarte-improvement-section"
     >
       <h3 id={`${id}-title`}>{text('decideHeading')}</h3>
-      {reviewSave.status === 'saved' && (
-        <p role="status" className="clarte-improvement-notice">
-          {copy('saveConfirmed')}
-        </p>
-      )}
-      {reviewSave.status === 'uncertain' && (
-        <div
-          role="alert"
-          className="clarte-improvement-notice clarte-improvement-notice--warning"
-        >
-          <p>{copy('uncertain')}</p>
-          <ClarteButton
-            variant="primary"
-            size="small"
-            disabled={busy}
-            onClick={registry.retryReview}
-          >
-            {copy('retry')}
-          </ClarteButton>
-        </div>
-      )}
-      {(reviewSave.status === 'stale' ||
-        reviewSave.status === 'conflict' ||
-        reviewSave.status === 'validation' ||
-        reviewSave.status === 'denied') && (
-        <p
-          id={noticeId}
-          role="alert"
-          className="clarte-improvement-notice clarte-improvement-notice--danger"
-        >
-          {copy(reviewSave.status)}
-        </p>
-      )}
       <form
         className="clarte-improvement-form"
         onSubmit={registry.review}

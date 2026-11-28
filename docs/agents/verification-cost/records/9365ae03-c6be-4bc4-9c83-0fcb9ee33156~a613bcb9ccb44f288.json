@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "runId": "9365ae03-c6be-4bc4-9c83-0fcb9ee33156:a613bcb9ccb44f288",
+  "date": "2026-11-28",
+  "runType": "pull-request-proof",
+  "issue": 1534,
+  "pullRequest": 1594,
+  "harness": "claude-code-local",
+  "figuresSource": "claude-code-transcript",
+  "time": {
+    "start": "2026-11-28T12:52:11.613Z",
+    "end": "2026-11-28T15:42:37.223Z",
+    "durationSeconds": 10226
+  },
+  "tokens": {
+    "input": 722,
+    "output": 279870,
+    "cacheCreation": 1444435,
+    "cacheRead": 171888058
+  },
+  "models": [
+    {
+      "model": "claude-opus-5-5",
+      "tokens": {
+        "input": 722,
+        "output": 279870,
+        "cacheCreation": 1444435,
+        "cacheRead": 171888058
+      },
+      "estimatedPriceUsd": 47.200075
+    }
+  ],
+  "price": {
+    "estimatedUsd": 47.200075,
+    "priceTable": "2026-11-11"
+  },
+  "outcome": {
+    "result": "pass",
+    "findings": {
+      "P0": 0,
+      "P1": 0,
+      "P2": 0,
+      "P3": 6
+    },
+    "notes": "Local subagent run: implementation, journey, local visual comparison and audit, one correction commit."
+  }
+}

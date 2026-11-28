@@ -4,7 +4,7 @@ import { useApplicabilityHistory } from './use-applicability-history';
 import { ApplicabilityHistoryView } from './ApplicabilityHistoryView';
 import { clientReadAuthority } from './project-authority';
 import { grantOf, holds } from '../access/company-grants';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { ActorContext } from '../access-types';
 import type { BrowserIdentity } from '../access-composition';
 import {
@@ -39,6 +39,12 @@ interface Props {
   onCompanyContextRejected?: (companyId: string) => void;
   onWorkspaceAccessRejected?: () => Promise<void> | void;
   onActivityRecorded?: () => Promise<void> | void;
+  renderActivities?: (view: {
+    activities: ApplicabilitySnapshot['activities'];
+    disabled: boolean;
+    selected: string;
+    onSelect: (taskId: string) => void;
+  }) => ReactNode;
 }
 function readAuthority(actor: ActorContext) {
   const c = actor.activeCompany;
@@ -188,7 +194,9 @@ function ApplicabilityReader(
   const decisions = useScopedOperationGroup(String(decisionGeneration));
   const [state, setState] = useState<ReadState>('loading'),
     [snapshot, setSnapshot] = useState<ApplicabilitySnapshot | null>(null),
-    [selected, setSelected] = useState(props.plan.activities[0]?.taskId ?? ''),
+    [selected, setSelected] = useState(
+      props.renderActivities ? '' : (props.plan.activities[0]?.taskId ?? ''),
+    ),
     [mutation, setMutation] = useState<Mutation>({ kind: 'idle' }),
     [denied, setDenied] = useState({ proposal: '', decision: '' });
   function localCapture() {
@@ -431,6 +439,10 @@ function ApplicabilityReader(
         ? null
         : mutation.kind;
   const selectId = `applicability-activity-${props.projectId}`;
+  function selectActivity(value: string) {
+    history.close();
+    setSelected(value);
+  }
   return (
     <section
       className="project-template-plan mission-applicability"
@@ -476,20 +488,28 @@ function ApplicabilityReader(
         <>
           {!snapshot.mutable && <p>{copy('closed')}</p>}
           {snapshot.revision === 0 && <p>{copy('empty')}</p>}
-          <label htmlFor={selectId}>{copy('select')}</label>
-          <Select
-            id={selectId}
-            value={selected}
-            options={snapshot.activities.map((row) => ({
-              value: row.task.id,
-              label: row.key + ' — ' + row.title,
-            }))}
-            onValueChange={(value) => {
-              history.close();
-              setSelected(value);
-            }}
-            disabled={busy}
-          />
+          {props.renderActivities ? (
+            props.renderActivities({
+              activities: snapshot.activities,
+              disabled: busy,
+              selected,
+              onSelect: selectActivity,
+            })
+          ) : (
+            <>
+              <label htmlFor={selectId}>{copy('select')}</label>
+              <Select
+                id={selectId}
+                value={selected}
+                options={snapshot.activities.map((row) => ({
+                  value: row.task.id,
+                  label: row.key + ' — ' + row.title,
+                }))}
+                onValueChange={selectActivity}
+                disabled={busy}
+              />
+            </>
+          )}
           {activity && (
             <div className="applicability-activity">
               <h5>

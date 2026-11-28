@@ -2,6 +2,10 @@ import { withCompanyGrants } from './access/company-grants.test-fixture';
 import { changeValue } from './test/select-option';
 import { appInterfaces, renderInInterface } from './test/app-interface';
 import {
+  openClientDossierInInterface,
+  showDossierView,
+} from './test/client-interface';
+import {
   act,
   fireEvent,
   screen,
@@ -13,6 +17,7 @@ import { App } from './App';
 import { deterministicBrowserIdentity } from './access-composition';
 import type { ActorContext } from './access-types';
 import { documentGrants } from './documents/document-grants.test-fixture';
+import { clarteScreenName } from './test/clarte-screen-name';
 
 const companyA = { id: 'company-a', displayName: 'Company A' };
 const companyB = { id: 'company-b', displayName: 'Company B' };
@@ -260,7 +265,7 @@ function navigateTo(label: string) {
   // Clarté groups sections under entries; its jump list reaches any of them.
   fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
   const field = screen.getByRole('combobox', { name: 'Screen name' });
-  fireEvent.change(field, { target: { value: label } });
+  fireEvent.change(field, { target: { value: clarteScreenName(label) } });
   fireEvent.keyDown(field, { key: 'Enter' });
 }
 /**
@@ -299,8 +304,8 @@ async function grantDirectorClientAccess() {
       within(panel).getByRole('button', { name: companyA.displayName }),
     );
     fireEvent.click(
-      within(panel).getByRole('button', {
-        name: 'Grant access — Company Director Client Access',
+      within(panel).getByRole('switch', {
+        name: 'Company Director Client Access',
       }),
     );
   }
@@ -328,11 +333,7 @@ async function openLoadedDocuments() {
 }
 async function openDossier(displayName: string) {
   navigateTo('Clients');
-  const heading = await screen.findByRole('heading', { name: displayName });
-  const row = heading.closest('li');
-  if (!row) throw new Error(`Expected a directory row for ${displayName}`);
-  fireEvent.click(within(row).getByRole('button', { name: 'Open dossier' }));
-  return screen.findByRole('region', { name: displayName });
+  return openClientDossierInInterface(shown, displayName);
 }
 /** Requests the dossier through App's shared intent, not the directory. */
 async function requestDossierFromDocument() {
@@ -376,6 +377,7 @@ async function openClientDocuments(dossier: HTMLElement) {
   await waitFor(() => expect(documentsRegion()).toBeVisible());
 }
 async function uniteFirstIntoSecond(dossier: HTMLElement) {
+  await showDossierView(shown, 'History');
   fireEvent.click(
     within(dossier.parentElement ?? dossier).getByRole('button', {
       name: 'Review existing duplicates',
@@ -489,6 +491,7 @@ describe.each(appInterfaces)(
 
       const dossier = await openDossier(secondClient.displayName);
       const panel = dossier.parentElement ?? dossier;
+      await showDossierView(appInterface, 'History');
       fireEvent.click(
         within(panel).getByRole('button', { name: 'Union history' }),
       );
@@ -556,6 +559,7 @@ describe.each(appInterfaces)(
       const documentReadsBefore = transport.documentReads;
 
       navigateTo('Clients');
+      await showDossierView(appInterface, 'History');
       fireEvent.click(
         within(dossier.parentElement ?? dossier).getByRole('button', {
           name: 'Union history',

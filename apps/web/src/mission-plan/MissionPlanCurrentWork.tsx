@@ -6,6 +6,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type ComponentProps,
 } from 'react';
 import { runLatestAuthenticatedRequest } from '../api/latest-authenticated-request';
 import { grantOf } from '../access/company-grants';
@@ -27,6 +28,7 @@ type Props = MissionPlanProps & {
   projectId: string;
   clientAccountId: string;
   onOpenTask: (id: string) => void;
+  renderTaskStatus?: ComponentProps<typeof CurrentWorkView>['renderTaskStatus'];
 };
 function resultAuthority(actor: Props['actor']) {
   const c = actor.activeCompany;
@@ -219,6 +221,7 @@ function CurrentWorkOwner({
             page={page}
             onPage={setPage}
             focusTask={focusTask}
+            renderTaskStatus={props.renderTaskStatus}
             onOpenTask={(id) => {
               setReturnTask(id);
               callbacks.current.onOpenTask(id);

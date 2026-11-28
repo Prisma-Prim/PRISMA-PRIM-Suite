@@ -20,10 +20,14 @@ import {
 type Api = ReturnType<typeof createClarteImprovementApi>;
 const nativeScroll = Element.prototype.scrollIntoView;
 
-/** Serves the fictional API; a held path never answers, to show loading. */
+/**
+ * Serves the fictional API; a held path never answers, to show loading, and
+ * a failing read answers 500 while `failing` says so.
+ */
 function serve(
   options: ClarteImprovementApiOptions = {},
   held: (path: string) => boolean = () => false,
+  failing: (method: string, path: string) => boolean = () => false,
 ) {
   const api = createClarteImprovementApi(options);
   const bodies: unknown[] = [];
@@ -32,6 +36,8 @@ function serve(
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = new URL(input.toString(), window.location.origin);
       if (held(url.pathname)) return new Promise<Response>(() => undefined);
+      if (failing(init?.method ?? 'GET', url.pathname))
+        return Response.json({}, { status: 500 });
       const body: unknown =
         typeof init?.body === 'string' ? JSON.parse(init.body) : undefined;
       if (body !== undefined) bodies.push(body);
@@ -230,6 +236,31 @@ describe('Clarté Improvement › Ideas', () => {
         reconsiderationDate: '2027-04-01',
       },
     ]);
+  });
+
+  it('keeps a confirmed decision visible when the Idea fails to reload', async () => {
+    let decided = false;
+    const { bodies } = serve({}, undefined, (method, path) => {
+      if (method === 'POST') decided = true;
+      return (
+        decided &&
+        method === 'GET' &&
+        path === `/api/ideas/${seededIdeas.glossary.id}`
+      );
+    });
+    openImprovement('#ideas');
+    const panel = await openIdea(/^Shared glossary for audit reports$/u);
+    fireEvent.change(await within(panel).findByLabelText('Reason'), {
+      target: { value: 'Wait for the 2027 report template' },
+    });
+    fireEvent.click(
+      within(panel).getByRole('button', { name: 'Record disposition' }),
+    );
+    expect(await within(panel).findByText(/This read failed/u)).toBeVisible();
+    expect(
+      within(panel).getByText(/Saved. The confirmed result/u),
+    ).toBeVisible();
+    expect(bodies).toHaveLength(1);
   });
 
   it('EX-250: rejects an Idea with a reason and keeps the earlier decisions in its history', async () => {

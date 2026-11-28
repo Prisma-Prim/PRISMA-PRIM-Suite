@@ -17,7 +17,7 @@ import { holds } from '../../access/company-grants';
 import { useInterfaceLocale } from '../../localization/interface-locale';
 import { MissionPlanProjectCreator } from '../../mission-plan/MissionPlanProject';
 import { missionPlanAuthority } from '../../mission-plan/mission-plan-authority';
-import { ProjectTasks } from '../../project/ProjectTasks';
+import { ClarteMissionTasks } from './ClarteMissionTasks';
 import {
   ProjectTemplateSelector,
   canInstantiateProjectTemplate,
@@ -70,11 +70,15 @@ function readsTemplatePlan(actor: ProjectWorkspaceProps['actor']) {
  */
 export function ClarteMissions({
   configuration,
+  analysisWriteHeld,
+  onAnalysisWriteHold,
   ...props
 }: ProjectWorkspaceProps &
   Readonly<{
     /** Template and Mission Plan configuration, shown under the list. */
     configuration?: ReactNode;
+    analysisWriteHeld?: boolean;
+    onAnalysisWriteHold?: (held: boolean) => void;
   }>) {
   const { actor, identity, onActivityRecorded } = props;
   const clientIdentityRevision = props.clientIdentityRevision ?? 0;
@@ -109,6 +113,8 @@ export function ClarteMissions({
         onActivityRecorded,
         onOpenDocument: props.onOpenDocument,
         onOpenContract: props.onOpenContract,
+        onAnalysisWriteHold,
+        openDossierAnalysis: () => session.setDetailPanel('dossier-analysis'),
         onActorRevalidated: props.onActorRevalidated,
         onCompanyContextRejected: props.onCompanyContextRejected,
         onWorkspaceAccessRejected: props.onWorkspaceAccessRejected,
@@ -187,6 +193,7 @@ export function ClarteMissions({
         <ClarteMissionSpace
           key={selected.project.id}
           hidden={listOver}
+          analysisWriteHeld={analysisWriteHeld}
           props={props}
           session={session}
           selected={selected}
@@ -203,14 +210,18 @@ export function ClarteMissions({
       <div
         className="clarte-mission-panel"
         id="project-tasks-panel"
-        role="tabpanel"
-        aria-labelledby="project-tasks-tab"
-        hidden={!selected || listOver || shown !== 'tasks'}
+        role={shown === 'tasks' ? 'tabpanel' : undefined}
+        aria-labelledby={shown === 'tasks' ? 'project-tasks-tab' : undefined}
+        hidden={
+          !selected || listOver || (shown !== 'tasks' && shown !== 'work')
+        }
         tabIndex={-1}
       >
-        <ProjectTasks
+        <ClarteMissionTasks
           actor={actor}
           identity={identity}
+          project={selected?.project}
+          visible={!listOver && (shown === 'tasks' || shown === 'work')}
           clientIdentityRevision={clientIdentityRevision}
           projectId={selected?.project.id ?? null}
           projectStatus={selected?.project.status ?? null}

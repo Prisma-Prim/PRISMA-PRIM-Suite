@@ -431,7 +431,7 @@ function openedTask(task: { dueDate: string }) {
       within(tasks).getByRole('heading', { name: taskTitle }),
     ).toBeVisible();
     const dueDate = tasks.querySelector(
-      `.task-facts time[datetime="${task.dueDate}"]`,
+      `.task-facts time[datetime="${task.dueDate}"], .clarte-task-panel-facts time[datetime="${task.dueDate}"]`,
     );
     expect(dueDate).toBeVisible();
     expect(dueDate?.textContent).toBe(dueDateLabel);
@@ -725,6 +725,12 @@ describe.each(appInterfaces)('in the %s interface', (appInterface) => {
         ),
       );
       await openedTask(atelierTask);
+      // Clarté opens a Task chosen from the list in its side panel, where the
+      // edit form is shown on request.
+      if (appInterface === 'clarte')
+        fireEvent.click(
+          within(visibleTasks()).getByRole('button', { name: 'Edit the Task' }),
+        );
       changeValue(taskTitleField(), taskDraft);
 
       navigateTo(taskCopy.myTasks.title);

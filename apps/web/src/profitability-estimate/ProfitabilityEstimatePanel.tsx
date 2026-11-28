@@ -36,6 +36,13 @@ type Props = {
   identity: BrowserIdentity;
   opportunityId: string;
   requestedVersionId?: string;
+  /** Lays the decision out beside the exact version it decides. */
+  besideVersion?: boolean;
+  /** Opens the latest version once the history is read. */
+  openLatest?: boolean;
+  /** After a confirmed version or decision. */
+  onChanged?: () => void;
+  onProtectedWorkChange?: (protectedWork: boolean) => void;
   onProtectedAccessRejected?: () => void;
   onCompanyContextRejected: (companyContextId: string) => void;
   onActorRevalidated?: (actor: ActorContext) => Promise<void> | void;
@@ -83,6 +90,10 @@ function ProfitabilityEstimateOwner({
   identity,
   opportunityId,
   requestedVersionId,
+  besideVersion = false,
+  openLatest = false,
+  onChanged,
+  onProtectedWorkChange,
   onProtectedAccessRejected,
   company,
   authority,
@@ -145,6 +156,13 @@ function ProfitabilityEstimateOwner({
   const busy = reading || mutation.kind === 'sending';
   const locked =
     busy || mutation.kind === 'uncertain' || mutation.kind === 'stale';
+  const decisionProtected =
+    (mutation.kind === 'sending' || mutation.kind === 'uncertain') &&
+    mutation.command.kind === 'decision';
+  useLayoutEffect(() => {
+    onProtectedWorkChange?.(decisionProtected);
+    return () => onProtectedWorkChange?.(false);
+  }, [decisionProtected, onProtectedWorkChange]);
 
   const request = useCallback(
     async (
@@ -246,7 +264,7 @@ function ProfitabilityEstimateOwner({
         if (version.id !== requestedVersionId)
           throw new Error('Unexpected exact profitability Version.');
         setSelected(version);
-      }
+      } else if (openLatest) setSelected(history.items[0]);
       setView({ kind: 'ready', history });
     } catch {
       if (!controller.signal.aborted) setView({ kind: 'error' });
@@ -261,6 +279,7 @@ function ProfitabilityEstimateOwner({
     company.id,
     opportunityId,
     requestedVersionId,
+    openLatest,
     reject,
     request,
   ]);
@@ -418,6 +437,7 @@ function ProfitabilityEstimateOwner({
       setSelected(version);
       if (command.kind === 'submit') setCorrection(version);
       setMutation({ kind: command.kind === 'submit' ? 'saved' : 'decided' });
+      onChanged?.();
     } catch {
       if (current() && (!controller.signal.aborted || timedOut))
         setMutation({ kind: 'uncertain', command });
@@ -455,6 +475,21 @@ function ProfitabilityEstimateOwner({
       key: crypto.randomUUID(),
     });
   }
+  const versionDetail = selected ? (
+    <ProfitabilityVersionDetail
+      version={selected}
+      besideVersion={besideVersion}
+      disabled={locked}
+      mayDecide={authority.decide}
+      mayCreate={authority.create && !requestedVersionId}
+      onDecide={(code) => decide(selected, code)}
+      onCorrection={() => {
+        setCorrection(selected);
+        setEditorGeneration((current) => current + 1);
+        setMutation({ kind: 'idle' });
+      }}
+    />
+  ) : null;
   return (
     <section
       className="profitability-estimate"
@@ -504,6 +539,8 @@ function ProfitabilityEstimateOwner({
           <p>
             {copy('latest')}: {view.history.latestVersionNumber ?? '—'}
           </p>
+          {/* Beside its decision, the version to decide comes first. */}
+          {besideVersion ? versionDetail : null}
         </>
       ) : null}
       {authority.create && !requestedVersionId && view.kind !== 'denied' ? (
@@ -580,20 +617,7 @@ function ProfitabilityEstimateOwner({
               ) : null}
             </>
           ) : null}
-          {selected ? (
-            <ProfitabilityVersionDetail
-              version={selected}
-              disabled={locked}
-              mayDecide={authority.decide}
-              mayCreate={authority.create && !requestedVersionId}
-              onDecide={(code) => decide(selected, code)}
-              onCorrection={() => {
-                setCorrection(selected);
-                setEditorGeneration((current) => current + 1);
-                setMutation({ kind: 'idle' });
-              }}
-            />
-          ) : null}
+          {besideVersion ? null : versionDetail}
         </>
       ) : null}
     </section>

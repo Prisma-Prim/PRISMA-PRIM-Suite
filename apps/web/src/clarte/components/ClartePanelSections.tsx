@@ -4,6 +4,9 @@ type PanelSection<Id extends string> = Readonly<{
   id: Id;
   label: string;
   target: RefObject<HTMLElement | null>;
+  disabled?: boolean;
+  /** Runs before the scroll, for a section that changes what its target shows. */
+  onSelect?: () => void;
 }>;
 
 /** Section shortcuts leave the screen URL and the panel's contents in place. */
@@ -24,13 +27,20 @@ export function ClartePanelSections<Id extends string>({
         <button
           key={section.id}
           type="button"
+          disabled={section.disabled}
           aria-current={section.id === active ? 'location' : undefined}
           onClick={() => {
-            const target = section.target.current;
-            if (!target) return;
+            const reveal = () => {
+              const target = section.target.current;
+              if (!target) return;
+              target.scrollIntoView?.({ block: 'start' });
+              target.focus({ preventScroll: true });
+            };
             (selection?.select ?? setSelected)(section.id);
-            target.scrollIntoView?.({ block: 'start' });
-            target.focus({ preventScroll: true });
+            if (section.onSelect) {
+              section.onSelect();
+              requestAnimationFrame(reveal);
+            } else reveal();
           }}
         >
           {section.label}

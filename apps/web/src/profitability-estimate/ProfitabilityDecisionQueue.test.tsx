@@ -100,6 +100,71 @@ function tree(
     </InterfaceLocaleProvider>
   );
 }
+
+it('holds Back to pending estimates until the exact decision retry settles', async () => {
+  const version = syntheticVersion();
+  let loseReply: () => void = () => {
+    throw new Error('Decision request has not started');
+  };
+  const firstReply = new Promise<Response>((resolve) => {
+    loseReply = () => resolve(new Response(null, { status: 503 }));
+  });
+  let decisionAttempts = 0;
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (path: string, init: RequestInit) => {
+      if (
+        path.endsWith('/versions/version-1/decision') &&
+        init.method === 'POST'
+      ) {
+        decisionAttempts += 1;
+        if (decisionAttempts === 1) return firstReply;
+        return Response.json({
+          ...version,
+          decision: {
+            id: 'decision-1',
+            code: 'APPROVE',
+            decidedByWorkspaceMembershipId: director.workspaceMembershipId,
+            decidedAt: '2026-10-01T09:00:00.000Z',
+          },
+        });
+      }
+      if (path.endsWith('/profitability-estimate-decision-queue'))
+        return Response.json({ items: decisionAttempts > 0 ? [] : [item] });
+      if (path.endsWith('/versions/version-1')) return Response.json(version);
+      return Response.json({ items: [version], latestVersionNumber: 1 });
+    }),
+  );
+  window.localStorage.setItem('prisma-prim.interface-locale', 'en');
+  render(tree());
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Review version 1' }),
+  );
+  const back = screen.getByRole('button', {
+    name: 'Back to pending estimates',
+  });
+  expect(back).toBeEnabled();
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Approve this version' }),
+  );
+  await waitFor(() => expect(decisionAttempts).toBe(1));
+  expect(back).toBeDisabled();
+
+  loseReply();
+  const retry = await screen.findByRole('button', {
+    name: 'Retry exact command',
+  });
+  expect(back).toBeDisabled();
+  fireEvent.click(back);
+  expect(retry).toBeVisible();
+  fireEvent.click(retry);
+
+  await screen.findByText('Director decision recorded for this exact version.');
+  expect(back).toBeEnabled();
+  fireEvent.click(back);
+  await screen.findByText('No estimate versions awaiting your decision.');
+});
+
 it('never reads for Contributor-only or unknown Director captures', async () => {
   const fetch = vi.fn();
   vi.stubGlobal('fetch', fetch);
