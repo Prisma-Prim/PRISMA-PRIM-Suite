@@ -76,6 +76,7 @@ function QueueOwner({
   const [view, setView] = useState<View>({ kind: 'loading' });
   const [cursors, setCursors] = useState<(string | undefined)[]>([undefined]);
   const [selected, setSelected] = useState<DecisionQueueItem>();
+  const [protectedWork, setProtectedWork] = useState(false);
   const reads = useScopedOperationGroup('queue-page');
   const heading = useRef<HTMLHeadingElement>(null);
   const callbacks = useRef(props);
@@ -172,6 +173,7 @@ function QueueOwner({
           {...props}
           opportunityId={item.opportunityId}
           requestedVersionId={item.versionId}
+          onProtectedWorkChange={controls.reportProtectedWork}
           onProtectedAccessRejected={() => {
             retire();
             controls.close();
@@ -191,7 +193,11 @@ function QueueOwner({
       <p>{copy.introduction}</p>
       {selected ? (
         <>
-          <button type="button" onClick={() => void load(cursor, true)}>
+          <button
+            type="button"
+            disabled={protectedWork}
+            onClick={() => void load(cursor, true)}
+          >
             {copy.back}
           </button>
           <p>
@@ -202,6 +208,7 @@ function QueueOwner({
             {...props}
             opportunityId={selected.opportunityId}
             requestedVersionId={selected.versionId}
+            onProtectedWorkChange={setProtectedWork}
             onProtectedAccessRejected={retire}
           />
         </>

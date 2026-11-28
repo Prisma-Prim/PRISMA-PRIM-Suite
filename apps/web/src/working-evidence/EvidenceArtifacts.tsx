@@ -14,6 +14,7 @@ export function EvidenceArtifacts(
     identity: BrowserIdentity;
     revision: EvidenceRevision;
     sourceAuthority: string | null;
+    onNavigateToSource?: () => void;
   },
 ) {
   const copy = useWorkingEvidenceCopy(),
@@ -145,8 +146,10 @@ export function EvidenceArtifacts(
                   /^#working-evidence\/[0-9a-f-]{36}\/[0-9a-f-]{36}\/[0-9a-f-]{36}$/u.test(
                     destination.hash,
                   )
-                )
+                ) {
+                  props.onNavigateToSource?.();
                   window.location.hash = destination.hash;
+                }
               });
           }}
         />

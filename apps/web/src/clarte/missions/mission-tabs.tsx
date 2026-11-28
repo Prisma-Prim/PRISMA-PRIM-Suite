@@ -8,14 +8,9 @@ import { ProjectContracts } from '../../contract/ProjectContracts';
 import { holdsContractRead } from '../../contract/contract-grants';
 import { DossierAnalysisWorkspace } from '../../dossier-analysis/DossierAnalysisWorkspace';
 import { dossierAnalysisAuthority } from '../../dossier-analysis/analysis-access';
-import { MissionPlanCurrentWork } from '../../mission-plan/MissionPlanCurrentWork';
 import { missionPlanAuthority } from '../../mission-plan/mission-plan-authority';
-import { MissionApplicability } from '../../project/MissionApplicability';
-import { MissionReadiness } from '../../project/MissionReadiness';
-import { MissionResultReview } from '../../project/MissionResultReview';
 import { ProjectDocuments } from '../../project/ProjectDocuments';
 import { ProjectPdfBundle } from '../../project/ProjectPdfBundle';
-import { ProjectStage } from '../../project/ProjectStage';
 import type { CopiedTemplatePlanRead } from '../../project/ProjectTemplate';
 import type { ProjectView } from '../../project/project-directory';
 import {
@@ -23,10 +18,13 @@ import {
   type CopiedPilotTemplatePlan,
 } from '../../project/project-template-response';
 import type { ProjectDetailPanel } from '../../project/use-project-workspace';
-import { WorkingEvidenceWorkspace } from '../../working-evidence/WorkingEvidenceWorkspace';
 import { workingEvidenceAuthority } from '../../working-evidence/working-evidence-access';
 import { ClarteEmptyState } from '../components/ClarteState';
 import { ClarteMissionPlan } from './ClarteMissionPlan';
+import { ClarteApplicability } from './ClarteApplicability';
+import { ClarteMissionEvidence } from './ClarteMissionEvidence';
+import { ClarteMissionReview } from './ClarteMissionReview';
+import { ClarteCurrentWork } from './ClarteCurrentWork';
 import { useClarteMissionsCopy } from './clarte-missions.copy';
 
 /** What every view of the opened Project receives from the mission space. */
@@ -103,7 +101,7 @@ export const missionTabs = [
       const plan = pilotPlanOf(context.templatePlan);
       return (
         plan && (
-          <MissionApplicability
+          <ClarteApplicability
             actor={context.actor}
             identity={context.identity}
             projectId={context.project.id}
@@ -123,7 +121,12 @@ export const missionTabs = [
     available: (context) =>
       context.templatePlan !== undefined ||
       missionPlanAuthority(context.actor, 'copy') !== null,
-    render: (context) => <CurrentWork {...context} />,
+    render: (context) => (
+      <ClarteCurrentWork
+        {...context}
+        pilotPlan={pilotPlanOf(context.templatePlan)}
+      />
+    ),
   },
   { id: 'tasks', mount: 'screen', available: () => true },
   {
@@ -155,7 +158,7 @@ export const missionTabs = [
     mount: 'hidden',
     available: (context) => Boolean(workingEvidenceAuthority(context.actor)),
     render: (context) => (
-      <WorkingEvidenceWorkspace
+      <ClarteMissionEvidence
         actor={context.actor}
         identity={context.identity}
         projectId={context.project.id}
@@ -173,7 +176,7 @@ export const missionTabs = [
       const plan = pilotPlanOf(context.templatePlan);
       return (
         plan && (
-          <MissionResultReview
+          <ClarteMissionReview
             actor={context.actor}
             identity={context.identity}
             projectId={context.project.id}
@@ -198,6 +201,24 @@ export const missionTabs = [
           dossierAnalysisAuthority(context.actor)
             ? context.openDossierAnalysis
             : undefined
+        }
+        projectSources={
+          <>
+            <ProjectDocuments
+              actor={context.actor}
+              identity={context.identity}
+              projectId={context.project.id}
+              projectStatus={context.project.status}
+              browseOnly
+              onOpenDocument={context.onOpenDocument}
+            />
+            <ProjectPdfBundle
+              actor={context.actor}
+              identity={context.identity}
+              projectId={context.project.id}
+              originalClientId={context.project.clientAccountId}
+            />
+          </>
         }
         {...recovery(context)}
       />
@@ -226,48 +247,6 @@ export const missionTabs = [
     ),
   },
 ] as const satisfies readonly MissionTab[];
-
-/**
- * The current work of the opened Project through its current components:
- * Mission Plan work, pilot readiness and the copied Template stage. Each
- * shows nothing for a Project without it; the empty state then stands in.
- */
-function CurrentWork(context: MissionTabContext) {
-  const copy = useClarteMissionsCopy();
-  const plan = pilotPlanOf(context.templatePlan);
-  return (
-    <div className="clarte-mission-work">
-      <MissionPlanCurrentWork
-        actor={context.actor}
-        identity={context.identity}
-        projectId={context.project.id}
-        clientAccountId={context.project.clientAccountId}
-        onOpenTask={context.openTask}
-        {...recovery(context)}
-      />
-      {plan && (
-        <MissionReadiness
-          actor={context.actor}
-          identity={context.identity}
-          projectId={context.project.id}
-          plan={plan}
-          onOpenTask={context.openTask}
-        />
-      )}
-      {context.templatePlan !== undefined && (
-        <ProjectStage
-          actor={context.actor}
-          identity={context.identity}
-          projectId={context.project.id}
-          onActivityRecorded={context.onActivityRecorded}
-        />
-      )}
-      <div className="clarte-mission-work-empty">
-        <ClarteEmptyState title={copy.text('workEmpty')} />
-      </div>
-    </div>
-  );
-}
 
 /**
  * The Contracts linked to the opened Project, each opening its Request.

@@ -1,6 +1,6 @@
 import { useScopedOperationGroup } from '../api/use-scoped-operation';
 import { useActorObservation } from '../api/use-actor-requests';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import type { ActorContext } from '../access-types';
 import { grantOf, holds } from '../access/company-grants';
 import type { BrowserIdentity } from '../access-composition';
@@ -23,6 +23,11 @@ interface Props {
   projectId: string;
   plan: CopiedPilotTemplatePlan;
   onOpenTask?: (taskId: string) => void;
+  renderReviewForm?: (view: {
+    locked: boolean;
+    children: ReactNode;
+  }) => ReactNode;
+  renderActivities?: (children: ReactNode) => ReactNode;
 }
 type Snapshot = ReturnType<typeof readMissionReview>;
 type History = Extract<
@@ -126,6 +131,8 @@ function MissionReviewReader({
   projectId,
   plan,
   onOpenTask,
+  renderReviewForm,
+  renderActivities,
   reviewerKey,
   deniedReviewerKey,
   onAuthorizationRefused,
@@ -320,32 +327,42 @@ function MissionReviewReader({
       ) : (
         <>
           {!snapshot.mutable && <p>{copy('closed')}</p>}
-          <ol>
-            {snapshot.activities.map((row) => (
-              <li key={row.taskId}>
-                <h5>
-                  {row.key} — {row.title}
-                </h5>
-                <p>{row.activity}</p>
-                <p>{row.intendedResult}</p>
-                <p>{row.task.title}</p>
-                {row.result.current && <p>{row.result.current.declaration}</p>}
-                {row.latest ? (
-                  <ReviewJudgment
-                    judgment={row.latest}
-                    current={row.latest.current}
-                  />
-                ) : (
-                  <p>{copy('none')}</p>
-                )}
-                {onOpenTask && (
-                  <button type="button" onClick={() => onOpenTask(row.taskId)}>
-                    {copy('openTask')} — {row.key}
-                  </button>
-                )}
-              </li>
-            ))}
-          </ol>
+          {(() => {
+            const activities = (
+              <ol>
+                {snapshot.activities.map((row) => (
+                  <li key={row.taskId}>
+                    <h5>
+                      {row.key} — {row.title}
+                    </h5>
+                    <p>{row.activity}</p>
+                    <p>{row.intendedResult}</p>
+                    <p>{row.task.title}</p>
+                    {row.result.current && (
+                      <p>{row.result.current.declaration}</p>
+                    )}
+                    {row.latest ? (
+                      <ReviewJudgment
+                        judgment={row.latest}
+                        current={row.latest.current}
+                      />
+                    ) : (
+                      <p>{copy('none')}</p>
+                    )}
+                    {onOpenTask && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenTask(row.taskId)}
+                      >
+                        {copy('openTask')} — {row.key}
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ol>
+            );
+            return renderActivities ? renderActivities(activities) : activities;
+          })()}
           {canWrite && (
             <MissionResultReviewForm
               captureSession={sessions.capture}
@@ -357,6 +374,7 @@ function MissionReviewReader({
               companyId={companyId}
               onAuthorizationRefused={onAuthorizationRefused}
               onConfirmed={() => setReload((n) => n + 1)}
+              present={renderReviewForm}
             />
           )}
           <h5>{copy('history')}</h5>

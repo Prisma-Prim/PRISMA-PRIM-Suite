@@ -1,7 +1,14 @@
 import { useInterfaceLocale } from '../localization/interface-locale';
 import { EvidenceArtifacts } from './EvidenceArtifacts';
 import { EvidenceEditor } from './EvidenceEditor';
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import type { ActorContext } from '../access-types';
 import type { BrowserIdentity } from '../access-composition';
 import { createAuthenticatedApiClient } from '../api/authenticated-api-client';
@@ -30,6 +37,24 @@ export type WorkingEvidenceProps = EvidenceCallbacks & {
   projectId: string;
   projectStatus: ProjectView['status'];
   onActivityRecorded?: () => void | Promise<void>;
+  presentation?: {
+    list: (view: {
+      items: ReturnType<typeof readEvidenceCases>['items'];
+      onOpen: (caseId: string) => void;
+    }) => ReactNode;
+    editor: (view: {
+      title: string;
+      pending: boolean;
+      onCancel: () => void;
+      children: ReactNode;
+    }) => ReactNode;
+    revision: (view: {
+      title: string;
+      open: boolean;
+      onClose: () => void;
+      children: ReactNode;
+    }) => ReactNode;
+  };
 };
 type Authority = NonNullable<ReturnType<typeof workingEvidenceAuthority>>;
 export function WorkingEvidenceWorkspace(props: WorkingEvidenceProps) {
@@ -74,6 +99,7 @@ export function WorkingEvidenceWorkspace(props: WorkingEvidenceProps) {
         ])}
         {...props}
         authority={authority}
+        editorOpen={editor !== null}
         confirmation={confirmation}
         onCreate={() => {
           setEditor({ kind: 'create' });
@@ -111,6 +137,7 @@ export function WorkingEvidenceWorkspace(props: WorkingEvidenceProps) {
 function EvidenceReader(
   props: WorkingEvidenceProps & {
     authority: Authority;
+    editorOpen: boolean;
     confirmation: ReturnType<typeof readEvidenceReceipt> | null;
     onCreate: () => void;
     onCorrect: (revision: EvidenceRevision) => void;
@@ -132,6 +159,7 @@ function EvidenceReader(
   >({ items: [], nextCursor: null });
   const [current, setCurrent] = useState<EvidenceRevision | null>(null),
     [selected, setSelected] = useState<EvidenceRevision | null>(null);
+  const [showRevision, setShowRevision] = useState(false);
   const [state, setState] = useState<
     'loading' | 'ready' | 'unavailable' | 'denied'
   >('loading');
@@ -205,6 +233,7 @@ function EvidenceReader(
   }, [refresh]);
   useEffect(() => {
     if (props.confirmation) {
+      setShowRevision(true);
       void open(props.confirmation.caseId);
       setRefresh((value) => value + 1);
     }
@@ -315,6 +344,105 @@ function EvidenceReader(
     props.authority.record &&
     props.authority.source &&
     !isClosedProjectStatus(props.projectStatus);
+  function openCase(caseId: string) {
+    setShowRevision(true);
+    void open(caseId);
+  }
+  function refreshCase() {
+    setRefresh((value) => value + 1);
+    if (current) void open(current.caseId);
+  }
+  const createButton = canMutate && (
+    <button type="button" onClick={props.onCreate}>
+      {copy('create')}
+    </button>
+  );
+  const revision = selected && (
+    <article className="working-evidence-revision">
+      <h4>{selected.title}</h4>
+      <p>
+        {copy('revision')} {formatNumber(selected.revisionNumber)} ·{' '}
+        {selected.actor.displayName} ·{' '}
+        <time dateTime={selected.recordedAt}>
+          {formatDateTime(selected.recordedAt)}
+        </time>
+      </p>
+      {selected.revisionId !== current?.revisionId && (
+        <p>{copy('historical')}</p>
+      )}
+      <dl>
+        <dt>{copy('context')}</dt>
+        <dd>{selected.declaredContext ?? '—'}</dd>
+        <dt>{copy('process')}</dt>
+        <dd>{selected.process}</dd>
+        <dt>{copy('statement')}</dt>
+        <dd>{selected.statement}</dd>
+        <dt>{copy('note')}</dt>
+        <dd>{selected.observationNote ?? '—'}</dd>
+        {selected.reason && (
+          <>
+            <dt>{copy('reason')}</dt>
+            <dd>{selected.reason}</dd>
+          </>
+        )}
+      </dl>
+      <EvidenceArtifacts
+        key={JSON.stringify([selected.revisionId, props.authority.source])}
+        {...props}
+        revision={selected}
+        sourceAuthority={props.authority.source}
+        onNavigateToSource={
+          props.presentation ? () => setShowRevision(false) : undefined
+        }
+      />
+      {current && (
+        <>
+          <button type="button" onClick={() => void open(current.caseId)}>
+            {copy('current')}
+          </button>
+          <button type="button" onClick={() => void readHistory()}>
+            {copy('history')}
+          </button>
+        </>
+      )}
+      {canMutate &&
+        current &&
+        selected.revisionId === current.revisionId &&
+        current.evidence.state === 'visible' && (
+          <button
+            type="button"
+            onClick={() => {
+              props.onCorrect(current);
+            }}
+          >
+            {copy('correct')}
+          </button>
+        )}
+      <ul>
+        {history.items.map((item) => (
+          <li key={item.revisionId}>
+            <button
+              type="button"
+              onClick={() =>
+                current && void open(current.caseId, item.revisionId)
+              }
+            >
+              {copy('revision')} {item.revisionNumber} ·{' '}
+              {item.actor.displayName}
+            </button>
+          </li>
+        ))}
+      </ul>
+      {history.nextCursor && (
+        <button
+          type="button"
+          onClick={() => void readHistory(history.nextCursor)}
+        >
+          {copy('next')}
+        </button>
+      )}
+    </article>
+  );
   return (
     <div aria-labelledby={`${id}-title`}>
       <h3 id={`${id}-title`}>{copy('title')}</h3>
@@ -323,123 +451,46 @@ function EvidenceReader(
       {state === 'loading' && <p role="status">{copy('loading')}</p>}
       {state === 'unavailable' && <p role="alert">{copy('unavailable')}</p>}
       {state === 'denied' && <p role="alert">{copy('denied')}</p>}
-      <button
-        type="button"
-        onClick={() => {
-          setRefresh((value) => value + 1);
-          if (current) void open(current.caseId);
-        }}
-      >
+      <button type="button" onClick={refreshCase}>
         {copy('refresh')}
       </button>
+      {props.presentation && state !== 'denied' && createButton}
       {page.items.length === 0 && state === 'ready' && <p>{copy('empty')}</p>}
-      <ul>
-        {page.items.map((item) => (
-          <li key={item.caseId}>
-            <button type="button" onClick={() => void open(item.caseId)}>
-              {item.title}
-            </button>
-          </li>
-        ))}
-      </ul>
+      {props.presentation ? (
+        props.presentation.list({ items: page.items, onOpen: openCase })
+      ) : (
+        <ul>
+          {page.items.map((item) => (
+            <li key={item.caseId}>
+              <button type="button" onClick={() => void open(item.caseId)}>
+                {item.title}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
       {page.nextCursor && (
         <button type="button" onClick={() => void list(page.nextCursor)}>
           {copy('next')}
         </button>
       )}
-      {canMutate && (
-        <button
-          type="button"
-          onClick={() => {
-            props.onCreate();
-          }}
-        >
-          {copy('create')}
-        </button>
-      )}
-      {selected && (
-        <article className="working-evidence-revision">
-          <h4>{selected.title}</h4>
-          <p>
-            {copy('revision')} {formatNumber(selected.revisionNumber)} ·{' '}
-            {selected.actor.displayName} ·{' '}
-            <time dateTime={selected.recordedAt}>
-              {formatDateTime(selected.recordedAt)}
-            </time>
-          </p>
-          {selected.revisionId !== current?.revisionId && (
-            <p>{copy('historical')}</p>
-          )}
-          <dl>
-            <dt>{copy('context')}</dt>
-            <dd>{selected.declaredContext ?? '—'}</dd>
-            <dt>{copy('process')}</dt>
-            <dd>{selected.process}</dd>
-            <dt>{copy('statement')}</dt>
-            <dd>{selected.statement}</dd>
-            <dt>{copy('note')}</dt>
-            <dd>{selected.observationNote ?? '—'}</dd>
-            {selected.reason && (
+      {!props.presentation && createButton}
+      {props.presentation
+        ? props.presentation.revision({
+            title: selected?.title ?? copy('title'),
+            open: showRevision && !props.editorOpen && state !== 'denied',
+            onClose: () => setShowRevision(false),
+            children: (
               <>
-                <dt>{copy('reason')}</dt>
-                <dd>{selected.reason}</dd>
+                {state === 'loading' && <p role="status">{copy('loading')}</p>}
+                {state === 'unavailable' && (
+                  <p role="alert">{copy('unavailable')}</p>
+                )}
+                {revision}
               </>
-            )}
-          </dl>
-          <EvidenceArtifacts
-            key={JSON.stringify([selected.revisionId, props.authority.source])}
-            {...props}
-            revision={selected}
-            sourceAuthority={props.authority.source}
-          />
-          {current && (
-            <>
-              <button type="button" onClick={() => void open(current.caseId)}>
-                {copy('current')}
-              </button>
-              <button type="button" onClick={() => void readHistory()}>
-                {copy('history')}
-              </button>
-            </>
-          )}
-          {canMutate &&
-            current &&
-            selected.revisionId === current.revisionId &&
-            current.evidence.state === 'visible' && (
-              <button
-                type="button"
-                onClick={() => {
-                  props.onCorrect(current);
-                }}
-              >
-                {copy('correct')}
-              </button>
-            )}
-          <ul>
-            {history.items.map((item) => (
-              <li key={item.revisionId}>
-                <button
-                  type="button"
-                  onClick={() =>
-                    current && void open(current.caseId, item.revisionId)
-                  }
-                >
-                  {copy('revision')} {item.revisionNumber} ·{' '}
-                  {item.actor.displayName}
-                </button>
-              </li>
-            ))}
-          </ul>
-          {history.nextCursor && (
-            <button
-              type="button"
-              onClick={() => void readHistory(history.nextCursor)}
-            >
-              {copy('next')}
-            </button>
-          )}
-        </article>
-      )}
+            ),
+          })
+        : revision}
     </div>
   );
 }

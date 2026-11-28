@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "runId": "9365ae03-c6be-4bc4-9c83-0fcb9ee33156:a62498cd1bafd232e",
+  "date": "2026-11-28",
+  "runType": "pull-request-proof",
+  "issue": 1577,
+  "pullRequest": 1592,
+  "harness": "claude-code-local",
+  "figuresSource": "claude-code-transcript",
+  "time": {
+    "start": "2026-11-28T13:35:00.885Z",
+    "end": "2026-11-28T15:45:15.654Z",
+    "durationSeconds": 7815
+  },
+  "tokens": {
+    "input": 162,
+    "output": 20265,
+    "cacheCreation": 556277,
+    "cacheRead": 9190543
+  },
+  "models": [
+    {
+      "model": "claude-sonnet-5-5",
+      "tokens": {
+        "input": 162,
+        "output": 20265,
+        "cacheCreation": 556277,
+        "cacheRead": 9190543
+      },
+      "estimatedPriceUsd": 2.512721
+    }
+  ],
+  "price": {
+    "estimatedUsd": 2.512721,
+    "priceTable": "2026-11-11"
+  },
+  "outcome": {
+    "result": "pass",
+    "findings": {
+      "P0": 0,
+      "P1": 0,
+      "P2": 0,
+      "P3": 0
+    },
+    "notes": "Takeover review of a local Codex change; no defect found; journey not run locally (Node 24.21.0), CI shard timed out."
+  }
+}

@@ -17,6 +17,7 @@ import { render as plainRender } from '@testing-library/react';
 import { InterfacePreferenceProvider } from './clarte/InterfacePreferenceProvider';
 import { interfacePreferenceStorageKey } from './clarte/interface-preference';
 import { InterfaceLocaleProvider } from './localization/interface-locale';
+import { syntheticVersion } from './profitability-estimate/profitability.fixture';
 import { renderInInterface } from './test/app-interface';
 import {
   fireEvent,
@@ -122,6 +123,19 @@ describe('Clarté Today', () => {
     await within(block).findByRole('heading', {
       name: 'Contracts awaiting an internal decision',
     });
+    for (const [action, title] of [
+      [
+        'Decide on the Profitability Estimate',
+        todayDecisions.profitability.opportunityTitle,
+      ],
+      ['Decide on the Offer', todayDecisions.offer.opportunityTitle],
+      ['Decide on the Contract', todayDecisions.contract.opportunityTitle],
+    ] as const) {
+      const heading = await within(block).findByRole('heading', {
+        name: action,
+      });
+      expect(heading.nextElementSibling).toHaveTextContent(title);
+    }
     expect(
       within(block).getByRole('button', { name: 'Review version 2' }),
     ).toBeVisible();
@@ -153,6 +167,123 @@ describe('Clarté Today', () => {
     // Closing reads the queue again from the start, as the queue's Back does.
     await waitFor(() => expect(queueReads()).toBe(before + 1));
     expect(api.unhandled).toEqual(new Set());
+  });
+
+  it('holds the Profitability review and navigation until the exact decision retry settles', async () => {
+    serve();
+    const item = todayDecisions.profitability;
+    const version = {
+      ...syntheticVersion(item.versionNumber),
+      id: item.versionId,
+      estimateId: item.estimateId,
+      workspaceId: item.workspaceId,
+      companyId: item.companyId,
+      opportunityId: item.opportunityId,
+      clientRequestId: item.clientRequestId,
+    };
+    const basePath = `/api/opportunities/${item.opportunityId}/profitability-estimates`;
+    const versionPath = `${basePath}/versions/${item.versionId}`;
+    let loseReply: () => void = () => {
+      throw new Error('Decision request has not started');
+    };
+    const firstReply = new Promise<Response>((resolve) => {
+      loseReply = () => resolve(new Response(null, { status: 503 }));
+    });
+    const attempts: {
+      key: string | null;
+      body: BodyInit | null | undefined;
+    }[] = [];
+    const fetch = vi.mocked(globalThis.fetch);
+    const answer = fetch.getMockImplementation();
+    fetch.mockImplementation(async (input, init) => {
+      const path = new URL(input.toString(), window.location.origin).pathname;
+      if (path === basePath)
+        return Response.json({
+          items: [version],
+          latestVersionNumber: item.versionNumber,
+        });
+      if (path === versionPath) return Response.json(version);
+      if (path === `${versionPath}/decision` && init?.method === 'POST') {
+        attempts.push({
+          key: new Headers(init.headers).get('idempotency-key'),
+          body: init.body,
+        });
+        if (attempts.length === 1) return firstReply;
+        return Response.json({
+          ...version,
+          decision: {
+            id: 'decision-2',
+            code: 'APPROVE',
+            decidedByWorkspaceMembershipId: todayActor().workspaceMembershipId,
+            decidedAt: '2026-11-28T09:00:00.000Z',
+          },
+        });
+      }
+      if (!answer) throw new Error('Missing fixture');
+      return answer(input, init);
+    });
+
+    openToday();
+    fireEvent.click(
+      await within(await decisions()).findByRole('button', {
+        name: 'Review version 2',
+      }),
+    );
+    const review = await screen.findByRole('dialog', {
+      name: item.opportunityTitle,
+    });
+    const close = within(review).getByRole('button', { name: 'Close' });
+    const clients = within(
+      screen.getByRole('navigation', { name: 'Primary navigation' }),
+    ).getByRole('link', { name: 'Clients' });
+
+    function expectReviewHeld() {
+      expect(close).toBeDisabled();
+      fireEvent.click(close);
+      fireEvent.keyDown(review, { key: 'Escape' });
+      const backdrop = review.parentElement;
+      if (!backdrop) throw new Error('Missing review backdrop');
+      fireEvent.pointerDown(backdrop);
+      fireEvent.click(clients);
+      expect(window.location.hash).toBe('');
+      window.history.pushState(null, '', '/#clients');
+      fireEvent(window, new PopStateEvent('popstate'));
+      expect(window.location.hash).toBe('');
+      expect(review).toBeVisible();
+    }
+
+    expect(close).toBeEnabled();
+    fireEvent.click(
+      await within(review).findByRole('button', {
+        name: 'Approve this version',
+      }),
+    );
+    await waitFor(() => expect(attempts).toHaveLength(1));
+    expectReviewHeld();
+
+    loseReply();
+    const retry = await within(review).findByRole('button', {
+      name: 'Retry exact command',
+    });
+    expectReviewHeld();
+    fireEvent.click(retry);
+    await within(review).findByText(
+      'Director decision recorded for this exact version.',
+    );
+    expect(attempts).toHaveLength(2);
+    expect(attempts[0]).toEqual({
+      key: expect.stringMatching(/\S/u),
+      body: JSON.stringify({
+        expectedVersionNumber: 2,
+        expectedDecision: null,
+        code: 'APPROVE',
+      }),
+    });
+    expect(attempts[1]).toEqual(attempts[0]);
+    expect(close).toBeEnabled();
+    fireEvent.click(clients);
+    await screen.findByRole('heading', { level: 1, name: 'Clients' });
+    expect(review).not.toBeInTheDocument();
   });
 
   it('shows each authorized queue with its own empty state', async () => {
@@ -254,14 +385,21 @@ describe('Clarté Today', () => {
         name: `Open ${todayDecisions.offer.opportunityTitle}`,
       }),
     );
-    const review = await screen.findByRole('dialog', {
+    const review = await within(work).findByRole('region', {
       name: todayDecisions.offer.opportunityTitle,
     });
+    expect(within(review).getByRole('heading', { level: 3 })).toHaveFocus();
+    expect(
+      within(work).getByRole('navigation', { name: 'Items in order' }),
+    ).toBeVisible();
     fireEvent.keyDown(review, { key: 'Escape' });
-    await waitFor(() =>
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
-    );
+    expect(review).not.toBeInTheDocument();
     expect(await within(work).findByText('Item 2 of 8')).toBeVisible();
+    expect(
+      within(work).getByRole('button', {
+        name: `Open ${todayDecisions.offer.opportunityTitle}`,
+      }),
+    ).toHaveFocus();
     fireEvent.click(
       within(work).getByRole('button', { name: 'Back to Today' }),
     );
@@ -276,6 +414,9 @@ describe('Clarté Today', () => {
     const { api } = serve();
     openToday();
     const summary = await screen.findByRole('region', { name: home.title });
+    expect(
+      within(summary).getByRole('button', { name: 'All Companies summaries' }),
+    ).toBeVisible();
     await within(summary).findByRole('button', {
       name: cardName('overdue_tasks', 2),
     });

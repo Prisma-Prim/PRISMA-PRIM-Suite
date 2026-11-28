@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "runId": "9365ae03-c6be-4bc4-9c83-0fcb9ee33156:a540e383a9b6555d4",
+  "date": "2026-11-28",
+  "runType": "pull-request-proof",
+  "issue": 1572,
+  "pullRequest": "not reported",
+  "harness": "claude-code-local",
+  "figuresSource": "claude-code-transcript",
+  "time": {
+    "start": "2026-11-28T18:30:26.458Z",
+    "end": "2026-11-28T18:34:43.347Z",
+    "durationSeconds": 257
+  },
+  "tokens": {
+    "input": 38,
+    "output": 6059,
+    "cacheCreation": 60331,
+    "cacheRead": 1624253
+  },
+  "models": [
+    {
+      "model": "claude-sonnet-5-5",
+      "tokens": {
+        "input": 38,
+        "output": 6059,
+        "cacheCreation": 60331,
+        "cacheRead": 1624253
+      },
+      "estimatedPriceUsd": 0.373919
+    }
+  ],
+  "price": {
+    "estimatedUsd": 0.373919,
+    "priceTable": "2026-11-11"
+  },
+  "outcome": {
+    "result": "pass",
+    "findings": {
+      "P0": 0,
+      "P1": 0,
+      "P2": 0,
+      "P3": 0
+    },
+    "notes": "Shepherd of a local Codex change: red-green check of both regression tests, targeted web tests, typecheck, lint."
+  }
+}

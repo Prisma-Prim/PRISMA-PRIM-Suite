@@ -92,9 +92,7 @@ export async function publishAccessInInterface(
     within(panel).getByRole('button', { name: change.company.displayName }),
   );
   fireEvent.click(
-    within(panel).getByRole('button', {
-      name: `${action} — ${change.bundleLabel}`,
-    }),
+    within(panel).getByRole('switch', { name: change.bundleLabel }),
   );
   await within(panel).findByText(done);
   fireEvent.click(within(panel).getByRole('button', { name: 'Close' }));
@@ -119,6 +117,19 @@ export async function openRequestInInterface(
     fireEvent.click(row);
   });
   return screen.findByRole('article', { name: request.subject });
+}
+
+/**
+ * Where an exact Offer Version opens: inside its Request detail in the
+ * current interface, on its deal page's Offer stage in Clarté (#1534).
+ */
+export function offerVersionPlace(
+  appInterface: InterfacePreference,
+  request: { originalText: string },
+) {
+  return appInterface === 'current'
+    ? screen.findByText(request.originalText)
+    : screen.findByRole('region', { name: 'Offer' });
 }
 
 /** Leaves the Request detail for the list. */

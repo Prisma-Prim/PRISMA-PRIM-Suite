@@ -1,5 +1,5 @@
-import { ChevronRight, MailPlus } from 'lucide-react';
-import { useId, useState } from 'react';
+import { ChevronRight, MailPlus, UserRound } from 'lucide-react';
+import { useId, useRef, useState } from 'react';
 import type { BrowserIdentity } from '../../access-composition';
 import type { ActorContext } from '../../access-types';
 import {
@@ -165,7 +165,6 @@ export function ClarteTeamAccess({
           ) : undefined
         }
       >
-        <p className="clarte-settings-hint">{teamCopy.rightsHint}</p>
         {members.length === 0 ? (
           <ClarteEmptyState title={copy('empty')} />
         ) : (
@@ -175,6 +174,7 @@ export function ClarteTeamAccess({
                 <tr>
                   <th scope="col">{teamCopy.personColumn}</th>
                   <th scope="col">{teamCopy.companiesColumn}</th>
+                  <th scope="col">{teamCopy.statusColumn}</th>
                   <th scope="col">
                     <span className="clarte-visually-hidden">
                       {copy('workspaceMemberLabel')}
@@ -225,6 +225,12 @@ export function ClarteTeamAccess({
                           companies.join(', ')
                         )}
                       </td>
+                      <td data-label={teamCopy.statusColumn}>
+                        {/* The administration read includes only active memberships. */}
+                        <ClarteBadge tone="success">
+                          {teamCopy.activeMember}
+                        </ClarteBadge>
+                      </td>
                       <td className="clarte-member-chevron">
                         <ChevronRight aria-hidden="true" />
                       </td>
@@ -241,7 +247,7 @@ export function ClarteTeamAccess({
           {suspensionCopy.suspended}
         </p>
       )}
-      <ClarteSessionRevocations
+      <RightsHelpAndSessionRevocations
         actor={actor}
         identity={identity}
         onActivityRecorded={onActivityRecorded}
@@ -336,6 +342,7 @@ function MemberRights({
     <ClarteSidePanel
       title={member.displayName}
       description={member.email}
+      icon={<UserRound />}
       onClose={onClose}
     >
       <div className="clarte-member-rights">
@@ -490,6 +497,9 @@ function RightsSet({
 }>) {
   const copy = useCompanyAssignmentCopy();
   const teamCopy = useSettingsAccessCopy();
+  const versionId = useId();
+  const switchControl = useRef<HTMLButtonElement>(null);
+  const [pending, setPending] = useState(false);
   const label = bundleLabel(option.bundle);
   const assignment = administration.assignments.find(
     (candidate) =>
@@ -499,9 +509,17 @@ function RightsSet({
       candidate.bundle === label,
   );
   const version = assignment?.permissionSetVersion ?? null;
-  const submission =
-    access.retrySubmission(option.bundle) ?? (assignment ? 'revoke' : 'grant');
-  const action = submission === 'grant' ? copy('grant') : copy('revoke');
+  const retry = access.retrySubmission(option.bundle);
+
+  async function submit(submission: 'grant' | 'revoke') {
+    setPending(true);
+    try {
+      await access.submit(submission, option.bundle);
+    } finally {
+      setPending(false);
+    }
+  }
+
   return (
     <li>
       <div className="clarte-settings-cell-stack">
@@ -509,31 +527,51 @@ function RightsSet({
         {option.prerequisites !== undefined && (
           <small>{option.prerequisites}</small>
         )}
+        {version !== null && (
+          <small id={versionId}>
+            {formatMessage(copy('currentStateGrantedVersion'), { version })}
+          </small>
+        )}
+        {pending && <small role="status">{teamCopy.savingRights}</small>}
       </div>
-      <ClarteBadge tone={assignment ? 'success' : 'neutral'}>
-        {!assignment
-          ? copy('currentStateNotGranted')
-          : version === null
-            ? copy('currentStateGranted')
-            : formatMessage(copy('currentStateGrantedVersion'), { version })}
-      </ClarteBadge>
-      <ClarteButton
-        size="small"
-        variant={submission === 'grant' ? 'secondary' : 'quiet'}
-        disabled={busy}
-        aria-label={formatMessage(teamCopy.bundleAction, {
-          action,
-          bundle: option.label,
-        })}
-        onClick={() => void access.submit(submission, option.bundle)}
+      <button
+        ref={switchControl}
+        type="button"
+        role="switch"
+        className="clarte-rights-switch"
+        aria-label={option.label}
+        aria-checked={Boolean(assignment)}
+        aria-disabled={busy || pending || retry !== undefined}
+        aria-describedby={version === null ? undefined : versionId}
+        onClick={() => {
+          if (!busy && !pending && retry === undefined)
+            void submit(assignment ? 'revoke' : 'grant');
+        }}
       >
-        {action}
-      </ClarteButton>
+        <span aria-hidden="true" />
+      </button>
+      {retry && (
+        <ClarteButton
+          className="clarte-rights-retry"
+          size="small"
+          disabled={busy || pending}
+          aria-label={formatMessage(teamCopy.retryBundleAction, {
+            action: copy(retry),
+            bundle: option.label,
+          })}
+          onClick={() => {
+            switchControl.current?.focus();
+            void submit(retry);
+          }}
+        >
+          {teamCopy.retryRights}
+        </ClarteButton>
+      )}
     </li>
   );
 }
 
-function ClarteSessionRevocations(
+function RightsHelpAndSessionRevocations(
   props: Readonly<{
     actor: ActorContext;
     identity: BrowserIdentity;
@@ -543,8 +581,48 @@ function ClarteSessionRevocations(
 ) {
   const copy = useSessionRevocationCopy();
   const teamCopy = useSettingsAccessCopy();
+  const sessionsId = useId();
+  const sessions = useRef<HTMLDivElement>(null);
   const { allowed, state, load } = useSessionRevocations(props);
-  if (!allowed) return null;
+  return (
+    <>
+      <ClarteCard title={teamCopy.rightsHelpTitle}>
+        <p className="clarte-settings-hint">{teamCopy.rightsHint}</p>
+        {allowed && (
+          <p className="clarte-settings-session-link">
+            <a
+              href={`#${sessionsId}`}
+              onClick={(event) => {
+                event.preventDefault();
+                sessions.current?.focus();
+              }}
+            >
+              {teamCopy.sessionFollowUp}
+            </a>
+          </p>
+        )}
+      </ClarteCard>
+      {allowed && (
+        <div
+          id={sessionsId}
+          ref={sessions}
+          role="group"
+          aria-label={copy.title}
+          tabIndex={-1}
+        >
+          <SessionRevocations state={state} load={load} />
+        </div>
+      )}
+    </>
+  );
+}
+
+function SessionRevocations({
+  state,
+  load,
+}: Pick<ReturnType<typeof useSessionRevocations>, 'state' | 'load'>) {
+  const copy = useSessionRevocationCopy();
+  const teamCopy = useSettingsAccessCopy();
   return (
     <ClarteCard
       title={copy.title}
