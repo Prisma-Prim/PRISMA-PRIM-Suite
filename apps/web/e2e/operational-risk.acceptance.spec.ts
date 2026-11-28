@@ -393,10 +393,11 @@ async function journalCorrectionJourney({
   const redesign = browserInterface === 'clarte';
   const risks = view.panel;
   const historyRows = history.getByRole('listitem');
-  const reload = (redesign ? risks : view.register).getByRole('button', {
-    name: 'Reload',
-    exact: true,
-  });
+  // The Clarté panel header reloads the Risk read; the journal statement
+  // region repeats a Reload button after it in the same dialog.
+  const reload = (redesign ? risks : view.register)
+    .getByRole('button', { name: 'Reload', exact: true })
+    .first();
   const headers = { ...ada, 'x-company-context-id': companyId };
   const response = await page.request.get(
     `${apiOrigin}/api/operational-risks/${riskId}/history`,
