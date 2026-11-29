@@ -11,6 +11,14 @@ export const BROWSER_SEQUENCE_CASES = [
       'explores generated native Certification recommendation action sequences',
   },
   {
+    id: 'certification-recommendation-clarity',
+    journey: 'certification-action-sequences',
+    fixture: 'certification-browser-sequences.fixture',
+    adapter: 'alternateCertificationSequenceAdapter',
+    title:
+      'explores generated native Certification recommendation action sequences [Clarity]',
+  },
+  {
     id: 'working-evidence',
     journey: 'working-evidence-action-sequences',
     fixture: 'working-evidence-browser-sequences.fixture',
@@ -30,7 +38,7 @@ export const BROWSER_SEQUENCE_CASES = [
     fixture: 'operational-risk-browser-sequences.fixture',
     adapter: 'clarityOperationalRiskSequenceAdapter',
     title:
-      'explores generated native Operational Risk action sequences in Clarté',
+      'explores generated native Operational Risk action sequences in Clarity',
   },
   {
     id: 'project-task',

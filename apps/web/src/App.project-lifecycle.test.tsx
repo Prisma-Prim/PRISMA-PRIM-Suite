@@ -11,6 +11,7 @@ import {
   projectDetailSection,
   projectRowOf,
   showProjectList,
+  registrationForm,
 } from './test/project-interface';
 import { deterministicBrowserIdentity } from './access-composition';
 import type { ActorContext } from './access-types';
@@ -221,7 +222,7 @@ describe.each(appInterfaces)(
         name: project.title,
       });
       const lifecycle = projectDetailSection(appInterface, detail, 'Lifecycle');
-      // Clarté shows the responsible member in its own panel instead.
+      // Clarity shows the responsible member in its own panel instead.
       if (appInterface === 'current') {
         const responsible = within(detail).getByRole('region', {
           name: 'Responsible member',
@@ -265,15 +266,13 @@ describe.each(appInterfaces)(
         name: `${project.title} Client: ${project.clientDisplayName}`,
       });
       expect(projectRowOf(row)).toHaveTextContent('Preparatory');
-      // Clarté registers a preparatory Project from its side panel.
-      if (appInterface === 'clarte')
-        fireEvent.click(
-          within(projects).getByRole('button', {
-            name: 'Preparatory Project',
-          }),
-        );
+      const registration = registrationForm(
+        appInterface,
+        projects,
+        'preparatory',
+      );
       expect(
-        within(projects).getByText(
+        within(registration).getByText(
           'Preparation only. This record does not authorize work to start.',
         ).parentElement?.tagName,
       ).toBe('FORM');

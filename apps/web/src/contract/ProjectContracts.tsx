@@ -8,6 +8,7 @@ import { useInterfaceLocale } from '../localization/interface-locale';
 import {
   readLinkedContracts,
   type LinkedContract,
+  type LinkedContractTarget,
 } from './contract-projects-response';
 import { useContractProjectsCopy } from './contract-projects.copy';
 import { grantOf, holds } from '../access/company-grants';
@@ -17,6 +18,7 @@ type Props = {
   identity: BrowserIdentity;
   projectId: string;
   onOpenContract?: (clientRequestId: string) => void;
+  onOpenLinkedContract?: (target: LinkedContractTarget) => void;
 };
 type View =
   | { kind: 'loading' | 'unavailable' }
@@ -50,6 +52,7 @@ function ProjectContractsSession({
   identity,
   projectId,
   onOpenContract,
+  onOpenLinkedContract,
 }: Props) {
   const [view, setView] = useState<View>({ kind: 'loading' });
   const copy = useContractProjectsCopy(),
@@ -123,10 +126,14 @@ function ProjectContractsSession({
               <time dateTime={contract.linkedAt}>
                 {formatDateTime(contract.linkedAt)}
               </time>
-              {onOpenContract && (
+              {(onOpenLinkedContract || onOpenContract) && (
                 <button
                   type="button"
-                  onClick={() => onOpenContract(contract.clientRequestId)}
+                  onClick={() =>
+                    onOpenLinkedContract
+                      ? onOpenLinkedContract(contract)
+                      : onOpenContract?.(contract.clientRequestId)
+                  }
                 >
                   {copy('openContract')}
                 </button>

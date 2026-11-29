@@ -1,0 +1,179 @@
+/*
+ * Clarity screens outside the frame (#1531): one card centred on a soft light
+ * background. The root also carries `clarity-frame` for the tokens and the base
+ * components, so it replaces the frame's two-column layout here.
+ */
+.clarity-frame.clarity-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-height: 100vh;
+  padding: 24px 16px;
+  place-items: center;
+  background:
+    radial-gradient(
+      1200px 500px at 20% -10%,
+      var(--clarity-accent-soft),
+      transparent
+    ),
+    radial-gradient(
+      900px 500px at 110% 110%,
+      var(--clarity-success-soft),
+      transparent
+    ),
+    var(--clarity-bg);
+}
+
+.clarity-page-card {
+  width: min(460px, 100%);
+  padding: 28px;
+  border: 1px solid var(--clarity-line);
+  border-radius: 22px;
+  background: var(--clarity-surface);
+  box-shadow: var(--clarity-shadow);
+  overflow-wrap: anywhere;
+}
+
+.clarity-page-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  color: var(--clarity-ink-soft);
+  font-family: var(--clarity-font-heading);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.clarity-page-brand .clarity-mark {
+  width: 40px;
+  height: 40px;
+  flex: none;
+}
+
+.clarity-page-card h1 {
+  margin: 14px 0 6px;
+  font-size: 26px;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+
+.clarity-page-lead {
+  margin: 0 0 16px;
+  color: var(--clarity-muted);
+}
+
+.clarity-page-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.clarity-page-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 14px 0 0;
+  color: var(--clarity-muted);
+  font-size: 12.5px;
+}
+
+.clarity-page-note svg {
+  width: 13px;
+  height: 13px;
+  flex: none;
+}
+
+/* A status or refusal next to the action it concerns. */
+.clarity-page-callout {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--clarity-line);
+  border-radius: var(--clarity-radius-md);
+  color: var(--clarity-ink-soft);
+  background: var(--clarity-surface-muted);
+  font-weight: 600;
+}
+
+.clarity-page-callout svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+
+.clarity-page-callout .clarity-spinner {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  border-width: 2px;
+}
+
+.clarity-page-callout--success {
+  border-color: transparent;
+  color: var(--clarity-success);
+  background: var(--clarity-success-soft);
+}
+
+.clarity-page-callout--danger {
+  border-color: transparent;
+  color: var(--clarity-danger);
+  background: var(--clarity-danger-soft);
+}
+
+.clarity-page .clarity-state {
+  padding: 22px 0 6px;
+}
+
+/* The identity provider draws its own form inside the card. */
+.clarity-page-provider {
+  display: grid;
+  justify-items: center;
+  overflow-x: auto;
+}
+
+.clarity-page .invitation-native-error {
+  margin: 10px 0 0;
+  color: var(--clarity-danger);
+  font-weight: 600;
+}
+
+/* Each language is named in itself, so the group's name stays for readers. */
+.clarity-page-language {
+  margin-top: 18px;
+}
+
+.clarity-page-language legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.clarity-frame.clarity-page--invitation {
+  grid-template-rows: auto 1fr;
+  gap: 16px;
+}
+
+.clarity-page--invitation > .interface-locale-control {
+  justify-self: end;
+  margin: 0;
+}
+
+@media (max-width: 768px) {
+  .clarity-page-card {
+    padding: 22px 20px;
+  }
+
+  .clarity-page--welcome .clarity-page-card {
+    padding-inline: 28px;
+  }
+
+  .clarity-page--welcome .clarity-page-language {
+    padding-inline: 4px;
+  }
+}

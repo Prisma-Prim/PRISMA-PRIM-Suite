@@ -8,9 +8,9 @@ import {
   within,
   waitFor,
 } from './render-with-interface-locale';
-import type { InterfacePreference } from '../clarte/interface-preference';
+import type { InterfacePreference } from '../clarity/interface-preference';
 import { renderInInterface } from './app-interface';
-import { projectDetailSection } from './project-interface';
+import { projectDetailSection, registrationForm } from './project-interface';
 import { changeValue } from './select-option';
 import {
   actor,
@@ -151,7 +151,7 @@ export function installNextActionPublication(
 /**
  * Renders App in `appInterface`, leaves an independent Project registration
  * draft, opens the fixture Project and its next action: inline in the
- * current interface, in the mission space's panel in Clarté.
+ * current interface, in the mission space's panel in Clarity.
  */
 export async function openNextActionApp(
   identity = deterministicBrowserIdentity(),
@@ -165,22 +165,17 @@ export async function openNextActionApp(
     </StrictMode>,
   );
   const projects = await screen.findByRole('region', { name: 'Projects' });
-  if (appInterface === 'clarte')
-    fireEvent.click(
-      await within(projects).findByRole('button', {
-        name: 'Preparatory Project',
-      }),
-    );
+  if (appInterface === 'clarity')
+    await within(projects).findByRole('button', { name: 'New Project' });
+  const registration = registrationForm(appInterface, projects, 'preparatory');
   fireEvent.change(
-    await within(projects).findByRole('textbox', { name: 'Project title' }),
+    await within(registration).findByRole('textbox', { name: 'Project title' }),
     { target: { value: 'Independent parent Project draft DEMO' } },
   );
-  // The Clarté draft stays in the Projects session while its panel is closed.
-  if (appInterface === 'clarte')
+  // The Clarity draft stays in the Projects session while its panel is closed.
+  if (appInterface === 'clarity')
     fireEvent.click(
-      within(
-        screen.getByRole('dialog', { name: 'New preparatory Project' }),
-      ).getByRole('button', { name: 'Close' }),
+      within(registration).getByRole('button', { name: 'Close' }),
     );
   fireEvent.click(
     await within(projects).findByRole('button', {

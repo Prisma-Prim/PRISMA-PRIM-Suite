@@ -22,7 +22,7 @@ function intakeReadsOf(company: ActorContext['activeCompany']): boolean {
 }
 
 /**
- * The Sales Stage settings outside the Requests workspace, as the Clarté
+ * The Sales Stage settings outside the Requests workspace, as the Clarity
  * Settings console opens them: the same `/sales-stages` transport, authority
  * keys and access handling as Commercial Intake. A refused configuration
  * keeps the list readable while the revalidated actor still reads Commercial

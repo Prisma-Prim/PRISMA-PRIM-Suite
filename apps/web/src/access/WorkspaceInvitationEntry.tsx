@@ -12,11 +12,11 @@ import {
 import { useInvitationAcceptanceCopy } from './invitation-acceptance.copy';
 import { WorkspaceInvitationAcceptance } from './WorkspaceInvitationAcceptance';
 import { ClerkNativeValidation } from './ClerkNativeValidation';
-import { useInterfacePreference } from '../clarte/InterfacePreferenceProvider';
+import { useInterfacePreference } from '../clarity/InterfacePreferenceProvider';
 import {
-  ClarteInvitationAuthentication,
-  ClarteInvitationRefusal,
-} from '../clarte/entry/ClarteInvitation';
+  ClarityInvitationAuthentication,
+  ClarityInvitationRefusal,
+} from '../clarity/entry/ClarityInvitation';
 import '../production-shell/application-shell.css';
 
 export function WorkspaceInvitationEntry({
@@ -29,8 +29,8 @@ export function WorkspaceInvitationEntry({
   // Capture before mounting Clerk, including on a fresh invitation redirect.
   const [intent] = useState(captureAcceptanceIntent);
   if (!intent)
-    return preference === 'clarte' ? (
-      <ClarteInvitationRefusal />
+    return preference === 'clarity' ? (
+      <ClarityInvitationRefusal />
     ) : (
       <main className="production-access-state">
         <p role="alert">{copy.denied}</p>
@@ -80,9 +80,9 @@ function InvitationAuthentication({ intent }: { intent: AcceptanceIntent }) {
         signUpForceRedirectUrl={returnUrl}
       />
     ) : undefined;
-  if (preference === 'clarte')
+  if (preference === 'clarity')
     return (
-      <ClarteInvitationAuthentication
+      <ClarityInvitationAuthentication
         provider={provider}
         signInUrl={signInUrl}
         signUpUrl={signUpUrl}

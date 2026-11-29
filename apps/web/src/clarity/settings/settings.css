@@ -1,0 +1,817 @@
+/*
+ * The Settings console (#1546). Every rule is scoped to the Clarity frame;
+ * light background only.
+ */
+.clarity-frame .clarity-settings {
+  display: grid;
+  grid-template-columns: 236px minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+
+.clarity-frame .clarity-settings-nav {
+  position: sticky;
+  top: 88px;
+  display: grid;
+  gap: 16px;
+}
+
+.clarity-frame .clarity-settings-group-title {
+  margin: 0 10px 4px;
+  color: var(--clarity-faint);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.clarity-frame .clarity-settings-nav ul,
+.clarity-frame .clarity-settings-home ul {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.clarity-frame .clarity-settings-nav a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  padding: 6px 10px;
+  border-radius: var(--clarity-radius-sm);
+  color: var(--clarity-ink-soft);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.clarity-frame .clarity-settings-nav a svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--clarity-muted);
+}
+
+.clarity-frame .clarity-settings-nav a:hover {
+  background: var(--clarity-surface-sunken);
+  color: var(--clarity-ink);
+}
+
+.clarity-frame .clarity-settings-nav a[aria-current='page'] {
+  background: var(--clarity-accent-soft);
+  color: var(--clarity-accent-text);
+  font-weight: 600;
+}
+
+.clarity-frame .clarity-settings-nav a[aria-current='page'] svg {
+  color: var(--clarity-accent-text);
+}
+
+.clarity-frame .clarity-settings-content {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+.clarity-frame .clarity-settings-section,
+.clarity-frame .clarity-settings-content > section {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+.clarity-frame .clarity-settings-section:focus {
+  outline: none;
+}
+
+.clarity-frame .clarity-settings-head h2 {
+  margin: 0;
+  font-size: 21px;
+}
+
+.clarity-frame .clarity-settings-head p {
+  max-width: 72ch;
+  margin: 4px 0 0;
+  color: var(--clarity-muted);
+}
+
+.clarity-frame .clarity-settings-back {
+  display: none;
+  align-items: center;
+  gap: 4px;
+  width: fit-content;
+  min-height: var(--clarity-touch-target);
+  color: var(--clarity-accent-text);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.clarity-frame .clarity-settings-back svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* Home: each group's sections with what they are for */
+.clarity-frame .clarity-settings-home {
+  display: grid;
+  gap: 16px;
+}
+
+.clarity-frame .clarity-settings-home-group h3 {
+  margin: 0 0 10px;
+  color: var(--clarity-muted);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.clarity-frame .clarity-settings-home ul {
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 10px;
+}
+
+.clarity-frame .clarity-settings-home a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 100%;
+  min-height: 64px;
+  padding: 12px 14px;
+  border: 1px solid var(--clarity-line);
+  border-radius: var(--clarity-radius-md);
+  color: var(--clarity-ink);
+  background: var(--clarity-surface);
+  text-decoration: none;
+}
+
+.clarity-frame .clarity-settings-home a:hover {
+  border-color: var(--clarity-accent-line);
+  background: var(--clarity-surface-muted);
+}
+
+.clarity-frame .clarity-settings-home a > svg:first-child {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  color: var(--clarity-accent-text);
+}
+
+.clarity-frame .clarity-settings-home a > svg:last-child {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-left: auto;
+  color: var(--clarity-faint);
+}
+
+.clarity-frame .clarity-settings-home a span {
+  display: grid;
+  gap: 2px;
+}
+
+.clarity-frame .clarity-settings-home small {
+  color: var(--clarity-muted);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+/* Shared pieces of the console's sections */
+.clarity-frame .clarity-settings-hint {
+  margin: 0;
+  color: var(--clarity-muted);
+  font-size: 13px;
+}
+
+.clarity-frame .clarity-settings-status {
+  margin: 0;
+  color: var(--clarity-success);
+  font-weight: 600;
+}
+
+.clarity-frame .clarity-settings-alert {
+  margin: 0;
+  color: var(--clarity-danger);
+  font-weight: 600;
+}
+
+.clarity-frame .clarity-settings-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.clarity-frame .clarity-settings-form {
+  display: grid;
+  gap: 14px;
+  max-width: 560px;
+}
+
+.clarity-frame .clarity-settings-form--inline {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  max-width: 760px;
+}
+
+.clarity-frame .clarity-settings-form--inline > .clarity-button {
+  margin-top: 24px;
+}
+
+.clarity-frame .clarity-settings-muted {
+  color: var(--clarity-muted);
+}
+
+.clarity-frame .clarity-settings-cell-stack {
+  display: grid;
+  gap: 2px;
+}
+
+.clarity-frame .clarity-settings-cell-stack small {
+  color: var(--clarity-muted);
+  font-size: 12.5px;
+}
+
+.clarity-frame .clarity-settings-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+/* Section cards: titles read as quiet subtitles, as on every console screen. */
+.clarity-frame .clarity-settings-content .clarity-card-head h2,
+.clarity-frame .clarity-settings-content .clarity-settings-languages legend {
+  color: var(--clarity-muted);
+  font-family: var(--clarity-font-body);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* Language and region */
+.clarity-frame .clarity-settings-languages {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.clarity-frame .clarity-settings-languages legend {
+  margin-bottom: 6px;
+  padding: 0;
+}
+
+.clarity-frame .clarity-settings-language-options {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.clarity-frame .clarity-settings-language-options label {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  min-height: 56px;
+  padding: 12px 14px;
+  border: 1px solid var(--clarity-line);
+  border-radius: var(--clarity-radius-md);
+  background: var(--clarity-surface);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.clarity-frame .clarity-settings-language-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 6px;
+}
+
+.clarity-frame .clarity-settings-language-options label small {
+  font-weight: 400;
+}
+
+.clarity-frame .clarity-settings-language-options input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--clarity-accent);
+}
+
+.clarity-frame .clarity-settings-language-options label:has(input:checked) {
+  border-color: var(--clarity-accent);
+  background: var(--clarity-accent-soft);
+  color: var(--clarity-accent-text);
+}
+
+.clarity-frame
+  .clarity-settings-language-options
+  label:has(input:focus-visible) {
+  outline: 2px solid var(--clarity-accent);
+  outline-offset: 2px;
+}
+
+.clarity-frame .clarity-settings-formats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: baseline;
+  margin: 16px 0 0;
+  color: var(--clarity-ink-soft);
+}
+
+.clarity-frame .clarity-settings-formats dt {
+  font-weight: 600;
+}
+
+.clarity-frame .clarity-settings-formats dd {
+  margin: 0;
+}
+
+/* Activity Log: when, who did what, target, and the record a row opens */
+.clarity-frame .clarity-activity-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.clarity-frame .clarity-activity-list > li {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr) auto;
+  gap: 4px 16px;
+  align-items: center;
+  padding: 11px 4px;
+  border-top: 1px solid var(--clarity-line-soft);
+}
+
+.clarity-frame .clarity-activity-list > li:first-child {
+  border-top: 0;
+}
+
+.clarity-frame .clarity-activity-list time {
+  color: var(--clarity-muted);
+  font-size: 13px;
+}
+
+.clarity-frame .clarity-activity-text {
+  display: grid;
+  gap: 2px;
+}
+
+.clarity-frame .clarity-activity-text strong {
+  font-weight: 500;
+}
+
+.clarity-frame .clarity-activity-text span {
+  color: var(--clarity-muted);
+  font-size: 13px;
+}
+
+/* Companies */
+.clarity-frame .clarity-company-record {
+  display: grid;
+  gap: 10px;
+}
+
+.clarity-frame .clarity-company-record-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+.clarity-frame .clarity-company-record-head svg {
+  width: 18px;
+  height: 18px;
+  color: var(--clarity-accent-text);
+}
+
+.clarity-frame .clarity-company-record-head h3 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.clarity-frame .clarity-company-record dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 32px;
+  margin: 0;
+}
+
+.clarity-frame .clarity-company-record dt {
+  color: var(--clarity-muted);
+  font-size: 12.5px;
+}
+
+.clarity-frame .clarity-company-record dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+/* Team and rights */
+.clarity-frame .clarity-table.clarity-members td {
+  vertical-align: middle;
+}
+
+.clarity-frame .clarity-settings-session-link {
+  margin: 8px 0 0;
+  color: var(--clarity-accent-text);
+}
+
+.clarity-frame .clarity-settings-session-link a {
+  color: inherit;
+}
+
+.clarity-frame .clarity-member {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.clarity-frame .clarity-member-initials {
+  display: inline-grid;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--clarity-accent-soft);
+  color: var(--clarity-accent-text);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.clarity-frame .clarity-member-open {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--clarity-ink);
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+
+.clarity-frame .clarity-member-open:hover {
+  color: var(--clarity-accent-text);
+  text-decoration: underline;
+}
+
+.clarity-frame .clarity-member-chevron {
+  width: 32px;
+  color: var(--clarity-faint);
+}
+
+.clarity-frame .clarity-member-chevron svg {
+  width: 16px;
+  height: 16px;
+}
+
+.clarity-frame .clarity-member-rights {
+  display: grid;
+  gap: 16px;
+}
+
+.clarity-frame .clarity-rights-group h3,
+.clarity-frame .clarity-member-suspension h3 {
+  margin: 0 0 8px;
+  color: var(--clarity-muted);
+  font-family: var(--clarity-font-body);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.clarity-frame .clarity-rights {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.clarity-frame .clarity-rights > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 10px;
+  align-items: center;
+  padding: 5px 12px;
+  border: 1px solid var(--clarity-line);
+  border-radius: var(--clarity-radius-md);
+}
+
+.clarity-frame .clarity-rights-switch {
+  display: grid;
+  min-width: var(--clarity-touch-target);
+  min-height: var(--clarity-touch-target);
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--clarity-radius-sm);
+  background: transparent;
+  cursor: pointer;
+}
+
+.clarity-frame .clarity-rights-switch > span {
+  display: flex;
+  align-items: center;
+  width: 38px;
+  height: 22px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--clarity-muted);
+}
+
+.clarity-frame .clarity-rights-switch > span::after {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--clarity-surface);
+  content: '';
+}
+
+.clarity-frame .clarity-rights-switch[aria-checked='true'] > span {
+  justify-content: flex-end;
+  background: var(--clarity-accent);
+}
+
+.clarity-frame .clarity-rights-switch[aria-disabled='true'] {
+  opacity: 0.65;
+  cursor: default;
+}
+
+.clarity-frame .clarity-rights-retry {
+  grid-column: 1 / -1;
+  justify-self: end;
+}
+
+.clarity-frame .clarity-member-suspension {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  padding-top: 12px;
+  border-top: 1px solid var(--clarity-line);
+}
+
+/* A member's panel: its views, and the Company whose rights it shows */
+.clarity-frame .clarity-panel-tabs {
+  display: flex;
+  gap: 4px;
+  margin: -6px 0 0;
+  border-bottom: 1px solid var(--clarity-line);
+}
+
+.clarity-frame .clarity-panel-tabs [role='tab'] {
+  min-height: 40px;
+  margin-bottom: -1px;
+  padding: 0 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: none;
+  color: var(--clarity-muted);
+  font-weight: 600;
+}
+
+.clarity-frame .clarity-panel-tabs [role='tab'][aria-selected='true'] {
+  border-bottom-color: var(--clarity-accent);
+  color: var(--clarity-accent-text);
+}
+
+.clarity-frame .clarity-member-view {
+  display: grid;
+  gap: 16px;
+}
+
+.clarity-frame .clarity-company-choice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  align-items: center;
+  padding: 10px 12px;
+  border-radius: var(--clarity-radius-md);
+  background: var(--clarity-info-soft);
+  color: var(--clarity-info);
+}
+
+.clarity-frame .clarity-company-choice > span {
+  margin-right: 4px;
+  font-weight: 600;
+}
+
+.clarity-frame .clarity-company-choice button {
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--clarity-info);
+  font-weight: 600;
+}
+
+.clarity-frame .clarity-company-choice button[aria-pressed='true'] {
+  border-color: var(--clarity-info);
+  background: var(--clarity-surface);
+  color: var(--clarity-ink);
+}
+
+/* Invitations and session revocations */
+.clarity-frame .clarity-table.clarity-invitation-table td {
+  vertical-align: middle;
+}
+
+.clarity-frame .clarity-table.clarity-invitation-table th:last-child {
+  text-align: end;
+}
+
+.clarity-frame .clarity-invitation-email {
+  overflow-wrap: anywhere;
+}
+
+.clarity-frame .clarity-invitation-table .clarity-badge {
+  justify-self: start;
+}
+
+.clarity-frame .clarity-list.clarity-revocation-list > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 8px 16px;
+}
+
+.clarity-frame .clarity-list.clarity-revocation-list > li > .clarity-badge {
+  justify-self: start;
+}
+
+.clarity-frame .clarity-settings-paging {
+  justify-content: flex-end;
+  margin-top: 12px;
+}
+
+@media (min-width: 1200px) {
+  .clarity-frame .clarity-invitation-table {
+    table-layout: fixed;
+  }
+
+  .clarity-frame .clarity-invitation-table th:first-child,
+  .clarity-frame .clarity-invitation-table th:last-child {
+    width: 25%;
+  }
+
+  .clarity-frame .clarity-invitation-table th:nth-child(3) {
+    width: 22%;
+  }
+}
+
+@media (max-width: 900px) {
+  .clarity-frame .clarity-settings {
+    grid-template-columns: 200px minmax(0, 1fr);
+    gap: 16px;
+  }
+
+  .clarity-frame .clarity-settings-language-options {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Phone: the home is the list; a section fills the screen with a way back. */
+@media (max-width: 768px) {
+  .clarity-frame .clarity-settings {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .clarity-frame .clarity-settings-nav {
+    display: none;
+  }
+
+  .clarity-frame .clarity-settings-back {
+    display: inline-flex;
+  }
+
+  .clarity-frame .clarity-settings-home ul {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .clarity-frame .clarity-settings-home a {
+    min-height: var(--clarity-touch-target);
+  }
+
+  .clarity-frame .clarity-settings-form--inline {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .clarity-frame .clarity-settings-form--inline > .clarity-button {
+    margin-top: 0;
+  }
+
+  .clarity-frame .clarity-settings-language-options {
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: 1fr;
+  }
+
+  .clarity-frame .clarity-activity-list > li,
+  .clarity-frame .clarity-list.clarity-revocation-list > li {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+
+  .clarity-frame .clarity-settings-row-actions {
+    justify-content: flex-start;
+  }
+
+  .clarity-frame .clarity-invitation-table,
+  .clarity-frame .clarity-invitation-table tbody,
+  .clarity-frame .clarity-invitation-table td {
+    display: block;
+  }
+
+  .clarity-frame .clarity-invitation-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .clarity-frame .clarity-invitation-table tbody tr {
+    display: grid;
+    gap: 6px;
+    padding: 12px 4px;
+    border-bottom: 1px solid var(--clarity-line-soft);
+  }
+
+  .clarity-frame .clarity-table.clarity-invitation-table td {
+    padding: 0;
+    border: 0;
+  }
+
+  .clarity-frame .clarity-invitation-table td[data-label] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    gap: 8px;
+    text-align: end;
+  }
+
+  .clarity-frame .clarity-invitation-table td[data-label]::before {
+    color: var(--clarity-muted);
+    font-size: 12px;
+    text-align: start;
+    content: attr(data-label);
+  }
+
+  .clarity-frame .clarity-invitation-table .clarity-badge {
+    justify-self: end;
+  }
+
+  .clarity-frame .clarity-invitation-table .clarity-settings-row-actions {
+    justify-content: flex-end;
+  }
+
+  /* The members table reads as one card per member. */
+  .clarity-frame .clarity-table.clarity-members thead {
+    display: none;
+  }
+
+  .clarity-frame .clarity-table.clarity-members tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px 12px;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--clarity-line-soft);
+  }
+
+  .clarity-frame .clarity-table.clarity-members td {
+    display: block;
+    padding: 0;
+    border: 0;
+  }
+
+  .clarity-frame .clarity-table.clarity-members td[data-label] {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    gap: 8px;
+    color: var(--clarity-ink-soft);
+    text-align: end;
+  }
+
+  .clarity-frame .clarity-table.clarity-members td[data-label]::before {
+    color: var(--clarity-muted);
+    font-size: 12px;
+    text-align: start;
+    content: attr(data-label);
+  }
+
+  .clarity-frame .clarity-table.clarity-members td.clarity-member-chevron {
+    grid-column: 2;
+    grid-row: 1;
+    align-self: center;
+  }
+}

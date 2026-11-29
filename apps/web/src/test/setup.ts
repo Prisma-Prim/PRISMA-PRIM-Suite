@@ -14,7 +14,7 @@ afterEach(() => {
   cleanup();
   if (typeof localStorage !== 'undefined') {
     localStorage.removeItem('prisma-prim.interface-locale');
-    // A Clarté test leaves no interface choice for the next test.
+    // A Clarity test leaves no interface choice for the next test.
     localStorage.removeItem('prisma-prim.interface');
   }
 });

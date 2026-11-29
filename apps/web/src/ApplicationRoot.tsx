@@ -13,8 +13,8 @@ import { ChatGptCallback } from './dossier-analysis/ChatGptCallback';
 import {
   InterfacePreferenceProvider,
   useInterfacePreference,
-} from './clarte/InterfacePreferenceProvider';
-import { ClartePublicWelcome } from './clarte/entry/ClartePublicWelcome';
+} from './clarity/InterfacePreferenceProvider';
+import { ClarityPublicWelcome } from './clarity/entry/ClarityPublicWelcome';
 
 const PrismaCertUiBaseline = lazy(async () => {
   const module = await import('./ui-baseline/PrismaCertUiBaseline');
@@ -33,7 +33,11 @@ function getPublicSignedOutView(pathname: string): ReactNode | undefined {
 /** The public welcome of the interface this browser chose. */
 function InterfacePublicWelcome() {
   const { preference } = useInterfacePreference();
-  return preference === 'clarte' ? <ClartePublicWelcome /> : <PublicWelcome />;
+  return preference === 'clarity' ? (
+    <ClarityPublicWelcome />
+  ) : (
+    <PublicWelcome />
+  );
 }
 
 function withPublicWelcome(
@@ -68,7 +72,7 @@ export function ApplicationRoot({ pathname, identity }: ApplicationRootProps) {
   );
 }
 
-/** The floating language selector, unless the Clarté frame offers the language. */
+/** The floating language selector, unless the Clarity frame offers the language. */
 function FloatingInterfaceLocaleSelect() {
   const { frameOffersLanguage } = useInterfacePreference();
   return frameOffersLanguage ? null : <InterfaceLocaleSelect />;

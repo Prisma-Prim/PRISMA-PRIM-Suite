@@ -72,7 +72,7 @@ export interface CertificationWorkspaceProps {
   actor: ActorContext;
   identity: BrowserIdentity;
   projectId: string;
-  /** The Project's title, which the Clarté Case page names in its header. */
+  /** The Project's title, which the Clarity Case page names in its header. */
   projectTitle?: string;
   onOpenDossierAnalysis?: () => void;
   /** The Project's existing source list and PDF selection, mounted in the Case documents register. */

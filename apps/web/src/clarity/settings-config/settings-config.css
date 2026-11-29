@@ -1,0 +1,434 @@
+/* Settings configuration sections (#1547): sales stages, catalogue, pricing,
+   Offer and Contract models, Project templates and procedure deadlines. */
+
+.clarity-frame .clarity-config {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+.clarity-frame .clarity-config h3 {
+  margin: 14px 0 6px;
+  color: var(--clarity-ink);
+  font-family: var(--clarity-font-heading);
+  font-size: 14px;
+}
+
+.clarity-frame .clarity-config .clarity-card > p + p,
+.clarity-frame .clarity-config .clarity-card > .clarity-settings-hint {
+  margin-top: 8px;
+}
+
+/* The soft accent action of a card: present, never louder than the page. */
+.clarity-frame .clarity-button.clarity-config-soft {
+  color: var(--clarity-accent-text);
+  background: var(--clarity-accent-soft);
+}
+
+.clarity-frame .clarity-button.clarity-config-soft:hover:not(:disabled) {
+  background: var(--clarity-accent-line);
+}
+
+.clarity-frame .clarity-config-notice {
+  display: flex;
+  gap: 10px;
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border-radius: var(--clarity-radius-md);
+  color: var(--clarity-ink-soft);
+  background: var(--clarity-info-soft);
+  font-size: 13px;
+}
+
+.clarity-frame .clarity-config-notice > svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  color: var(--clarity-info);
+}
+
+.clarity-frame .clarity-config-notice p {
+  margin: 4px 0 0;
+}
+
+.clarity-frame .clarity-config-code {
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-size: 12.5px;
+  letter-spacing: 0.02em;
+}
+
+.clarity-frame .clarity-config-literal {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.clarity-frame .clarity-config-table td {
+  vertical-align: middle;
+}
+
+.clarity-frame .clarity-config-badges {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+/* Ordered steps with a numbered marker. */
+.clarity-frame .clarity-config-steps {
+  display: grid;
+  margin: 4px 0 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.clarity-frame .clarity-config-steps > li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 40px;
+  padding: 6px 8px;
+}
+
+.clarity-frame .clarity-config-steps > li > strong,
+.clarity-frame .clarity-config-steps > li > .clarity-config-step-label {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.clarity-frame .clarity-config-step-dot {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  color: var(--clarity-muted);
+  background: var(--clarity-surface-sunken);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.clarity-frame .clarity-config-current {
+  margin-bottom: 4px;
+}
+
+.clarity-frame .clarity-config .clarity-card > .clarity-settings-actions {
+  margin-top: 12px;
+}
+
+.clarity-frame .clarity-config-current > h3 {
+  margin-top: 4px;
+}
+
+.clarity-frame .clarity-config-offering {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: end;
+  max-width: 640px;
+}
+
+.clarity-frame .clarity-config-offering > .clarity-field {
+  flex: 1 1 320px;
+}
+
+/* History of versions as a quiet timeline. */
+.clarity-frame .clarity-config-timeline {
+  display: grid;
+  gap: 14px;
+  margin: 0;
+  padding: 0 0 0 22px;
+  list-style: none;
+}
+
+.clarity-frame .clarity-config-timeline > li {
+  position: relative;
+  display: grid;
+  gap: 2px;
+}
+
+.clarity-frame .clarity-config-timeline > li::before {
+  position: absolute;
+  top: 3px;
+  left: -22px;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--clarity-line);
+  border-radius: 999px;
+  background: var(--clarity-surface);
+  content: '';
+}
+
+.clarity-frame .clarity-config-timeline small {
+  color: var(--clarity-muted);
+  font-size: 12.5px;
+}
+
+/* Existing lifecycle parts shown inside a Clarity card or panel. */
+.clarity-frame .clarity-config-history,
+.clarity-frame .clarity-config-embedded {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.clarity-frame .clarity-card.clarity-config-embedded {
+  margin-top: 0;
+}
+
+.clarity-frame .clarity-config-history ol,
+.clarity-frame .clarity-config-embedded ol,
+.clarity-frame .clarity-config-embedded ul {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0;
+  padding-left: 20px;
+}
+
+.clarity-frame .clarity-config-embedded fieldset {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.clarity-frame .clarity-config-embedded legend {
+  margin-bottom: 6px;
+  color: var(--clarity-muted);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.clarity-frame .clarity-config-embedded h4,
+.clarity-frame .clarity-config-embedded h5,
+.clarity-frame .clarity-config-version h3,
+.clarity-frame .clarity-config-version h4 {
+  margin: 8px 0 4px;
+  font-family: var(--clarity-font-heading);
+  font-size: 14px;
+}
+
+.clarity-frame .clarity-config-version article,
+.clarity-frame .clarity-config-model-form,
+.clarity-frame .clarity-config-plan-form {
+  display: grid;
+  gap: 10px;
+}
+
+.clarity-frame .clarity-config-version p,
+.clarity-frame .clarity-config-embedded p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.clarity-frame .clarity-config-model-form form,
+.clarity-frame .clarity-config-plan-form form,
+.clarity-frame .clarity-config-model-form fieldset,
+.clarity-frame .clarity-config-plan-form fieldset {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.clarity-frame .clarity-config-model-form label,
+.clarity-frame .clarity-config-plan-form label {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.clarity-frame .clarity-config-model-form textarea,
+.clarity-frame .clarity-config-model-form input,
+.clarity-frame .clarity-config-plan-form textarea,
+.clarity-frame .clarity-config-plan-form input {
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 1px solid var(--clarity-line);
+  border-radius: var(--clarity-radius-sm);
+  color: var(--clarity-ink);
+  background: var(--clarity-surface);
+  font: inherit;
+}
+
+/* The Mission Plan region frames its own sections; its Clarity card keeps the card's. */
+.clarity-frame .clarity-config .mission-plan-region > section.clarity-card {
+  margin-block: 0;
+}
+
+/* Templates beside Mission Plans on a wide screen, as two lists of one kind. */
+@media (min-width: 1280px) {
+  .clarity-frame .clarity-config--split {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+}
+
+@media (max-width: 768px) {
+  .clarity-frame .clarity-config-table thead {
+    display: none;
+  }
+
+  .clarity-frame .clarity-config-table,
+  .clarity-frame .clarity-config-table tbody,
+  .clarity-frame .clarity-config-table tr,
+  .clarity-frame .clarity-config-table td {
+    display: block;
+    width: 100%;
+  }
+
+  .clarity-frame .clarity-config-table tr {
+    padding: 10px 0;
+    border-bottom: 1px solid var(--clarity-line-soft);
+  }
+
+  .clarity-frame .clarity-config-table td {
+    padding: 3px 0;
+    border: 0;
+  }
+
+  .clarity-frame .clarity-config-table td[data-label]::before {
+    display: block;
+    color: var(--clarity-muted);
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    content: attr(data-label);
+  }
+
+  .clarity-frame .clarity-config-table td:empty {
+    display: none;
+  }
+
+  .clarity-frame .clarity-config-steps > li {
+    padding: 6px 0;
+  }
+}
+
+.clarity-frame .clarity-config-offer-summary .clarity-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 12px;
+}
+
+.clarity-frame .clarity-config-offer-summary .clarity-card-head {
+  grid-area: 1 / 1;
+  margin: 0;
+}
+
+.clarity-frame .clarity-config-offer-summary .clarity-config-literal {
+  grid-area: 2 / 1;
+  margin: 6px 0 0;
+  color: var(--clarity-muted);
+  font-size: 13px;
+}
+
+.clarity-frame .clarity-config-offer-summary .clarity-settings-actions {
+  grid-area: 1 / 2 / span 2;
+  justify-content: end;
+  margin: 0;
+}
+
+.clarity-frame .clarity-config-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.clarity-frame .clarity-config-row-actions > button {
+  white-space: normal;
+  text-align: start;
+}
+
+.clarity-frame .clarity-button.clarity-config-icon-action {
+  min-width: 36px;
+  padding-inline: 7px;
+}
+
+.clarity-frame .clarity-button.clarity-config-entry {
+  display: flex;
+  width: 100%;
+  min-height: 48px;
+  justify-content: flex-start;
+  padding: 8px 6px;
+  border-bottom: 1px solid var(--clarity-line-soft);
+  text-align: start;
+  white-space: normal;
+}
+
+.clarity-frame .clarity-config-entry-text {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.clarity-frame .clarity-config-entry-text small {
+  color: var(--clarity-muted);
+}
+
+.clarity-frame .clarity-config-entry > svg {
+  flex: none;
+  margin-inline-start: auto;
+}
+
+.clarity-frame .clarity-config-entry > .clarity-badge {
+  flex: none;
+}
+
+@media (max-width: 768px) {
+  .clarity-frame .clarity-config-sales-stages .clarity-card-head {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .clarity-frame .clarity-config-sales-stages .clarity-card-actions button {
+    min-height: 44px;
+  }
+
+  .clarity-frame .clarity-config-offer-summary .clarity-card {
+    display: block;
+  }
+
+  .clarity-frame
+    .clarity-config-offer-summary
+    .clarity-card
+    > .clarity-settings-actions {
+    justify-content: start;
+    margin-top: 8px;
+  }
+
+  .clarity-frame
+    .clarity-config-offer-summary
+    + .clarity-card
+    .clarity-config-table
+    td[data-label]:not(:empty) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 4px 10px;
+  }
+
+  .clarity-frame
+    .clarity-config-offer-summary
+    + .clarity-card
+    .clarity-config-table
+    td:first-child::before {
+    display: none;
+  }
+}

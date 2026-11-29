@@ -1,0 +1,560 @@
+/*
+ * Clarity Finance (#1544): Invoices, Collections and Payment proofs. Every rule
+ * is scoped to `.clarity-finance` inside the Clarity frame; light background only.
+ */
+.clarity-frame .clarity-finance {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+.clarity-frame .clarity-finance:focus {
+  outline: none;
+}
+
+.clarity-frame .clarity-finance-notice {
+  margin: 0;
+  padding: 12px 16px;
+  border: 1px solid var(--clarity-accent-line);
+  border-radius: var(--clarity-radius-md);
+  color: var(--clarity-accent-text);
+  background: var(--clarity-accent-soft);
+  font-weight: 600;
+}
+
+/* Tables */
+.clarity-frame .clarity-finance .clarity-card-head h2 {
+  color: var(--clarity-muted);
+  font-size: 12.5px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.clarity-frame .clarity-finance-table tbody tr:hover td {
+  background: var(--clarity-surface-muted);
+}
+
+.clarity-frame .clarity-finance-row {
+  cursor: pointer;
+}
+
+.clarity-frame .clarity-finance-table .clarity-finance-chevron {
+  width: 28px;
+  color: var(--clarity-faint);
+  vertical-align: middle;
+}
+
+.clarity-frame .clarity-finance-chevron svg {
+  width: 16px;
+  height: 16px;
+}
+
+.clarity-frame .clarity-finance dl + dl {
+  margin-top: 6px;
+}
+
+.clarity-frame .clarity-finance-table td {
+  overflow-wrap: anywhere;
+}
+
+.clarity-frame .clarity-finance-table td > small {
+  display: block;
+  margin-top: 3px;
+  color: var(--clarity-muted);
+  font-size: 12.5px;
+  white-space: pre-wrap;
+}
+
+.clarity-frame .clarity-finance-table td > .clarity-badge + small {
+  margin-top: 5px;
+}
+
+.clarity-frame .clarity-finance .clarity-finance-row-open {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  color: var(--clarity-ink);
+  background: none;
+  font-weight: 700;
+  text-align: left;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.clarity-frame .clarity-finance .clarity-finance-row-open:hover:not(:disabled) {
+  color: var(--clarity-accent-text);
+  text-decoration: underline;
+}
+
+.clarity-frame .clarity-finance .clarity-finance-row-open:focus-visible {
+  border-radius: 4px;
+  outline: none;
+  box-shadow: var(--clarity-focus);
+}
+
+.clarity-frame .clarity-finance-amount {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.clarity-frame .clarity-finance-more {
+  display: flex;
+  justify-content: center;
+  padding-top: 12px;
+}
+
+/* Side panels wide enough for a source beside its form */
+.clarity-frame .clarity-finance-wide .clarity-side-panel {
+  width: min(100vw, 1120px);
+}
+
+.clarity-frame .clarity-finance .clarity-side-panel-body {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+}
+
+.clarity-frame .clarity-finance-toolbar,
+.clarity-frame .clarity-finance-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.clarity-frame .clarity-finance-beside {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(320px, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.clarity-frame .clarity-finance-beside-source {
+  position: sticky;
+  top: 0;
+  min-width: 0;
+}
+
+.clarity-frame .clarity-finance-beside-work {
+  display: grid;
+  justify-items: start;
+  gap: 14px;
+  min-width: 0;
+}
+
+.clarity-frame .clarity-finance-beside-work > :not(.clarity-button) {
+  justify-self: stretch;
+}
+
+.clarity-frame .clarity-source-pdf-frame > p {
+  padding: 16px;
+}
+
+/* Source panes */
+.clarity-frame .clarity-finance-source,
+.clarity-frame .clarity-finance .invoice-record-source,
+.clarity-frame .clarity-finance-create form > section:first-child {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid var(--clarity-line);
+  border-radius: var(--clarity-radius-lg);
+  background: var(--clarity-surface-sunken);
+}
+
+.clarity-frame .clarity-finance-source h3,
+.clarity-frame .clarity-finance .invoice-record-source h3 {
+  margin: 0;
+  color: var(--clarity-muted);
+  font-size: 12.5px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.clarity-frame .clarity-finance-source p,
+.clarity-frame .clarity-finance .invoice-record-source p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.clarity-frame .clarity-source-pdf {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--clarity-line);
+  border-radius: var(--clarity-radius-md);
+  background: var(--clarity-surface);
+}
+
+.clarity-frame .clarity-source-pdf-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.clarity-frame .clarity-source-pdf-head > svg {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  color: var(--clarity-accent-text);
+}
+
+.clarity-frame .clarity-source-pdf-head > p {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+.clarity-frame .clarity-source-pdf-head strong {
+  overflow-wrap: anywhere;
+}
+
+.clarity-frame .clarity-source-pdf-head small,
+.clarity-frame .clarity-source-pdf-hint {
+  margin: 0;
+  color: var(--clarity-muted);
+  font-size: 12.5px;
+}
+
+.clarity-frame .clarity-source-pdf-frame {
+  width: 100%;
+  height: min(68vh, 760px);
+  border: 1px solid var(--clarity-line);
+  border-radius: var(--clarity-radius-sm);
+  background: var(--clarity-surface-muted);
+}
+
+/* The Invoice detail: the exact source on the left, the record on the right */
+.clarity-frame .clarity-finance-invoice .invoice-record-detail,
+.clarity-frame .clarity-finance-invoice .invoice-record-panel {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.clarity-frame .clarity-finance-invoice .invoice-record-detail {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(320px, 1fr);
+  column-gap: 20px;
+  row-gap: 0;
+  align-items: start;
+}
+
+.clarity-frame .clarity-finance-invoice .invoice-record-detail > * {
+  grid-column: 2;
+  min-width: 0;
+  margin: 0 0 12px;
+}
+
+.clarity-frame
+  .clarity-finance-invoice
+  .invoice-record-detail
+  > .invoice-record-source {
+  position: sticky;
+  top: 0;
+  grid-row: 1 / span 40;
+  grid-column: 1;
+}
+
+.clarity-frame
+  .clarity-finance-invoice
+  .invoice-record-detail
+  > .invoice-record-actions:first-child {
+  order: -2;
+}
+
+.clarity-frame
+  .clarity-finance-invoice
+  .invoice-record-detail
+  > .invoice-record-editor {
+  order: -1;
+  padding: 16px;
+  border: 1px solid var(--clarity-accent-line);
+  border-radius: var(--clarity-radius-lg);
+  background: var(--clarity-surface);
+}
+
+.clarity-frame .clarity-finance-invoice .invoice-record-detail > header h3 {
+  margin: 0;
+  font-size: 20px;
+}
+
+.clarity-frame .clarity-finance-invoice .invoice-record-detail > header p {
+  margin: 4px 0 0;
+  color: var(--clarity-muted);
+}
+
+/* Invoice creation: the chosen source on the left, the transcription on the right */
+.clarity-frame .clarity-finance-create form {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(320px, 1fr);
+  column-gap: 20px;
+  row-gap: 0;
+  align-items: start;
+}
+
+.clarity-frame .clarity-finance-create form > * {
+  grid-column: 2;
+  min-width: 0;
+  margin: 0 0 12px;
+}
+
+.clarity-frame .clarity-finance-create form > section:first-child {
+  position: sticky;
+  top: 0;
+  grid-row: 1 / span 20;
+  grid-column: 1;
+}
+
+.clarity-frame .clarity-finance-create .invoice-record-editor > h3 {
+  display: none;
+}
+
+.clarity-frame .clarity-finance-create .invoice-record-editor > p {
+  margin: 0 0 14px;
+  color: var(--clarity-ink-soft);
+}
+
+/* Domain forms and facts inside Finance take the Clarity field look */
+.clarity-frame .clarity-finance fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.clarity-frame .clarity-finance legend {
+  margin-bottom: 10px;
+  color: var(--clarity-muted);
+  font-size: 13px;
+}
+
+.clarity-frame .clarity-finance .invoice-record-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.clarity-frame .clarity-finance .invoice-record-wide {
+  grid-column: 1 / -1;
+}
+
+/* The form's own notice already says it; the legend still names the group. */
+.clarity-frame .clarity-finance .invoice-record-fields > legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.clarity-frame .clarity-finance label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  color: var(--clarity-ink-soft);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.clarity-frame .clarity-finance .invoice-record-acknowledgement,
+.clarity-frame .clarity-finance label:has(> input[type='checkbox']) {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-weight: 500;
+}
+
+.clarity-frame
+  .clarity-finance
+  :is(input:not([type='checkbox'], [type='radio'], [type='file']), textarea) {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 40px;
+  padding: 9px 12px;
+  border: 1px solid var(--clarity-line);
+  border-radius: var(--clarity-radius-sm);
+  color: var(--clarity-ink);
+  background: var(--clarity-surface);
+  font: inherit;
+  font-weight: 400;
+}
+
+.clarity-frame .clarity-finance textarea {
+  min-height: 88px;
+  resize: vertical;
+}
+
+.clarity-frame
+  .clarity-finance
+  :is(
+    input:not([type='checkbox'], [type='radio'], [type='file']),
+    textarea
+  ):focus {
+  border-color: var(--clarity-accent);
+  outline: none;
+  box-shadow: var(--clarity-focus);
+}
+
+.clarity-frame .clarity-finance button[type='submit']:not(.clarity-button--soft) {
+  border-color: var(--clarity-accent);
+  color: var(--clarity-accent-ink);
+  background: var(--clarity-accent);
+}
+
+.clarity-frame .clarity-finance dl {
+  display: grid;
+  grid-template-columns: minmax(8rem, 1fr) minmax(0, 2fr);
+  gap: 6px 14px;
+  margin: 0;
+}
+
+.clarity-frame .clarity-finance dt {
+  margin: 0;
+  color: var(--clarity-muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.clarity-frame .clarity-finance dd {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.clarity-frame .clarity-finance [role='alert']:not(.clarity-state) {
+  color: var(--clarity-danger);
+  font-weight: 600;
+}
+
+.clarity-frame .clarity-finance-history,
+.clarity-frame .clarity-finance .invoice-record-detail > section[aria-label] {
+  display: grid;
+  gap: 10px;
+}
+
+.clarity-frame .clarity-finance-history h3 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.clarity-frame .clarity-finance-proof {
+  display: grid;
+  gap: 14px;
+}
+
+.clarity-frame .clarity-finance .payment-observation-revision-values,
+.clarity-frame .clarity-finance .invoice-record-revision-values {
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+}
+
+@media (max-width: 768px) {
+  .clarity-frame
+    .clarity-tabs
+    ul:has(
+      > li
+        > a[aria-current='page']:is(
+          [href='#invoice-records'],
+          [href='#payments'],
+          [href='#payment-proofs']
+        )
+    ) {
+    flex-wrap: wrap;
+    overflow: visible;
+  }
+
+  /* Tables become one card per row */
+  .clarity-frame .clarity-finance-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .clarity-frame .clarity-finance-table,
+  .clarity-frame .clarity-finance-table tbody,
+  .clarity-frame .clarity-finance-table tr,
+  .clarity-frame .clarity-finance-table td {
+    display: block;
+    width: 100%;
+  }
+
+  .clarity-frame .clarity-finance-table tr {
+    padding: 12px 0;
+    border-bottom: 1px solid var(--clarity-line);
+  }
+
+  .clarity-frame .clarity-finance-table td {
+    padding: 4px 0;
+    border: 0;
+  }
+
+  .clarity-frame .clarity-finance-table .clarity-finance-chevron {
+    display: none;
+  }
+
+  .clarity-frame #invoice-records .clarity-finance-row {
+    position: relative;
+  }
+
+  .clarity-frame #invoice-records .clarity-finance-row > td:first-child {
+    padding-inline-end: 28px;
+  }
+
+  .clarity-frame
+    #invoice-records
+    .clarity-finance-row
+    > .clarity-finance-chevron {
+    position: absolute;
+    inset-block-start: 16px;
+    inset-inline-end: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: var(--clarity-touch-target);
+  }
+
+  .clarity-frame .clarity-finance .clarity-finance-row-open {
+    min-height: var(--clarity-touch-target);
+  }
+
+  .clarity-frame .clarity-finance-beside,
+  .clarity-frame .clarity-finance-invoice .invoice-record-detail,
+  .clarity-frame .clarity-finance-create form {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .clarity-frame .clarity-finance-beside-source,
+  .clarity-frame
+    .clarity-finance-invoice
+    .invoice-record-detail
+    > .invoice-record-source,
+  .clarity-frame .clarity-finance-create form > section:first-child {
+    position: static;
+  }
+
+  .clarity-frame .clarity-finance-invoice .invoice-record-detail > * {
+    margin: 0;
+  }
+
+  .clarity-frame .clarity-finance-create form > * {
+    margin: 0;
+  }
+
+  .clarity-frame .clarity-finance .invoice-record-fields,
+  .clarity-frame .clarity-finance dl {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .clarity-frame .clarity-source-pdf-frame {
+    height: 60vh;
+  }
+}

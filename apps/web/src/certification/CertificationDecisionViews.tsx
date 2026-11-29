@@ -198,9 +198,9 @@ export function DossierReviewView({
     );
     return (
       <>
-        <div className="clarte-table-wrap">
+        <div className="clarity-table-wrap">
           <table
-            className="clarte-table"
+            className="clarity-table"
             aria-label={copy('dossierReviewTitle')}
           >
             <thead>
@@ -331,9 +331,9 @@ export function CertificateTextsView({
   const copy = useCertificationCopy();
   if (layout === 'table')
     return (
-      <div className="clarte-table-wrap">
+      <div className="clarity-table-wrap">
         <table
-          className="clarte-table clarte-case-texts"
+          className="clarity-table clarity-case-texts"
           aria-label={copy(label)}
         >
           <thead>

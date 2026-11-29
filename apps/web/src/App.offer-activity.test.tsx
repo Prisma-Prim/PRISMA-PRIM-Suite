@@ -204,7 +204,7 @@ function installTransport(events: unknown[] = offerEvents): Transport {
         return respond({ items: [requestListItemFor(requestDetail())] });
       if (path.endsWith(`/commercial-intake/requests/${requestId}`))
         return respond(requestDetail());
-      // Clarté opens an exact Offer Version on its deal's Offer stage.
+      // Clarity opens an exact Offer Version on its deal's Offer stage.
       if (path.endsWith(`/deals/${opportunityId}`))
         return respond(
           commercialDealFor(requestDetail(), {

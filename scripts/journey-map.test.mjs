@@ -12,7 +12,7 @@ import { listJourneys } from './verify-journey.mjs';
 // reaches each screen (#1341); a stale anchor sends an agent to the wrong one.
 const root = fileURLToPath(new URL('..', import.meta.url));
 const map = '.agents/skills/journey-audit/journey-map.md';
-// The section union that both the current and the Clarté frame receive.
+// The section union that both the current and the Clarity frame receive.
 const shell = 'apps/web/src/production-shell/application-section.ts';
 
 const backticked = (cell) => [...cell.matchAll(/`([^`]+)`/gu)].map((m) => m[1]);
@@ -124,24 +124,34 @@ export function accessProblems({
 const text = await readFile(join(root, map), 'utf8');
 const rows = parseJourneyMap(text).journeys;
 
-/** The spec plus the e2e helpers and application modules it imports. */
+/**
+ * The spec plus the e2e helpers and application modules it imports, and the
+ * e2e helpers those helpers import (a spec may reach a section through a
+ * shared navigation helper).
+ */
 async function readJourneyCode(journey) {
   const e2e = join(root, 'apps/web/e2e');
   const spec = await readFile(
     join(e2e, `${journey}.acceptance.spec.ts`),
     'utf8',
   );
-  const imports = [...spec.matchAll(/from '(\.\.?\/[^']+)'/gu)].map(
-    (m) => m[1],
-  );
-  const parts = await Promise.all(
-    imports.flatMap((path) =>
-      ['.ts', '.tsx'].map((extension) =>
-        readFile(resolve(e2e, `${path}${extension}`), 'utf8').catch(() => ''),
+  const localImports = (source) =>
+    [...source.matchAll(/from '(\.\.?\/[^']+)'/gu)].map((m) => m[1]);
+  const readModules = (from, paths) =>
+    Promise.all(
+      paths.flatMap((path) =>
+        ['.ts', '.tsx'].map((extension) =>
+          readFile(resolve(from, `${path}${extension}`), 'utf8').catch(
+            () => '',
+          ),
+        ),
       ),
-    ),
+    );
+  const parts = await readModules(e2e, localImports(spec));
+  const helpers = await Promise.all(
+    parts.map((part) => readModules(e2e, localImports(part))),
   );
-  return [spec, ...parts].join('\n');
+  return [spec, ...parts, ...helpers.flat()].join('\n');
 }
 
 async function readWebSource() {

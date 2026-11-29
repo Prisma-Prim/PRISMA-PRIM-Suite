@@ -22,7 +22,8 @@ import {
 } from './access/company-grants.test-fixture';
 import { documentGrantRequests } from './documents/document-grants.test-fixture';
 import { appInterfaces, renderInInterface } from './test/app-interface';
-import { clarteScreenName } from './test/clarte-screen-name';
+import { registrationForm } from './test/project-interface';
+import { clarityScreenName } from './test/clarity-screen-name';
 
 /** The interface the running parameterized test renders. */
 let shown: (typeof appInterfaces)[number] = 'current';
@@ -272,10 +273,10 @@ function navigateTo(label: string) {
     );
     return;
   }
-  // Clarté groups sections under entries; its jump list reaches any of them.
+  // Clarity groups sections under entries; its jump list reaches any of them.
   fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
   const field = screen.getByRole('combobox', { name: 'Screen name' });
-  fireEvent.change(field, { target: { value: clarteScreenName(label) } });
+  fireEvent.change(field, { target: { value: clarityScreenName(label) } });
   fireEvent.keyDown(field, { key: 'Enter' });
 }
 /** The menu link of the Projects section in the rendered interface. */
@@ -299,24 +300,24 @@ const visibleTaskTitle = () =>
     within(projectsRegion()).getByRole('region', { name: 'Tasks' }),
   ).getByLabelText('Task title');
 /**
- * Clarté shows an opened Project instead of the list; its way back is the
+ * Clarity shows an opened Project instead of the list; its way back is the
  * mission space's "All Projects". The current interface shows both at once.
  */
 function showProjectList() {
   const region = screen.queryByRole('region', { name: 'Projects' });
-  if (shown === 'clarte' && region && projectDetail())
+  if (shown === 'clarity' && region && projectDetail())
     fireEvent.click(
       within(region).getByRole('button', { name: 'Back to Projects' }),
     );
 }
-/** The listed Projects: a list in the current interface, a table in Clarté. */
+/** The listed Projects: a list in the current interface, a table in Clarity. */
 function listedProjects() {
   return within(projectsRegion()).getByRole(
     shown === 'current' ? 'list' : 'table',
     { name: 'Projects' },
   );
 }
-/** Chooses the All or open-only view: a select, or two buttons in Clarté. */
+/** Chooses the All or open-only view: a select, or two buttons in Clarity. */
 function chooseView(view: 'all' | 'mine_open') {
   if (shown === 'current')
     changeValue(
@@ -366,7 +367,7 @@ async function openLinkedDocument() {
       }),
     ),
   );
-  // Clarté opens the Document in a side panel instead of an inline article.
+  // Clarity opens the Document in a side panel instead of an inline article.
   return shown === 'current'
     ? waitFor(() => within(documentsRegion()).getByRole('article'))
     : screen.findByRole('dialog', { name: workingDocument.title });
@@ -592,21 +593,18 @@ describe.each(appInterfaces)(
         waiting: 'a Project registration is pending',
         prepare: async (server: ReturnType<typeof installServer>) => {
           await projectRow(betaRow);
-          // Clarté registers a preparatory Project from its side panel.
-          if (shown === 'clarte')
-            fireEvent.click(
-              within(projectsRegion()).getByRole('button', {
-                name: 'Preparatory Project',
-              }),
-            );
+          const registration = registrationForm(
+            shown,
+            projectsRegion(),
+            'preparatory',
+          );
           changeValue(
-            within(projectsRegion()).getByLabelText('Project title'),
+            within(registration).getByRole('textbox', {
+              name: 'Project title',
+            }),
             registeredProject.title,
           );
-          changeValue(
-            within(projectsRegion()).getByLabelText('Client'),
-            beta.id,
-          );
+          changeValue(within(registration).getByLabelText('Client'), beta.id);
           server.hold('POST /api/projects');
           fireEvent.click(
             within(projectsRegion()).getByRole('button', {

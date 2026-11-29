@@ -144,7 +144,7 @@ function server() {
         });
       if (url.pathname === '/api/due-soon-tasks') {
         const offset = Number(url.searchParams.get('offset') ?? 0);
-        // The Clarté Today week reads the first page while no full list is
+        // The Clarity Today week reads the first page while no full list is
         // open; only the full list's reads are counted and held here.
         const fromList =
           document.querySelector('.operational-home-upcoming-panel') !== null;
@@ -617,9 +617,9 @@ describe.each(appInterfaces)(
           'signed-out',
         ),
       );
-      // Clarté's week keeps its own earlier read until App leaves the session.
+      // Clarity's week keeps its own earlier read until App leaves the session.
       expect(
-        (appInterface === 'clarte' ? within(panel()) : screen).queryByText(
+        (appInterface === 'clarity' ? within(panel()) : screen).queryByText(
           'Task 00 — Literal',
         ),
       ).not.toBeInTheDocument();
