@@ -4726,6 +4726,14 @@ async function expectNoHorizontalOverflow(page: Page): Promise<void> {
   const dimensions = await page.evaluate(() => ({
     viewportWidth: window.innerWidth,
     documentWidth: document.documentElement.scrollWidth,
+    // The widest elements, so a failure names what overflows.
+    widest: [...document.querySelectorAll('*')]
+      .filter((element) => element.getBoundingClientRect().right > innerWidth)
+      .slice(0, 8)
+      .map(
+        (element) =>
+          `${element.tagName}.${String(element.className).slice(0, 50)}:${Math.round(element.getBoundingClientRect().right)}`,
+      ),
   }));
   expect(
     dimensions.documentWidth,

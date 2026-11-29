@@ -1611,6 +1611,24 @@ for (const mode of commercialInterfaces) {
           await clarityBackToDeals(page).click();
           await clarityDealView(page, 'viewAll', shownLocale).click();
           await clarityDealView(page, 'viewMine', shownLocale).click();
+          // The view reloads its first page: page older until the case shows.
+          const olderPage = page
+            .locator('#requests')
+            .getByRole('button', { name: 'Load older deals', exact: true });
+          await expect
+            .poll(
+              async () => {
+                if (
+                  !(await targetRow.isVisible()) &&
+                  (await olderPage.isVisible()) &&
+                  (await olderPage.isEnabled())
+                )
+                  await olderPage.click();
+                return targetRow.isVisible();
+              },
+              { timeout: 60_000 },
+            )
+            .toBe(true);
           await openRequestRow(page, mode, targetRow, subject);
         } else {
           await page.goto('/');
@@ -3064,8 +3082,25 @@ async function clarityCaptureJourney(
   ).toBeVisible();
   await expectNoHorizontalOverflow(page);
   await shot('commercial-intake-filter');
-  await loadOlderDeals(page);
-  await expect(rows).toHaveCount(1);
+  // Both viewport projects seed this Company, so the oldest deal can sit
+  // several older pages back: load them until it shows.
+  const olderDeals = page
+    .locator('#requests')
+    .getByRole('button', { name: 'Load older deals', exact: true });
+  await expect
+    .poll(
+      async () => {
+        if (
+          (await rows.count()) === 0 &&
+          (await olderDeals.isVisible()) &&
+          (await olderDeals.isEnabled())
+        )
+          await olderDeals.click();
+        return rows.count();
+      },
+      { timeout: 60_000 },
+    )
+    .toBe(1);
   await openRequestRow(page, 'clarity', subjectRow, requestSubject);
   await expect(
     stage.getByText('Client Request detail', { exact: true }),
