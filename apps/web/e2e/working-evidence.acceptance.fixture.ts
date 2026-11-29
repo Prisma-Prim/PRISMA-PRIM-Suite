@@ -473,8 +473,10 @@ export async function workingEvidenceJourney(
     for (const locale of ['ro', 'ru', 'fr'] as const) {
       if (browser.clarity) {
         // The previous Case panel covers the list actions.
-        await page.keyboard.press('Escape');
-        await expect(cases.getByRole('dialog')).toHaveCount(0);
+        const panel = cases.getByRole('dialog');
+        if (await panel.count())
+          await panel.locator('header').getByRole('button').click();
+        await expect(panel).toHaveCount(0);
       }
       await changeDocumentLocale(page, browserInterface, locale);
       const message = (key: (typeof workingEvidenceMessages.keys)[number]) =>

@@ -270,11 +270,10 @@ for (const browserInterface of documentInterfaces) {
           (element) => getComputedStyle(element).outlineStyle,
         ),
       ).toBe('solid');
-      expect(
-        await search.evaluate(
-          (element) => getComputedStyle(element).outlineWidth,
-        ),
-      ).toBe(browserInterface === 'clarity' ? '2px' : '3px');
+      await expect(search).toHaveCSS(
+        'outline-width',
+        browserInterface === 'clarity' ? '2px' : '3px',
+      );
 
       await search.fill('  REMOTE  ');
       await expect(documents.getByRole('heading', { level: 5 })).toHaveText([

@@ -94,11 +94,17 @@ for (const browserInterface of documentInterfaces) {
               'aria-checked',
               String(action === 'grant'),
             );
-            await expect(right.locator('..')).toContainText(
-              action === 'grant'
-                ? 'Granted — captured version v1'
-                : 'Not granted',
-            );
+            if (action === 'grant')
+              await expect(right.locator('..')).toContainText(
+                'Granted — captured version v1',
+              );
+            // Clarity states a withdrawn right by its switch alone, with no
+            // version line, so there the row must stop naming a version.
+            else if (browser.clarity)
+              await expect(right.locator('..')).not.toContainText(
+                'captured version',
+              );
+            else await expect(right.locator('..')).toContainText('Not granted');
             return;
           }
           const admin = page.locator('.company-access');
