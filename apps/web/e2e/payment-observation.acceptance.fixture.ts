@@ -1,5 +1,3 @@
-import { companyContextMessages } from '../src/company/company-context.copy';
-import { resolveMessage } from '../src/localization/messages';
 import { randomUUID } from 'node:crypto';
 import {
   expect,
@@ -157,38 +155,6 @@ export async function supersedePaymentObservationSource(
   );
   expect(official.status()).toBe(200);
   return versionId;
-}
-export function paymentCompanyControl(
-  page: Page,
-  locale: PaymentLocale = 'en',
-) {
-  return page.getByRole('combobox', {
-    name: resolveMessage(companyContextMessages, locale, 'activeCompany'),
-    exact: true,
-  });
-}
-export async function openPaymentObservation(
-  page: Page,
-  ready: PaymentObservationCase,
-  narrow: boolean,
-) {
-  await page.goto('/#payments');
-  await expect(page.getByRole('banner')).toBeVisible();
-  if (narrow)
-    await page
-      .getByRole('button', { name: 'Open navigation', exact: true })
-      .click();
-  await selectOption(paymentCompanyControl(page), {
-    value: ready.companyId,
-  });
-  if (narrow)
-    await page
-      .getByRole('button', { name: 'Close navigation', exact: true })
-      .click();
-  await page.goto('/#payments');
-  const workspace = page.locator('.payment-observation').first();
-  await expect(workspace).toBeVisible();
-  return workspace;
 }
 export async function fillPaymentValues(
   panel: Locator,

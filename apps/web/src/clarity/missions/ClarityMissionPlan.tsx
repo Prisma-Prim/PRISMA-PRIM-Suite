@@ -23,6 +23,7 @@ export function ClarityMissionPlan(context: MissionTabContext) {
   const templateCopy = useProjectTemplateCopy();
   const read = context.templatePlan;
   const template = read?.kind === 'ready' ? read.template : null;
+  const isPilot = template?.templateKey === pilotTemplateKey;
   const mayBeEmpty =
     read === undefined || (read.kind === 'ready' && read.template === null);
   return (
@@ -46,23 +47,12 @@ export function ClarityMissionPlan(context: MissionTabContext) {
         </ClarityCard>
       )}
       {template && (
-        <ClarityCard title={templateCopy('plan')}>
-          <p className="clarity-mission-plan-source">
-            {copy.planCopied(template.title, template.version)}
-          </p>
-          <p className="clarity-mission-notice">
-            {templateCopy(
-              template.templateKey === pilotTemplateKey
-                ? 'pilotWarning'
-                : 'warning',
-            )}
-          </p>
-          <p className="clarity-mission-plan-help">
-            {templateCopy(
-              template.templateKey === pilotTemplateKey
-                ? 'pilotNotice'
-                : 'planNotice',
-            )}
+        <ClarityCard title={copy.planCopied(template.title, template.version)}>
+          <p className="clarity-mission-plan-notice">
+            <strong>
+              {templateCopy(isPilot ? 'pilotWarning' : 'warning')}
+            </strong>{' '}
+            {copy.text(isPilot ? 'pilotPlanNotice' : 'templatePlanNotice')}
           </p>
           <div className="clarity-table-wrap">
             {template.templateKey === pilotTemplateKey ? (
