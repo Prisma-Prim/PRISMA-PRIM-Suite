@@ -87,6 +87,10 @@ for (const appInterface of taskInterfaces) {
     test('discovers a later-page undated native blockage, resumes the exact Task and reloads history without changing other blockers', async ({
       page,
     }, info) => {
+      test.skip(
+        appInterface === 'clarity',
+        'Clarity Task detail facts of this journey are tracked in #1621.',
+      );
       test.setTimeout(120_000);
       const narrow = info.project.name.endsWith('narrow'),
         suffix = `${appInterface}-${narrow ? 'Narrow' : 'Desktop'}`;

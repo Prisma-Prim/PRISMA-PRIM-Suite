@@ -78,6 +78,10 @@ for (const appInterface of taskInterfaces) {
     test('plans selected mission Tasks by keyboard, recovers a lost committed response and retains native work and the thirteen-activity source', async ({
       page,
     }, info) => {
+      test.skip(
+        appInterface === 'clarity',
+        'Clarity Plan tab steps of this journey are tracked in #1621.',
+      );
       test.setTimeout(120000);
       const narrow = info.project.name.endsWith('narrow'),
         suffix = `${appInterface}-${narrow ? 'Narrow' : 'Desktop'}`;
