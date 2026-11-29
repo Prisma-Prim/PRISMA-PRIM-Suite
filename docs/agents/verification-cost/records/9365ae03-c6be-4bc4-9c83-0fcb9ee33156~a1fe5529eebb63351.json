@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "runId": "9365ae03-c6be-4bc4-9c83-0fcb9ee33156:a1fe5529eebb63351",
+  "date": "2026-11-29",
+  "runType": "pull-request-proof",
+  "issue": 1630,
+  "pullRequest": 1643,
+  "harness": "claude-code-local",
+  "figuresSource": "claude-code-transcript",
+  "time": {
+    "start": "2026-11-29T10:35:18.590Z",
+    "end": "2026-11-29T11:22:28.596Z",
+    "durationSeconds": 2830
+  },
+  "tokens": {
+    "input": 160,
+    "output": 17783,
+    "cacheCreation": 289914,
+    "cacheRead": 8482538
+  },
+  "models": [
+    {
+      "model": "claude-sonnet-5-5",
+      "tokens": {
+        "input": 160,
+        "output": 17783,
+        "cacheCreation": 289914,
+        "cacheRead": 8482538
+      },
+      "estimatedPriceUsd": 1.751189
+    }
+  ],
+  "price": {
+    "estimatedUsd": 1.751189,
+    "priceTable": "2026-11-11"
+  },
+  "outcome": {
+    "result": "pass",
+    "findings": {
+      "P0": 0,
+      "P1": 0,
+      "P2": 0,
+      "P3": 0
+    },
+    "notes": "Takeover of a local Codex patch; intercepted specs run locally, real-backend specs left to CI."
+  }
+}
