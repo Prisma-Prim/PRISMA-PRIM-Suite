@@ -4,7 +4,7 @@
   "date": "2026-11-29",
   "runType": "pull-request-proof",
   "issue": 1638,
-  "pullRequest": 1640,
+  "pullRequest": 1642,
   "harness": "claude-code-local",
   "figuresSource": "claude-code-transcript",
   "time": {
