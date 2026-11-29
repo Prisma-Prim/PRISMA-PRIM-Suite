@@ -16,7 +16,7 @@ export const BROWSER_SEQUENCE_CASES = [
     fixture: 'certification-browser-sequences.fixture',
     adapter: 'alternateCertificationSequenceAdapter',
     title:
-      'explores generated native Certification recommendation action sequences [Clarté]',
+      'explores generated native Certification recommendation action sequences [Clarity]',
   },
   {
     id: 'working-evidence',

@@ -348,5 +348,5 @@ export const certificationSequenceAdapter = certificationAdapter(
 );
 export const alternateCertificationSequenceAdapter = certificationAdapter(
   'certification-recommendation-clarity',
-  'clarte',
+  'clarity',
 );

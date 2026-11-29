@@ -18,7 +18,7 @@ test('explores generated native Certification recommendation action sequences', 
   });
 });
 
-test('explores generated native Certification recommendation action sequences [Clarté]', async ({
+test('explores generated native Certification recommendation action sequences [Clarity]', async ({
   page,
 }, info) => {
   test.setTimeout(150_000);

@@ -107,7 +107,7 @@ test.afterEach(async () => {
   restoreClock = undefined;
 });
 
-// The Clarté variant is deferred to #1615: it fails at the R04 Discrepancy
+// The Clarity variant is deferred to #1615: it fails at the R04 Discrepancy
 // for a reason not yet known. Restore every interface there.
 for (const { mode, suffix } of certificationInterfaces.filter(
   ({ mode }) => mode === 'current',
@@ -189,7 +189,7 @@ async function runJourney(
       | 'reverificationTitle' = 'registerTitle',
   ) {
     return article.getByRole('region', {
-      name: exchangeCopy(interfaceMode === 'clarte' ? section : 'title'),
+      name: exchangeCopy(interfaceMode === 'clarity' ? section : 'title'),
       exact: true,
     });
   }
@@ -283,7 +283,7 @@ async function runJourney(
   }
 
   const registerButton = (article: Locator) =>
-    (interfaceMode === 'clarte'
+    (interfaceMode === 'clarity'
       ? article
       : region(article, 'registerPdfTitle')
     ).getByRole('button', { name: copy('registerPdfDownload'), exact: true });
@@ -349,7 +349,7 @@ async function runJourney(
 
   const fieldBorders = {
     current: { invalid: 'rgb(167, 51, 73)', valid: 'rgb(217, 209, 237)' },
-    clarte: { invalid: 'rgb(196, 48, 63)', valid: 'rgb(230, 234, 241)' },
+    clarity: { invalid: 'rgb(196, 48, 63)', valid: 'rgb(230, 234, 241)' },
   };
 
   async function expectInvalidBorder(
@@ -360,7 +360,7 @@ async function runJourney(
     await expect(field).toHaveAttribute('aria-invalid', 'true');
     await field.blur();
     await expect(field).toHaveCSS('border-top-color', color);
-    if (view === 'clarte') {
+    if (view === 'clarity') {
       await page.keyboard.press('Tab');
       await field.focus();
       await expect(field).toBeFocused();
@@ -395,7 +395,7 @@ async function runJourney(
     await name.scrollIntoViewIfNeeded();
     await page.screenshot({
       path: info.outputPath(
-        `application-refused-field-${view === 'clarte' ? `${width}-clarity` : width}.png`,
+        `application-refused-field-${view === 'clarity' ? `${width}-clarity` : width}.png`,
       ),
     });
     await form
@@ -415,7 +415,7 @@ async function runJourney(
     );
     const before = record(await journey.read(manager, journey.base)).revision;
     const panel =
-      view === 'clarte'
+      view === 'clarity'
         ? article.getByRole('region', {
             name: exchangeCopy('registerTitle'),
             exact: true,
@@ -455,7 +455,7 @@ async function runJourney(
     await date.scrollIntoViewIfNeeded();
     await page.screenshot({
       path: info.outputPath(
-        `exchange-refused-date-${view === 'clarte' ? `${width}-clarity` : width}.png`,
+        `exchange-refused-date-${view === 'clarity' ? `${width}-clarity` : width}.png`,
       ),
     });
     await form
@@ -467,10 +467,10 @@ async function runJourney(
     );
   }
 
-  // The Clarté journey variant is deferred (#1615), so the current-interface
+  // The Clarity journey variant is deferred (#1615), so the current-interface
   // run still checks both interfaces here.
-  for (const view of ['current', 'clarte'] as const) {
-    const screen = view === 'clarte' ? 'Clarity' : 'the current interface';
+  for (const view of ['current', 'clarity'] as const) {
+    const screen = view === 'clarity' ? 'Clarity' : 'the current interface';
     await test.step(`a missing application fact marks only its text input with the error border in ${screen}`, () =>
       checkMissingApplicationFact(view));
     await test.step(`a refused future exchange marks only its date with the error border in ${screen}`, () =>
@@ -943,7 +943,7 @@ async function runJourney(
     const labels = await article
       .getByRole('list', { name: copy('steps'), exact: true })
       .locator(
-        interfaceMode === 'clarte'
+        interfaceMode === 'clarity'
           ? ':scope > li > button b'
           : ':scope > li > strong',
       )
@@ -971,7 +971,7 @@ async function runJourney(
     ).toBeVisible();
     await show(article, copy('documentsTitle'));
     const archive =
-      interfaceMode === 'clarte'
+      interfaceMode === 'clarity'
         ? article.getByRole('table', {
             name: copy('documentsTitle'),
             exact: true,
@@ -981,7 +981,7 @@ async function runJourney(
       path: info.outputPath(`certification-document-archive-${width}.png`),
     });
     const register =
-      interfaceMode === 'clarte'
+      interfaceMode === 'clarity'
         ? registerButton(article)
         : region(article, 'registerPdfTitle');
     await register.screenshot({
@@ -1191,7 +1191,7 @@ async function runJourney(
       );
     }
     await expectReadOnly();
-    if (interfaceMode === 'clarte') {
+    if (interfaceMode === 'clarity') {
       // Only one panel is mounted at a time. Visit all the panels the reader can open.
       for (const label of [
         copy('stepApplication'),

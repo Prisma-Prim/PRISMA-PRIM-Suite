@@ -1,14 +1,14 @@
 import { expect, type Locator, type Page } from '@playwright/test';
-import { clarteFrameMessages } from '../src/clarte/clarte-frame.copy';
+import { clarityFrameMessages } from '../src/clarity/clarity-frame.copy';
 import type { InterfaceLocale } from '../src/localization/interface-locale';
 import { resolveMessage } from '../src/localization/messages';
 
 /**
- * Opens an application path in the Clarté interface the way a tester does:
- * with the `interface=clarte` opt-in parameter, which the page stores for
+ * Opens an application path in the Clarity interface the way a tester does:
+ * with the `interface=clarity` opt-in parameter, which the page stores for
  * every later load in this browser context and removes from the URL.
  */
-export async function openClarte(
+export async function openClarity(
   page: Page,
   path = '/',
   locale: InterfaceLocale = 'en',
@@ -16,9 +16,9 @@ export async function openClarte(
   const url = new URL(path, 'http://application.invalid');
   const separator = url.search ? '&' : '?';
   await page.goto(
-    `${url.pathname}${url.search}${separator}interface=clarte${url.hash}`,
+    `${url.pathname}${url.search}${separator}interface=clarity${url.hash}`,
   );
-  await expect(clarteJumpField(page, locale)).toBeVisible();
+  await expect(clarityJumpField(page, locale)).toBeVisible();
 }
 
 /** True at the phone layout (768 px and below), where the bottom bar replaces the left menu. */
@@ -27,20 +27,20 @@ export function isPhoneLayout(page: Page): boolean {
 }
 
 /** The jump field on desktop and the search icon on phone: the same control. */
-export function clarteJumpField(
+export function clarityJumpField(
   page: Page,
   locale: InterfaceLocale = 'en',
 ): Locator {
   return page.getByRole('button', {
-    name: resolveMessage(clarteFrameMessages, locale, 'jumpOpen'),
+    name: resolveMessage(clarityFrameMessages, locale, 'jumpOpen'),
   });
 }
 
 /**
- * Opens a Clarté entry from the left menu on desktop, or from the bottom bar
+ * Opens a Clarity entry from the left menu on desktop, or from the bottom bar
  * and its More panel on phone.
  */
-export async function openClarteEntry(page: Page, entry: string) {
+export async function openClarityEntry(page: Page, entry: string) {
   if (!isPhoneLayout(page)) {
     await page
       .getByRole('navigation', { name: 'Primary navigation' })

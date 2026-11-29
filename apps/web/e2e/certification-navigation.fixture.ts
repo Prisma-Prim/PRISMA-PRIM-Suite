@@ -1,18 +1,18 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import { certificationMessages } from '../src/certification/certification.copy';
-import { clarteCertificationMessages } from '../src/clarte/certification/clarte-certification.copy';
-import { clarteFrameMessages } from '../src/clarte/clarte-frame.copy';
+import { clarityCertificationMessages } from '../src/clarity/certification/clarity-certification.copy';
+import { clarityFrameMessages } from '../src/clarity/clarity-frame.copy';
 import { companyContextMessages } from '../src/company/company-context.copy';
 import type { InterfaceLocale } from '../src/localization/interface-locale';
 import { interfaceLocaleMessages } from '../src/localization/interface-locale.copy';
 import { formatMessage, resolveMessage } from '../src/localization/messages';
 import { projectMessages } from '../src/project/project-localized.copy';
-import { isPhoneLayout, openClarte } from './clarte.fixture';
+import { isPhoneLayout, openClarity } from './clarity.fixture';
 import { selectOption } from './select-option';
 
 export const certificationInterfaces = [
   { mode: 'current', suffix: '' },
-  { mode: 'clarte', suffix: ' [Clarté]' },
+  { mode: 'clarity', suffix: ' [Clarity]' },
 ] as const;
 
 export type CertificationInterface =
@@ -37,7 +37,7 @@ export async function openCertificationCase(
   );
   const narrow = isPhoneLayout(page);
   const menu = page.locator('.production-menu-button');
-  if (mode === 'clarte') await openClarte(page, '/', locale);
+  if (mode === 'clarity') await openClarity(page, '/', locale);
   else {
     await page.goto('/?interface=current');
     if (narrow) await menu.click();
@@ -51,7 +51,7 @@ export async function openCertificationCase(
 
   const projectLabel = resolveMessage(projectMessages, locale, 'title');
   const searchLabel = resolveMessage(projectMessages, locale, 'searchLabel');
-  if (mode === 'clarte') await page.goto('/#projects');
+  if (mode === 'clarity') await page.goto('/#projects');
   else {
     if (narrow) {
       await menu.click();
@@ -60,14 +60,14 @@ export async function openCertificationCase(
     await page.locator('nav a[href="#projects"]').click();
   }
   const projects =
-    mode === 'clarte'
+    mode === 'clarity'
       ? page.getByRole('region', { name: projectLabel, exact: true })
       : page.locator('.project-workspace');
   await projects
     .getByRole('searchbox', { name: searchLabel, exact: true })
     .fill(location.projectTitle);
   const rows =
-    mode === 'clarte'
+    mode === 'clarity'
       ? projects.getByRole('table', { name: projectLabel, exact: true })
       : projects.getByRole('list', { name: projectLabel, exact: true });
   await rows
@@ -105,7 +105,7 @@ export async function showCertificationStep(
 ) {
   if (mode === 'current') return;
   const name = resolveMessage(
-    clarteCertificationMessages,
+    clarityCertificationMessages,
     locale,
     'stepsNavigation',
   );
@@ -119,7 +119,7 @@ export async function showCertificationStep(
 
 /**
  * One Stage of the Case. The current interface shows it as one region named
- * after the Stage; Clarté shows its plan and its report as two regions in the
+ * after the Stage; Clarity shows its plan and its report as two regions in the
  * Stage step, so `scope` matches both of them and `plan` only the plan.
  */
 export function certificationStageScope(
@@ -173,7 +173,7 @@ export async function changeCertificationLocale(
     return;
   }
   const menu = page.getByRole('button', {
-    name: resolveMessage(clarteFrameMessages, from, 'userMenu'),
+    name: resolveMessage(clarityFrameMessages, from, 'userMenu'),
     exact: true,
   });
   await menu.click();
