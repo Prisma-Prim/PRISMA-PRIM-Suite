@@ -337,9 +337,12 @@ export async function workingEvidenceJourney(
         url.pathname === '/' &&
         url.hash.startsWith(`#working-evidence/${caseId}/${revisionId}/`),
     );
-    await documentBrowser(standalone, browserInterface).selectCompany({
-      label: 'PRISMA-PRIM',
-    });
+    const standaloneBrowser = documentBrowser(standalone, browserInterface);
+    if (standaloneBrowser.currentPhone)
+      await expect(
+        standalone.getByRole('button', { name: 'Open navigation' }),
+      ).toBeVisible();
+    await standaloneBrowser.selectCompany({ label: 'PRISMA-PRIM' });
     const standaloneResolver = standalone.getByRole('region', {
       name: 'Open exact original PDF',
       exact: true,
