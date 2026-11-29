@@ -39,7 +39,7 @@ for (const mode of missionInterfaces) {
     }, info) => {
       test.setTimeout(120000);
       const narrow = info.project.name.endsWith('narrow'),
-        suffix = narrow ? 'Narrow' : 'Desktop',
+        suffix = `${mode}-${narrow ? 'Narrow' : 'Desktop'}`,
         membershipId = text(process.env.ACCEPTANCE_PRIMARY_MEMBERSHIP_ID);
       const created = await page.request.post(origin + '/companies', {
         headers: { ...owner, 'idempotency-key': randomUUID() },

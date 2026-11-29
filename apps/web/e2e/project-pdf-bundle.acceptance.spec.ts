@@ -39,7 +39,7 @@ for (const mode of missionInterfaces) {
       page,
     }, testInfo) => {
       const narrow = testInfo.project.name.endsWith('narrow');
-      const suffix = narrow ? 'narrow' : 'desktop';
+      const suffix = `${mode}-${narrow ? 'narrow' : 'desktop'}`;
       const companyId = text(process.env.ACCEPTANCE_PRIMARY_COMPANY_ID);
       const membershipId = text(process.env.ACCEPTANCE_PRIMARY_MEMBERSHIP_ID);
       const headers = { ...ada, 'x-company-context-id': companyId };

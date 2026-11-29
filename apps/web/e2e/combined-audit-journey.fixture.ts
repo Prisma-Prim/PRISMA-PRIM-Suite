@@ -160,7 +160,10 @@ export async function qualifyCombinedAudit(input: AuditProofInput) {
   async function openAnalysis() {
     const projects = await openProject(manager);
     await projects.getByRole('tab', { name: words.title, exact: true }).click();
-    return page.locator('.dossier-analysis');
+    // Clarity shows the analysis as the Project view's own tab panel.
+    return mode === 'current'
+      ? page.locator('.dossier-analysis')
+      : page.getByRole('tabpanel', { name: words.title, exact: true });
   }
   async function openCase(
     next: Identity,

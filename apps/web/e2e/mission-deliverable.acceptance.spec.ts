@@ -49,7 +49,7 @@ for (const mode of missionInterfaces) {
     }, testInfo) => {
       test.setTimeout(120_000);
       const narrow = testInfo.project.name.endsWith('narrow');
-      const suffix = narrow ? 'narrow' : 'desktop';
+      const suffix = `${mode}-${narrow ? 'narrow' : 'desktop'}`;
       const companyId = text(process.env.ACCEPTANCE_PRIMARY_COMPANY_ID);
       const membershipId = text(process.env.ACCEPTANCE_PRIMARY_MEMBERSHIP_ID);
       const identity = {

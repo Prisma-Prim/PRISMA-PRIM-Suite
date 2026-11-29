@@ -51,7 +51,7 @@ for (const mode of missionInterfaces) {
     }, info) => {
       test.setTimeout(120000);
       const narrow = info.project.name.endsWith('narrow'),
-        suffix = narrow ? 'Narrow' : 'Desktop',
+        suffix = `${mode}-${narrow ? 'Narrow' : 'Desktop'}`,
         name = 'Configurable mission DEMO ' + suffix;
       const member = text(process.env.ACCEPTANCE_PRIMARY_MEMBERSHIP_ID),
         companyId = text(

@@ -123,7 +123,7 @@ for (const mode of missionInterfaces) {
     }, testInfo) => {
       test.setTimeout(120_000);
       const narrow = testInfo.project.name.endsWith('narrow');
-      const suffix = narrow ? 'narrow' : 'desktop';
+      const suffix = `${mode}-${narrow ? 'narrow' : 'desktop'}`;
       const companyName = `My Projects acceptance ${suffix}`;
       const clientTitle = `Atelier Știință ${suffix}`;
       const ownTitle = `My preparation ${suffix}`;

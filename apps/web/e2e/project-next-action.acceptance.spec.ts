@@ -46,7 +46,7 @@ for (const mode of missionInterfaces) {
       }, info) => {
         test.setTimeout(120_000);
         const narrow = info.project.name.endsWith('narrow'),
-          suffix = `${locale}-${narrow ? 'narrow' : 'desktop'}`;
+          suffix = `${mode}-${locale}-${narrow ? 'narrow' : 'desktop'}`;
         const copy = (key: (typeof projectNextActionMessages.keys)[number]) =>
           resolveMessage(projectNextActionMessages, locale, key);
         const taskCopy = (key: (typeof projectTaskMessages.keys)[number]) =>
@@ -125,7 +125,11 @@ for (const mode of missionInterfaces) {
         await openMissionSection(page, mode, 'Clients');
         if (mode === 'clarity') {
           await page
-            .getByRole('button', { name: clientName, exact: true })
+            .getByRole('listitem')
+            .filter({
+              has: page.getByRole('heading', { name: clientName, exact: true }),
+            })
+            .getByRole('button', { name: 'Open dossier', exact: true })
             .click();
           await page.getByRole('tab', { name: 'Missions' }).click();
           await page

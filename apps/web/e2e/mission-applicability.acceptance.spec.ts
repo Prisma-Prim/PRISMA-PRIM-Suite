@@ -72,7 +72,7 @@ for (const mode of missionInterfaces) {
       }, info) => {
         test.setTimeout(120_000);
         const narrow = info.project.name.endsWith('narrow'),
-          suffix = `${locale}-${narrow ? 'narrow' : 'desktop'}`,
+          suffix = `${mode}-${locale}-${narrow ? 'narrow' : 'desktop'}`,
           membershipId = text(process.env.ACCEPTANCE_PRIMARY_MEMBERSHIP_ID);
         const copy = (
           key: (typeof missionApplicabilityMessages.keys)[number],
@@ -557,7 +557,7 @@ for (const mode of missionInterfaces) {
       }, info) => {
         test.setTimeout(120_000);
         const narrow = info.project.name.endsWith('narrow'),
-          suffix = `${locale}-${narrow ? 'narrow' : 'desktop'}`,
+          suffix = `${mode}-${locale}-${narrow ? 'narrow' : 'desktop'}`,
           membershipId = text(process.env.ACCEPTANCE_PRIMARY_MEMBERSHIP_ID),
           copy = (key: (typeof missionApplicabilityMessages.keys)[number]) =>
             resolveMessage(missionApplicabilityMessages, locale, key);
