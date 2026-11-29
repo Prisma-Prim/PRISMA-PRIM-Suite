@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "runId": "9365ae03-c6be-4bc4-9c83-0fcb9ee33156:ac922ec4059869ec7",
+  "date": "2026-11-29",
+  "runType": "pull-request-proof",
+  "issue": 1640,
+  "pullRequest": 1654,
+  "harness": "claude-code-local",
+  "figuresSource": "claude-code-transcript",
+  "time": {
+    "start": "2026-11-29T14:55:30.129Z",
+    "end": "2026-11-29T15:23:42.161Z",
+    "durationSeconds": 1692
+  },
+  "tokens": {
+    "input": 76,
+    "output": 10971,
+    "cacheCreation": 85322,
+    "cacheRead": 3880505
+  },
+  "models": [
+    {
+      "model": "claude-sonnet-5-5",
+      "tokens": {
+        "input": 76,
+        "output": 10971,
+        "cacheCreation": 85322,
+        "cacheRead": 3880505
+      },
+      "estimatedPriceUsd": 0.711218
+    }
+  ],
+  "price": {
+    "estimatedUsd": 0.711218,
+    "priceTable": "2026-11-11"
+  },
+  "outcome": {
+    "result": "pass",
+    "findings": {
+      "P0": 0,
+      "P1": 0,
+      "P2": 0,
+      "P3": 0
+    },
+    "notes": "Review of a local Codex patch; typecheck, ESLint, Prettier, intercepted spec 4 cases, script tests; real-backend replay left to CI"
+  }
+}

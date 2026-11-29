@@ -10,6 +10,7 @@ import type { LinkedContractTarget } from '../../contract/contract-projects-resp
 import {
   CommercialIntakeWorkspace,
   type RequestedVersion,
+  type RequestStageProtection,
 } from '../../commercial-intake/CommercialIntakeWorkspace';
 import { ClarityButton } from '../components/ClarityButton';
 import { DealList, rowTarget, type ClientRestriction } from './DealList';
@@ -55,6 +56,7 @@ export function ClarityDeals({
   | 'onDealChanged'
   | 'onRequestProtectedChange'
   | 'requestCommand'
+  | 'openingHeld'
   | 'requestedVersion'
 > &
   Readonly<{
@@ -86,7 +88,9 @@ export function ClarityDeals({
   const [updated, setUpdated] = useState<DealUpdate>();
   // While the Request stage protects a pending or uncertain command, the
   // page stays: a requested deal waits, as in the current workspace.
-  const [pageProtected, setPageProtected] = useState(false);
+  const [pageProtection, setPageProtection] =
+    useState<RequestStageProtection>('clear');
+  const pageProtected = pageProtection === 'pending';
   const [held, setHeld] = useState<Omit<OpenedDeal, 'opening'>>();
 
   const protection = useRef(pageProtected);
@@ -96,7 +100,10 @@ export function ClarityDeals({
   // Only a new restriction closes the page, never over protected work.
   useEffect(() => {
     setRestriction(clientRestriction);
-    if (clientRestriction && !protection.current) setOpened(undefined);
+    if (clientRestriction && !protection.current) {
+      setPageProtection('clear');
+      setOpened(undefined);
+    }
   }, [clientRestriction]);
 
   useEffect(() => {
@@ -128,14 +135,14 @@ export function ClarityDeals({
   }, [requestedRequest]);
 
   useEffect(() => {
-    if (!held || pageProtected) return;
+    if (!held || pageProtection !== 'clear') return;
     setHeld(undefined);
     if (held.sourceSignal?.aborted) return;
     setOpened((current) => ({
       ...held,
       opening: (current?.opening ?? 0) + 1,
     }));
-  }, [held, pageProtected]);
+  }, [held, pageProtection]);
 
   if (!company) return null;
   // Loaded names and stage facts belong to the authority they were read
@@ -155,6 +162,9 @@ export function ClarityDeals({
   const close = () => {
     if (pageProtected) return;
     const target = opened?.target;
+    // The closed page can no longer report: a draft it left behind would
+    // hold every later opening forever.
+    setPageProtection('clear');
     setOpened(undefined);
     if (target?.kind === 'opportunity')
       window.requestAnimationFrame(() =>
@@ -196,8 +206,9 @@ export function ClarityDeals({
             context={context}
             readAuthority={readAuthority}
             leaveHeld={pageProtected}
+            openingHeld={held !== undefined}
             onBack={close}
-            onProtectedChange={setPageProtected}
+            onProtectedChange={setPageProtection}
             onSummary={setUpdated}
           />
         </div>

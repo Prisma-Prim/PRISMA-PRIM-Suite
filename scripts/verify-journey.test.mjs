@@ -860,7 +860,12 @@ test('retains measured coverage from every real generated adapter and viewport',
 });
 
 test('Access proof requires its own generated case on both screens, independently of financial proof', async (t) => {
-  const reports = ['workspace-access', 'company-context'].flatMap((caseId) =>
+  const reports = [
+    'workspace-access',
+    'company-context',
+    'workspace-access-clarity',
+    'company-context-clarity',
+  ].flatMap((caseId) =>
     ['desktop', 'narrow'].map((width) => ({
       schema: 'prisma-prim-browser-sequences/v1',
       caseId,
@@ -896,8 +901,12 @@ test('Access proof requires its own generated case on both screens, independentl
       .map((entry) => entry.caseId + '@' + entry.width)
       .sort(),
     [
+      'company-context-clarity@desktop',
+      'company-context-clarity@narrow',
       'company-context@desktop',
       'company-context@narrow',
+      'workspace-access-clarity@desktop',
+      'workspace-access-clarity@narrow',
       'workspace-access@desktop',
       'workspace-access@narrow',
     ],
