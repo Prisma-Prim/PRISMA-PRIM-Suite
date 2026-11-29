@@ -1,3 +1,4 @@
+import { certificationCaseName } from './certification-case-name';
 import {
   expect,
   type Locator,
@@ -33,7 +34,7 @@ import {
   releaseMessages,
   type ReleaseMessageKey,
 } from '../src/certification/certification-release.copy';
-import { resolveMessage, formatMessage } from '../src/localization/messages';
+import { resolveMessage } from '../src/localization/messages';
 import { openSelect, selectOption } from './select-option';
 import { removeRoute } from './route-removal';
 
@@ -161,9 +162,7 @@ export async function qualifyCombinedAudit(input: AuditProofInput) {
       .getByRole('button', { name: fixture.orderReference, exact: true })
       .click();
     return page.getByRole('article', {
-      name: formatMessage(copy('caseHeading'), {
-        reference: fixture.orderReference,
-      }),
+      name: certificationCaseName(locale, fixture.orderReference),
       exact: true,
     });
   }
