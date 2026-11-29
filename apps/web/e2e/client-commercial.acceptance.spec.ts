@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page, type TestInfo } from '@playwright/test';
+import { openClarity, openClarityEntry } from './clarity.fixture';
 import { selectOption } from './select-option';
 
 const origin = 'http://127.0.0.1:4174/api';
@@ -26,12 +27,26 @@ function text(value: unknown): string {
   return value;
 }
 
-test('continues an older Client affair from the inline dossier through exact independently authorized economics', async ({
-  page,
-}, testInfo) => {
+const journey =
+  'continues an older Client affair from the inline dossier through exact independently authorized economics';
+for (const interfaceName of ['current', 'clarity'] as const) {
+  test(
+    interfaceName === 'clarity' ? `${journey} [Clarity]` : journey,
+    async ({ page }, testInfo) => {
+      await continueClientDeal(page, testInfo, interfaceName);
+    },
+  );
+}
+
+async function continueClientDeal(
+  page: Page,
+  testInfo: TestInfo,
+  interfaceName: 'current' | 'clarity',
+) {
   test.setTimeout(120_000);
+  const inClarity = interfaceName === 'clarity';
   const narrow = testInfo.project.name.endsWith('narrow');
-  const suffix = narrow ? 'Narrow' : 'Desktop';
+  const suffix = `${narrow ? 'Narrow' : 'Desktop'}${inClarity ? '-Clarity' : ''}`;
   const companyName = `Client commercial DEMO ${suffix}`;
   const clientName = `Client dossier DEMO ${suffix}`;
   const subject = `Oldest Client affair DEMO ${suffix} — synthetic consulting preparation`;
@@ -148,23 +163,30 @@ test('continues an older Client affair from the inline dossier through exact ind
   expect(ordinary.status()).toBe(200);
   expect(JSON.stringify(await ordinary.json())).not.toContain(requestId);
 
-  await page.goto('/');
-  if (narrow)
+  if (inClarity) await openClarity(page);
+  else await page.goto('/');
+  if (narrow && !inClarity)
     await page.getByRole('button', { name: 'Open navigation' }).click();
   await selectOption(page.getByLabel('Active Company', { exact: true }), {
     label: companyName,
   });
-  if (narrow)
+  if (narrow && !inClarity)
     await page.getByRole('button', { name: 'Close navigation' }).click();
+  const directory = page.locator(
+    inClarity ? '.clarity-clients-directory' : '.client-directory',
+  );
   async function openDossier() {
-    if (narrow)
-      await page.getByRole('button', { name: 'Open navigation' }).click();
-    await page
-      .getByRole('navigation', { name: 'Primary navigation' })
-      .getByRole('link', { name: 'Clients', exact: true })
-      .click();
-    await page
-      .locator('.client-directory li')
+    if (inClarity) await openClarityEntry(page, 'Clients');
+    else {
+      if (narrow)
+        await page.getByRole('button', { name: 'Open navigation' }).click();
+      await page
+        .getByRole('navigation', { name: 'Primary navigation' })
+        .getByRole('link', { name: 'Clients', exact: true })
+        .click();
+    }
+    await directory
+      .getByRole('listitem')
       .filter({ has: page.getByText(clientName, { exact: true }) })
       .getByRole('button', { name: 'Open dossier', exact: true })
       .click();
@@ -239,22 +261,38 @@ test('continues an older Client affair from the inline dossier through exact ind
   });
   await openExact.focus();
   await openExact.press('Enter');
-  const intake = page.locator('.commercial-intake-workspace');
-  await expect(
-    intake.getByText(`Synthetic original source: ${subject}`, { exact: true }),
-  ).toBeVisible();
-  await expect(intake.locator('#commercial-intake-detail-title')).toBeFocused();
+  const intake = page.locator(
+    inClarity ? '#requests' : '.commercial-intake-workspace',
+  );
+  const stage = (label: 'Request' | 'Costing') =>
+    intake
+      .getByRole('list', { name: 'Deal stages' })
+      .getByRole('button', { name: new RegExp(label, 'u') });
+  const title = intake.locator(
+    inClarity ? '.clarity-deal-head h2' : '#commercial-intake-detail-title',
+  );
+  const original = intake.getByText(`Synthetic original source: ${subject}`, {
+    exact: true,
+  });
+  if (!inClarity) await expect(original).toBeVisible();
+  await expect(title).toBeFocused();
   await page.evaluate(() => {
     window.dispatchEvent(new Event('test-release-section-frames'));
   });
-  await expect(intake.locator('#commercial-intake-detail-title')).toBeFocused();
+  await expect(title).toBeFocused();
+  if (inClarity) {
+    await stage('Request').click();
+    await expect(original).toBeVisible();
+    await stage('Costing').click();
+  }
   const economics = intake.getByRole('region', {
     name: 'Profitability Estimate',
     exact: true,
   });
-  await economics
-    .getByRole('button', { name: 'Open version 1', exact: true })
-    .click();
+  if (!inClarity)
+    await economics
+      .getByRole('button', { name: 'Open version 1', exact: true })
+      .click();
   await expect(
     economics.getByRole('article', { name: 'Version 1', exact: true }),
   ).toBeVisible();
@@ -283,9 +321,9 @@ test('continues an older Client affair from the inline dossier through exact ind
   await commercial
     .getByRole('button', { name: `Open Request: ${subject}`, exact: true })
     .click();
-  await expect(
-    intake.getByText(`Synthetic original source: ${subject}`, { exact: true }),
-  ).toBeVisible();
+  if (inClarity) await stage('Request').click();
+  await expect(original).toBeVisible();
+  if (inClarity) await stage('Costing').click();
   await expect(
     intake.getByRole('region', { name: 'Profitability Estimate', exact: true }),
   ).toHaveCount(0);
@@ -297,7 +335,7 @@ test('continues an older Client affair from the inline dossier through exact ind
   ).toHaveCount(0);
   await expect(
     page
-      .locator('.client-dossier-detail')
+      .locator(inClarity ? '.clarity-client-dossier' : '.client-dossier-detail')
       .getByRole('heading', { name: clientName, exact: true }),
   ).toBeVisible();
   const deniedAffairs = await page.request.get(
@@ -305,4 +343,4 @@ test('continues an older Client affair from the inline dossier through exact ind
     { headers: { ...reader, 'x-company-context-id': companyId } },
   );
   expect(deniedAffairs.status()).toBe(403);
-});
+}
