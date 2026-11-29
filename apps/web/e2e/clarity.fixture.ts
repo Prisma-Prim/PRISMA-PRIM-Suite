@@ -1,4 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test';
+import { clarityFrameMessages } from '../src/clarity/clarity-frame.copy';
+import type { InterfaceLocale } from '../src/localization/interface-locale';
+import { resolveMessage } from '../src/localization/messages';
 
 /**
  * Opens an application path in the Clarity interface the way a tester does:
@@ -28,23 +31,29 @@ export function clarityJumpField(page: Page): Locator {
  * Opens a Clarity entry from the left menu on desktop, or from the bottom bar
  * and its More panel on phone.
  */
-export async function openClarityEntry(page: Page, entry: string) {
+export async function openClarityEntry(
+  page: Page,
+  entry: string,
+  locale: InterfaceLocale = 'en',
+) {
+  const text = (key: (typeof clarityFrameMessages.keys)[number]) =>
+    resolveMessage(clarityFrameMessages, locale, key);
   if (!isPhoneLayout(page)) {
     await page
-      .getByRole('navigation', { name: 'Primary navigation' })
+      .getByRole('navigation', { name: text('primaryNavigation') })
       .getByRole('link', { name: entry, exact: true })
       .click();
     return;
   }
-  const bar = page.getByRole('navigation', { name: 'Quick navigation' });
+  const bar = page.getByRole('navigation', { name: text('phoneNavigation') });
   const direct = bar.getByRole('link', { name: entry, exact: true });
   if (await direct.isVisible()) {
     await direct.click();
     return;
   }
-  await bar.getByRole('button', { name: 'More' }).click();
+  await bar.getByRole('button', { name: text('more') }).click();
   await page
-    .getByRole('group', { name: 'More screens' })
+    .getByRole('group', { name: text('moreTitle') })
     .getByRole('link', { name: entry, exact: true })
     .click();
 }
