@@ -596,6 +596,11 @@ function CaseContent({
         <p role="alert">{copy('registerPdfUnavailable')}</p>
       )}
       {registry.saved && <p role="status">{copy('saveConfirmed')}</p>}
+      {/* Where a plan exists, the restriction is shown beside the plan instead. */}
+      {!authority.manage &&
+        !(detail.status === 'open' && detail.stage1Plan !== null) && (
+          <p className="certification-note">{copy('readOnly')}</p>
+        )}
       {detail.status === 'rejected' && (
         <p className="certification-blocked">{copy('blockedClosed')}</p>
       )}

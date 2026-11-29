@@ -7,6 +7,7 @@ import {
   within,
 } from './test/render-with-interface-locale';
 import { appInterfaces, renderInInterface } from './test/app-interface';
+import type { InterfacePreference } from './clarte/interface-preference';
 import { selectOptionByLabel } from './test/select-option';
 import { App } from './App';
 import { deterministicBrowserIdentity } from './access-composition';
@@ -131,13 +132,23 @@ async function openProject() {
   return screen.findByRole('tablist');
 }
 
-async function openCasePanel(reference: string) {
+/** The Case page title: the Clarté interface names the standard, not the reference. */
+function caseHeading(appInterface: InterfacePreference, reference: string) {
+  return appInterface === 'clarte'
+    ? 'Certification Case · ISO 22000:2018'
+    : `Certification Case ${reference}`;
+}
+
+async function openCasePanel(
+  appInterface: InterfacePreference,
+  reference: string,
+) {
   const tabs = await openProject();
   fireEvent.click(within(tabs).getByRole('tab', { name: 'Certification' }));
   const panel = within(screen.getByRole('tabpanel', { name: 'Certification' }));
   fireEvent.click(await panel.findByRole('button', { name: reference }));
   await panel.findByRole('heading', {
-    name: `Certification Case ${reference}`,
+    name: caseHeading(appInterface, reference),
   });
   return panel;
 }
@@ -214,7 +225,7 @@ describe.each(appInterfaces)(
       );
       expect(
         await within(panel).findByRole('heading', {
-          name: 'Certification Case CERT-0001/01',
+          name: caseHeading(appInterface, 'CERT-0001/01'),
         }),
       ).toBeVisible();
       expect(
@@ -283,7 +294,7 @@ describe.each(appInterfaces)(
         appInterface,
         <App identity={deterministicBrowserIdentity()} />,
       );
-      const panel = await openCasePanel(reference);
+      const panel = await openCasePanel(appInterface, reference);
       if (appInterface === 'clarte')
         fireEvent.click(panel.getByRole('button', { name: /Stage 2 audit/u }));
       const stage = within(
@@ -428,7 +439,7 @@ describe.each(appInterfaces)(
         appInterface,
         <App identity={deterministicBrowserIdentity()} />,
       );
-      const panel = await openCasePanel(reference);
+      const panel = await openCasePanel(appInterface, reference);
       if (appInterface === 'clarte')
         fireEvent.click(panel.getByRole('button', { name: /Stage 2 audit/u }));
       const findings = panel.getByRole('region', { name: 'Stage 2 Findings' });
@@ -465,7 +476,7 @@ describe.each(appInterfaces)(
         appInterface,
         <App identity={deterministicBrowserIdentity()} />,
       );
-      const panel = await openCasePanel(reference);
+      const panel = await openCasePanel(appInterface, reference);
       if (appInterface === 'clarte')
         fireEvent.click(
           panel.getByRole('button', { name: 'Document archive' }),
@@ -546,7 +557,7 @@ describe.each(appInterfaces)(
         appInterface,
         <App identity={deterministicBrowserIdentity()} />,
       );
-      const panel = await openCasePanel(reference);
+      const panel = await openCasePanel(appInterface, reference);
       if (appInterface === 'clarte')
         fireEvent.click(
           panel.getByRole('button', { name: 'Document archive' }),
@@ -632,7 +643,7 @@ describe.each(appInterfaces)(
         appInterface,
         <App identity={deterministicBrowserIdentity()} />,
       );
-      const panel = await openCasePanel(reference);
+      const panel = await openCasePanel(appInterface, reference);
       const openRegister = (name: string) => {
         if (appInterface === 'clarte')
           fireEvent.click(panel.getByRole('button', { name }));
@@ -807,7 +818,7 @@ describe.each(appInterfaces)(
         appInterface,
         <App identity={deterministicBrowserIdentity()} />,
       );
-      const panel = await openCasePanel(reference);
+      const panel = await openCasePanel(appInterface, reference);
       if (appInterface === 'clarte')
         fireEvent.click(
           panel.getByRole('button', { name: 'Exchange register' }),
@@ -871,7 +882,7 @@ describe.each(appInterfaces)(
         appInterface,
         <App identity={deterministicBrowserIdentity()} />,
       );
-      const panel = await openCasePanel(reference);
+      const panel = await openCasePanel(appInterface, reference);
       if (appInterface === 'clarte')
         fireEvent.click(panel.getByRole('button', { name: /Dossier review/u }));
       const review = panel.getByRole('region', {
@@ -980,13 +991,13 @@ describe('Certification Case page in the Clarté interface', () => {
     );
     expect(
       await within(panel).findByRole('heading', {
-        name: 'Certification Case CERT-0002/01',
+        name: 'Certification Case · ISO 22000:2018',
       }),
     ).toBeVisible();
     // The header names the Client legal entity, the standard and the Project.
     expect(
       within(panel).getByText(
-        `Lactis Demo SRL · ISO 22000:2018 · Initial certification · Project: ${project.title}`,
+        `CERT-0002/01 · Lactis Demo SRL · Initial certification · Project: ${project.title}`,
       ),
     ).toBeVisible();
     const steps = within(

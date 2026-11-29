@@ -1208,6 +1208,11 @@ describe('Certification Case page in Clarté', () => {
     const download = installDownload();
     renderClarte(actor);
     await openCase('CERT-REGISTER');
+    expect(
+      screen.getByText(
+        'You can consult this Case. Recording a step requires Company Certification Programme Manager.',
+      ),
+    ).toBeVisible();
     expect(screen.queryByRole('form')).toBeNull();
     fireEvent.click(
       screen.getByRole('button', {
