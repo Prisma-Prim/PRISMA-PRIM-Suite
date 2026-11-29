@@ -60,6 +60,7 @@ type PageContext = Omit<
   DealStagePanelContext,
   | 'onDealChanged'
   | 'onRequestProtectedChange'
+  | 'onRequestDraftChange'
   | 'requestCommand'
   | 'requestedVersion'
 >;
@@ -80,6 +81,7 @@ export function DealPage({
   leaveHeld,
   onBack,
   onProtectedChange,
+  onDraftChange,
   onSummary,
 }: Readonly<{
   target: DealTarget;
@@ -99,6 +101,7 @@ export function DealPage({
   leaveHeld: boolean;
   onBack: () => void;
   onProtectedChange: (active: boolean) => void;
+  onDraftChange: (active: boolean) => void;
   onSummary: (update: DealUpdate) => void;
 }>) {
   const copy = useDealCopy();
@@ -250,6 +253,7 @@ export function DealPage({
     ...context,
     onDealChanged,
     onRequestProtectedChange: setRequestProtected,
+    onRequestDraftChange: onDraftChange,
     onAgreementProtectedChange: setAgreementProtected,
     requestCommand: command,
     requestedVersion,

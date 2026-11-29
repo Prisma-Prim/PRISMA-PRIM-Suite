@@ -25,13 +25,22 @@ import {
 } from './test/render-with-interface-locale';
 import { changeValue } from './test/select-option';
 
-function serve(options: ClientsApiOptions = {}) {
+function serve(
+  options: ClientsApiOptions = {},
+  nextActionReply?: Promise<Response>,
+) {
   const api = createClarityClientsApi(options);
   const bodies: unknown[] = [];
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = new URL(input.toString(), window.location.origin);
+      if (
+        nextActionReply &&
+        init?.method === 'POST' &&
+        url.pathname.endsWith('/next-action')
+      )
+        return nextActionReply;
       const body =
         typeof init?.body === 'string' ? JSON.parse(init.body) : undefined;
       if (body !== undefined) bodies.push(body);
@@ -355,6 +364,68 @@ describe('Clarity Client dossier', () => {
       }),
     ).toBeVisible();
     expect(window.location.hash).toBe('#requests');
+  });
+
+  it('drops a queued deal when its source Client dossier is replaced', async () => {
+    let respond: (response: Response) => void = () => undefined;
+    const pending = new Promise<Response>((resolve) => {
+      respond = resolve;
+    });
+    const { api } = serve({}, pending);
+    openClients();
+    const navigation = await screen.findByRole('navigation', {
+      name: 'Primary navigation',
+    });
+    const navigate = (name: 'Deals' | 'Clients') =>
+      fireEvent.click(within(navigation).getByRole('link', { name }));
+    navigate('Deals');
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'HACCP training' }),
+    );
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Change the next action' }),
+    );
+    changeValue(
+      await screen.findByLabelText('Next action'),
+      'Confirm training dates',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Save next action' }));
+    await waitFor(() =>
+      expect(
+        screen.getByRole('button', { name: 'Back to deals' }),
+      ).toBeDisabled(),
+    );
+
+    navigate('Clients');
+    const dossier = await openDossier(orchardClient.displayName);
+    await showDossierView('clarity', 'Deals');
+    const openRequest = await within(dossier).findByRole('button', {
+      name: `Open Request: ${orchardRequest.subject}`,
+    });
+    await act(async () => {
+      fireEvent.click(openRequest);
+    });
+    expect(screen.getByLabelText('Next action')).toHaveValue(
+      'Confirm training dates',
+    );
+
+    navigate('Clients');
+    fireEvent.click(screen.getByRole('button', { name: 'Back to Clients' }));
+    await openDossier(bakeryClient.displayName);
+    navigate('Deals');
+    await act(async () => {
+      respond(Response.json({}, { status: 500 }));
+    });
+    const queuedRead = `GET /api/commercial-intake/requests/${orchardRequest.id}`;
+    expect(api.requests).not.toContain(queuedRead);
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    });
+
+    expect(
+      screen.getByRole('heading', { name: 'HACCP training', level: 2 }),
+    ).toBeVisible();
+    expect(api.requests).not.toContain(queuedRead);
   });
 
   it('shows only the Client’s deals from its dossier and lifts the restriction', async () => {

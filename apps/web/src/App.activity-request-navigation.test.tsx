@@ -517,71 +517,71 @@ describe.each(appInterfaces)(
       ).not.toBeInTheDocument();
     });
 
-    // Clarity's deal page does not yet hold a requested deal behind an open
-    // editor; #1558 owns that, and this test then runs in Clarity too.
-    it.skipIf(appInterface === 'clarity')(
-      'holds the requested Request behind an open next-action edit and opens it on cancel',
-      async () => {
-        const transport = installTransport();
-        window.history.replaceState(null, '', '/#requests');
-        renderInInterface(
-          appInterface,
-          <App identity={deterministicBrowserIdentity()} />,
-        );
-        await screen.findByRole('region', { name: 'Client Requests' });
-        fireEvent.click(
-          await within(requestsRegion(appInterface)).findByRole('button', {
-            name: new RegExp(`^${subject}`, 'u'),
-          }),
-        );
-        fireEvent.click(
-          await within(requestsRegion(appInterface)).findByRole('button', {
-            name: 'Edit next action',
-          }),
-        );
-        changeValue(
-          within(requestsRegion(appInterface)).getByLabelText('Next action'),
-          'Book the audit window',
-        );
+    it('holds the requested Request behind an open next-action edit and opens it on cancel', async () => {
+      const transport = installTransport();
+      window.history.replaceState(null, '', '/#requests');
+      renderInInterface(
+        appInterface,
+        <App identity={deterministicBrowserIdentity()} />,
+      );
+      fireEvent.click(await findListedRequest(appInterface));
+      fireEvent.click(
+        await within(requestsRegion(appInterface)).findByRole('button', {
+          name: 'Edit next action',
+        }),
+      );
+      changeValue(
+        within(requestsRegion(appInterface)).getByLabelText('Next action'),
+        'Book the audit window',
+      );
 
-        navigateTo(appInterface, 'Activity Log');
-        openRequestIn(await activityRow('updated an Opportunity next action'));
-        expect(window.location.hash).toBe('#requests');
+      if (appInterface === 'clarity')
+        expect(
+          screen.getByRole('button', { name: 'Back to deals' }),
+        ).toBeEnabled();
+      navigateTo(appInterface, 'Activity Log');
+      const event = await activityRow('updated an Opportunity next action');
+      await act(async () => {
+        openRequestIn(event);
+      });
+      expect(window.location.hash).toBe('#requests');
+      if (appInterface === 'current')
         expect(
           within(requestsRegion(appInterface)).getByText(
             requestedAfterNextActionEdit,
-            {
-              selector: '[role="status"]',
-            },
+            { selector: '[role="status"]' },
           ),
         ).toBeVisible();
-        expect(
-          within(requestsRegion(appInterface)).getByLabelText('Next action'),
-        ).toHaveValue('Book the audit window');
-        expect(transport.detailReads).toHaveLength(1);
+      expect(
+        within(requestsRegion(appInterface)).getByLabelText('Next action'),
+      ).toHaveValue('Book the audit window');
+      expect(transport.detailReads).toHaveLength(1);
 
-        fireEvent.click(
-          within(requestsRegion(appInterface)).getByRole('button', {
-            name: 'Cancel',
-          }),
-        );
-        await waitFor(() => expect(transport.detailReads).toHaveLength(2));
-        expect(
-          await within(requestsRegion(appInterface)).findByRole('button', {
-            name: 'Edit next action',
-          }),
-        ).toBeVisible();
-        expect(
-          within(requestsRegion(appInterface)).queryByText(
-            requestedAfterNextActionEdit,
-            {
-              selector: '[role="status"]',
-            },
-          ),
-        ).not.toBeInTheDocument();
-        expect(transport.mutations).toEqual([]);
-      },
-    );
+      fireEvent.click(
+        within(requestsRegion(appInterface)).getByRole('button', {
+          name: 'Cancel',
+        }),
+      );
+      await waitFor(() =>
+        expect(transport.detailReads).toHaveLength(
+          appInterface === 'current' ? 2 : 3,
+        ),
+      );
+      expect(
+        await within(requestsRegion(appInterface)).findByRole('button', {
+          name: 'Edit next action',
+        }),
+      ).toBeVisible();
+      expect(
+        within(requestsRegion(appInterface)).queryByText(
+          requestedAfterNextActionEdit,
+          {
+            selector: '[role="status"]',
+          },
+        ),
+      ).not.toBeInTheDocument();
+      expect(transport.mutations).toEqual([]);
+    });
 
     it('retires the request on a Company switch and never replays it after the Requests workspace remounts', async () => {
       const transport = installTransport();

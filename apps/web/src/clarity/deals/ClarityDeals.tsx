@@ -53,6 +53,7 @@ export function ClarityDeals({
   DealStagePanelContext,
   | 'onDealChanged'
   | 'onRequestProtectedChange'
+  | 'onRequestDraftChange'
   | 'requestCommand'
   | 'requestedVersion'
 > &
@@ -83,10 +84,10 @@ export function ClarityDeals({
   }, [listShown]);
   const [restriction, setRestriction] = useState(clientRestriction);
   const [updated, setUpdated] = useState<DealUpdate>();
-  // While the Request stage protects a pending or uncertain command, the
-  // page stays: a requested deal waits, as in the current workspace.
+  // External navigation waits for drafts as well as protected commands.
   const [pageProtected, setPageProtected] = useState(false);
-  const [held, setHeld] = useState<Omit<OpenedDeal, 'opening'>>();
+  const [draftOpen, setDraftOpen] = useState(false);
+  const [held, setHeld] = useState<RequestedDealRequest>();
 
   const protection = useRef(pageProtected);
   useLayoutEffect(() => {
@@ -99,40 +100,48 @@ export function ClarityDeals({
   }, [clientRestriction]);
 
   useEffect(() => {
-    if (!requestedRequest || requestedRequest.sourceSignal?.aborted) return;
-    const version = requestedRequest.version;
+    setHeld(requestedRequest);
+    const source = requestedRequest?.sourceSignal;
+    if (!source) return;
+    const retire = () =>
+      setHeld((current) =>
+        current === requestedRequest ? undefined : current,
+      );
+    if (source.aborted) retire();
+    else source.addEventListener('abort', retire, { once: true });
+    return () => source.removeEventListener('abort', retire);
+  }, [requestedRequest]);
+
+  useEffect(() => {
+    if (!held || held !== requestedRequest || pageProtected || draftOpen)
+      return;
+    setHeld(undefined);
+    if (held.sourceSignal?.aborted) return;
+    const version = held.version;
     if (version && !requestedVersionStages[version.type]) {
       // The current screens open the exact version and hold it themselves.
-      setVersioned(requestedRequest);
+      setVersioned(held);
       setVersionShown(true);
       return;
     }
     setVersionShown(false);
-    setHeld({
+    setOpened((current) => ({
       target: {
         kind: 'request',
-        clientRequestId: requestedRequest.clientRequestId,
+        clientRequestId: held.clientRequestId,
       },
-      agreement: requestedRequest.agreement,
+      agreement: held.agreement,
       ...(version
         ? {
             requestedVersion: {
               version,
-              requestId: requestedRequest.requestId,
+              requestId: held.requestId,
             },
           }
         : {}),
-    });
-  }, [requestedRequest]);
-
-  useEffect(() => {
-    if (!held || pageProtected) return;
-    setHeld(undefined);
-    setOpened((current) => ({
-      ...held,
       opening: (current?.opening ?? 0) + 1,
     }));
-  }, [held, pageProtected]);
+  }, [held, requestedRequest, pageProtected, draftOpen]);
 
   if (!company) return null;
   // Loaded names and stage facts belong to the authority they were read
@@ -194,6 +203,7 @@ export function ClarityDeals({
             leaveHeld={pageProtected}
             onBack={close}
             onProtectedChange={setPageProtected}
+            onDraftChange={setDraftOpen}
             onSummary={setUpdated}
           />
         </div>

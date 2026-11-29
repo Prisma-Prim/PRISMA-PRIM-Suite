@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "runId": "9365ae03-c6be-4bc4-9c83-0fcb9ee33156:a354b057889b899c4",
+  "date": "2026-11-29",
+  "runType": "pull-request-proof",
+  "issue": 1558,
+  "pullRequest": "not reported",
+  "harness": "claude-code-local",
+  "figuresSource": "claude-code-transcript",
+  "time": {
+    "start": "2026-11-29T14:54:01.217Z",
+    "end": "2026-11-29T15:30:58.984Z",
+    "durationSeconds": 2218
+  },
+  "tokens": {
+    "input": 186,
+    "output": 37674,
+    "cacheCreation": 144784,
+    "cacheRead": 12902682
+  },
+  "models": [
+    {
+      "model": "claude-opus-5-5",
+      "tokens": {
+        "input": 186,
+        "output": 37674,
+        "cacheCreation": 144784,
+        "cacheRead": 12902682
+      },
+      "estimatedPriceUsd": 4.05868
+    }
+  ],
+  "price": {
+    "estimatedUsd": 4.05868,
+    "priceTable": "2026-11-11"
+  },
+  "outcome": {
+    "result": "pass",
+    "findings": {
+      "P0": 0,
+      "P1": 0,
+      "P2": 0,
+      "P3": 0
+    },
+    "notes": "Takeover review of a local Codex CLI change; Deal REST on Docker PostgreSQL, web Vitest, intercepted Playwright at 1440 and 390 px"
+  }
+}

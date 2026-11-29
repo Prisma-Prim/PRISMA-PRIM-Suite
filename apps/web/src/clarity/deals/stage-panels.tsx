@@ -42,6 +42,7 @@ export type DealStagePanelContext = {
   onDealChanged: () => void;
   /** Holds leaving the deal while the Request stage protects its work. */
   onRequestProtectedChange: (active: boolean) => void;
+  onRequestDraftChange: (active: boolean) => void;
   /** The Next step card's latest request for a Request stage editor. */
   requestCommand?: RequestStagePresentation['command'];
   /** The exact version this page was opened for, if any. */
@@ -125,6 +126,7 @@ function RequestStagePanel({ deal, context }: DealStagePanelProps) {
           command: context.requestCommand,
           onChanged: context.onDealChanged,
           onProtectedChange: context.onRequestProtectedChange,
+          onDraftChange: context.onRequestDraftChange,
         }}
       />
     </div>

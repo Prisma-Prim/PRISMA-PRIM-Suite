@@ -189,6 +189,8 @@ export type RequestStagePresentation = {
    * workspace's own Back button would.
    */
   onProtectedChange: (active: boolean) => void;
+  /** An open Opportunity editor holds externally requested deals. */
+  onDraftChange: (active: boolean) => void;
 };
 
 /**
@@ -500,6 +502,11 @@ export function CommercialIntakeWorkspace({
     outcomeEdit.kind !== 'idle' && outcomeEdit.kind !== 'conflict';
   const stageEditOpen =
     stageEdit.kind !== 'idle' && stageEdit.kind !== 'conflict';
+  const opportunityDraftOpen =
+    nextActionEditOpen ||
+    responsibleEditOpen ||
+    outcomeEditOpen ||
+    stageEditOpen;
   const followUpAuthority = opportunityFollowUpAuthority(actor);
   const followUpSignature = JSON.stringify([
     followUpAuthority?.key,
@@ -520,11 +527,7 @@ export function CommercialIntakeWorkspace({
   const associationInProgress = useRef(false);
   useLayoutEffect(() => {
     opportunityEditInProgress.current =
-      nextActionEditOpen ||
-      responsibleEditOpen ||
-      outcomeEditOpen ||
-      stageEditOpen ||
-      followUpProtected;
+      opportunityDraftOpen || followUpProtected;
     associationInProgress.current = associationProtection !== 'idle';
   });
   const protectedWork =
@@ -1390,6 +1393,12 @@ export function CommercialIntakeWorkspace({
   useEffect(() => {
     stageProtected.current?.(leavingDiscardsWork);
   }, [leavingDiscardsWork]);
+  const reportDraft = requestStage?.onDraftChange;
+  useLayoutEffect(() => {
+    if (!reportDraft || !opportunityDraftOpen) return;
+    reportDraft(true);
+    return () => reportDraft(false);
+  }, [reportDraft, opportunityDraftOpen]);
   const followUpWasProtected = useRef(false);
   useEffect(() => {
     if (followUpWasProtected.current && !followUpProtected)
