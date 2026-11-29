@@ -1,13 +1,19 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   fireEvent,
-  render,
   screen,
   waitFor,
   within,
 } from '../test/render-with-interface-locale';
 import { selectOptionByLabel, selectOptionLabels } from '../test/select-option';
 import type { ActorContext } from '../access-types';
+import { appInterfaces, renderInInterface } from '../test/app-interface';
+import type { InterfacePreference } from '../clarity/interface-preference';
+import {
+  showCaseSection,
+  caseStage,
+  clarityNextStep,
+} from './certification-navigation.test-fixture';
 import { CertificationWorkspace } from './CertificationWorkspace';
 import {
   FakeCertificationServer,
@@ -17,6 +23,8 @@ import {
   certificationIds,
   teamMember,
 } from './certification.test-fixture';
+
+let appInterface: InterfacePreference;
 
 const TEAM = 'Audit team';
 const DECISION = 'Team decision';
@@ -41,7 +49,8 @@ function renderWorkspace(
   actor: ActorContext,
   callbacks: { onActorRevalidated?: (actor: ActorContext) => void } = {},
 ) {
-  return render(
+  return renderInInterface(
+    appInterface,
     <CertificationWorkspace
       actor={actor}
       identity={certificationIdentity}
@@ -70,6 +79,7 @@ async function openSeededCase(reference: string) {
 }
 
 function region(name: string) {
+  showCaseSection(appInterface, name === DECISION ? TEAM : name);
   return screen.getByRole('region', { name });
 }
 
@@ -77,6 +87,12 @@ function region(name: string) {
 function definition(container: HTMLElement, term: string) {
   const [first] = within(container).getAllByText(term, { selector: 'dt' });
   return first?.nextElementSibling?.textContent;
+}
+
+function nextStep() {
+  return appInterface === 'clarity'
+    ? clarityNextStep()
+    : definition(screen.getByRole('article'), 'Next step');
 }
 
 function timelineTitles() {
@@ -183,7 +199,10 @@ function proposedMembers() {
   ];
 }
 
-describe('Certification audit team and its approval', () => {
+describe.each(appInterfaces)('Certification audit team (%s)', (mode) => {
+  beforeEach(() => {
+    appInterface = mode;
+  });
   it('links an eligible internal auditor on the first team even when that auditor never acted on the Case', async () => {
     const { server, actor } = serve({ manager: true });
     const caseId = server.seed({
@@ -681,6 +700,7 @@ describe('Certification audit team and its approval', () => {
       'Audit team — version 2',
     ]);
 
+    showCaseSection(appInterface, TEAM);
     expect(screen.queryByRole('form')).not.toBeInTheDocument();
     for (const name of ['Propose a new team version', 'Record the decision'])
       expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
@@ -837,9 +857,7 @@ describe('Certification audit team and its approval', () => {
       ),
     ).toBeVisible();
     expect(within(region(TEAM)).getByText('Awaiting a decision')).toBeVisible();
-    expect(definition(screen.getByRole('article'), 'Next step')).toBe(
-      'Team decision',
-    );
+    expect(nextStep()).toBe('Team decision');
     // A programme manager without the approver role is told who decides.
     expect(
       within(region(DECISION)).getByText('No decision is recorded yet.'),
@@ -949,9 +967,7 @@ describe('Certification audit team and its approval', () => {
         'An approver returned this team. Propose a new version that answers the reason given.',
       ),
     ).toBeVisible();
-    expect(definition(screen.getByRole('article'), 'Next step')).toBe(
-      'Audit team',
-    );
+    expect(nextStep()).toBe('Audit team');
 
     fireEvent.click(
       within(region(TEAM)).getByRole('button', {
@@ -1053,7 +1069,9 @@ describe('Certification audit team and its approval', () => {
 
     decide('Approve the team');
     // The approved team opens Stage 1, which a programme manager plans.
-    const stage1 = await screen.findByRole('region', { name: 'Stage 1 audit' });
+    const stage1 = await waitFor(() =>
+      caseStage(appInterface, 'Stage 1 audit'),
+    );
     expect(
       within(stage1).getByText('No plan is recorded for this Stage yet.'),
     ).toBeVisible();
@@ -1075,9 +1093,7 @@ describe('Certification audit team and its approval', () => {
     expect(server.mutations()[0]?.key).toBeTruthy();
     expect(definition(region(DECISION), 'Decision')).toBe('Approved');
     expect(within(region(TEAM)).getByText('Approved')).toBeVisible();
-    expect(definition(screen.getByRole('article'), 'Next step')).toBe(
-      'Stage 1 audit plan',
-    );
+    expect(nextStep()).toBe('Stage 1 audit plan');
     expect(
       within(screen.getByRole('list', { name: 'Steps' })).getByText(
         /Approved — version 1/u,
@@ -1120,9 +1136,7 @@ describe('Certification audit team and its approval', () => {
         },
       }),
     ]);
-    expect(definition(screen.getByRole('article'), 'Next step')).toBe(
-      'Audit team',
-    );
+    expect(nextStep()).toBe('Audit team');
   });
 
   it('explains why an approver linked to any team version cannot decide', async () => {

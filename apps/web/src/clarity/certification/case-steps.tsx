@@ -146,6 +146,11 @@ export const caseSteps = [
     render: ({ registry, view, busy, reload }) =>
       view.caseDetail.stage1Plan === null ? null : (
         <>
+          {view.caseDetail.nextStep === 'findings_follow_up' && (
+            <p className="certification-note">
+              {registry.copy('nextFindingsFollowUpPending')}
+            </p>
+          )}
           {registry.findings.render(
             'stage_1',
             busy,
