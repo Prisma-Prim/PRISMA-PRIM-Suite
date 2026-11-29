@@ -1,4 +1,3 @@
-import { type CommercialInterface } from './commercial-browser.fixture';
 import { replaceScopeBeforeFinancialReply } from './financial-held-read.fixture';
 import { publishNativeGrantLoss } from './native-grant-loss.fixture';
 import * as fc from 'fast-check';
@@ -11,6 +10,7 @@ import type {
 import { expect, expectApiFailure } from './ui-chaos.fixture';
 import { preparePricingOwnerSource } from './pricing-owner-sequence-source.fixture';
 import { commercialOwnerBrowser } from './commercial-owner-browser.fixture';
+import { clarityPricingOwnerBrowser } from './pricing-owner-clarity.fixture';
 import {
   accessIdentities,
   accessObject,
@@ -18,44 +18,55 @@ import {
 } from './access-sequence-source.fixture';
 import { removeRoute } from './route-removal';
 import { resolveMessage } from '../src/localization/messages';
+import { formatDateTimeLocalValue } from '../src/pricing-configuration/datetime-local-test-helper';
 import { pricingConfigurationMessages } from '../src/pricing-configuration/pricing-configuration.copy';
 import { pricingSnapshotMessages } from '../src/pricing-configuration/pricing-snapshot.copy';
 
 type Values = { quantity: '1' | '3'; locale: 'ro' | 'ru' };
+type Adapter = BrowserSequenceAdapter<'empty', Values>;
+type OpenInput = Parameters<Adapter['open']>[0] & {
+  appInterface?: 'current' | 'clarity';
+};
 type Sent = { body: string; key: string };
 type Stored = { id: string; quantity: Values['quantity']; rule: number };
 const amounts = {
   '1': { subtotal: '100.01', taxTotal: '20.00', total: '120.01' },
   '3': { subtotal: '300.03', taxTotal: '60.01', total: '360.04' },
 };
-export const pricingOwnerSequenceAdapter = (
-  interfaceMode: CommercialInterface,
-): BrowserSequenceAdapter<'empty', Values> => ({
+export const pricingOwnerSequenceAdapter = {
   caseId: 'pricing-snapshot-owner',
   initial: fc.constant('empty'),
   values: fc.record({
     quantity: fc.constantFrom('1', '3'),
     locale: fc.constantFrom('ro', 'ru'),
   }),
-  async open({ page, info, trial }) {
+  async open({ page, info, trial, appInterface = 'current' }: OpenInput) {
     const source = await preparePricingOwnerSource(
       page,
       `${info.project.name}-${trial}-${randomUUID()}`,
     );
-    const browser = commercialOwnerBrowser(
-      page,
-      info,
-      source.companies,
-      source.subject,
-      interfaceMode,
-      'costing',
-    );
+    const browser =
+      appInterface === 'clarity'
+        ? clarityPricingOwnerBrowser(
+            page,
+            source.companies,
+            source.subject,
+            info.project.name.endsWith('narrow') ? 'ru' : 'ro',
+          )
+        : commercialOwnerBrowser(page, info, source.companies, source.subject);
     const panel = page.locator('.pricing-snapshot-panel:visible');
     const copy = (key: (typeof pricingSnapshotMessages.keys)[number]) =>
       resolveMessage(pricingSnapshotMessages, browser.locale(), key);
     const ruleCopy = (
       key: (typeof pricingConfigurationMessages.keys)[number],
     ) => resolveMessage(pricingConfigurationMessages, browser.locale(), key);
+    const ruleConfiguration = () =>
+      appInterface === 'clarity'
+        ? page.getByRole('region', {
+            name: ruleCopy('versionsList'),
+            exact: true,
+          })
+        : page.locator('.pricing-configuration:visible');
     const base = `/pricing/opportunities/${source.opportunityId}/snapshots`;
     const writes: Sent[] = [];
     const stored: Stored[] = [];
@@ -220,29 +231,27 @@ export const pricingOwnerSequenceAdapter = (
     async function stale() {
       await draft('3');
       await browser.navigate('#pricing');
-      const configuration = page.locator(
-        interfaceMode === 'clarity'
-          ? '#pricing'
-          : '.pricing-configuration:visible',
-      );
-      if (interfaceMode === 'clarity')
+      let configuration = ruleConfiguration();
+      if (appInterface === 'clarity') {
+        const title = ruleCopy('publishTitle');
         await configuration
-          .getByRole('button', { name: ruleCopy('publishTitle'), exact: true })
+          .getByRole('button', { name: title, exact: true })
           .click();
+        configuration = page.getByRole('dialog', { name: title, exact: true });
+      }
       const label = `Literal native Rule ${rule + 1} Ș Я`;
       await configuration
         .getByLabel(ruleCopy('label'), { exact: true })
         .fill(label);
       const instant = Date.now() + 4_000;
-      const local = await page.evaluate((epoch) => {
-        const date = new Date(epoch);
-        const pad = (value: number) => String(value).padStart(2, '0');
-        return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
-      }, instant);
+      const timezoneOffsetMinutes = await page.evaluate(
+        (epoch) => new Date(epoch).getTimezoneOffset(),
+        instant,
+      );
       await configuration
         .locator('input[type="datetime-local"]')
         .first()
-        .fill(local);
+        .fill(formatDateTimeLocalValue(instant, timezoneOffsetMinutes));
       const confirmation = page.waitForResponse(
         (reply) =>
           reply.request().method() === 'POST' &&
@@ -339,16 +348,10 @@ export const pricingOwnerSequenceAdapter = (
                 'company_pricing_configuration',
               ],
               start: async () => {
-                const reload = page
-                  .locator(
-                    interfaceMode === 'clarity'
-                      ? '#pricing'
-                      : '.pricing-configuration',
-                  )
-                  .getByRole('button', {
-                    name: ruleCopy('reload'),
-                    exact: true,
-                  });
+                const reload = ruleConfiguration().getByRole('button', {
+                  name: ruleCopy('reload'),
+                  exact: true,
+                });
                 await expect(reload).toBeVisible();
                 await expect(reload).toBeEnabled();
                 await reload.click();
@@ -379,7 +382,7 @@ export const pricingOwnerSequenceAdapter = (
       mode = 'ready';
     }
     try {
-      await browser.start();
+      if (appInterface === 'current') await page.goto('/#requests');
       await browser.open();
       await expect(
         panel.getByRole('button', { name: copy('calculate'), exact: true }),
@@ -525,4 +528,4 @@ export const pricingOwnerSequenceAdapter = (
       }),
     };
   },
-});
+} satisfies Adapter;
