@@ -3,6 +3,7 @@ import {
   financeInterfaces,
   financeInterfaceTitle,
 } from './finance-browser.fixture';
+import { readFile, rename } from 'node:fs/promises';
 import { type Route } from '@playwright/test';
 import { expect, test, expectApiFailure } from './ui-chaos.fixture';
 import { removeRoute } from './route-removal';
@@ -171,6 +172,55 @@ for (const interfaceMode of financeInterfaces) {
 
     test.describe('generated financial sequences', () => {
       test.use({ chaosOwner: 'sequence' });
+      if (interfaceMode === 'clarity') {
+        test('replays Company switches with a Payment observation open and its reply held', async ({
+          page,
+        }, info) => {
+          test.setTimeout(180_000);
+          const width = info.project.name.endsWith('narrow')
+            ? 'narrow'
+            : 'desktop';
+          // This path starts as the source-free reverser, reopens the recorded
+          // observation before each switch, and delivers both reply outcomes.
+          const replay = {
+            UI_CHAOS_SEED: '1221',
+            UI_SEQUENCE_REPLAY: `payment-observation@${width}~5~0`,
+            UI_SEQUENCE_STEPS: '5',
+            UI_SEQUENCE_BUDGET_MS: '120000',
+          };
+          const previous = Object.keys(replay).map(
+            (key) => [key, process.env[key]] as const,
+          );
+          Object.assign(process.env, replay);
+          try {
+            await runBrowserSequences({
+              page,
+              info,
+              adapter: paymentSequenceAdapter(interfaceMode),
+            });
+          } finally {
+            for (const [key, value] of previous) {
+              if (value === undefined) delete process.env[key];
+              else process.env[key] = value;
+            }
+          }
+          const path = info.outputPath('payment-observation-sequences.json');
+          const replayPath = info.outputPath(
+            'payment-company-switch-replay.json',
+          );
+          // The regular generated test owns the requested-seed evidence.
+          await rename(path, replayPath);
+          const report = paymentObject(
+            JSON.parse(await readFile(replayPath, 'utf8')),
+          );
+          expect(report.coverage).toEqual({
+            'return-to-inventory': 1,
+            'open-recorded-observation': 2,
+            'company-roundtrip-with-late-denied-payment-read': 1,
+            'company-roundtrip-with-late-authorized-payment-read': 1,
+          });
+        });
+      }
       test('explores generated native Payment action sequences', async ({
         page,
       }, info) => {
