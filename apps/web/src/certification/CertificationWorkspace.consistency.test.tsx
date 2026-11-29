@@ -87,7 +87,11 @@ async function openSeededCase(
 ) {
   fireEvent.click(await screen.findByRole('button', { name: reference }));
   const heading = await screen.findByRole('heading', {
-    name: `Certification Case ${reference}`,
+    // The Clarity interface titles the Case with the standard.
+    name:
+      appInterface === 'clarity'
+        ? 'Certification Case · ISO 22000:2018'
+        : `Certification Case ${reference}`,
   });
   if (appInterface === 'clarity')
     fireEvent.click(screen.getByRole('button', { name: REGION }));
