@@ -3131,9 +3131,13 @@ async function openPricingConfiguration(
 // Clarity lists the configuration sections an actor may open in Settings.
 async function claritySettingsSections(page: Page): Promise<Locator> {
   await openClarityEntry(page, 'Settings');
-  const sections = page.locator(
-    isPhoneLayout(page) ? '.clarity-settings-home' : '.clarity-settings-nav',
-  );
+  // Settings sections mount other screens that carry their own copy of the
+  // navigation, so the first one is the console's own list.
+  const sections = page
+    .locator(
+      isPhoneLayout(page) ? '.clarity-settings-home' : '.clarity-settings-nav',
+    )
+    .first();
   await expect(sections).toBeVisible();
   return sections;
 }
@@ -3179,6 +3183,14 @@ async function expectNoHorizontalOverflow(page: Page): Promise<void> {
   const dimensions = await page.evaluate(() => ({
     viewportWidth: window.innerWidth,
     documentWidth: document.documentElement.scrollWidth,
+    // The widest elements, so a failure names what overflows.
+    widest: [...document.querySelectorAll('*')]
+      .filter((element) => element.getBoundingClientRect().right > innerWidth)
+      .slice(0, 8)
+      .map(
+        (element) =>
+          `${element.tagName}.${String(element.className).slice(0, 50)}:${Math.round(element.getBoundingClientRect().right)}`,
+      ),
   }));
   expect(
     dimensions.documentWidth,
@@ -3192,6 +3204,14 @@ async function expectNoFrameHorizontalOverflow(
   const dimensions = await frame.locator('html').evaluate(() => ({
     viewportWidth: document.documentElement.clientWidth,
     documentWidth: document.documentElement.scrollWidth,
+    // The widest elements, so a failure names what overflows.
+    widest: [...document.querySelectorAll('*')]
+      .filter((element) => element.getBoundingClientRect().right > innerWidth)
+      .slice(0, 8)
+      .map(
+        (element) =>
+          `${element.tagName}.${String(element.className).slice(0, 50)}:${Math.round(element.getBoundingClientRect().right)}`,
+      ),
   }));
   expect(
     dimensions.documentWidth,

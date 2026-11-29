@@ -22,7 +22,8 @@ for (const interfaceMode of commercialInterfaces) {
     test('preserves literal profitability history, exact retry and stale native intentions through Company replacement', async ({
       page,
     }, info) => {
-      test.setTimeout(150_000);
+      // Clarity reopens the deal page between native recipe steps.
+      test.setTimeout(interfaceMode === 'clarity' ? 300_000 : 150_000);
       const world = await adapter.open({
         page,
         info,
