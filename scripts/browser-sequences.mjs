@@ -104,6 +104,14 @@ export const BROWSER_SEQUENCE_CASES = [
     title: 'explores generated native Contract signing action sequences',
   },
   {
+    id: 'contract-signing-clarity',
+    journey: 'contract-action-sequences',
+    fixture: 'contract-browser-sequences.fixture',
+    adapter: 'clarityContractSigningSequenceAdapter',
+    title:
+      'explores generated native Contract signing action sequences [Clarity]',
+  },
+  {
     id: 'mission-task-result',
     journey: 'mission-result-action-sequences',
     fixture: 'mission-result-browser-sequences.fixture',
