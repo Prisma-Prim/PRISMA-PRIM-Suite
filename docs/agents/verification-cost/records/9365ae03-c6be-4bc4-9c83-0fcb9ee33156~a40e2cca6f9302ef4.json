@@ -1,0 +1,42 @@
+{
+  "schemaVersion": 1,
+  "runId": "9365ae03-c6be-4bc4-9c83-0fcb9ee33156:a40e2cca6f9302ef4",
+  "date": "2026-11-28",
+  "runType": "pull-request-proof",
+  "issue": 1552,
+  "pullRequest": 1606,
+  "harness": "claude-code-local",
+  "figuresSource": "claude-code-transcript",
+  "time": {
+    "start": "2026-11-28T18:38:10.470Z",
+    "end": "2026-11-28T19:39:01.781Z",
+    "durationSeconds": 3651
+  },
+  "tokens": {
+    "input": 242,
+    "output": 43168,
+    "cacheCreation": 189711,
+    "cacheRead": 20421801
+  },
+  "models": [
+    {
+      "model": "claude-sonnet-5-5",
+      "tokens": {
+        "input": 242,
+        "output": 43168,
+        "cacheCreation": 189711,
+        "cacheRead": 20421801
+      },
+      "estimatedPriceUsd": 2.948622
+    }
+  ],
+  "price": {
+    "estimatedUsd": 2.948622,
+    "priceTable": "2026-11-11"
+  },
+  "outcome": {
+    "result": "pass",
+    "findings": "not reported",
+    "notes": "Shepherd of a local Codex CLI change: review, targeted journeys, pull request."
+  }
+}

@@ -82,14 +82,23 @@ test('every generated browser case names its runnable native test and adapter', 
         property.name.text === 'adapter',
     );
     const expression = adapterOption?.initializer;
-    const argument =
+    // An adapter built for one interface is called with it: adapter(mode).
+    const interfaceAdapter =
       expression &&
+      ts.isCallExpression(expression) &&
+      ts.isIdentifier(expression.expression) &&
+      expression.expression.text === adapter
+        ? expression.expression
+        : undefined;
+    const argument =
+      interfaceAdapter ??
+      (expression &&
       ts.isCallExpression(expression) &&
       ts.isIdentifier(expression.expression) &&
       expression.expression.text === 'atNativeLocale' &&
       expression.arguments.length === 1
         ? expression.arguments[0]
-        : expression;
+        : expression);
     assert.ok(
       argument && ts.isIdentifier(argument) && argument.text === adapter,
       `${id} must run ${adapter} in ${title}; found ${expression?.getText(source)}`,
@@ -111,7 +120,10 @@ test('every generated browser case names its runnable native test and adapter', 
         ),
       `${id} must import ${adapter} from ${fixture}`,
     );
-    assert.match(implementation, new RegExp(`export const ${adapter}\\b`, 'u'));
+    assert.match(
+      implementation,
+      new RegExp(`export (const|function) ${adapter}\\b`, 'u'),
+    );
   }
 });
 
