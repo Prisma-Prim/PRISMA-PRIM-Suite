@@ -1,5 +1,5 @@
 import { FinanceBrowser } from './finance-browser.fixture';
-import type { InterfacePreference } from '../src/clarte/interface-preference';
+import type { InterfacePreference } from '../src/clarity/interface-preference';
 import { removeRoute } from './route-removal';
 import { randomUUID } from 'node:crypto';
 import {

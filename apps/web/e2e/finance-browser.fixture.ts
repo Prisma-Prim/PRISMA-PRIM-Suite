@@ -1,18 +1,22 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import { companyContextMessages } from '../src/company/company-context.copy';
-import type { InterfacePreference } from '../src/clarte/interface-preference';
+import type { InterfacePreference } from '../src/clarity/interface-preference';
 import type { InterfaceLocale } from '../src/localization/interface-locale';
 import { resolveMessage } from '../src/localization/messages';
 import { invoiceRecordMessages } from '../src/invoice-record/invoice-record-copy';
 import { paymentCopy } from '../src/payment-observation/ui/payment-copy';
 import { prismeMessages } from '../src/production-shell/prisme/prisme-localized.copy';
-import { isPhoneLayout, openClarte, openClarteEntry } from './clarte.fixture';
+import {
+  isPhoneLayout,
+  openClarity,
+  openClarityEntry,
+} from './clarity.fixture';
 import { selectOption } from './select-option';
 
-export const financeInterfaces = ['current', 'clarte'] as const;
+export const financeInterfaces = ['current', 'clarity'] as const;
 export const financeInterfaceTitle = {
   current: 'Current interface',
-  clarte: 'Clarte',
+  clarity: 'Clarity',
 } satisfies Record<InterfacePreference, string>;
 
 const currentWorkspaces = {
@@ -21,7 +25,7 @@ const currentWorkspaces = {
   'payment-proofs': '.payment-evidence-source',
 };
 type FinanceView = keyof typeof currentWorkspaces;
-const clarteViewLabels = {
+const clarityViewLabels = {
   'invoice-records': 'Invoices',
   payments: 'Collections',
   'payment-proofs': 'Proofs',
@@ -39,11 +43,11 @@ export class FinanceBrowser {
   ) {}
 
   get sidePanels() {
-    return this.mode === 'clarte';
+    return this.mode === 'clarity';
   }
 
   async start(path: string) {
-    if (this.sidePanels) await openClarte(this.page, path);
+    if (this.sidePanels) await openClarity(this.page, path);
     else await this.page.goto(path);
   }
 
@@ -67,9 +71,9 @@ export class FinanceBrowser {
     if (this.sidePanels) {
       const link = this.page
         .getByRole('navigation', { name: 'Finance views' })
-        .getByRole('link', { name: clarteViewLabels[view], exact: true });
+        .getByRole('link', { name: clarityViewLabels[view], exact: true });
       if (!(await link.isVisible()))
-        await openClarteEntry(this.page, 'Finance');
+        await openClarityEntry(this.page, 'Finance');
       // A member with one Finance view sees no view links, only that view.
       await expect(link.or(this.workspace(view)).first()).toBeVisible();
       if (await link.isVisible()) await link.click();
@@ -178,7 +182,7 @@ export class FinanceBrowser {
   }
 
   userMenuButton() {
-    return this.page.locator('button.clarte-avatar-button');
+    return this.page.locator('button.clarity-avatar-button');
   }
 
   async changeLocale(locale: InterfaceLocale) {
@@ -193,7 +197,7 @@ export class FinanceBrowser {
     const menu = this.userMenuButton();
     await menu.press('Enter');
     const language = this.page.locator(
-      `#clarte-user-menu input[value="${locale}"]`,
+      `#clarity-user-menu input[value="${locale}"]`,
     );
     await language.press('Space');
     await expect(language).toBeChecked();

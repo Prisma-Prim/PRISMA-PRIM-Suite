@@ -1,5 +1,5 @@
 import { FinanceBrowser } from './finance-browser.fixture';
-import type { InterfacePreference } from '../src/clarte/interface-preference';
+import type { InterfacePreference } from '../src/clarity/interface-preference';
 import * as fc from 'fast-check';
 import { randomUUID } from 'node:crypto';
 import type { Route } from '@playwright/test';
@@ -413,7 +413,7 @@ export function paymentSequenceAdapter(
                           page
                             .locator(
                               finance.sidePanels
-                                ? '.clarte-clients'
+                                ? '.clarity-clients'
                                 : '.client-workspace',
                             )
                             .getByText(ready.clientName, { exact: true })

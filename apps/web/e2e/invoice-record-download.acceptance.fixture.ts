@@ -124,7 +124,7 @@ export async function exerciseInvoiceDownloadMode({
       Object.defineProperty(window, '__invoiceDownloadProof', {
         configurable: true,
         value: {
-          // The inline PDF preview of the Clarté screen owns its own object URL
+          // The inline PDF preview of the Clarity screen owns its own object URL
           // for as long as it is open; only the URLs of explicit downloads count.
           read: () => ({
             urls: inlinePreview

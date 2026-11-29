@@ -213,7 +213,7 @@ for (const interfaceMode of financeInterfaces) {
         const panel = finance.panel('invoice-records');
         await expect(workspace).toBeFocused();
         await expect(
-          finance.sidePanels ? page.locator('.clarte-screen-head') : workspace,
+          finance.sidePanels ? page.locator('.clarity-screen-head') : workspace,
         ).toContainText(ready.companyName);
         await activate(
           workspace.getByRole('button', { name: en.create, exact: true }),

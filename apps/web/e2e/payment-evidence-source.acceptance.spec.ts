@@ -1,4 +1,4 @@
-import { openClarteEntry } from './clarte.fixture';
+import { openClarityEntry } from './clarity.fixture';
 import {
   FinanceBrowser,
   financeInterfaces,
@@ -804,7 +804,7 @@ for (const interfaceMode of financeInterfaces) {
           page.evaluate(
             () => document.documentElement.scrollWidth <= window.innerWidth,
           );
-        // The Clarté frame settles its layout after a language change.
+        // The Clarity frame settles its layout after a language change.
         if (finance.sidePanels) await expect.poll(fitsViewport).toBe(true);
         else expect(await fitsViewport()).toBe(true);
         await artifacts.screenshot(page, `${suffix}-${locale}-literal-draft`);
@@ -1011,7 +1011,7 @@ for (const interfaceMode of financeInterfaces) {
           detailReads.set(document.id, (detailReads.get(document.id) ?? 0) + 1);
       });
       async function clientDossier() {
-        if (finance.sidePanels) await openClarteEntry(page, 'Clients');
+        if (finance.sidePanels) await openClarityEntry(page, 'Clients');
         else {
           if (narrow)
             await page.getByRole('button', { name: 'Open navigation' }).click();
@@ -1022,7 +1022,7 @@ for (const interfaceMode of financeInterfaces) {
         }
         const dossier = page.locator(
           finance.sidePanels
-            ? '.clarte-client-dossier'
+            ? '.clarity-client-dossier'
             : '.client-dossier-detail',
         );
         const heading = dossier.getByRole('heading', {
@@ -1032,7 +1032,7 @@ for (const interfaceMode of financeInterfaces) {
         if (!(await heading.isVisible()))
           await page
             .locator(
-              finance.sidePanels ? '.clarte-clients' : '.client-workspace',
+              finance.sidePanels ? '.clarity-clients' : '.client-workspace',
             )
             .getByRole('listitem')
             .filter({
@@ -1058,7 +1058,7 @@ for (const interfaceMode of financeInterfaces) {
         })
         .click();
       const workspace = page.locator(
-        finance.sidePanels ? '.clarte-documents' : '.working-documents',
+        finance.sidePanels ? '.clarity-documents' : '.working-documents',
       );
       await expect(page.locator('.payment-evidence-source')).toHaveCount(0);
       await expect(

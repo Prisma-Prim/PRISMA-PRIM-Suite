@@ -1,5 +1,5 @@
 import { FinanceBrowser } from './finance-browser.fixture';
-import type { InterfacePreference } from '../src/clarte/interface-preference';
+import type { InterfacePreference } from '../src/clarity/interface-preference';
 import * as fc from 'fast-check';
 import type { Route } from '@playwright/test';
 import { expect, expectApiFailure } from './ui-chaos.fixture';
@@ -349,7 +349,7 @@ export function invoiceSequenceAdapter(
                         page
                           .locator(
                             finance.sidePanels
-                              ? '.clarte-clients'
+                              ? '.clarity-clients'
                               : '.client-workspace',
                           )
                           .getByText(ready.clientName, { exact: true })
@@ -503,7 +503,7 @@ export function invoiceSequenceAdapter(
           await expect(workspace).toBeVisible();
           await expect(
             finance.sidePanels
-              ? page.locator('.clarte-screen-head')
+              ? page.locator('.clarity-screen-head')
               : workspace,
           ).toContainText(ready.companyName);
           if (state.kind === 'draft' || state.kind === 'uncertain') {
