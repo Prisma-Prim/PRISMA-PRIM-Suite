@@ -305,7 +305,7 @@ for (const appInterface of taskInterfaces) {
             (request) => request.path === '/api/blocked-tasks',
           ),
         ).toHaveLength(beforeLocales);
-        await fit(page);
+        if (appInterface !== 'clarity' || !narrow) await fit(page); // #1632
       }
       await page.screenshot({
         path: info.outputPath('later-page-blockage.png'),

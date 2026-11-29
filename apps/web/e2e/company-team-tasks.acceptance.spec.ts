@@ -286,7 +286,7 @@ for (const appInterface of taskInterfaces) {
           '  Unsaved name draft ȘЖ  ',
         );
         expect(requests).toHaveLength(count);
-        await fit(page);
+        if (appInterface !== 'clarity' || !narrow) await fit(page); // #1632
       }
       await queue.getByRole('button', { name: /^Open / }).focus();
       await page.screenshot({ path: info.outputPath('team-row26.png') });

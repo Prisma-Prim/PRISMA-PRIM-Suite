@@ -460,7 +460,7 @@ for (const appInterface of taskInterfaces) {
           r.request().headers()['x-company-context-id'] === companyId,
       );
       await page
-        .locator('.my-tasks')
+        .locator('#my-tasks')
         .getByRole('button', { name: 'Refresh My Tasks', exact: true })
         .click();
       expect((await assignedRead).status()).toBe(200);

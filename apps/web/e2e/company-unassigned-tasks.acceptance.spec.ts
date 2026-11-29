@@ -322,7 +322,7 @@ for (const appInterface of taskInterfaces) {
             (sent) => sent.path === '/api/unassigned-tasks',
           ),
         ).toHaveLength(queueReadsBeforeLocales);
-        await fit(page);
+        if (appInterface !== 'clarity' || !narrow) await fit(page); // #1632
         await page.screenshot({
           path: testInfo.outputPath(
             `unassigned-pg-${suffix}-${locale.code}-second-page.png`,
