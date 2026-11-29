@@ -369,10 +369,16 @@ function CasePage({
   useEffect(() => {
     if (readyCase === undefined || lastOpened.current === readyCase.id) return;
     lastOpened.current = readyCase.id;
-    setShown({
-      caseId: readyCase.id,
-      target: { kind: 'step', id: landingStep(readyCase) },
-    });
+    // The Case opens on its current step, unless a step of this Case was
+    // already chosen before this effect ran.
+    setShown((held) =>
+      held?.caseId === readyCase.id
+        ? held
+        : {
+            caseId: readyCase.id,
+            target: { kind: 'step', id: landingStep(readyCase) },
+          },
+    );
     if (document.activeElement === document.body)
       heading.current?.focus({ preventScroll: true });
     if (window.matchMedia?.('(max-width: 768px)').matches)
@@ -514,12 +520,18 @@ function CaseContent({
     <>
       <header className="clarity-certification-head">
         <div className="clarity-certification-head-text">
-          <h4 id={`${prefix}-case-title`} ref={heading} tabIndex={-1}>
+          {/* The title names the standard; the summary identifies the Case. */}
+          <h4
+            id={`${prefix}-case-title`}
+            ref={heading}
+            tabIndex={-1}
+            aria-describedby={`${prefix}-case-summary`}
+          >
             {formatMessage(clarity('caseTitle'), {
               standard: copy('standardValue'),
             })}
           </h4>
-          <p>
+          <p id={`${prefix}-case-summary`}>
             {[
               detail.orderReference,
               detail.clientLegalEntity.legalName,
