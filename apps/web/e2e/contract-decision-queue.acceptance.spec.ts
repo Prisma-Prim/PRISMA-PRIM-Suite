@@ -148,7 +148,7 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
     ).toBeDisabled();
     await selectContractLanguage(page, mode, 'fr');
     await expect(
-      review.getByRole('button', {
+      (mode === 'clarity' ? review : page).getByRole('button', {
         name: mode === 'clarity' ? 'Fermer' : 'Retour aux accords en attente',
         exact: true,
       }),

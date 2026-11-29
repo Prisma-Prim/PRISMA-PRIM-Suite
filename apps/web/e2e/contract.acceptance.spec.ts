@@ -861,19 +861,28 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
     await expect(
       panel.getByRole('button', { name: 'Create Contract', exact: true }),
     ).toHaveCount(0);
+    await showAgreementStage(page, mode, 'offer');
     const unavailableOffer = page.getByRole('region', {
       name: 'Illustrative Offer',
     });
-    await expect(
-      unavailableOffer.getByText(
-        'Offer access is not available for this Opportunity.',
-      ),
-    ).toBeVisible();
+    // Clarity withdraws the whole stage instead of rendering the denial.
+    if (mode === 'clarity') {
+      await expect(
+        page.getByText('This stage is not available to you.', { exact: true }),
+      ).toBeVisible();
+      await expect(unavailableOffer).toHaveCount(0);
+    } else
+      await expect(
+        unavailableOffer.getByText(
+          'Offer access is not available for this Opportunity.',
+        ),
+      ).toBeVisible();
     await expect(
       unavailableOffer.getByText('Recorded accepted scope ' + suffix, {
         exact: true,
       }),
     ).toHaveCount(0);
+    await showAgreementStage(page, mode, 'contract');
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= window.innerWidth,
@@ -1538,12 +1547,16 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
         'contract-created-project-reopened-' + suffix.toLowerCase() + '.png',
       ),
     });
+    if (mode === 'clarity')
+      await page.getByRole('tab', { name: 'Contracts', exact: true }).click();
     await linkedContracts
       .getByRole('button', { name: 'Open Contract', exact: true })
       .click();
+    await showAgreementStage(page, mode, 'delivery');
     await expect(
       projectsPanel.getByRole('radio', { name: new RegExp(chosenTitle) }),
     ).toBeDisabled();
+    await showAgreementStage(page, mode, 'contract');
     await panel
       .getByRole('button', {
         name: 'Open exact Contract document',
@@ -1551,6 +1564,7 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
       })
       .click();
     await expect(documentElement).toHaveAttribute('srcdoc', recordedHtml ?? '');
+    await showAgreementStage(page, mode, 'delivery');
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= window.innerWidth,
@@ -2161,6 +2175,15 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
       ...parentBefore,
       addenda: [],
     });
+    // Clarity reads the Delivery stage from the Deal page, not from the
+    // Overview dialog that opened the Addenda.
+    if (mode === 'clarity') {
+      await page.goto('/#requests');
+      await openAgreement(page, mode, {
+        subject: 'Contract Request ' + suffix,
+        title: 'Prepare Contract ' + suffix,
+      });
+    }
     await showAgreementStage(page, mode, 'delivery');
     await expect(linkButton).toHaveCount(2);
     await panel.screenshot({
@@ -2374,15 +2397,17 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
     if (mode === 'current' && narrow)
       await page.getByRole('button', { name: 'Close navigation' }).click();
     const openRequest = () =>
-      page
-        .getByRole('button')
-        .filter({
-          has: page.getByText('Direct Contract Request ' + suffix, {
-            exact: true,
-          }),
-        })
-        .click();
-    await openRequest();
+      openAgreement(page, mode, {
+        subject: 'Direct Contract Request ' + suffix,
+        title: 'Prepare Contract ' + suffix,
+      });
+    // Clarity creates a direct Contract from the Overview quick action.
+    if (mode === 'clarity')
+      await openDirectAgreement(page, mode, {
+        subject: 'Direct Contract Request ' + suffix,
+        title: 'Prepare Contract ' + suffix,
+      });
+    else await openRequest();
     const panel = page
       .getByRole('region', { name: 'Contract', exact: true })
       .and(page.locator('.contract-panel'));
@@ -2650,6 +2675,7 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
         ).status(),
       ).toBe(200);
     await page.reload();
+    if (mode === 'clarity') await page.goto('/#requests');
     await openRequest();
     await expect(
       panel.getByText('Direct origin', { exact: true }),
@@ -2926,12 +2952,10 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
     if (mode === 'current' && narrow)
       await page.getByRole('button', { name: 'Close navigation' }).click();
     const openRequest = () =>
-      page
-        .getByRole('button')
-        .filter({
-          has: page.getByText('Precontract Request ' + suffix, { exact: true }),
-        })
-        .click();
+      openAgreement(page, mode, {
+        subject: 'Precontract Request ' + suffix,
+        title: 'Prepare Precontract ' + suffix,
+      });
     await openRequest();
     const panel = page
       .getByRole('region', { name: 'Contract', exact: true })
@@ -2976,8 +3000,13 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
     await expect(
       panel.getByText('Illustrative reference 1 · Version 1', { exact: true }),
     ).toBeVisible();
+    // Clarity's automatic document preview repeats the state line.
     await expect(
-      panel.getByText('Pending approval · Not executed', { exact: true }),
+      mode === 'clarity'
+        ? panel
+            .getByText('Pending approval · Not executed', { exact: true })
+            .first()
+        : panel.getByText('Pending approval · Not executed', { exact: true }),
     ).toBeVisible();
     await panel
       .getByRole('button', {
@@ -3464,7 +3493,11 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
     await create.focus();
     await page.keyboard.press('Enter');
     await expect(
-      panel.getByText('Pending approval · Not executed', { exact: true }),
+      mode === 'clarity'
+        ? panel
+            .getByText('Pending approval · Not executed', { exact: true })
+            .first()
+        : panel.getByText('Pending approval · Not executed', { exact: true }),
     ).toBeVisible();
     const ruleSetLabel = panel.getByText('Quality Check rule set', {
       exact: true,

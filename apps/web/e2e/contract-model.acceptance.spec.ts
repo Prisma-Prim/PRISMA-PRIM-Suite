@@ -1,4 +1,5 @@
 import {
+  type ContractInterface,
   contractInterfaces,
   grantClarityContractBundles,
   openInInterface,
@@ -8,7 +9,7 @@ import {
 } from './contract-navigation.fixture';
 import { removeRoute } from './route-removal';
 import { randomUUID } from 'node:crypto';
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { selectOption } from './select-option';
 import { syntheticContent } from '../src/contract-model/contract-model.fixture';
 
@@ -32,6 +33,60 @@ function text(value: unknown): string {
   if (typeof value !== 'string' || !value)
     throw new Error('Expected response identity.');
   return value;
+}
+
+// The current interface decides and withdraws inline; Clarity opens a dialog.
+async function decideHead(
+  page: Page,
+  workspace: Locator,
+  mode: ContractInterface,
+  basis: string,
+) {
+  if (mode === 'clarity')
+    await workspace
+      .getByRole('button', { name: 'Decide', exact: true })
+      .click();
+  const panel =
+    mode === 'clarity'
+      ? page.getByRole('dialog', { name: 'Awaiting model approval' })
+      : workspace;
+  await panel.getByLabel('Decision basis', { exact: true }).fill(basis);
+  await panel
+    .getByRole('button', { name: 'Approve this exact version', exact: true })
+    .click();
+}
+async function withdrawActive(
+  page: Page,
+  workspace: Locator,
+  mode: ContractInterface,
+  reason: string,
+) {
+  if (mode === 'clarity')
+    await workspace
+      .getByRole('button', { name: 'Withdraw the active version', exact: true })
+      .click();
+  const panel =
+    mode === 'clarity'
+      ? page.getByRole('dialog', { name: 'Withdraw the active version' })
+      : workspace;
+  await panel.getByLabel('Withdrawal reason', { exact: true }).fill(reason);
+  await panel
+    .getByRole('button', { name: 'Withdraw the active version', exact: true })
+    .click();
+}
+// Clarity shows the exact head version in a reading panel.
+async function readHead(
+  page: Page,
+  workspace: Locator,
+  mode: ContractInterface,
+) {
+  if (mode === 'current') return workspace;
+  await workspace.getByRole('button', { name: 'Read', exact: true }).click();
+  return page.getByRole('dialog', { name: 'Latest submitted version' });
+}
+async function closeReading(reading: Locator, mode: ContractInterface) {
+  if (mode === 'clarity')
+    await reading.getByRole('button', { name: 'Close', exact: true }).click();
 }
 
 for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
@@ -302,32 +357,36 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
     expect(attempts).toHaveLength(3);
     expect(attempts[0]).toEqual(attempts[1]);
     expect(attempts[1]).toEqual(attempts[2]);
+    const headReading = await readHead(page, workspace, mode);
     await expect(
-      workspace.getByRole('heading', {
+      headReading.getByRole('heading', {
         name: 'Version 1: Serviciu sintetic de consultanță',
       }),
     ).toBeVisible();
     await expect(
-      workspace
+      headReading
         .getByRole('heading', { name: 'I. Subject', exact: true })
         .locator('..')
         .locator('p'),
     ).toHaveText(syntheticContent.sections.subject);
-    await workspace
-      .getByLabel('Decision basis', { exact: true })
-      .fill('Full synthetic content and editions reviewed DEMO');
-    await workspace
-      .getByRole('button', { name: 'Approve this exact version' })
-      .click();
+    await closeReading(headReading, mode);
+    await decideHead(
+      page,
+      workspace,
+      mode,
+      'Full synthetic content and editions reviewed DEMO',
+    );
     await expect(
       workspace.getByText('Decision for version 1 recorded.'),
     ).toBeVisible();
     await expect(
       workspace.getByText('Available approved version: 1', { exact: true }),
     ).toBeVisible();
+    const approvedReading = await readHead(page, workspace, mode);
     await expect(
-      workspace.getByText('Illustrative content', { exact: true }),
+      approvedReading.getByText('Illustrative content', { exact: true }),
     ).toBeVisible();
+    await closeReading(approvedReading, mode);
     await page.evaluate(() => window.scrollTo(0, 0));
     await page.screenshot({
       path: info.outputPath(`contract-model-approved-${suffix}.png`),
@@ -368,12 +427,12 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
       }),
     );
     failConfirmedRefresh = true;
-    await workspace
-      .getByLabel('Withdrawal reason', { exact: true })
-      .fill('Older active model deliberately withdrawn DEMO');
-    await workspace
-      .getByRole('button', { name: 'Withdraw the active version', exact: true })
-      .click();
+    await withdrawActive(
+      page,
+      workspace,
+      mode,
+      'Older active model deliberately withdrawn DEMO',
+    );
     await expect(
       workspace.getByText('Withdrawal of version 1 recorded.'),
     ).toBeVisible();
@@ -428,12 +487,12 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
     });
 
     // A pending successor can be approved after withdrawal; a later approval replaces it.
-    await workspace
-      .getByLabel('Decision basis', { exact: true })
-      .fill('Synthetic pending successor reviewed after withdrawal');
-    await workspace
-      .getByRole('button', { name: 'Approve this exact version', exact: true })
-      .click();
+    await decideHead(
+      page,
+      workspace,
+      mode,
+      'Synthetic pending successor reviewed after withdrawal',
+    );
     await expect(
       workspace.getByText('Available approved version: 2', { exact: true }),
     ).toBeVisible();
@@ -488,21 +547,21 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
     await expect(
       workspace.getByText('Available approved version: 2', { exact: true }),
     ).toBeVisible();
-    await workspace
-      .getByLabel('Decision basis', { exact: true })
-      .fill('Synthetic replacement reviewed in full');
-    await workspace
-      .getByRole('button', { name: 'Approve this exact version', exact: true })
-      .click();
+    await decideHead(
+      page,
+      workspace,
+      mode,
+      'Synthetic replacement reviewed in full',
+    );
     await expect(
       workspace.getByText('Available approved version: 3', { exact: true }),
     ).toBeVisible();
-    await workspace
-      .getByLabel('Withdrawal reason', { exact: true })
-      .fill('Synthetic replacement withdrawn');
-    await workspace
-      .getByRole('button', { name: 'Withdraw the active version', exact: true })
-      .click();
+    await withdrawActive(
+      page,
+      workspace,
+      mode,
+      'Synthetic replacement withdrawn',
+    );
     await expect(
       workspace.getByText('Withdrawal of version 3 recorded.'),
     ).toBeVisible();
@@ -549,7 +608,7 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
   }, info) => {
     test.setTimeout(90_000);
     const narrow = info.project.name.endsWith('narrow');
-    const companyName = `Literal Contract Model DEMO ${narrow ? 'Narrow' : 'Desktop'}`;
+    const companyName = `Literal Contract Model DEMO ${narrow ? 'Narrow' : 'Desktop'}${mode === 'clarity' ? '-clarity' : ''}`;
     async function command(path: string, body: unknown, companyId?: string) {
       const response = await page.request.post(`${apiOrigin}${path}`, {
         headers: {
@@ -624,7 +683,8 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
       narrow,
     );
     const workspace = page.locator('.contract-model-workspace');
-    const version = workspace.locator('.company-model-version').first();
+    const reading = await readHead(page, workspace, mode);
+    const version = reading.locator('.company-model-version').first();
     await expect(version.locator('h3')).toBeVisible();
     expect(await version.locator('h3').innerText()).toBe(
       'Version 1: Titlu unu\nTitlu doi',
@@ -639,11 +699,15 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
       'Etapă unu\nEtapă doi',
     );
     expect(
-      await workspace
-        .locator(':scope > p')
+      await (
+        mode === 'clarity'
+          ? workspace.locator('p.clarity-config-literal')
+          : workspace.locator(':scope > p')
+      )
         .filter({ hasText: 'Titlu unu' })
         .innerText(),
     ).toContain('Titlu unu\nTitlu doi');
+    await closeReading(reading, mode);
     await workspace
       .getByRole('button', { name: 'Version history', exact: true })
       .click();
@@ -675,8 +739,12 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
       .getByRole('button', { name: 'Submit complete version' })
       .click();
     await expect(workspace.getByText('Version 2 saved.')).toBeVisible();
+    const successorReading = await readHead(page, workspace, mode);
     expect(
-      await workspace.locator('.company-model-version h3').first().innerText(),
+      await successorReading
+        .locator('.company-model-version h3')
+        .first()
+        .innerText(),
     ).toBe('Version 2: Titlu editat\nAl doilea rând');
   });
 
@@ -755,10 +823,14 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
     const workspace = page.locator('.contract-model-workspace');
     await expect(
       workspace.getByRole('button', {
-        name: 'Approve this exact version',
+        name: mode === 'clarity' ? 'Decide' : 'Approve this exact version',
         exact: true,
       }),
     ).toBeVisible();
+    const decision =
+      mode === 'clarity'
+        ? page.getByRole('dialog', { name: 'Awaiting model approval' })
+        : workspace;
     let releaseHistory: (() => void) | undefined;
     const heldHistory = new Promise<void>((resolve) => {
       releaseHistory = resolve;
@@ -805,17 +877,14 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
         .getByRole('button', { name: 'Version history', exact: true })
         .click();
       await expect.poll(() => historyHeld).toBe(true);
-      await workspace
-        .getByLabel('Decision basis', { exact: true })
-        .fill(' Literal synthetic review retained through delayed navigation ');
-      await workspace
-        .getByRole('button', {
-          name: 'Approve this exact version',
-          exact: true,
-        })
-        .click();
+      await decideHead(
+        page,
+        workspace,
+        mode,
+        ' Literal synthetic review retained through delayed navigation ',
+      );
       await expect(
-        workspace.getByRole('button', {
+        decision.getByRole('button', {
           name: 'Retry identical command',
           exact: true,
         }),
@@ -823,6 +892,11 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
       for (const name of [
         'Approve this exact version',
         'Reject this exact version',
+      ])
+        await expect(
+          decision.getByRole('button', { name, exact: true }),
+        ).toBeDisabled();
+      for (const name of [
         'New model version',
         'Copy current version into a new draft',
         'Version history',
@@ -832,7 +906,7 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
           workspace.getByRole('button', { name, exact: true }),
         ).toBeDisabled();
       await expect(
-        workspace.getByLabel('Decision basis', { exact: true }),
+        decision.getByLabel('Decision basis', { exact: true }),
       ).toBeDisabled();
       await navigateContractSection(
         page,
@@ -849,7 +923,7 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
         narrow,
       );
       await expect(
-        workspace.getByRole('button', {
+        decision.getByRole('button', {
           name: 'Retry identical command',
           exact: true,
         }),
@@ -864,7 +938,7 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
         workspace.getByRole('button', { name: 'Version history', exact: true }),
       ).toBeDisabled();
       await expect(
-        workspace.getByLabel('Decision basis', { exact: true }),
+        decision.getByLabel('Decision basis', { exact: true }),
       ).toHaveValue(
         ' Literal synthetic review retained through delayed navigation ',
       );
@@ -872,7 +946,7 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
       await page.screenshot({
         path: info.outputPath(`contract-model-late-owner-${suffix}.png`),
       });
-      await workspace
+      await decision
         .getByRole('button', { name: 'Retry identical command', exact: true })
         .click();
       await expect(
@@ -885,8 +959,9 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
       await expect(
         workspace.getByText('Available approved version: 1', { exact: true }),
       ).toBeVisible();
+      const retainedReading = await readHead(page, workspace, mode);
       await expect(
-        workspace.getByText(
+        retainedReading.getByText(
           ' Literal synthetic review retained through delayed navigation ',
           { exact: true },
         ),

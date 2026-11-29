@@ -26,8 +26,19 @@ export async function openInInterface(
   path = '/',
   locale: InterfaceLocale = 'en',
 ) {
-  if (mode === 'clarity') await openClarity(page, path, locale);
-  else await page.goto(path);
+  if (mode === 'clarity') {
+    // The browser keeps the language of an earlier step, which a generated
+    // sequence may have changed: accept the jump control in any language.
+    await openClarity(page, path, locale).catch(async (error: unknown) => {
+      const names = interfaceLocales.map((code) =>
+        resolveMessage(clarityFrameMessages, code, 'jumpOpen'),
+      );
+      const any = page.getByRole('button', {
+        name: new RegExp(names.join('|'), 'u'),
+      });
+      if (!(await any.first().isVisible())) throw error;
+    });
+  } else await page.goto(path);
 }
 
 export async function openAgreement(
@@ -74,17 +85,17 @@ export async function selectContractCompany(
 ) {
   const menu = mode === 'current' && isPhoneLayout(page);
   if (menu) await page.getByRole('button', { name: 'Open navigation' }).click();
-  // A scrolled Clarity page lets its heading overlap the top bar.
-  if (mode === 'clarity')
-    await page.evaluate(() => {
-      for (
-        let node: Element | null = document.querySelector('main');
-        node;
-        node = node.parentElement
-      )
-        node.scrollTop = 0;
-      window.scrollTo(0, 0);
-    });
+  // An open Clarity side panel covers the top bar that holds the selector.
+  if (mode === 'clarity') {
+    const layer = page.locator('.clarity-layer--side:visible');
+    if (await layer.count()) {
+      await layer
+        .getByRole('button', { name: 'Close', exact: true })
+        .first()
+        .click();
+      await expect(layer).toHaveCount(0);
+    }
+  }
   await selectOption(page.getByLabel('Active Company', { exact: true }), {
     label,
   });
