@@ -9,7 +9,10 @@ import { selectOptionByLabel, selectOptionLabels } from '../test/select-option';
 import type { ActorContext } from '../access-types';
 import { appInterfaces, renderInInterface } from '../test/app-interface';
 import type { InterfacePreference } from '../clarity/interface-preference';
-import { showCaseSection } from './certification-navigation.test-fixture';
+import {
+  caseHeading,
+  showCaseSection,
+} from './certification-navigation.test-fixture';
 import { CertificationWorkspace } from './CertificationWorkspace';
 import {
   FakeCertificationServer,
@@ -59,9 +62,7 @@ function change(element: HTMLElement, value: string) {
 
 async function openSeededCase(reference: string) {
   fireEvent.click(await screen.findByRole('button', { name: reference }));
-  return screen.findByRole('heading', {
-    name: `Certification Case ${reference}`,
-  });
+  return screen.findByRole('heading', caseHeading(appInterface, reference));
 }
 
 function region(name: string) {
@@ -582,9 +583,10 @@ describe.each(appInterfaces)('Certification originals (%s)', (mode) => {
     ).toBeVisible();
     await waitFor(() => expect(onActorRevalidated).toHaveBeenCalledOnce());
     expect(
-      screen.getByRole('heading', {
-        name: 'Certification Case CERT-DOCUMENT-DENIED',
-      }),
+      screen.getByRole(
+        'heading',
+        caseHeading(appInterface, 'CERT-DOCUMENT-DENIED'),
+      ),
     ).toBeVisible();
     expect(
       screen.queryByText(
