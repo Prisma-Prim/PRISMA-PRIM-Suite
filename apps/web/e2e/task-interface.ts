@@ -45,7 +45,11 @@ export async function navigateTaskApp(
     if (taskViews.includes(name)) {
       const views = page.getByRole('navigation', { name: 'Tasks views' });
       if (!(await views.isVisible())) await openClarityEntry(page, 'Tasks');
-      await views.getByRole('link', { name, exact: true }).click();
+      const link = views.getByRole('link', { name, exact: true });
+      const view = page.getByRole('region', { name, exact: true });
+      // With only one permitted view, the Tasks entry opens it directly.
+      await expect(link.or(view).first()).toBeVisible();
+      if (await link.isVisible()) await link.click();
     } else {
       await openClarityEntry(
         page,
@@ -73,8 +77,10 @@ export async function changeTaskLanguage(
 ) {
   if (appInterface === 'clarity') {
     // Located by class: an earlier switch translated the trigger's name.
-    if (!(await page.locator('#clarity-user-menu').isVisible()))
-      await page.locator('.clarity-avatar-button').click();
+    if (!(await page.locator('#clarity-user-menu').isVisible())) {
+      // Exercise the existing preference even while a review overlay is locked.
+      await page.locator('.clarity-avatar-button').press('Enter');
+    }
     const radio = page.getByRole('radio', { name, exact: true });
     await radio.focus();
     await radio.press('Space');
@@ -104,6 +110,55 @@ export async function showTaskCriteria(view: Locator) {
 
 export function projectTasks(page: Page) {
   return page.getByRole('region', { name: 'Tasks', exact: true });
+}
+
+export async function showMissionPart(
+  projects: Locator,
+  appInterface: TaskInterface,
+  name: 'Current work' | 'Results review' | 'Plan' | 'Tasks',
+) {
+  if (appInterface === 'current') return projects;
+  await projects.getByRole('tab', { name, exact: true }).click();
+  return projects.getByRole('tabpanel', { name, exact: true });
+}
+
+export async function showCopiedMissionPlan(
+  projects: Locator,
+  appInterface: TaskInterface,
+) {
+  const part = await showMissionPart(projects, appInterface, 'Plan');
+  const plan = part.getByRole('region', {
+    name:
+      appInterface === 'clarity'
+        ? /^Plan copied from .+ — version \d+$/u
+        : 'Plan copied from template',
+    exact: true,
+  });
+  const activities =
+    appInterface === 'clarity'
+      ? plan.getByRole('button', { name: /^Open linked Task — /u })
+      : plan.getByRole('listitem');
+  return { plan, activities };
+}
+
+export async function openMissionReviewForm(
+  region: Locator,
+  appInterface: TaskInterface,
+) {
+  if (appInterface === 'current') return region;
+  await region
+    .getByText('Activities and results to review', { exact: true })
+    .click();
+  await region
+    .getByRole('button', { name: 'Add a results review', exact: true })
+    .click();
+  // The dialog title changes with the language while the same form stays open.
+  return region.getByRole('dialog');
+}
+
+/** A linked Task opened from another view is selected inline in its Project. */
+export function linkedProjectTask(tasks: Locator) {
+  return tasks.locator('.task-panel');
 }
 
 export function taskDetail(tasks: Locator, appInterface: TaskInterface) {
