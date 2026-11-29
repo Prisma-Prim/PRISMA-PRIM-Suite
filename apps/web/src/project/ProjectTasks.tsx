@@ -214,7 +214,7 @@ function TaskProject(props: Props & { projectId: string; active: boolean }) {
       aria-label={copy.title}
       className={
         present
-          ? 'project-tasks clarte-mission-tasks'
+          ? 'project-tasks clarity-mission-tasks'
           : 'project-tasks project-tasks--prisme'
       }
     >

@@ -564,7 +564,7 @@ describe.each(appInterfaces)(
           window.history.replaceState(null, '', destination);
           view = render(<ApplicationRoot pathname="/accept-invitation" />);
         }
-        if (appInterface === 'clarte' && entry === 'Sign in') {
+        if (appInterface === 'clarity' && entry === 'Sign in') {
           fireEvent.click(
             screen.getByRole('combobox', { name: 'Interface language' }),
           );
@@ -616,7 +616,7 @@ describe.each(appInterfaces)(
         expect(language).toHaveAttribute('data-value', locale);
         const heading = within(invitation).getByRole('heading', { level: 1 });
         expect(heading.parentElement).not.toContainElement(language);
-        if (appInterface === 'clarte') {
+        if (appInterface === 'clarity') {
           expect(invitation).not.toHaveTextContent('PRISMA-PRIM Suite');
           expect(within(invitation).queryByRole('radio')).toBeNull();
         }
@@ -664,7 +664,7 @@ describe.each(appInterfaces)(
 async function expectWorkspaceEntered(
   appInterface: (typeof appInterfaces)[number],
 ): Promise<void> {
-  if (appInterface === 'clarte') {
+  if (appInterface === 'clarity') {
     expect(
       await screen.findByRole('button', { name: 'Go to a screen' }),
     ).toBeVisible();

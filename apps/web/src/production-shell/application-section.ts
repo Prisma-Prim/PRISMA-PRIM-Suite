@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 
 /**
  * One authorized section of App's composition. Both interfaces receive the
- * same list: the current shell shows `content`, and the Clarté frame shows
+ * same list: the current shell shows `content`, and the Clarity frame shows
  * what its tab renderer returns for the section.
  */
 export interface ApplicationSection {
@@ -37,11 +37,11 @@ export interface ApplicationSection {
   description: string;
   content: ReactNode;
   /**
-   * The Clarté screen of this section, composed by App with the same gates,
-   * keys and callbacks as `content`. Only the Clarté frame reads it, through
-   * the tab renderer of `src/clarte/clarte-entries.ts`.
+   * The Clarity screen of this section, composed by App with the same gates,
+   * keys and callbacks as `content`. Only the Clarity frame reads it, through
+   * the tab renderer of `src/clarity/clarity-entries.ts`.
    */
-  clarteContent?: ReactNode;
+  clarityContent?: ReactNode;
   /** A fresh read-only view retires requests and rows on section navigation. */
   mountWhenSelected?: true;
   /** Retain the scoped owner after deliberate entry; it owns fresh-return reads. */

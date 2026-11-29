@@ -19,7 +19,7 @@ import {
 } from './access/company-grants.test-fixture';
 import { projectDocumentGrants } from './project/project-document-grants.test-fixture';
 import { appInterfaces, renderInInterface } from './test/app-interface';
-import { clarteScreenName } from './test/clarte-screen-name';
+import { clarityScreenName } from './test/clarity-screen-name';
 
 /** The interface the running parameterized test renders. */
 let shown: (typeof appInterfaces)[number] = 'current';
@@ -236,16 +236,16 @@ function navigateTo(label: string) {
     fireEvent.click(within(navigation()).getByRole('link', { name: label }));
     return;
   }
-  // Clarté groups sections under entries; its jump list reaches any of them.
+  // Clarity groups sections under entries; its jump list reaches any of them.
   fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
   const field = screen.getByRole('combobox', { name: 'Screen name' });
-  fireEvent.change(field, { target: { value: clarteScreenName(label) } });
+  fireEvent.change(field, { target: { value: clarityScreenName(label) } });
   fireEvent.keyDown(field, { key: 'Enter' });
 }
 /**
  * Grants Company Director Client Access to the member for Company A: through
  * the access form in the current interface, through the member's rights in
- * the Clarté Settings console.
+ * the Clarity Settings console.
  */
 async function grantDirectorClientAccess() {
   navigateTo('Team & access');
@@ -285,7 +285,7 @@ async function grantDirectorClientAccess() {
   }
   await screen.findByText('Access granted. Server state refreshed.');
 }
-/** The opened Document: an article in the current interface, a side panel in Clarté. */
+/** The opened Document: an article in the current interface, a side panel in Clarity. */
 function documentDetail() {
   return shown === 'current'
     ? within(documentsSection()).findByRole('article')
@@ -399,7 +399,7 @@ describe.each(appInterfaces)(
       ).not.toBeInTheDocument();
       expect(transport.detailReads.get(linkedDocument.id)).toBe(1);
       expect(transport.detailReads.has(unlinkedDocument.id)).toBe(false);
-      // Clarté opens the Document in a modal side panel that takes the focus.
+      // Clarity opens the Document in a modal side panel that takes the focus.
       await waitFor(() =>
         shown === 'current'
           ? expect(documentsSection()).toHaveFocus()

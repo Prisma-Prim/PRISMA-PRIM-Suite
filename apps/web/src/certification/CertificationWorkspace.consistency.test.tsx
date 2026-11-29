@@ -8,7 +8,7 @@ import {
 } from '../test/render-with-interface-locale';
 import { selectOptionByLabel } from '../test/select-option';
 import { appInterfaces, renderInInterface } from '../test/app-interface';
-import type { InterfacePreference } from '../clarte/interface-preference';
+import type { InterfacePreference } from '../clarity/interface-preference';
 import type { ActorContext } from '../access-types';
 import { useInterfaceLocale } from '../localization/interface-locale';
 import { assertMessageCoverage } from '../localization/messages';
@@ -89,7 +89,7 @@ async function openSeededCase(
   const heading = await screen.findByRole('heading', {
     name: `Certification Case ${reference}`,
   });
-  if (appInterface === 'clarte')
+  if (appInterface === 'clarity')
     fireEvent.click(screen.getByRole('button', { name: REGION }));
   return heading;
 }
@@ -492,7 +492,7 @@ describe('Dossier consistency region', () => {
       const manual = await within(region()).findByRole('listitem', {
         name: /^Manual Discrepancy 1: Stage type/u,
       });
-      if (appInterface === 'clarte') {
+      if (appInterface === 'clarity') {
         expect(
           [...manual.querySelectorAll('mark')].map((item) => item.textContent),
         ).toEqual(['Stage 1', 'Stage 2']);
@@ -523,7 +523,7 @@ describe('Dossier consistency region', () => {
       expect(
         within(manual).queryByRole('button', { name: 'Resolve as corrected' }),
       ).toBeNull();
-      if (appInterface !== 'clarte')
+      if (appInterface !== 'clarity')
         expect(within(manual).queryByRole('button')).toBeNull();
       unmount();
 

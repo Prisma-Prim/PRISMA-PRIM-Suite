@@ -92,7 +92,7 @@ describe.each(appInterfaces)(
 
         expect(await screen.findByRole('alert')).toHaveTextContent(message);
         expect(screen.queryByRole('banner')).not.toBeInTheDocument();
-        // Neither state has an action today, and Clarté adds none.
+        // Neither state has an action today, and Clarity adds none.
         expect(screen.queryByRole('button')).not.toBeInTheDocument();
         expect(screen.queryByRole('link')).not.toBeInTheDocument();
         expectEntryInterface(appInterface);

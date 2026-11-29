@@ -1,4 +1,4 @@
-import type { InterfacePreference } from '../clarte/interface-preference';
+import type { InterfacePreference } from '../clarity/interface-preference';
 import { fireEvent, screen, within } from './render-with-interface-locale';
 
 /** The Tasks views both interfaces offer, by their visible names. */
@@ -11,7 +11,7 @@ export type TaskViewName =
 
 /**
  * Opens a Tasks view through each frame's own navigation: the current
- * interface lists it in the primary navigation; Clarté opens the Tasks entry
+ * interface lists it in the primary navigation; Clarity opens the Tasks entry
  * and then the view in its "Tasks views" navigation (#1542).
  */
 export function openTaskView(
@@ -45,8 +45,8 @@ function isTaskView(label: string): label is TaskViewName {
   return taskViews.some((view) => view === label);
 }
 
-/** Clarté's menu entries for the current interface's labels that differ. */
-const clarteEntries: Readonly<Record<string, string>> = {
+/** Clarity's menu entries for the current interface's labels that differ. */
+const clarityEntries: Readonly<Record<string, string>> = {
   Projects: 'Missions and audits',
   Overview: 'Today',
 };
@@ -54,7 +54,7 @@ const clarteEntries: Readonly<Record<string, string>> = {
 /**
  * Opens a section by the current interface's menu label in either frame: a
  * Tasks view through its entry, Projects under Missions and audits and the
- * overview as Today in Clarté, any other section by the same label.
+ * overview as Today in Clarity, any other section by the same label.
  */
 export function navigateIn(appInterface: InterfacePreference, label: string) {
   if (isTaskView(label)) {
@@ -62,7 +62,7 @@ export function navigateIn(appInterface: InterfacePreference, label: string) {
     return;
   }
   const name =
-    appInterface === 'clarte' ? (clarteEntries[label] ?? label) : label;
+    appInterface === 'clarity' ? (clarityEntries[label] ?? label) : label;
   fireEvent.click(
     within(
       screen.getByRole('navigation', { name: 'Primary navigation' }),

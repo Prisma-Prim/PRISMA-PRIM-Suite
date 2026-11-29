@@ -136,7 +136,7 @@ it('EX-111 opens the Project-linked Precontract on the Contract stage instead of
     }),
   );
   renderInInterface(
-    'clarte',
+    'clarity',
     <App identity={deterministicBrowserIdentity()} />,
   );
   fireEvent.click(
