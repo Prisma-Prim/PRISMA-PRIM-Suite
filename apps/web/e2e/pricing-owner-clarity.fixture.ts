@@ -31,7 +31,11 @@ export function clarityPricingOwnerBrowser(
     await navigate('#requests');
     const deals = page.locator('.clarity-deals');
     const openDeal = deals.getByRole('button', { name: subject, exact: true });
-    const title = deals.getByRole('heading', { name: subject, exact: true });
+    const title = deals.getByRole('heading', {
+      level: 2,
+      name: subject,
+      exact: true,
+    });
     await expect(openDeal.or(title)).toBeVisible();
     if (await openDeal.isVisible()) await openDeal.click();
     await expect(title).toBeVisible();
