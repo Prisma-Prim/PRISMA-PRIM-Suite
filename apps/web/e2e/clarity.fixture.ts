@@ -79,6 +79,23 @@ export async function openMissionInterface(
   else await page.goto(path);
 }
 
+/**
+ * The greeting of the opening screen: the current interface heads it, Clarity
+ * shows it as the Today description.
+ */
+export async function expectMissionGreeting(
+  page: Page,
+  mode: MissionInterface,
+  name: string,
+) {
+  const greeting = `Hello, ${name}.`;
+  await expect(
+    mode === 'current'
+      ? page.getByRole('heading', { name: greeting })
+      : page.getByText(greeting, { exact: true }),
+  ).toBeVisible();
+}
+
 export async function chooseMissionCompany(
   page: Page,
   mode: MissionInterface,

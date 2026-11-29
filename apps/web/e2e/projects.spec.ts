@@ -254,6 +254,10 @@ for (const mode of missionInterfaces) {
           name: `${project.title} Client: ${project.clientDisplayName}`,
         })
         .click();
+      // The list is only left once the opened Project has replaced it.
+      await expect(
+        page.getByRole('heading', { name: project.title }),
+      ).toBeVisible();
       denied = true;
       await showMissionList(missionProjects(page, mode), mode);
       await page.getByRole('button', { name: 'Reload Projects' }).click();

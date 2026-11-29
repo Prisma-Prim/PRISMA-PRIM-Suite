@@ -1,6 +1,7 @@
 import {
   chooseMissionCompany,
   missionProjectRows,
+  expectMissionGreeting,
   openMissionInterface,
   openMissionSection,
   showMissionList,
@@ -172,9 +173,7 @@ function sequenceAdapter(
           .click();
       }
       await openMissionInterface(page, appInterface);
-      await expect(
-        page.getByRole('heading', { name: 'Hello, Ada Ionescu.' }),
-      ).toBeVisible();
+      await expectMissionGreeting(page, appInterface, 'Ada Ionescu');
       await chooseCompany(companyId);
       await openCase();
 

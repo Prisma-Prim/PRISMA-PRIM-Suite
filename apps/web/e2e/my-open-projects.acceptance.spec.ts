@@ -9,6 +9,7 @@ import {
   chooseMissionCompany,
   missionInterfaces,
   missionProjects,
+  expectMissionGreeting,
   openMissionInterface,
 } from './clarity.fixture';
 import { randomUUID } from 'node:crypto';
@@ -302,9 +303,7 @@ for (const mode of missionInterfaces) {
       ).toEqual([expect.objectContaining({ id: otherId })]);
 
       await openMissionInterface(page, mode);
-      await expect(
-        page.getByRole('heading', { name: 'Hello, Ada Ionescu.' }),
-      ).toBeVisible();
+      await expectMissionGreeting(page, mode, 'Ada Ionescu');
       await chooseMissionCompany(page, mode, companyId);
       await openMissionSection(page, mode, 'Projects');
       const projects = missionProjects(page, mode);
