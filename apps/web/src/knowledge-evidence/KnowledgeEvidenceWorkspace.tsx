@@ -78,7 +78,7 @@ export function knowledgeEvidenceKey(
 }
 /**
  * The reads, passages and verified PDF downloads of one Knowledge evidence
- * session, rendered by the current interface and by the Clarté screen.
+ * session, rendered by the current interface and by the Clarity screen.
  */
 export function useKnowledgeEvidence(props: KnowledgeEvidenceOwnerProps) {
   const [query, setQuery] = useState(''),

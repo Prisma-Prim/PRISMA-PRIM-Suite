@@ -3,7 +3,7 @@ import type {
   DealStageView,
   DealSummary,
   OfferFact,
-} from '../clarte/deals/deal-response';
+} from '../clarity/deals/deal-response';
 import type { ClientRequest } from '../commercial-intake/CommercialIntakeWorkspace';
 
 /**

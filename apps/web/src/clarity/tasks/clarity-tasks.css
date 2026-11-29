@@ -1,0 +1,885 @@
+/*
+ * Clarity Tasks (#1542): the Task views, a Task's side panel and the internal
+ * Tasks. Every rule is scoped to a `clarity-task` class inside the Clarity
+ * frame; light background only.
+ */
+.clarity-frame .clarity-tasks {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+.clarity-frame .clarity-tasks:focus {
+  outline: none;
+}
+
+.clarity-frame .clarity-tasks-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: flex-end;
+  gap: 12px 16px;
+}
+
+.clarity-frame .clarity-tasks-toolbar--inline {
+  position: relative;
+  z-index: 1;
+  justify-self: end;
+  margin-bottom: -46px;
+}
+
+.clarity-frame .clarity-tasks-toolbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.clarity-frame .clarity-tasks-toolbar-actions .clarity-field {
+  min-width: 190px;
+}
+
+/* Due-date groups of My Tasks */
+.clarity-frame .clarity-task-group {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.clarity-frame .clarity-task-group-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 0;
+  font-family: var(--clarity-font-heading);
+  font-size: 15px;
+}
+
+.clarity-frame .clarity-task-group-head span {
+  color: var(--clarity-muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.clarity-frame .clarity-task-group[data-late] h2 {
+  color: var(--clarity-danger);
+}
+
+/* Task rows */
+.clarity-frame .clarity-card.clarity-task-card {
+  padding: 2px 16px;
+}
+
+.clarity-frame .clarity-task-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.clarity-frame .clarity-task-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 14px;
+  padding: 9px 0;
+  border-top: 1px solid var(--clarity-line-soft);
+}
+
+.clarity-frame .clarity-task-row:first-child {
+  border-top: 0;
+}
+
+.clarity-frame .clarity-task-mark {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  color: var(--clarity-faint);
+}
+
+.clarity-frame .clarity-task-mark svg {
+  width: 21px;
+  height: 21px;
+}
+
+.clarity-frame .clarity-task-row[data-state='blocked'] .clarity-task-mark {
+  color: var(--clarity-danger);
+}
+
+.clarity-frame .clarity-task-row[data-state='done'] .clarity-task-mark {
+  color: var(--clarity-success);
+}
+
+.clarity-frame .clarity-task-main {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.clarity-frame .clarity-task-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.clarity-frame .clarity-task-title button {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  color: var(--clarity-ink);
+  background: none;
+  font: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.clarity-frame .clarity-task-title button:hover {
+  color: var(--clarity-accent-text);
+  text-decoration: underline;
+}
+
+.clarity-frame .clarity-task-title button:focus-visible {
+  border-radius: 4px;
+  outline: none;
+  box-shadow: var(--clarity-focus);
+}
+
+.clarity-frame .clarity-task-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 0;
+  color: var(--clarity-muted);
+  font-size: 13px;
+}
+
+.clarity-frame .clarity-task-place {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0 6px;
+  color: var(--clarity-accent-text);
+  font-weight: 600;
+}
+
+.clarity-frame .clarity-task-place span + span::before {
+  content: '·';
+  margin-right: 6px;
+  color: var(--clarity-faint);
+}
+
+.clarity-frame .clarity-task-priority {
+  color: var(--clarity-warning);
+  font-weight: 600;
+}
+
+.clarity-frame .clarity-task-reason,
+.clarity-frame .clarity-task-completion {
+  margin: 0;
+  color: var(--clarity-muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.clarity-frame .clarity-task-declaration {
+  display: grid;
+  gap: 2px;
+  color: var(--clarity-danger);
+  font-size: 13px;
+}
+
+.clarity-frame .clarity-task-declaration p,
+.clarity-frame .clarity-task-declaration dl {
+  margin: 0;
+}
+
+.clarity-frame .clarity-task-declaration dl div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 6px;
+}
+
+.clarity-frame .clarity-task-declaration dt {
+  font-weight: 600;
+}
+
+.clarity-frame .clarity-task-declaration dt::after {
+  content: ':';
+}
+
+.clarity-frame .clarity-task-declaration dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.clarity-frame .clarity-task-side {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  min-width: 0;
+}
+
+.clarity-frame .clarity-task-avatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  color: var(--clarity-accent-text);
+  background: var(--clarity-accent-soft);
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+.clarity-frame .clarity-task-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px 10px;
+  margin: 0;
+}
+
+.clarity-frame .clarity-task-facts div {
+  display: flex;
+  align-items: center;
+}
+
+/* The values carry their meaning; the labels stay for assistive technology. */
+.clarity-frame .clarity-task-facts dt {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.clarity-frame .clarity-task-facts dd {
+  margin: 0;
+  color: var(--clarity-ink-soft);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.clarity-frame .clarity-task-due {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 24px;
+  padding: 0 9px;
+  border-radius: 999px;
+  color: var(--clarity-info);
+  background: var(--clarity-info-soft);
+  font-size: 12px;
+}
+
+.clarity-frame .clarity-task-due svg {
+  width: 13px;
+  height: 13px;
+}
+
+.clarity-frame .clarity-task-due[data-tone='past'] {
+  color: var(--clarity-danger);
+  background: var(--clarity-danger-soft);
+}
+
+.clarity-frame .clarity-task-due[data-tone='today'] {
+  color: var(--clarity-warning);
+  background: var(--clarity-warning-soft);
+}
+
+.clarity-frame .clarity-task-due[data-tone='none'] {
+  color: var(--clarity-muted);
+  background: var(--clarity-surface-sunken);
+}
+
+.clarity-frame .clarity-task-project svg {
+  width: 15px;
+  height: 15px;
+}
+
+.clarity-frame .clarity-tasks-pagination {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* Team filters */
+.clarity-frame .clarity-task-criteria form {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  align-items: end;
+  gap: 12px;
+}
+
+.clarity-frame .clarity-task-criteria form > div {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* The responsible name field shows only while the name search is chosen. */
+.clarity-frame .clarity-task-criteria form > div[hidden] {
+  display: none;
+}
+
+/* The filters' fold control serves the phone layout only. */
+.clarity-frame .clarity-task-filters-toggle {
+  display: none;
+}
+
+.clarity-frame .clarity-task-criteria label,
+.clarity-frame .clarity-task-form label {
+  color: var(--clarity-ink-soft);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.clarity-frame .clarity-task-criteria [role='alert'] {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--clarity-danger);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.clarity-frame .clarity-task-criteria button[type='submit'] {
+  border-color: transparent;
+  color: var(--clarity-accent-ink);
+  background: var(--clarity-accent);
+}
+
+.clarity-frame .clarity-task-applied {
+  margin: 12px 0 0;
+  color: var(--clarity-muted);
+  font-size: 13px;
+}
+
+/* A Task's side panel */
+.clarity-frame .clarity-task-panel {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+}
+
+/* The tabs sit on a white band under the panel head, across the body. */
+.clarity-frame .clarity-task-parts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 18px;
+  margin: -18px -20px 0;
+  padding: 6px 20px 0;
+  border-bottom: 1px solid var(--clarity-line);
+  background: var(--clarity-surface);
+}
+
+/* The Tasks list behind a Task's panel softens, as in the reference. */
+.clarity-frame .clarity-tasks .clarity-layer--side {
+  backdrop-filter: blur(3px);
+}
+
+.clarity-frame .clarity-task-parts [role='tab'] {
+  min-height: 0;
+  margin-bottom: -1px;
+  padding: 8px 6px 10px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  color: var(--clarity-ink-soft);
+  background: none;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.clarity-frame .clarity-task-parts [role='tab'][aria-selected='true'] {
+  border-bottom-color: var(--clarity-accent);
+  color: var(--clarity-accent-text);
+}
+
+.clarity-frame .clarity-task-parts [role='tab']:hover {
+  color: var(--clarity-accent-text);
+}
+
+.clarity-frame .clarity-task-parts [role='tab']:focus-visible {
+  border-radius: 6px;
+  outline: none;
+  box-shadow: var(--clarity-focus);
+}
+
+.clarity-frame .clarity-task-feedback {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: var(--clarity-radius-md);
+  color: var(--clarity-accent-text);
+  background: var(--clarity-accent-soft);
+  font-weight: 600;
+}
+
+.clarity-frame .clarity-task-part {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  min-width: 0;
+  scroll-margin-top: 12px;
+}
+
+.clarity-frame .clarity-task-part[hidden] {
+  display: none;
+}
+
+.clarity-frame .clarity-task-part > * {
+  max-width: 100%;
+}
+
+.clarity-frame .clarity-task-part > dl,
+.clarity-frame .clarity-task-part > section,
+.clarity-frame .clarity-task-part > div,
+.clarity-frame .clarity-task-part > form {
+  justify-self: stretch;
+}
+
+.clarity-frame .clarity-task-part > h3 {
+  margin: 0;
+  color: var(--clarity-muted);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.clarity-frame .clarity-task-panel-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 18px;
+  margin: 0;
+}
+
+.clarity-frame .clarity-task-panel-facts dt {
+  color: var(--clarity-muted);
+  font-size: 12.5px;
+}
+
+.clarity-frame .clarity-task-panel-facts dd {
+  margin: 3px 0 0;
+  color: var(--clarity-ink);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.clarity-frame .clarity-task-instructions-card {
+  display: grid;
+  gap: 6px;
+  padding: 14px 16px;
+  border: 1px solid var(--clarity-line);
+  border-radius: var(--clarity-radius-md);
+  background: var(--clarity-surface);
+  box-shadow: var(--clarity-shadow);
+}
+
+.clarity-frame .clarity-task-instructions-card h4 {
+  margin: 0;
+  color: var(--clarity-muted);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.clarity-frame .clarity-task-instructions {
+  margin: 0;
+  color: var(--clarity-ink);
+  font-size: 13.5px;
+  white-space: pre-wrap;
+}
+
+.clarity-frame .clarity-task-notice {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: var(--clarity-radius-md);
+  color: var(--clarity-warning);
+  background: var(--clarity-warning-soft);
+  font-weight: 600;
+}
+
+.clarity-frame .clarity-task-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.clarity-frame .clarity-task-project-name {
+  margin: 0;
+  color: var(--clarity-accent-text);
+  font-weight: 600;
+}
+
+/*
+ * Forms the panel shares with the current interface (Task fields, reason,
+ * result, grouped planning and internal Tasks): stacked labelled fields in
+ * the Clarity look.
+ */
+.clarity-frame .clarity-task-panel form {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+}
+
+.clarity-frame .clarity-task-panel label {
+  display: grid;
+  gap: 6px;
+  color: var(--clarity-ink-soft);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.clarity-frame .clarity-task-panel input:not([type='checkbox'], [type='radio']),
+.clarity-frame .clarity-task-panel textarea {
+  width: 100%;
+  min-height: 40px;
+  color: var(--clarity-ink);
+  font: inherit;
+  font-weight: 400;
+}
+
+.clarity-frame .clarity-task-panel textarea {
+  resize: vertical;
+}
+
+.clarity-frame .clarity-task-panel input:focus,
+.clarity-frame .clarity-task-panel textarea:focus {
+  border-color: var(--clarity-accent);
+  outline: none;
+  box-shadow: var(--clarity-focus);
+}
+
+.clarity-frame .clarity-task-panel form p,
+.clarity-frame .clarity-task-panel .task-results p,
+.clarity-frame .clarity-task-panel .task-planning p {
+  margin: 0;
+  color: var(--clarity-muted);
+  font-size: 13px;
+}
+
+.clarity-frame .clarity-task-panel .task-reason-error {
+  color: var(--clarity-danger);
+  font-weight: 600;
+}
+
+.clarity-frame .clarity-task-panel button[type='submit'] {
+  justify-self: start;
+  border-color: transparent;
+  color: var(--clarity-accent-ink);
+  background: var(--clarity-accent);
+}
+
+.clarity-frame .clarity-task-panel .task-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.clarity-frame .clarity-task-form {
+  padding: 14px;
+  border: 1px solid var(--clarity-line);
+  border-radius: var(--clarity-radius-md);
+  background: var(--clarity-surface-muted);
+}
+
+/* The result part: the existing result owner in the Clarity look */
+.clarity-frame .clarity-task-panel .task-results {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+}
+
+.clarity-frame .clarity-task-panel .task-results > *,
+.clarity-frame .clarity-task-panel .task-results form {
+  max-width: 100%;
+}
+
+.clarity-frame .clarity-task-panel .task-results > ol,
+.clarity-frame .clarity-task-panel .task-results > form,
+.clarity-frame .clarity-task-panel .task-results > article {
+  justify-self: stretch;
+}
+
+.clarity-frame .clarity-task-panel .task-results > h5,
+.clarity-frame .clarity-task-panel .task-results h6,
+.clarity-frame .clarity-task-panel .task-history h6,
+.clarity-frame .clarity-task-panel .task-planning h5 {
+  margin: 0;
+  color: var(--clarity-ink);
+  font-size: 14px;
+}
+
+.clarity-frame .clarity-task-panel .task-results ol {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.clarity-frame .clarity-task-panel .task-result-declaration {
+  display: grid;
+  gap: 4px;
+  padding: 12px 14px;
+  border: 1px solid var(--clarity-success-soft);
+  border-radius: var(--clarity-radius-md);
+  background: var(--clarity-success-soft);
+}
+
+.clarity-frame .clarity-task-panel .task-result-declaration .task-result-text {
+  color: var(--clarity-ink);
+  font-size: 14px;
+  white-space: pre-wrap;
+}
+
+.clarity-frame .clarity-task-panel .task-result-declaration button {
+  justify-self: stretch;
+  margin-top: 6px;
+}
+
+/* The history part: a quiet timeline */
+.clarity-frame .clarity-task-panel .task-history ol {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.clarity-frame .clarity-task-panel .task-history li {
+  position: relative;
+  display: grid;
+  gap: 2px;
+  padding: 0 0 16px 28px;
+}
+
+.clarity-frame .clarity-task-panel .task-history li::before {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 0;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--clarity-line);
+  border-radius: 50%;
+  background: var(--clarity-surface);
+}
+
+.clarity-frame .clarity-task-panel .task-history li::after {
+  content: '';
+  position: absolute;
+  top: 20px;
+  bottom: 0;
+  left: 8px;
+  width: 2px;
+  background: var(--clarity-line-soft);
+}
+
+.clarity-frame .clarity-task-panel .task-history li:last-child::after {
+  display: none;
+}
+
+.clarity-frame .clarity-task-panel .task-history p,
+.clarity-frame .clarity-task-panel .task-history dl {
+  margin: 0;
+  color: var(--clarity-muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.clarity-frame .clarity-task-panel .task-history dd {
+  margin: 0;
+}
+
+/* Grouped planning of this Project's open Tasks */
+.clarity-frame .clarity-task-planning {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--clarity-line);
+  border-radius: var(--clarity-radius-md);
+  background: var(--clarity-surface-muted);
+}
+
+.clarity-frame .clarity-task-planning > p {
+  margin: 0;
+  color: var(--clarity-muted);
+  font-size: 13px;
+}
+
+.clarity-frame .clarity-task-panel .task-planning > section {
+  display: grid;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.clarity-frame .clarity-task-panel .task-planning > section[hidden] {
+  display: none;
+}
+
+.clarity-frame .clarity-task-panel .task-planning-row {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--clarity-line);
+  border-radius: var(--clarity-radius-sm);
+  background: var(--clarity-surface);
+}
+
+.clarity-frame .clarity-task-panel .task-planning-row legend {
+  padding: 0 4px;
+  overflow-wrap: anywhere;
+}
+
+.clarity-frame .clarity-task-panel .task-planning-choice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--clarity-ink);
+  font-size: 14px;
+}
+
+.clarity-frame .clarity-task-panel .task-planning-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 8px;
+}
+
+.clarity-frame .clarity-task-panel .task-planning-scope {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Internal Tasks */
+.clarity-frame .clarity-internal-assignees {
+  display: grid;
+  gap: 8px;
+}
+
+.clarity-frame .clarity-internal-assignees p {
+  margin: 0;
+  color: var(--clarity-muted);
+  font-size: 13px;
+}
+
+.clarity-frame .clarity-internal-task-panel .internal-task-panel {
+  display: grid;
+  gap: 12px;
+}
+
+.clarity-frame .clarity-internal-task-panel .internal-task-panel > h3 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.clarity-frame .clarity-internal-task-panel .internal-task-values {
+  display: grid;
+  grid-template-columns: minmax(110px, auto) minmax(0, 1fr);
+  gap: 8px 14px;
+  margin: 0;
+  font-size: 13.5px;
+}
+
+.clarity-frame .clarity-internal-task-panel .internal-task-values dt {
+  color: var(--clarity-muted);
+}
+
+.clarity-frame .clarity-internal-task-panel .internal-task-values dd {
+  margin: 0;
+  color: var(--clarity-ink);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.clarity-frame .clarity-internal-task-panel pre {
+  margin: 0;
+  font: inherit;
+  white-space: pre-wrap;
+}
+
+.clarity-frame .clarity-internal-task-panel .internal-task-history {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.clarity-frame .clarity-internal-task-panel .internal-task-history li {
+  padding: 10px 12px;
+  border: 1px solid var(--clarity-line-soft);
+  border-radius: var(--clarity-radius-sm);
+}
+
+.clarity-frame .clarity-internal-task-panel .internal-task-history p {
+  margin: 0;
+  color: var(--clarity-muted);
+  font-size: 13px;
+}
+
+@media (max-width: 768px) {
+  .clarity-frame .clarity-tasks-toolbar-actions {
+    width: 100%;
+  }
+
+  .clarity-frame .clarity-tasks-toolbar-actions .clarity-field {
+    flex: 1 1 100%;
+  }
+
+  .clarity-frame .clarity-task-card {
+    padding: 0 12px;
+  }
+
+  .clarity-frame .clarity-task-row {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 8px 12px;
+  }
+
+  .clarity-frame .clarity-tasks-toolbar--inline .clarity-tasks-toolbar-actions {
+    width: auto;
+  }
+
+  .clarity-frame .clarity-task-filters-toggle {
+    display: inline-flex;
+  }
+
+  .clarity-frame .clarity-task-criteria[data-open='false'] {
+    display: none;
+  }
+
+  .clarity-frame .clarity-task-side {
+    grid-column: 2;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .clarity-frame .clarity-task-facts {
+    justify-content: flex-start;
+  }
+
+  .clarity-frame .clarity-task-project {
+    grid-column: 2;
+    justify-self: start;
+  }
+
+  .clarity-frame .clarity-task-panel-facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -250,7 +250,7 @@ export function useCertificationClosing({
   }
 
   /**
-   * The closing steps in Case order; the Clarté Case page asks for one part
+   * The closing steps in Case order; the Clarity Case page asks for one part
    * at a time, the current interface for all of them.
    */
   function render(
@@ -558,7 +558,7 @@ export function useCertificationClosing({
       return (
         <section
           aria-labelledby={titleId}
-          className={presentation ? 'clarte-case-closing' : undefined}
+          className={presentation ? 'clarity-case-closing' : undefined}
         >
           <h5 id={titleId}>{copy(title)}</h5>
           {record}

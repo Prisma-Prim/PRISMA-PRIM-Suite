@@ -1,8 +1,8 @@
 import { expect, type Locator, type Page } from '@playwright/test';
-import { openClarte, openClarteEntry } from './clarte.fixture';
+import { openClarity, openClarityEntry } from './clarity.fixture';
 import { expectValue, selectOption } from './select-option';
 
-export const improvementInterfaces = ['current', 'clarte'] as const;
+export const improvementInterfaces = ['current', 'clarity'] as const;
 export type ImprovementInterface = (typeof improvementInterfaces)[number];
 
 type View = 'ideas' | 'operational-risks';
@@ -16,12 +16,12 @@ export function improvementView(
   page: Page,
   options: { interface: ImprovementInterface; view: View; narrow: boolean },
 ) {
-  const redesign = options.interface === 'clarte';
+  const redesign = options.interface === 'clarity';
   const ideas = options.view === 'ideas';
   const title = ideas ? 'Ideas' : 'Operational risks';
   const workspace = page.locator(
     redesign
-      ? `#${options.view}.clarte-improvement`
+      ? `#${options.view}.clarity-improvement`
       : ideas
         ? '.ideas-workspace'
         : '.risk-workspace',
@@ -52,7 +52,7 @@ export function improvementView(
     panel,
     recordButton,
     async start() {
-      if (redesign) await openClarte(page);
+      if (redesign) await openClarity(page);
       else await page.goto('/');
     },
     async selectCompany(companyId: string) {
@@ -71,7 +71,7 @@ export function improvementView(
     async open() {
       if (redesign) {
         if (new URL(page.url()).hash !== `#${options.view}`) {
-          await openClarteEntry(page, 'Improvement');
+          await openClarityEntry(page, 'Improvement');
           if (new URL(page.url()).hash !== `#${options.view}`)
             await page
               .getByRole('navigation', { name: 'Improvement views' })
@@ -128,7 +128,7 @@ export async function changeImprovementLocale(
   } else {
     // Exercise the frame's locale control while the modal keeps its frozen
     // command open. The backdrop prevents pointer access to the user menu.
-    const menu = page.locator('.clarte-avatar-button');
+    const menu = page.locator('.clarity-avatar-button');
     await menu.press('Enter');
     await page
       .getByRole('radio', { name: languageNames[locale] })

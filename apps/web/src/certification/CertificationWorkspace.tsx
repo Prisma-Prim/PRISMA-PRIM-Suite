@@ -1,7 +1,7 @@
 import './certification.css';
 import { useMemo } from 'react';
-import { ClarteCertification } from '../clarte/certification/ClarteCertification';
-import { useInterfacePreference } from '../clarte/InterfacePreferenceProvider';
+import { ClarityCertification } from '../clarity/certification/ClarityCertification';
+import { useInterfacePreference } from '../clarity/InterfacePreferenceProvider';
 import { useInterfaceLocale } from '../localization/interface-locale';
 import { formatMessage } from '../localization/messages';
 import { Select } from '../presentation/Select';
@@ -27,7 +27,7 @@ export type { CertificationWorkspaceProps } from './use-certification-registry';
 /**
  * The Project's Certification Cases. Identity, Project and every captured
  * Certification grant key the owner, so a change retires drafts, retry
- * intents and late replies of the previous authority. The Clarté interface
+ * intents and late replies of the previous authority. The Clarity interface
  * shows the same owner as one Case page with its steps (#1538).
  */
 export function CertificationWorkspace(props: CertificationWorkspaceProps) {
@@ -39,8 +39,8 @@ export function CertificationWorkspace(props: CertificationWorkspaceProps) {
     props.projectId,
     certificationContextKey(props.actor),
   ]);
-  return preference === 'clarte' ? (
-    <ClarteCertification key={scope} scope={scope} {...props} />
+  return preference === 'clarity' ? (
+    <ClarityCertification key={scope} scope={scope} {...props} />
   ) : (
     <CertificationRegistry key={scope} scope={scope} {...props} />
   );

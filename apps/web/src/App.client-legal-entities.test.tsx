@@ -23,7 +23,7 @@ import { InterfaceLocaleSelect } from './localization/InterfaceLocaleSelect';
 import { selectOption } from './test/select-option';
 import { appInterfaces, renderInInterface } from './test/app-interface';
 import { showClientDirectory, showDossierView } from './test/client-interface';
-import type { InterfacePreference } from './clarte/interface-preference';
+import type { InterfacePreference } from './clarity/interface-preference';
 
 const locales = [
   {

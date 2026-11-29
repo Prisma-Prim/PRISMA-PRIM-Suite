@@ -70,7 +70,7 @@ type Props<Item extends Row> = PendingDecisionContext & {
     reportProtectedWork: (locked: boolean) => void,
   ) => ReactNode;
   /**
-   * Another interface's rendering of this same owner (the Clarté Today
+   * Another interface's rendering of this same owner (the Clarity Today
    * screen, #1532). Absent, the owner renders the current queue unchanged.
    */
   present?: (queue: DecisionQueueState<Item>) => ReactNode;

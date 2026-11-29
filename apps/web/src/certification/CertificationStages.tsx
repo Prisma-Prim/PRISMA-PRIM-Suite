@@ -315,7 +315,7 @@ export function useCertificationStages({
   }
 
   /**
-   * One Stage as the Clarté Case page shows it: the plan and the report each
+   * One Stage as the Clarity Case page shows it: the plan and the report each
    * in its own named section, then the Stage's Findings.
    */
   function stageParts(
@@ -684,7 +684,7 @@ export function useCertificationStages({
     );
   }
 
-  /** One Stage for the Clarté Case page, or nothing before it is shown. */
+  /** One Stage for the Clarity Case page, or nothing before it is shown. */
   function renderStage(
     busy: boolean,
     stage: AuditStage,

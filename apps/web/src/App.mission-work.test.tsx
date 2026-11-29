@@ -7,7 +7,7 @@ import {
   missionWorkProject,
   missionWorkSource,
   missionWorkTask,
-} from './clarte/missions/mission-work.test-fixture';
+} from './clarity/missions/mission-work.test-fixture';
 import { appInterfaces, renderInInterface } from './test/app-interface';
 import { changeValue, selectOptionByLabel } from './test/select-option';
 import {
@@ -66,7 +66,7 @@ async function openView(
   name: string,
   region: string,
 ) {
-  if (appInterface === 'clarte' || name === 'Working Evidence Cases')
+  if (appInterface === 'clarity' || name === 'Working Evidence Cases')
     fireEvent.click(await screen.findByRole('tab', { name }));
   return within(await screen.findByRole('region', { name: region }));
 }
@@ -81,7 +81,7 @@ describe.each(appInterfaces)('Mission work in %s', (appInterface) => {
         'Applicability',
         'Mission activity applicability',
       );
-      if (appInterface === 'clarte')
+      if (appInterface === 'clarity')
         fireEvent.click(
           await applicability.findByRole('button', {
             name: missionWorkActivity.title,
@@ -270,7 +270,7 @@ describe.each(appInterfaces)('Mission work in %s', (appInterface) => {
       'Results review',
       'Mission result review',
     );
-    if (appInterface === 'clarte')
+    if (appInterface === 'clarity')
       fireEvent.click(
         await review.findByRole('button', { name: 'Add a results review' }),
       );
