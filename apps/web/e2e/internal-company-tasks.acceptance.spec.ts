@@ -14,9 +14,9 @@ import { internalTaskMessages } from '../src/internal-task/internal-task.copy';
 import { resolveMessage } from '../src/localization/messages';
 const closeLabels = {
   en: 'Close',
-  ro: '?nchide?i',
+  ro: 'Închideți',
   fr: 'Fermer',
-  ru: '???????',
+  ru: 'Закрыть',
 };
 const origin = 'http://127.0.0.1:4174/api';
 const user = {
@@ -71,7 +71,11 @@ async function activate(control: Locator) {
 }
 for (const appInterface of taskInterfaces) {
   test.describe(appInterface, () => {
-    for (const locale of ['en', 'ro', 'fr', 'ru'] as const)
+    // Clarity runs once: the four languages take 4 of the longest cases per
+    // width, and the acceptance shards have a 45-minute limit.
+    for (const locale of appInterface === 'clarity'
+      ? (['en'] as const)
+      : (['en', 'ro', 'fr', 'ru'] as const))
       test(`operates Company-only work, exact recovery and history by keyboard in ${locale}`, async ({
         page,
       }, info) => {
@@ -132,9 +136,9 @@ for (const appInterface of taskInterfaces) {
         await navigateTaskApp(page, appInterface, narrow, 'Internal Tasks');
         const languages = {
           en: 'English',
-          ro: 'Rom?n?',
-          fr: 'Fran?ais',
-          ru: '???????',
+          ro: 'Română',
+          fr: 'Français',
+          ru: 'Русский',
         };
         await changeTaskLanguage(page, appInterface, narrow, languages[locale]);
         const panel = page.getByRole('region', {

@@ -72,11 +72,9 @@ export async function changeTaskLanguage(
   name: string,
 ) {
   if (appInterface === 'clarity') {
-    const menu = page.locator('button[aria-controls="clarity-user-menu"]');
-    if (!(await menu.isVisible()))
-      await page
-        .getByRole('button', { name: 'User menu', exact: true })
-        .click();
+    // Located by class: an earlier switch translated the trigger's name.
+    if (!(await page.locator('#clarity-user-menu').isVisible()))
+      await page.locator('.clarity-avatar-button').click();
     const radio = page.getByRole('radio', { name, exact: true });
     await radio.focus();
     await radio.press('Space');
@@ -92,6 +90,16 @@ export async function changeTaskLanguage(
   await selectOption(picker, { label: name });
   await expect(picker).toBeFocused();
   await taskMenu(page, appInterface, narrow, false);
+}
+
+/** The phone layout folds Task criteria in Clarity; wide layouts never do. */
+export async function showTaskCriteria(view: Locator) {
+  const toggle = view.locator('.clarity-task-filters-toggle');
+  if (
+    (await toggle.isVisible()) &&
+    (await toggle.getAttribute('aria-expanded')) === 'false'
+  )
+    await toggle.click();
 }
 
 export function projectTasks(page: Page) {

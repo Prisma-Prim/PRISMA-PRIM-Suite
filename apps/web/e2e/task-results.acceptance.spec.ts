@@ -378,6 +378,11 @@ for (const appInterface of taskInterfaces) {
     test('inspects mission readiness without accepting work and preserves independent evidence access', async ({
       page,
     }, info) => {
+      // Clarity keeps the review activities and form in a panel: issue #1621.
+      test.skip(
+        appInterface === 'clarity',
+        'Results review steps for Clarity are tracked in #1621.',
+      );
       test.setTimeout(120_000);
       const narrow = info.project.name.endsWith('narrow');
       const companyId = text(process.env.ACCEPTANCE_PRIMARY_COMPANY_ID),

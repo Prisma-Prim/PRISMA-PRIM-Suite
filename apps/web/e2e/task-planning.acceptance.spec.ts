@@ -226,7 +226,7 @@ for (const appInterface of taskInterfaces) {
         await projects.getByRole('tab', { name: 'Plan', exact: true }).click();
         await projects
           .getByRole('button', {
-            name: `Open linked Task ? ${text(untouched.key)}`,
+            name: `Open linked Task — ${text(untouched.key)}`,
             exact: true,
           })
           .click();

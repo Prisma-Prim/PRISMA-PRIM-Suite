@@ -6,6 +6,7 @@ import {
   changeTaskLanguage,
   projectTasks,
   readyTaskApp,
+  showTaskCriteria,
 } from './task-interface';
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
@@ -202,6 +203,7 @@ for (const appInterface of taskInterfaces) {
       });
       await expect(queue.getByRole('listitem')).toHaveCount(25);
       const before = requests.length;
+      await showTaskCriteria(queue);
       await selectOption(
         queue.getByRole('combobox', { name: 'Task state', exact: true }),
         'open',
