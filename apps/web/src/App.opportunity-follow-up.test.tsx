@@ -433,6 +433,11 @@ describe.each(appInterfaces)(
         await screen.findByRole('button', {
           name: detail.initialOpportunity.title,
         });
+        const banner = await screen.findByText('Deal follow-ups');
+        expect(
+          screen.getByLabelText('Through chosen date, inclusive'),
+        ).not.toBeVisible();
+        fireEvent.click(banner);
         changeValue(
           screen.getByLabelText('Through chosen date, inclusive'),
           '2026-11-25',

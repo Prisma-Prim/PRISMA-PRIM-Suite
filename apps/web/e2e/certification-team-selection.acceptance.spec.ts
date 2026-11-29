@@ -1,6 +1,11 @@
-import { certificationCaseName } from './certification-case-name';
 import { randomUUID } from 'node:crypto';
-import { expect, test, type Locator } from '@playwright/test';
+import {
+  expect,
+  test,
+  type Locator,
+  type Page,
+  type TestInfo,
+} from '@playwright/test';
 import { openSelect, selectOption } from './select-option';
 import {
   prepareCertificationJourney,
@@ -15,10 +20,25 @@ import {
   type CertificationMessageKey,
 } from '../src/certification/certification.copy';
 import { resolveMessage } from '../src/localization/messages';
+import {
+  certificationInterfaces,
+  certificationStageScope,
+  openCertificationCase,
+  showCertificationStep,
+  type CertificationInterface,
+} from './certification-navigation.fixture';
 
-test('links a previously uninvolved internal auditor through the first team and independent approval, then records that auditor’s Stage work', async ({
-  page,
-}, info) => {
+for (const { mode, suffix } of certificationInterfaces) {
+  test(`links a previously uninvolved internal auditor through the first team and independent approval, then records that auditor’s Stage work${suffix}`, ({
+    page,
+  }, info) => runTeamSelection(page, info, mode));
+}
+
+async function runTeamSelection(
+  page: Page,
+  info: TestInfo,
+  interfaceMode: CertificationInterface,
+) {
   test.setTimeout(180_000);
   const narrow = info.project.name.endsWith('narrow');
   const locale = narrow ? 'ru' : 'ro';
@@ -53,35 +73,11 @@ test('links a previously uninvolved internal auditor through the first team and 
     route.fallback({ headers: { ...route.request().headers(), ...member } }),
   );
 
-  async function openCase(next: Identity) {
+  async function openCase(next: Identity, step: CertificationMessageKey) {
     member = next;
-    await page.goto('/');
-    if (narrow) await page.locator('.production-menu-button').click();
-    await selectOption(
-      page.locator('.prisme-company-selector').getByRole('combobox'),
-      { value: journey.companyId },
-    );
-    if (narrow) {
-      await page.locator('.production-menu-button').click();
-      await page.locator('.production-menu-button').click();
-    }
-    await page.locator('nav a[href="#projects"]').click();
-    const projects = page.locator('.project-workspace');
-    await projects.getByRole('searchbox').fill(journey.projectTitle);
-    await projects
-      .locator('.project-list')
-      .getByRole('button')
-      .filter({ hasText: journey.projectTitle })
-      .click();
-    await projects
-      .getByRole('tab', { name: copy('title'), exact: true })
-      .click();
-    await page
-      .getByRole('button', { name: journey.orderReference, exact: true })
-      .click();
-    return page.getByRole('article', {
-      name: certificationCaseName(locale, journey.orderReference),
-      exact: true,
+    return openCertificationCase(page, interfaceMode, journey, {
+      locale,
+      section: copy(step),
     });
   }
   async function save(
@@ -104,7 +100,7 @@ test('links a previously uninvolved internal auditor through the first team and 
     await page.screenshot({ path: info.outputPath(`${name}-${locale}.png`) });
   }
 
-  let article = await openCase(manager);
+  let article = await openCase(manager, 'stepTeam');
   const team = article.getByRole('form', {
     name: copy('proposeTeam'),
     exact: true,
@@ -136,28 +132,41 @@ test('links a previously uninvolved internal auditor through the first team and 
     { workspaceMembershipId: journey.auditorMembership },
   ]);
 
-  article = await openCase(auditor);
+  article = await openCase(auditor, 'stepTeam');
   await expect(
     article.getByRole('form', { name: copy('recordDecision'), exact: true }),
   ).toHaveCount(0);
+  await showCertificationStep(
+    article,
+    interfaceMode,
+    copy('stepDossierReview'),
+    locale,
+  );
   await expect(
     article.getByRole('form', {
       name: copy('recordDossierReview'),
       exact: true,
     }),
   ).toHaveCount(0);
+  await showCertificationStep(
+    article,
+    interfaceMode,
+    copy('stepCertificationDecision'),
+    locale,
+  );
   await expect(
     article.getByRole('form', {
       name: copy('recordCertificationDecision'),
       exact: true,
     }),
   ).toHaveCount(0);
+  await showCertificationStep(article, interfaceMode, copy('stepTeam'), locale);
   await capture(
     'auditor-cannot-approve-own-team',
     article.getByRole('region', { name: copy('teamTitle'), exact: true }),
   );
 
-  article = await openCase(approver);
+  article = await openCase(approver, 'stepTeam');
   const approval = article.getByRole('form', {
     name: copy('recordDecision'),
     exact: true,
@@ -173,7 +182,7 @@ test('links a previously uninvolved internal auditor through the first team and 
     .check();
   await save(approval, 'recordDecision', '/team-decision');
 
-  article = await openCase(manager);
+  article = await openCase(manager, 'stepStage1');
   const plan = article.getByRole('form', {
     name: copy('recordStage1Plan'),
     exact: true,
@@ -200,7 +209,7 @@ test('links a previously uninvolved internal auditor through the first team and 
   );
   await save(plan, 'recordStage1Plan', '/stages/stage-1/plan');
 
-  article = await openCase(auditor);
+  article = await openCase(auditor, 'stepStage1');
   const report = article.getByRole('form', {
     name: copy('recordStage1Report'),
     exact: true,
@@ -235,6 +244,11 @@ test('links a previously uninvolved internal auditor through the first team and 
   });
   await capture(
     'selected-auditor-stage-report-confirmed',
-    article.getByRole('region', { name: copy('stage1Title'), exact: true }),
+    certificationStageScope(
+      article,
+      interfaceMode,
+      'stage1',
+      locale,
+    ).scope.first(),
   );
-});
+}
