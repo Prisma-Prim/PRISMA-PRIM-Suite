@@ -503,7 +503,10 @@ for (const browserInterface of documentInterfaces) {
           documents.getByRole('heading', { name: title, exact: true }),
         ).toBeVisible();
         await expect(
-          documents.getByText(text(saved.clientDisplayName), { exact: true }),
+          (browser.clarity ? browser.detail : documents).getByText(
+            text(saved.clientDisplayName),
+            { exact: true },
+          ),
         ).toBeVisible();
         await expect(
           version(1).getByRole('heading', { name: 'Version 1', exact: true }),

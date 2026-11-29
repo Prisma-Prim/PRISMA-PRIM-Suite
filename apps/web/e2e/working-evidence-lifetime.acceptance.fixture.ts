@@ -550,7 +550,10 @@ export async function workingEvidenceLifetimes(
       cases.getByRole('button', { name: 'Correct complete revision' }),
     ).toHaveCount(0);
     await expect(
-      cases.getByText('Fictional old human statement', { exact: true }),
+      (browser.clarity ? cases.getByRole('article') : cases).getByText(
+        'Fictional old human statement',
+        { exact: true },
+      ),
     ).toBeVisible();
     await proof(page, 'release');
     expect(await proof(page, 'read')).toMatchObject({ urls: 0, clicks: 0 });

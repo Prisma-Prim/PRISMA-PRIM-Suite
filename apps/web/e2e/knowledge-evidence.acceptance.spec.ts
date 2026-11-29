@@ -159,12 +159,16 @@ for (const browserInterface of documentInterfaces) {
         await expect(
           panel.getByText('Historical evidence', { exact: true }),
         ).toBeVisible();
-        await expect(
-          panel.getByText('Exact cited version · Superseded', { exact: true }),
-        ).toBeVisible();
+        // Clarity shows the status as its own badge, not inside the note.
         if (browser.clarity)
           await expect(
             panel.getByText('Superseded', { exact: true }),
+          ).toBeVisible();
+        else
+          await expect(
+            panel.getByText('Exact cited version · Superseded', {
+              exact: true,
+            }),
           ).toBeVisible();
         expect(calls.slice(beforeHistory)).toEqual([exactHistoryUrl]);
         expect(
