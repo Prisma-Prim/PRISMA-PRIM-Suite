@@ -5,6 +5,7 @@ import {
   taskMenu,
   changeTaskLanguage,
   projectTasks,
+  taskDetail,
   readyTaskApp,
 } from './task-interface';
 import { randomUUID } from 'node:crypto';
@@ -331,7 +332,7 @@ for (const appInterface of taskInterfaces) {
         tasks.getByRole('heading', { name: taskTitle, exact: true }),
       ).toBeVisible();
       await expect(
-        tasks
+        taskDetail(tasks, appInterface)
           .locator('.task-facts--declaration')
           .getByText(reason, { exact: true }),
       ).toBeVisible();

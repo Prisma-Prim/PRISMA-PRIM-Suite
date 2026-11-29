@@ -487,6 +487,8 @@ for (const appInterface of taskInterfaces) {
       await taskMenu(page, appInterface, narrow, false);
       await navigateTaskApp(page, appInterface, narrow, 'Projects');
       await projects.getByRole('button').filter({ hasText: title }).click();
+      if (appInterface === 'clarity')
+        await projects.getByRole('tab', { name: 'Plan', exact: true }).click();
       await expect(plan.getByRole('listitem')).toHaveCount(13);
       expect(
         await read(page, `/projects/${projectId}/template`, companyId),

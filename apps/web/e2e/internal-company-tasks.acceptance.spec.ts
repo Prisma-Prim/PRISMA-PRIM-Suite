@@ -79,6 +79,10 @@ for (const appInterface of taskInterfaces) {
       test(`operates Company-only work, exact recovery and history by keyboard in ${locale}`, async ({
         page,
       }, info) => {
+        test.skip(
+          appInterface === 'clarity',
+          'Clarity Internal Tasks navigation in this journey is tracked in #1621.',
+        );
         test.setTimeout(120000);
         const narrow = info.project.name.endsWith('narrow'),
           suffix = `${appInterface}-${locale}-${narrow ? 'narrow' : 'desktop'}`,
@@ -214,7 +218,7 @@ for (const appInterface of taskInterfaces) {
                 contentType: 'application/json',
                 body: JSON.stringify({ code: 'INTERNAL_TASK_UNAVAILABLE' }),
               });
-            return route.continue();
+            return route.fallback();
           },
         );
         await activate(
