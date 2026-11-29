@@ -1,9 +1,10 @@
+import { certificationCaseName } from './certification-case-name';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { test, expect, type Page } from '@playwright/test';
 import { selectOption } from './select-option';
 import { certificationMessages } from '../src/certification/certification.copy';
-import { resolveMessage, formatMessage } from '../src/localization/messages';
+import { resolveMessage } from '../src/localization/messages';
 import { startPilotPreview } from './audit-pilot-preview.mjs';
 import { preparePilotDossier, pilotCertificate } from './audit-pilot.fixture';
 import { qualifyCombinedAudit } from './combined-audit-journey.fixture';
@@ -164,9 +165,7 @@ test('opens and reopens the guided fictional pilot through native review and ind
         .click();
       await expect(
         reopenedPage.getByRole('article', {
-          name: formatMessage(copy('caseHeading'), {
-            reference: specimen.orderReference,
-          }),
+          name: certificationCaseName(locale, specimen.orderReference),
           exact: true,
         }),
       ).toBeVisible();

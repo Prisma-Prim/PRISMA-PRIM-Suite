@@ -1,15 +1,20 @@
 import { useInterfaceLocale } from '../localization/interface-locale';
 import { assertMessageCoverage } from '../localization/messages';
 import { revisionMessages } from './certification-revisions.copy';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   fireEvent,
-  render,
   screen,
   waitFor,
   within,
 } from '../test/render-with-interface-locale';
 import { selectOptionByLabel } from '../test/select-option';
+import { appInterfaces, renderInInterface } from '../test/app-interface';
+import type { InterfacePreference } from '../clarity/interface-preference';
+import {
+  openCaseSection,
+  showCaseSection,
+} from './certification-navigation.test-fixture';
 import { CertificationWorkspace } from './CertificationWorkspace';
 import {
   FakeCertificationServer,
@@ -24,6 +29,8 @@ import {
   recordIssuedCaseCommand,
 } from './certification-revisions.test-fixture';
 
+let appInterface: InterfacePreference;
+
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -37,7 +44,10 @@ function change(container: HTMLElement, label: string, value: string) {
   });
 }
 
-describe('Certificate revisions in the Workspace', () => {
+describe.each(appInterfaces)('Certificate revisions (%s)', (mode) => {
+  beforeEach(() => {
+    appInterface = mode;
+  });
   it('requires a deliberate visible-mark answer and records an unmarked revision without changing issuance', async () => {
     const actor = certificationActor({
       manager: true,
@@ -51,15 +61,18 @@ describe('Certificate revisions in the Workspace', () => {
     );
     const corrected = attach('certificate', 'Corrected Certificate');
     server.install();
-    render(
+    renderInInterface(
+      appInterface,
       <CertificationWorkspace
         actor={actor}
         identity={certificationIdentity}
         projectId={certificationIds.project}
       />,
     );
-    fireEvent.click(
-      await screen.findByRole('button', { name: 'CERT-REVISION-UNMARKED' }),
+    await openCaseSection(
+      appInterface,
+      'CERT-REVISION-UNMARKED',
+      'Certificate',
     );
     const form = await screen.findByRole('form', {
       name: 'Record a Certificate revision',
@@ -130,16 +143,15 @@ describe('Certificate revisions in the Workspace', () => {
     attach('certificate', 'Corrected Certificate');
     const signed = attach('evidence', 'Signed revision form');
     server.install();
-    render(
+    renderInInterface(
+      appInterface,
       <CertificationWorkspace
         actor={actor}
         identity={certificationIdentity}
         projectId={certificationIds.project}
       />,
     );
-    fireEvent.click(
-      await screen.findByRole('button', { name: 'CERT-REVISION-BODY' }),
-    );
+    await openCaseSection(appInterface, 'CERT-REVISION-BODY', 'Certificate');
     const form = await screen.findByRole('form', {
       name: 'Record a Certificate revision',
     });
@@ -206,15 +218,18 @@ describe('Certificate revisions in the Workspace', () => {
     );
     attach('certificate', 'Corrected Certificate');
     server.install();
-    render(
+    renderInInterface(
+      appInterface,
       <CertificationWorkspace
         actor={actor}
         identity={certificationIdentity}
         projectId={certificationIds.project}
       />,
     );
-    fireEvent.click(
-      await screen.findByRole('button', { name: 'CERT-REVISION-TEXTS' }),
+    await openCaseSection(
+      appInterface,
+      'CERT-REVISION-TEXTS',
+      'Certificate data',
     );
     fireEvent.click(
       await screen.findByRole('button', {
@@ -233,6 +248,7 @@ describe('Certificate revisions in the Workspace', () => {
     fireEvent.click(
       within(data).getByRole('button', { name: 'Record the Certificate data' }),
     );
+    showCaseSection(appInterface, 'Certificate');
     let revisions = await screen.findByRole('region', {
       name: 'Certificate revisions',
     });
@@ -245,6 +261,7 @@ describe('Certificate revisions in the Workspace', () => {
     expect(
       within(revisions).getByRole('heading', { name: 'Issuance 0 — Current' }),
     ).toBeVisible();
+    showCaseSection(appInterface, 'Certification Decision');
     fireEvent.click(
       screen.getByRole('button', { name: 'Correct the decision texts' }),
     );
@@ -285,6 +302,7 @@ describe('Certificate revisions in the Workspace', () => {
         screen.queryByRole('form', { name: 'Correct the decision texts' }),
       ).not.toBeInTheDocument(),
     );
+    showCaseSection(appInterface, 'Certificate');
     revisions = screen.getByRole('region', { name: 'Certificate revisions' });
     expect(within(revisions).getByText('Revision required')).toBeVisible();
     expect(
@@ -340,7 +358,8 @@ describe('Certificate revisions in the Workspace', () => {
       attach('certificate', 'Corrected Certificate');
       const colleaguePdf = attach('certificate', 'Colleague Certificate');
       server.install();
-      render(
+      renderInInterface(
+        appInterface,
         <CertificationWorkspace
           actor={actor}
           identity={certificationIdentity}
@@ -488,7 +507,8 @@ describe('Certificate revisions in the Workspace', () => {
       configurable: true,
       value: vi.fn(),
     });
-    render(
+    renderInInterface(
+      appInterface,
       <>
         <LocaleSwitch />
         <CertificationWorkspace
@@ -498,9 +518,7 @@ describe('Certificate revisions in the Workspace', () => {
         />
       </>,
     );
-    fireEvent.click(
-      await screen.findByRole('button', { name: 'CERT-REVISION-READER' }),
-    );
+    await openCaseSection(appInterface, 'CERT-REVISION-READER', 'Certificate');
     let region = await screen.findByRole('region', {
       name: 'Certificate revisions',
     });
@@ -565,9 +583,12 @@ describe('Certificate revisions in the Workspace', () => {
       expect(within(region).getByText(warning)).toBeVisible();
       expect(within(region).queryByRole('form')).not.toBeInTheDocument();
       expect(within(region).getAllByRole('button')).toHaveLength(3);
+      if (locale === 'en')
+        showCaseSection(appInterface, 'Certification Decision');
       expect(
         screen.queryByRole('button', { name: 'Correct the decision texts' }),
       ).not.toBeInTheDocument();
+      if (locale === 'en') showCaseSection(appInterface, 'Certificate data');
       expect(
         screen.queryByRole('button', { name: 'Correct the Certificate data' }),
       ).not.toBeInTheDocument();
@@ -583,16 +604,15 @@ describe('Certificate revisions in the Workspace', () => {
     );
     attach('certificate', 'Corrected Certificate');
     server.install();
-    render(
+    renderInInterface(
+      appInterface,
       <CertificationWorkspace
         actor={actor}
         identity={certificationIdentity}
         projectId={certificationIds.project}
       />,
     );
-    fireEvent.click(
-      await screen.findByRole('button', { name: 'CERT-REVISION-RETRY' }),
-    );
+    await openCaseSection(appInterface, 'CERT-REVISION-RETRY', 'Certificate');
     let form = await screen.findByRole('form', {
       name: 'Record a Certificate revision',
     });
