@@ -479,7 +479,7 @@ export const profitabilityOwnerSequenceAdapter = (
     async function leaveQueue() {
       if (interfaceMode === 'clarity' && (await review.isVisible()))
         await review
-          .getByRole('button', { name: /^(?:Close|Închide|Закрыть)$/u })
+          .getByRole('button', { name: /^(?:Close|Închideți|Закрыть)$/u })
           .click();
       await browser.openRequest();
       await reload();

@@ -356,32 +356,44 @@ export const offerOwnerSequenceAdapter = (
           replace: async () => {
             revoked = true;
             await source.revoke('company-profitability-contributor', 'a');
-            await publishNativeGrantLoss({
-              page,
-              path: estimatePath,
-              method: 'GET',
-              companyId: source.companies.a.id,
-              absentBundles: ['company_profitability_contributor'],
-              start: async () => {
-                await showDealStage(
-                  page,
-                  interfaceMode,
-                  'costing',
-                  browser.locale(),
-                );
-                await page
-                  .locator('.profitability-estimate:visible')
-                  .getByRole('button', {
-                    name: resolveMessage(
-                      profitabilityMessages,
-                      browser.locale(),
-                      'reload',
-                    ),
-                    exact: true,
-                  })
-                  .click();
-              },
-            });
+            // Clarity withdraws the Costing stage when its deal is read
+            // again, so no estimate read exists to be refused there: the
+            // revoked authority is published by reopening the deal.
+            if (interfaceMode === 'clarity') {
+              await leaveCommercialRequest(
+                page,
+                interfaceMode,
+                '',
+                browser.locale(),
+              );
+              await browser.openRequest();
+            } else
+              await publishNativeGrantLoss({
+                page,
+                path: estimatePath,
+                method: 'GET',
+                companyId: source.companies.a.id,
+                absentBundles: ['company_profitability_contributor'],
+                start: async () => {
+                  await showDealStage(
+                    page,
+                    interfaceMode,
+                    'costing',
+                    browser.locale(),
+                  );
+                  await page
+                    .locator('.profitability-estimate:visible')
+                    .getByRole('button', {
+                      name: resolveMessage(
+                        profitabilityMessages,
+                        browser.locale(),
+                        'reload',
+                      ),
+                      exact: true,
+                    })
+                    .click();
+                },
+              });
             await showDealStage(page, interfaceMode, 'offer', browser.locale());
             await expect(panel.locator('.offer-estimate-source')).toHaveCount(
               0,
