@@ -455,7 +455,13 @@ for (const appInterface of interfacePreferences) {
         await requestRow
           .getByRole('button', { name: locale.open, exact: true })
           .press('Enter');
-        await page
+        // Clarity also offers the same action on its Next step card; the
+        // Request's own button is the one under test.
+        await (
+          appInterface === 'clarity'
+            ? page.getByLabel(/^Activity Request/)
+            : page
+        )
           .getByRole('button', { name: locale.edit, exact: true })
           .click();
         const draft = page.getByLabel(locale.next, { exact: true });
