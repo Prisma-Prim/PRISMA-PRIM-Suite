@@ -351,11 +351,9 @@ for (const browserInterface of documentInterfaces) {
           (element) => getComputedStyle(element).outlineStyle,
         ),
       ).toBe('solid');
-      expect(
-        await attach.evaluate(
-          (element) => getComputedStyle(element).outlineColor,
-        ),
-      ).toBe(
+      // The focus ring colour may still be transitioning when focus lands.
+      await expect(attach).toHaveCSS(
+        'outline-color',
         browserInterface === 'clarity'
           ? 'rgb(107, 78, 255)'
           : 'rgb(121, 98, 237)',

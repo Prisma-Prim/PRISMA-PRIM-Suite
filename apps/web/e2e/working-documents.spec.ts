@@ -303,11 +303,11 @@ for (const browserInterface of documentInterfaces) {
           (element) => getComputedStyle(element).outlineStyle,
         ),
       ).toBe('solid');
-      expect(
-        await register.evaluate(
-          (element) => getComputedStyle(element).outlineColor,
-        ),
-      ).toBe(browser.clarity ? 'rgb(107, 78, 255)' : 'rgb(121, 98, 237)');
+      // The focus ring colour may still be transitioning when focus lands.
+      await expect(register).toHaveCSS(
+        'outline-color',
+        browser.clarity ? 'rgb(107, 78, 255)' : 'rgb(121, 98, 237)',
+      );
       await register.click();
       await expect(
         page.getByRole('heading', { name: document.title }),
