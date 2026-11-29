@@ -12,7 +12,7 @@ import {
 import { createHash } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 
-import { canonicalDateTimeLocalValue } from '../src/pricing-configuration/datetime-local-test-helper';
+import { formatDateTimeLocalValue } from '../src/pricing-configuration/datetime-local-test-helper';
 
 const apiOrigin = 'http://127.0.0.1:4174';
 const apiAdministratorHeaders = {
@@ -36,42 +36,6 @@ const primaryMemberHeaders = {
 };
 const marker = 'Illustrative configuration: provisional records';
 const tariffMarker = 'Illustrative tariffs: provisional records';
-
-test('fills canonical local datetimes without changing their intended instants', async ({
-  page,
-}) => {
-  await page.setContent(
-    '<label>Effective from <input type="datetime-local" step="1"></label>',
-  );
-  const field = page.getByLabel('Effective from', { exact: true });
-
-  for (const example of [
-    {
-      input: '2026-09-26T11:34:00',
-      canonical: '2026-09-26T11:34',
-    },
-    {
-      input: '2026-09-26T11:34:27',
-      canonical: '2026-09-26T11:34:27',
-    },
-  ]) {
-    const intendedEpoch = await page.evaluate(
-      (localDateTime) => new Date(localDateTime).getTime(),
-      example.input,
-    );
-
-    await fillDateTimeLocal(field, example.input);
-
-    await expectValue(field, example.canonical);
-    expect(
-      await field.evaluate((element) => {
-        if (!(element instanceof HTMLInputElement))
-          throw new Error('Expected a datetime-local input.');
-        return new Date(element.value).getTime();
-      }),
-    ).toBe(intendedEpoch);
-  }
-});
 
 test('publishes illustrative Pricing Rule and Tariff Versions through the real API and PostgreSQL', async ({
   page,
@@ -2472,10 +2436,9 @@ async function fillTariffDraft(
   await tariffs
     .getByLabel('Tax label', { exact: true })
     .fill('Illustrative tax');
-  await fillDateTimeLocal(
-    tariffs.getByLabel(`Effective from (${zone})`, { exact: true }),
-    draft.effectiveFrom,
-  );
+  await tariffs
+    .getByLabel(`Effective from (${zone})`, { exact: true })
+    .fill(draft.effectiveFrom);
 }
 
 async function publishTariff(page: Page, offeringId: string): Promise<number> {
@@ -2497,15 +2460,18 @@ async function localDateTime(
   page: Page,
   offsetMilliseconds: number,
 ): Promise<{ local: string; epoch: number }> {
-  return page.evaluate((offset) => {
+  const { epoch, timezoneOffsetMinutes } = await page.evaluate((offset) => {
     const instant = new Date(Date.now() + offset);
     instant.setMilliseconds(0);
-    const pad = (value: number) => String(value).padStart(2, '0');
     return {
-      local: `${instant.getFullYear()}-${pad(instant.getMonth() + 1)}-${pad(instant.getDate())}T${pad(instant.getHours())}:${pad(instant.getMinutes())}:${pad(instant.getSeconds())}`,
       epoch: instant.getTime(),
+      timezoneOffsetMinutes: instant.getTimezoneOffset(),
     };
   }, offsetMilliseconds);
+  return {
+    local: formatDateTimeLocalValue(epoch, timezoneOffsetMinutes),
+    epoch,
+  };
 }
 
 async function fillDraft(
@@ -2516,14 +2482,9 @@ async function fillDraft(
 ): Promise<void> {
   const configuration = page.locator('.pricing-configuration');
   await configuration.getByLabel('Label', { exact: true }).fill(label);
-  await fillDateTimeLocal(
-    configuration.getByLabel(`Effective from (${zone})`, { exact: true }),
-    effectiveFrom,
-  );
-}
-
-async function fillDateTimeLocal(field: Locator, value: string): Promise<void> {
-  await field.fill(canonicalDateTimeLocalValue(value));
+  await configuration
+    .getByLabel(`Effective from (${zone})`, { exact: true })
+    .fill(effectiveFrom);
 }
 
 async function publish(page: Page): Promise<number> {

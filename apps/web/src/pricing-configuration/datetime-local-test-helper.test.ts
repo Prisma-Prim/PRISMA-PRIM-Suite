@@ -15,6 +15,14 @@ describe('canonicalDateTimeLocalValue', () => {
       input: '2026-09-26T11:34:27',
       canonical: '2026-09-26T11:34:27',
     },
+    {
+      input: '2026-09-26T11:34:00.000',
+      canonical: '2026-09-26T11:34',
+    },
+    {
+      input: '2026-09-26T11:34:27.000',
+      canonical: '2026-09-26T11:34:27',
+    },
   ])(
     'produces the canonical fill value for $input without changing its instant',
     ({ input, canonical }) => {
@@ -35,6 +43,8 @@ describe('formatDateTimeLocalValue', () => {
   it.each([
     ['2026-09-26T22:34:00Z', '2026-09-27T00:34'],
     ['2026-09-26T22:34:27Z', '2026-09-27T00:34:27'],
+    ['2026-09-26T22:34:00.456Z', '2026-09-27T00:34'],
+    ['2026-09-26T22:34:27.456Z', '2026-09-27T00:34:27'],
   ])('formats %s for a browser at UTC+02:00', (instant, expected) => {
     const field = document.createElement('input');
     field.type = 'datetime-local';
