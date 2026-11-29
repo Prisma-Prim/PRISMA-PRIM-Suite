@@ -96,7 +96,7 @@ for (const browserInterface of documentInterfaces) {
             );
             await expect(right.locator('..')).toContainText(
               action === 'grant'
-                ? 'Granted ? captured version v1'
+                ? 'Granted — captured version v1'
                 : 'Not granted',
             );
             return;

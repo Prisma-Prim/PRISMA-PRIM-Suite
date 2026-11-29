@@ -410,6 +410,9 @@ export async function workingEvidenceJourney(
     });
     await browser.navigate('Projects', 'Missions and audits');
     await projects.getByRole('tab', { name: 'Working Evidence Cases' }).click();
+    // Clarity lists the Cases and opens one in its own panel.
+    if (browser.clarity)
+      await cases.getByRole('button', { name: caseTitle, exact: true }).click();
     await cases
       .getByRole('button', { name: 'Correct complete revision' })
       .click();

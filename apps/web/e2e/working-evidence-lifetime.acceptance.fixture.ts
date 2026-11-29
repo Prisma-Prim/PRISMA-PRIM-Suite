@@ -1,5 +1,6 @@
 import {
   documentBrowser,
+  selectDocumentCompany,
   type DocumentInterface,
 } from './document-browser.fixture';
 import { removeRoute } from './route-removal';
@@ -310,7 +311,15 @@ export async function workingEvidenceLifetimes(
     );
     await browser.start();
     observerStarted = true;
-    const choose = (company: string) => browser.selectCompany(company);
+    // A Clarity Case panel covers the header, so the keyboard picks the Company.
+    const choose = (company: string) =>
+      browser.clarity
+        ? selectDocumentCompany(
+            page.getByLabel('Active Company', { exact: true }),
+            company,
+            true,
+          )
+        : browser.selectCompany(company);
     async function openCase() {
       await browser.navigate('Projects', 'Missions and audits');
       const projects = page.locator(
