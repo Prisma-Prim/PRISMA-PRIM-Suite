@@ -11,6 +11,7 @@ import {
   projectDetailSection,
   projectRowOf,
   showProjectList,
+  registrationForm,
 } from './test/project-interface';
 import { deterministicBrowserIdentity } from './access-composition';
 import type { ActorContext } from './access-types';
@@ -265,15 +266,13 @@ describe.each(appInterfaces)(
         name: `${project.title} Client: ${project.clientDisplayName}`,
       });
       expect(projectRowOf(row)).toHaveTextContent('Preparatory');
-      // Clarity registers a preparatory Project from its side panel.
-      if (appInterface === 'clarity')
-        fireEvent.click(
-          within(projects).getByRole('button', {
-            name: 'Preparatory Project',
-          }),
-        );
+      const registration = registrationForm(
+        appInterface,
+        projects,
+        'preparatory',
+      );
       expect(
-        within(projects).getByText(
+        within(registration).getByText(
           'Preparation only. This record does not authorize work to start.',
         ).parentElement?.tagName,
       ).toBe('FORM');
