@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { strToU8, zipSync } from 'fflate';
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import {
   certificationMessages,
   type CertificationMessageKey,
@@ -14,11 +14,25 @@ import {
   records,
   text,
 } from './certification-journey.acceptance.fixture';
-import { openSelect, selectOption } from './select-option';
+import { openSelect } from './select-option';
+import {
+  certificationInterfaces,
+  changeCertificationLocale,
+  openCertificationCase,
+  type CertificationInterface,
+} from './certification-navigation.fixture';
 
-test('a manager previews reviewed RU/RO sources, deliberately prepares selected fields and edits before native application submission', async ({
-  page,
-}, info) => {
+for (const { mode, suffix } of certificationInterfaces) {
+  test(`a manager previews reviewed RU/RO sources, deliberately prepares selected fields and edits before native application submission${suffix}`, ({
+    page,
+  }, info) => runDraftPreparation(page, info, mode));
+}
+
+async function runDraftPreparation(
+  page: Page,
+  info: TestInfo,
+  interfaceMode: CertificationInterface,
+) {
   test.setTimeout(180_000);
   const narrow = info.project.name.endsWith('narrow');
   const locale = narrow ? 'ru' : 'ro';
@@ -175,41 +189,16 @@ test('a manager previews reviewed RU/RO sources, deliberately prepares selected 
     )
       writes.push(request.url());
   });
-  await page.goto('/');
-  if (narrow)
-    await page.getByRole('button', { name: 'Open navigation' }).click();
-  await selectOption(
-    page.getByLabel('Active Company', { exact: true }),
-    f.companyId,
+  const article = await openCertificationCase(
+    page,
+    interfaceMode,
+    { companyId: f.companyId, projectTitle: f.title, orderReference },
+    { section: 'Application' },
   );
-  if (narrow) {
-    await page.getByRole('button', { name: 'Close navigation' }).click();
-    await page.getByRole('button', { name: 'Open navigation' }).click();
-  }
-  await page
-    .getByRole('navigation', { name: 'Primary navigation' })
-    .getByRole('link', { name: 'Projects', exact: true })
-    .click();
-  const projects = page.locator('.project-workspace');
-  await projects
-    .getByRole('searchbox', { name: 'Find Projects' })
-    .fill(f.title);
-  await projects
-    .getByRole('list', { name: 'Projects', exact: true })
-    .getByRole('button')
-    .filter({ hasText: f.title })
-    .click();
-  await projects
-    .getByRole('tab', { name: 'Certification', exact: true })
-    .click();
-  await page.getByRole('button', { name: orderReference, exact: true }).click();
-  await page
+  await article
     .getByRole('button', { name: 'Correct the application', exact: true })
     .click();
-  await selectOption(
-    page.getByRole('combobox', { name: 'Interface language', exact: true }),
-    locale,
-  );
+  await changeCertificationLocale(page, interfaceMode, 'en', locale);
   const form = page.getByRole('form', {
     name: copy('correctApplication'),
     exact: true,
@@ -322,4 +311,4 @@ test('a manager previews reviewed RU/RO sources, deliberately prepares selected 
     path: info.outputPath(`draft-saved-${locale}.png`),
     fullPage: true,
   });
-});
+}
