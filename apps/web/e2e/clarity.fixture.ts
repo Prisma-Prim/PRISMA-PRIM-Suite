@@ -62,6 +62,9 @@ export async function openClarityEntry(page: Page, entry: string) {
   }
   const bar = page.getByRole('navigation', { name: 'Quick navigation' });
   const direct = bar.getByRole('link', { name: entry, exact: true });
+  // The bar renders its entries and More together: wait for them before
+  // deciding where the entry lives.
+  await bar.getByRole('button', { name: 'More' }).waitFor();
   if (await direct.isVisible()) {
     await direct.click();
     return;
@@ -146,11 +149,16 @@ export async function openBrowserSection(
     name: 'Open navigation',
     exact: true,
   });
-  if (isPhoneLayout(page) && (await menu.isVisible())) await menu.click();
-  await page
+  const link = page
     .getByRole('navigation', { name: 'Primary navigation' })
-    .getByRole('link', { name: label, exact: true })
-    .click();
+    .getByRole('link', { name: label, exact: true });
+  // After a reload the shell may still be loading: wait for either control
+  // before deciding whether the drawer is closed.
+  if (isPhoneLayout(page)) {
+    await menu.or(link).first().waitFor();
+    if (await menu.isVisible()) await menu.click();
+  }
+  await link.click();
 }
 
 export function browserClientDossier(page: Page, mode: BrowserInterface) {
