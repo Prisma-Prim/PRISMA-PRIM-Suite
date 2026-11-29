@@ -254,17 +254,21 @@ async function continueClientDeal(
     mode === 'clarity'
       ? intake.locator('.clarity-deal-head h2')
       : intake.locator('#commercial-intake-detail-title');
-  await expect(
-    intake.getByText(`Synthetic original source: ${subject}`, {
-      exact: true,
-    }),
-  ).toBeVisible();
+  const original = intake.getByText(`Synthetic original source: ${subject}`, {
+    exact: true,
+  });
+  // Clarity opens the deal at the stage that owns the requested Estimate.
+  if (mode === 'current') await expect(original).toBeVisible();
   await expect(title).toBeFocused();
   await page.evaluate(() => {
     window.dispatchEvent(new Event('test-release-section-frames'));
   });
   await expect(title).toBeFocused();
-  if (mode === 'clarity') await stage('Costing').click();
+  if (mode === 'clarity') {
+    await stage('Request').click();
+    await expect(original).toBeVisible();
+    await stage('Costing').click();
+  }
   const economics = intake.getByRole('region', {
     name: 'Profitability Estimate',
     exact: true,
@@ -301,11 +305,8 @@ async function continueClientDeal(
   await commercial
     .getByRole('button', { name: `Open Request: ${subject}`, exact: true })
     .click();
-  await expect(
-    intake.getByText(`Synthetic original source: ${subject}`, {
-      exact: true,
-    }),
-  ).toBeVisible();
+  if (mode === 'clarity') await stage('Request').click();
+  await expect(original).toBeVisible();
   if (mode === 'clarity') await stage('Costing').click();
   await expect(
     intake.getByRole('region', {

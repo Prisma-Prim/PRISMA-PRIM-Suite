@@ -276,10 +276,22 @@ async function reviewClientMission(
       .getByRole('tab', { name: 'Results review', exact: true })
       .click();
   }
-  const review = projects.getByRole('region', {
+  const results = projects.getByRole('region', {
     name: 'Mission result review',
     exact: true,
   });
+  // Clarity records the review in a side panel opened from the results.
+  if (mode === 'clarity')
+    await results
+      .getByRole('button', { name: 'Add a results review', exact: true })
+      .click();
+  const review =
+    mode === 'clarity'
+      ? projects.getByRole('dialog', {
+          name: 'Add a results review',
+          exact: true,
+        })
+      : results;
   await expect(review.getByRole('checkbox')).toHaveCount(13);
   await review
     .getByRole('checkbox', { name: 'Select activity — CT_AN01', exact: true })
@@ -304,10 +316,12 @@ async function reviewClientMission(
   await expect(
     review.getByText('Review confirmed.', { exact: true }),
   ).toBeVisible();
+  if (mode === 'clarity')
+    await review.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(
-    review.getByText('Observed app facts still match', { exact: true }),
+    results.getByText('Observed app facts still match', { exact: true }),
   ).toHaveCount(1);
-  await review.screenshot({
+  await results.screenshot({
     path: info.outputPath(`client-mission-review-${suffix.toLowerCase()}.png`),
   });
 
