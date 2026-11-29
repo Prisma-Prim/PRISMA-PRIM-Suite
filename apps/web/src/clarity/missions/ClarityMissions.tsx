@@ -363,7 +363,9 @@ function ProjectList({
           </ClarityButton>
         </div>
       )}
-      <p className="clarity-missions-intro">{clarity.text('listIntroduction')}</p>
+      <p className="clarity-missions-intro">
+        {clarity.text('listIntroduction')}
+      </p>
       <div className="clarity-card clarity-missions-card">
         <h2 className="clarity-visually-hidden">{copy.title}</h2>
         <div className="clarity-card-head">
@@ -737,7 +739,9 @@ function RegistrationForm({
       {clients.length === 0 && (
         <p className="clarity-field-hint">{copy.noClients}</p>
       )}
-      {!fromTemplate && <p className="clarity-mission-notice">{copy.warning}</p>}
+      {!fromTemplate && (
+        <p className="clarity-mission-notice">{copy.warning}</p>
+      )}
       <FeedbackAlert session={session} />
     </form>
   );
