@@ -113,7 +113,9 @@ export async function showDealStage(
   await step.click();
   await expect(step).toHaveAttribute('aria-pressed', 'true');
   await expect(
-    page.getByRole('region', { name: label, exact: true }),
+    // The stage panel and a panel that is itself named after the stage (the
+    // Contract) can both match while the latter loads; the stage panel leads.
+    page.getByRole('region', { name: label, exact: true }).first(),
   ).toBeVisible();
 }
 

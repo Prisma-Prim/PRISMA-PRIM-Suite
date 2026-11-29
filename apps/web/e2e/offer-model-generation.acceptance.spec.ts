@@ -1,4 +1,5 @@
 import {
+  changeCommercialLocale,
   commercialInterfaces,
   openCommercialApp,
   openCommercialRequest,
@@ -412,11 +413,16 @@ for (const mode of commercialInterfaces) {
       const draftLanguage = page.getByRole('combobox', {
         name: /^(?:Interface language|Limba interfeței|Язык интерфейса|Langue de l’interface)$/u,
       });
-      await selectOption(draftLanguage, { value: 'fr' });
+      // Clarity changes the language from its account menu.
+      const chooseLanguage = (from: 'en' | 'fr', to: 'en' | 'fr') =>
+        mode === 'current'
+          ? selectOption(draftLanguage, { value: to })
+          : changeCommercialLocale(page, mode, from, to);
+      await chooseLanguage('en', 'fr');
       await expect(successor).toContainText(
         `${new Intl.NumberFormat('fr').format(9007199254741118n)},00 EUR`,
       );
-      await selectOption(draftLanguage, { value: 'en' });
+      await chooseLanguage('fr', 'en');
       if (mode === 'current' && narrow)
         await page.getByRole('button', { name: 'Close navigation' }).click();
       await expect(
@@ -471,12 +477,14 @@ for (const mode of commercialInterfaces) {
       const language = page.getByRole('combobox', {
         name: /^(?:Interface language|Limba interfeței|Язык интерфейса|Langue de l’interface)$/u,
       });
-      await selectOption(language, { value: 'fr' });
+      if (mode === 'current') await selectOption(language, { value: 'fr' });
+      else await changeCommercialLocale(page, mode, 'en', 'fr');
       await expect(offer.locator('iframe')).toHaveAttribute(
         'srcdoc',
         firstHtml ?? '',
       );
-      await selectOption(language, { value: 'en' });
+      if (mode === 'current') await selectOption(language, { value: 'en' });
+      else await changeCommercialLocale(page, mode, 'fr', 'en');
       if (mode === 'current' && narrow)
         await page.getByRole('button', { name: 'Close navigation' }).click();
       let releaseSource: (() => void) | undefined;

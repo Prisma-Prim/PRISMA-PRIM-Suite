@@ -1037,7 +1037,7 @@ for (const mode of commercialInterfaces) {
 
         await test.step('1. capture the Request with its initial Opportunity, then associate the Client', async () => {
           // Clarity captures from the Today quick action, in its own side panel.
-          let capture = intake;
+          let captureForm = intake;
           let captureFeedback = feedback;
           if (mode === 'current') await openSection(journey, 'Client Requests');
           else {
@@ -1045,30 +1045,34 @@ for (const mode of commercialInterfaces) {
             await page
               .getByRole('button', { name: 'New Client Request', exact: true })
               .click();
-            capture = page.getByRole('dialog', {
+            captureForm = page.getByRole('dialog', {
               name: 'New Client Request',
               exact: true,
             });
-            captureFeedback = capture.locator(
+            captureFeedback = captureForm.locator(
               '.commercial-intake-workspace > [role="alert"]',
             );
           }
-          await capture
+          await captureForm
             .getByRole('button', { name: 'Capture Request' })
             .click();
           await expect(captureFeedback).toHaveText(
             'Enter the required request and Opportunity fields.',
           );
-          await capture
+          await captureForm
             .getByLabel('Original request text')
             .fill(entered.originalText);
-          await capture.getByLabel('Subject').fill(subject);
-          await capture.getByLabel('Opportunity title').fill(opportunityTitle);
-          await capture.getByLabel('Next action').fill(entered.firstNextAction);
+          await captureForm.getByLabel('Subject').fill(subject);
+          await captureForm
+            .getByLabel('Opportunity title')
+            .fill(opportunityTitle);
+          await captureForm
+            .getByLabel('Next action')
+            .fill(entered.firstNextAction);
           const captured = page.waitForResponse(
             mutation('POST', /^\/api\/commercial-intake\/requests$/u),
           );
-          await capture
+          await captureForm
             .getByRole('button', { name: 'Capture Request' })
             .click();
           const capturedResponse = await captured;

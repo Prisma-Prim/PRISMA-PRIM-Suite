@@ -1606,8 +1606,12 @@ for (const mode of commercialInterfaces) {
           await expect(
             intake.getByRole('button', { name: 'Retry update' }),
           ).toBeVisible();
-          // The deal page holds the uncertain command: Back to deals waits.
-          await expect(clarityBackToDeals(page)).toBeDisabled();
+          // Leaving to the list, switching views and reopening the deal keeps
+          // the uncertain command on its deal page.
+          await clarityBackToDeals(page).click();
+          await clarityDealView(page, 'viewAll', shownLocale).click();
+          await clarityDealView(page, 'viewMine', shownLocale).click();
+          await openRequestRow(page, mode, targetRow, subject);
         } else {
           await page.goto('/');
           const company = page.getByLabel('Active Company', { exact: true });

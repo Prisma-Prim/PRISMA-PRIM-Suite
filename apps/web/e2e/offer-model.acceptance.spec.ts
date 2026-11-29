@@ -270,8 +270,11 @@ for (const mode of commercialInterfaces) {
       await expect(
         workspace.getByText('Available approved version: 1', { exact: true }),
       ).toBeVisible();
+      // Clarity writes the content kind inside the approved version's line.
       await expect(
-        workspace.getByText('Illustrative content', { exact: true }),
+        workspace.getByText('Illustrative content', {
+          exact: mode === 'current',
+        }),
       ).toBeVisible();
       await page.evaluate(() => window.scrollTo(0, 0));
       await page.screenshot({

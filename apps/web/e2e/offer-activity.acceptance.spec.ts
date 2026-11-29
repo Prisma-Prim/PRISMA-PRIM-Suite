@@ -101,7 +101,11 @@ for (const mode of commercialInterfaces) {
       );
       const row = (description: string, target: string) =>
         activity
-          .locator('.activity-log-list > li')
+          .locator(
+            mode === 'clarity'
+              ? '.clarity-activity-list > li'
+              : '.activity-log-list > li',
+          )
           .filter({ hasText: `Ada Ionescu ${description}` })
           .filter({ hasText: `Target: ${target}` });
       const reference = `Illustrative Offer ${offer.illustrativeReference}`;

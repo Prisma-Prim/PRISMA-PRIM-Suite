@@ -1908,8 +1908,9 @@ test('Clarity records and reopens the manual follow-up and keeps the text editor
   await expect(
     panel.getByText(label('noEntry'), { exact: true }),
   ).toBeVisible();
+  // A Request without an entry offers to record one first.
   await activate(
-    panel.getByRole('button', { name: label('edit'), exact: true }),
+    panel.getByRole('button', { name: label('record'), exact: true }),
   );
   await panel.getByLabel(label('date'), { exact: true }).fill('2032-03-02');
   const explanation = 'Literal date note preserved by the server.';

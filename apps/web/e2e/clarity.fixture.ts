@@ -50,6 +50,9 @@ export async function openClarityEntry(page: Page, entry: string) {
   }
   const bar = page.getByRole('navigation', { name: 'Quick navigation' });
   const direct = bar.getByRole('link', { name: entry, exact: true });
+  // The bar lists its links once access is read: wait for it before deciding
+  // whether the entry is in the bar or in the More panel.
+  await expect(bar.getByRole('link').first()).toBeVisible();
   if (await direct.isVisible()) {
     await direct.click();
     return;
