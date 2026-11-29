@@ -79,86 +79,89 @@ export async function exerciseInvoiceDownloadMode({
     if (!(await preview.isVisible())) await activate(show);
     await expect(preview).toBeVisible();
   }
-  await page.evaluate((length) => {
-    const create = URL.createObjectURL.bind(URL);
-    const revoke = URL.revokeObjectURL.bind(URL);
-    const click = HTMLAnchorElement.prototype.click;
-    const digest = crypto.subtle.digest.bind(crypto.subtle);
-    const created = new Set<string>();
-    let revokes = 0;
-    let clicks = 0;
-    let armed = false;
-    let held = false;
-    let release: (() => void) | undefined;
-    let work: Promise<ArrayBuffer> | undefined;
-    URL.createObjectURL = (blob) => {
-      const url = create(blob);
-      created.add(url);
-      return url;
-    };
-    URL.revokeObjectURL = (url) => {
-      revokes += 1;
-      revoke(url);
-    };
-    HTMLAnchorElement.prototype.click = function () {
-      clicks += 1;
-      click.call(this);
-    };
-    crypto.subtle.digest = (algorithm, data) => {
-      if (!armed || data.byteLength !== length) return digest(algorithm, data);
-      armed = false;
-      held = true;
-      work = (async () => {
-        // WebCrypto has no abort API: the retired owner must reject this result.
-        await new Promise<void>((resolve) => {
-          release = resolve;
-        });
-        return digest(algorithm, data);
-      })();
-      return work;
-    };
-    Object.defineProperty(window, '__invoiceDownloadProof', {
-      configurable: true,
-      value: {
-        // The inline PDF preview of the Clarté screen owns its own object URL
-        // and keeps its link in the page; only transient download URLs count.
-        read: () => ({
-          urls: [...created].filter(
-            (url) =>
-              !Array.from(document.querySelectorAll('a[href^="blob:"]')).some(
-                (anchor) =>
-                  anchor instanceof HTMLAnchorElement && anchor.href === url,
-              ),
-          ).length,
-          revokes,
-          clicks,
-          held,
-        }),
-        reset: () => {
-          created.clear();
-          revokes = clicks = 0;
-          held = false;
-          work = undefined;
-          release = undefined;
+  await page.evaluate(
+    ({ length, inlinePreview }) => {
+      const create = URL.createObjectURL.bind(URL);
+      const revoke = URL.revokeObjectURL.bind(URL);
+      const click = HTMLAnchorElement.prototype.click;
+      const digest = crypto.subtle.digest.bind(crypto.subtle);
+      const created = new Set<string>();
+      const clicked = new Set<string>();
+      let revokes = 0;
+      let clicks = 0;
+      let armed = false;
+      let held = false;
+      let release: (() => void) | undefined;
+      let work: Promise<ArrayBuffer> | undefined;
+      URL.createObjectURL = (blob) => {
+        const url = create(blob);
+        created.add(url);
+        return url;
+      };
+      URL.revokeObjectURL = (url) => {
+        revokes += 1;
+        revoke(url);
+      };
+      HTMLAnchorElement.prototype.click = function () {
+        clicks += 1;
+        clicked.add(this.href);
+        click.call(this);
+      };
+      crypto.subtle.digest = (algorithm, data) => {
+        if (!armed || data.byteLength !== length)
+          return digest(algorithm, data);
+        armed = false;
+        held = true;
+        work = (async () => {
+          // WebCrypto has no abort API: the retired owner must reject this result.
+          await new Promise<void>((resolve) => {
+            release = resolve;
+          });
+          return digest(algorithm, data);
+        })();
+        return work;
+      };
+      Object.defineProperty(window, '__invoiceDownloadProof', {
+        configurable: true,
+        value: {
+          // The inline PDF preview of the Clarté screen owns its own object URL
+          // for as long as it is open; only the URLs of explicit downloads count.
+          read: () => ({
+            urls: inlinePreview
+              ? [...created].filter((url) => clicked.has(url)).length
+              : created.size,
+            revokes,
+            clicks,
+            held,
+          }),
+          reset: () => {
+            created.clear();
+            clicked.clear();
+            revokes = clicks = 0;
+            held = false;
+            work = undefined;
+            release = undefined;
+          },
+          arm: () => {
+            armed = true;
+          },
+          release: async () => {
+            release?.();
+            await work;
+          },
+          restore: () => {
+            release?.();
+            URL.createObjectURL = create;
+            URL.revokeObjectURL = revoke;
+            HTMLAnchorElement.prototype.click = click;
+            crypto.subtle.digest = digest;
+            Reflect.deleteProperty(window, '__invoiceDownloadProof');
+          },
         },
-        arm: () => {
-          armed = true;
-        },
-        release: async () => {
-          release?.();
-          await work;
-        },
-        restore: () => {
-          release?.();
-          URL.createObjectURL = create;
-          URL.revokeObjectURL = revoke;
-          HTMLAnchorElement.prototype.click = click;
-          crypto.subtle.digest = digest;
-          Reflect.deleteProperty(window, '__invoiceDownloadProof');
-        },
-      },
-    });
-  }, sourceBytes.byteLength);
+      });
+    },
+    { length: sourceBytes.byteLength, inlinePreview: sidePanels },
+  );
   let downloads = 0;
   const observedDownload = () => {
     downloads += 1;

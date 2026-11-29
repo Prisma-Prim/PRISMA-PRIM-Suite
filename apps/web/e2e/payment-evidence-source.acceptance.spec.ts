@@ -800,11 +800,13 @@ for (const interfaceMode of financeInterfaces) {
         expect(
           await originalField.evaluate((element) => element.isConnected),
         ).toBe(true);
-        expect(
-          await page.evaluate(
+        const fitsViewport = () =>
+          page.evaluate(
             () => document.documentElement.scrollWidth <= window.innerWidth,
-          ),
-        ).toBe(true);
+          );
+        // The Clarté frame settles its layout after a language change.
+        if (finance.sidePanels) await expect.poll(fitsViewport).toBe(true);
+        else expect(await fitsViewport()).toBe(true);
         await artifacts.screenshot(page, `${suffix}-${locale}-literal-draft`);
       }
       expect(traffic).toHaveLength(beforePresentation);

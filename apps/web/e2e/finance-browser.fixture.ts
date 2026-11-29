@@ -87,7 +87,9 @@ export class FinanceBrowser {
         .getByRole('navigation', { name: 'Primary navigation' })
         .getByRole('link', { name: currentViewTitles[view], exact: true })
         .click();
-      if (menu) await navigationButton('closeNavigation').click();
+      // The menu closes itself once a link is followed on a fast page.
+      const close = navigationButton('closeNavigation');
+      if (menu && (await close.isVisible())) await close.click();
     }
     await expect(this.workspace(view)).toBeVisible();
   }
