@@ -102,11 +102,25 @@ async function fit(page: Page, region: Locator) {
       () => document.documentElement.scrollWidth <= window.innerWidth,
     ),
   ).toBe(true);
-  expect(
-    await region.evaluate(
-      (element) => element.scrollWidth <= element.clientWidth,
-    ),
-  ).toBe(true);
+  // Name the overflowing descendants so a failure shows what is too wide.
+  const overflow = await region.evaluate((element) => {
+    const edge = element.getBoundingClientRect().right;
+    const wide = [...element.querySelectorAll('*')]
+      .filter((child) => child.getBoundingClientRect().right > edge + 0.5)
+      .slice(0, 5)
+      .map(
+        (child) =>
+          `${child.tagName.toLowerCase()}.${child.className.toString()} right=${Math.round(child.getBoundingClientRect().right)} edge=${Math.round(edge)}`,
+      );
+    return {
+      fits: element.scrollWidth <= element.clientWidth,
+      width: `${element.scrollWidth} > ${element.clientWidth}`,
+      wide,
+    };
+  });
+  expect(overflow.fits, `${overflow.width}: ${overflow.wide.join('; ')}`).toBe(
+    true,
+  );
 }
 async function readPage(
   response: Response,
