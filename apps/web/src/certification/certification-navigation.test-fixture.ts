@@ -20,6 +20,41 @@ function caseSectionButton(name: string) {
   return button;
 }
 
+function escaped(text: string) {
+  return text.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
+}
+
+/**
+ * The heading of the open Case page. The current page names the Case by its
+ * reference. Clarity titles it with the standard, and its accessible
+ * description, the header summary, starts with the reference.
+ */
+export function caseHeading(
+  appInterface: InterfacePreference,
+  reference: string,
+) {
+  if (appInterface === 'current')
+    return { name: `Certification Case ${reference}` };
+  return {
+    name: 'Certification Case · ISO 22000:2018',
+    description: new RegExp(`^${escaped(reference)} · `, 'u'),
+  };
+}
+
+/**
+ * The dossier register download. Clarity's short header action keeps the full
+ * register help as its accessible description.
+ */
+export function registerPdfDownload(appInterface: InterfacePreference) {
+  if (appInterface === 'current')
+    return { name: 'Download the dossier register (PDF)' };
+  return {
+    name: 'Register PDF',
+    description:
+      'A generated PDF listing every step version and every referenced Document Version of this Case, in the interface language. It is not an official certification body form and replaces none of the signed originals.',
+  };
+}
+
 /** The current page shows all sections. Clarity opens one at a time. */
 export function showCaseSection(
   appInterface: InterfacePreference,
@@ -37,9 +72,7 @@ export async function openCaseSection(
   section: string,
 ) {
   fireEvent.click(await screen.findByRole('button', { name: reference }));
-  await screen.findByRole('heading', {
-    name: `Certification Case ${reference}`,
-  });
+  await screen.findByRole('heading', caseHeading(appInterface, reference));
   showCaseSection(appInterface, section);
 }
 

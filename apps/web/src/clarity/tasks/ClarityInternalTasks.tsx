@@ -43,10 +43,8 @@ export function ClarityInternalTasks(props: InternalTaskProps) {
   const owner = useInternalTaskWorkspace(props);
   const [creating, setCreating] = useState(false);
   const [panelTaskId, setPanelTaskId] = useState<string | null>(null);
-  // A panel stays open while its editor's command is pending or awaits its
-  // exact retry: closing would drop the command and its idempotency key.
+  // Closing the creation panel would drop a pending command or its exact retry.
   const [createHeld, setCreateHeld] = useState(false);
-  const [detailHeld, setDetailHeld] = useState(false);
   if (owner.denied)
     return (
       <section
@@ -62,7 +60,6 @@ export function ClarityInternalTasks(props: InternalTaskProps) {
   // Loaded rows grouped by due date beside the browser's own day; each
   // group keeps the server's order and later pages join their groups.
   const today = browserDate();
-  const panelTask = page.tasks.find((task) => task.id === panelTaskId);
   return (
     <section
       id="internal-tasks"
@@ -176,35 +173,72 @@ export function ClarityInternalTasks(props: InternalTaskProps) {
           </div>
         </ClaritySidePanel>
       )}
-      {panelTaskId && owner.selected?.id === panelTaskId && (
-        <ClaritySidePanel
-          title={panelTask?.title ?? copy('title')}
-          description={copy('help')}
-          icon={<Building2 />}
-          dismissible={!detailHeld}
+      {/* Keep the same detail owners as the inline view. Only the open panel
+          is visible, so another selection cannot discard a Task's editor. */}
+      {owner.visited.map((taskId) => (
+        <InternalTaskPanel
+          key={taskId}
+          taskId={taskId}
+          selection={
+            panelTaskId === taskId && owner.selected?.id === taskId
+              ? owner.selected
+              : undefined
+          }
+          owner={owner}
+          identity={props.identity}
           onClose={() => setPanelTaskId(null)}
-        >
-          <div className="clarity-task-panel clarity-internal-task-panel">
-            <Assignees owner={owner} />
-            <InternalTaskDetail
-              key={panelTaskId}
-              taskId={panelTaskId}
-              selected
-              selection={owner.selected.generation}
-              focusFrom={owner.selected.focusFrom}
-              identity={props.identity}
-              scope={owner.scope}
-              members={owner.members}
-              request={owner.request}
-              capture={owner.capture}
-              captureRecovery={owner.captureRecovery}
-              onChanged={owner.loadPage}
-              onProtectionChange={setDetailHeld}
-            />
-          </div>
-        </ClaritySidePanel>
-      )}
+        />
+      ))}
     </section>
+  );
+}
+
+function InternalTaskPanel({
+  taskId,
+  selection,
+  owner,
+  identity,
+  onClose,
+}: Readonly<{
+  taskId: string;
+  selection: InternalTaskWorkspaceOwner['selected'];
+  owner: InternalTaskWorkspaceOwner;
+  identity: InternalTaskProps['identity'];
+  onClose: () => void;
+}>) {
+  const copy = useInternalTaskCopy();
+  const [held, setHeld] = useState(false);
+  const open = selection !== undefined;
+  const task = open
+    ? owner.page.tasks.find((item) => item.id === taskId)
+    : undefined;
+  return (
+    <ClaritySidePanel
+      open={open}
+      title={task?.title ?? copy('title')}
+      description={copy('help')}
+      icon={<Building2 />}
+      dismissible={!held}
+      onClose={onClose}
+    >
+      <div className="clarity-task-panel clarity-internal-task-panel">
+        {open && <Assignees owner={owner} />}
+        <InternalTaskDetail
+          taskId={taskId}
+          selected={open}
+          selection={selection?.generation ?? 0}
+          focusFrom={selection?.focusFrom}
+          identity={identity}
+          scope={owner.scope}
+          members={owner.members}
+          request={owner.request}
+          capture={owner.capture}
+          captureRecovery={owner.captureRecovery}
+          onChanged={owner.loadPage}
+          onProtectionChange={setHeld}
+        />
+      </div>
+    </ClaritySidePanel>
   );
 }
 
