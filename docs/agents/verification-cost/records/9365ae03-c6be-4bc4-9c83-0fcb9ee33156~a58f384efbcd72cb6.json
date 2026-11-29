@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "runId": "9365ae03-c6be-4bc4-9c83-0fcb9ee33156:a58f384efbcd72cb6",
+  "date": "2026-11-28",
+  "runType": "pull-request-proof",
+  "issue": 1578,
+  "pullRequest": 1618,
+  "harness": "claude-code-local",
+  "figuresSource": "claude-code-transcript",
+  "time": {
+    "start": "2026-11-28T23:21:32.005Z",
+    "end": "2026-11-29T08:21:26.034Z",
+    "durationSeconds": 32394
+  },
+  "tokens": {
+    "input": 110,
+    "output": 18515,
+    "cacheCreation": 183630,
+    "cacheRead": 5542996
+  },
+  "models": [
+    {
+      "model": "claude-sonnet-5-5",
+      "tokens": {
+        "input": 110,
+        "output": 18515,
+        "cacheCreation": 183630,
+        "cacheRead": 5542996
+      },
+      "estimatedPriceUsd": 1.198745
+    }
+  ],
+  "price": {
+    "estimatedUsd": 1.198745,
+    "priceTable": "2026-11-11"
+  },
+  "outcome": {
+    "result": "pass",
+    "findings": {
+      "P0": 0,
+      "P1": 0,
+      "P2": 0,
+      "P3": 1
+    },
+    "notes": "Shepherded a local Codex change: restored one dropped assertion, merged main and the Clarity rename."
+  }
+}
