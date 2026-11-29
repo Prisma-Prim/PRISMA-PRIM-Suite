@@ -1,3 +1,4 @@
+import { certificationCaseName } from './certification-case-name';
 import { expect, type Locator, type Page } from '@playwright/test';
 import { certificationMessages } from '../src/certification/certification.copy';
 import { clarityCertificationMessages } from '../src/clarity/certification/clarity-certification.copy';
@@ -5,7 +6,7 @@ import { clarityFrameMessages } from '../src/clarity/clarity-frame.copy';
 import { companyContextMessages } from '../src/company/company-context.copy';
 import type { InterfaceLocale } from '../src/localization/interface-locale';
 import { interfaceLocaleMessages } from '../src/localization/interface-locale.copy';
-import { formatMessage, resolveMessage } from '../src/localization/messages';
+import { resolveMessage } from '../src/localization/messages';
 import { projectMessages } from '../src/project/project-localized.copy';
 import { isPhoneLayout, openClarity } from './clarity.fixture';
 import { selectOption } from './select-option';
@@ -83,13 +84,7 @@ export async function openCertificationCase(
     .getByRole('button', { name: location.orderReference, exact: true })
     .click();
   const article = panel.getByRole('article', {
-    name: formatMessage(
-      resolveMessage(certificationMessages, locale, 'caseHeading'),
-      {
-        reference: location.orderReference,
-      },
-    ),
-    exact: true,
+    name: certificationCaseName(locale, location.orderReference),
   });
   await expect(article).toBeVisible();
   await showCertificationStep(article, mode, section, locale);
