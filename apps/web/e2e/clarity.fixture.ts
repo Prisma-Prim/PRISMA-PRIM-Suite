@@ -65,6 +65,9 @@ export async function openClarityEntry(page: Page, entry: string) {
   // The bar renders its entries and More together: wait for them before
   // deciding where the entry lives.
   await bar.getByRole('button', { name: 'More' }).waitFor();
+  // The offered entries follow the loaded access, so an entry of the bar can
+  // appear after More: give it a moment before looking in the More panel.
+  await direct.waitFor({ state: 'visible', timeout: 5_000 }).catch(() => {});
   if (await direct.isVisible()) {
     await direct.click();
     return;
