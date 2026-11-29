@@ -1,3 +1,4 @@
+import { certificationCaseName } from './certification-case-name';
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Locator } from '@playwright/test';
 import { openSelect, selectOption } from './select-option';
@@ -13,7 +14,7 @@ import {
   certificationMessages,
   type CertificationMessageKey,
 } from '../src/certification/certification.copy';
-import { formatMessage, resolveMessage } from '../src/localization/messages';
+import { resolveMessage } from '../src/localization/messages';
 
 test('links a previously uninvolved internal auditor through the first team and independent approval, then records that auditor’s Stage work', async ({
   page,
@@ -79,9 +80,7 @@ test('links a previously uninvolved internal auditor through the first team and 
       .getByRole('button', { name: journey.orderReference, exact: true })
       .click();
     return page.getByRole('article', {
-      name: formatMessage(copy('caseHeading'), {
-        reference: journey.orderReference,
-      }),
+      name: certificationCaseName(locale, journey.orderReference),
       exact: true,
     });
   }

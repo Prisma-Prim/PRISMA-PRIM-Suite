@@ -1,3 +1,4 @@
+import { certificationCaseName } from './certification-case-name';
 import * as fc from 'fast-check';
 import { randomUUID } from 'node:crypto';
 import type { Route } from '@playwright/test';
@@ -6,7 +7,7 @@ import {
   certificationMessages,
   type CertificationMessageKey,
 } from '../src/certification/certification.copy';
-import { formatMessage, resolveMessage } from '../src/localization/messages';
+import { resolveMessage } from '../src/localization/messages';
 import type {
   BrowserAction,
   BrowserSequenceAdapter,
@@ -62,9 +63,7 @@ export const certificationSequenceAdapter: BrowserSequenceAdapter<
     ) => resolveMessage(certificationMessages, locale, key);
     const article = () =>
       page.getByRole('article', {
-        name: formatMessage(message('caseHeading'), {
-          reference: source.orderReference,
-        }),
+        name: certificationCaseName('en', source.orderReference),
         exact: true,
       });
     const recommendation = () =>

@@ -1,3 +1,4 @@
+import { certificationCaseName } from './certification-case-name';
 import {
   revisionMessages,
   type RevisionMessageKey,
@@ -177,9 +178,7 @@ test('runs the fictional Lactis Demo SRL Case from the application to the Certif
       .getByRole('button', { name: journey.orderReference, exact: true })
       .click();
     const article = page.getByRole('article', {
-      name: formatMessage(copy('caseHeading'), {
-        reference: journey.orderReference,
-      }),
+      name: certificationCaseName('en', journey.orderReference),
       exact: true,
     });
     await expect(article).toBeVisible();
