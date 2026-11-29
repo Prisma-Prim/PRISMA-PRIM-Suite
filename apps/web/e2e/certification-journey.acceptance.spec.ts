@@ -1179,7 +1179,18 @@ async function runJourney(
   await test.step('a reader consults the open Case without any command', async () => {
     const article = await openCase(reader, copy('stepCertificate'));
     readerCase = article;
-    await expect(article.getByText(copy('readOnly'))).toBeVisible();
+    if (interfaceMode === 'clarity') {
+      // Where a Stage plan exists, Clarity states the restriction beside it.
+      await show(article, copy('stepStage1'));
+      await expect(
+        article.getByText(
+          resolveMessage(clarityCertificationMessages, 'en', 'planRestriction'),
+          { exact: true },
+        ),
+      ).toBeVisible();
+    } else {
+      await expect(article.getByText(copy('readOnly'))).toBeVisible();
+    }
     async function expectReadOnly() {
       await expect(article.getByRole('form')).toHaveCount(0);
       await expect(article.getByRole('button', { name: COMMAND })).toHaveCount(
