@@ -67,6 +67,22 @@ export const BROWSER_SEQUENCE_CASES = [
     adapter: 'companyContextSequenceAdapter',
     title: 'explores generated native Company context action sequences',
   },
+
+  {
+    id: 'workspace-access-clarity',
+    journey: 'access-action-sequences',
+    fixture: 'access-browser-sequences.fixture',
+    adapter: 'clarityAccessSequenceAdapter',
+    title:
+      'explores generated native Clarity Workspace Access action sequences',
+  },
+  {
+    id: 'company-context-clarity',
+    journey: 'access-action-sequences',
+    fixture: 'access-browser-sequences.fixture',
+    adapter: 'clarityCompanyContextSequenceAdapter',
+    title: 'explores generated native Clarity Company context action sequences',
+  },
   {
     id: 'document-version',
     journey: 'document-action-sequences',

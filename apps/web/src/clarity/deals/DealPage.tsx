@@ -1,3 +1,4 @@
+import type { RequestStageProtection } from '../../commercial-intake/CommercialIntakeWorkspace';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
 import {
   useCallback,
@@ -77,6 +78,7 @@ export function DealPage({
   context,
   readAuthority,
   leaveHeld,
+  openingHeld,
   onBack,
   onProtectedChange,
   onSummary,
@@ -96,8 +98,9 @@ export function DealPage({
   readAuthority: string;
   /** The Request stage protects pending or uncertain work: Back waits. */
   leaveHeld: boolean;
+  openingHeld: boolean;
   onBack: () => void;
-  onProtectedChange: (active: boolean) => void;
+  onProtectedChange: (protection: RequestStageProtection) => void;
   onSummary: (update: DealUpdate) => void;
 }>) {
   const copy = useDealCopy();
@@ -117,11 +120,12 @@ export function DealPage({
       : requestedVersion &&
         requestedVersionStages[requestedVersion.version.type],
   );
-  const [requestProtected, setRequestProtected] = useState(false);
+  const [requestProtection, setRequestProtection] =
+    useState<RequestStageProtection>('clear');
   const [agreementProtected, setAgreementProtected] = useState(false);
   useEffect(() => {
-    onProtectedChange(requestProtected || agreementProtected);
-  }, [requestProtected, agreementProtected, onProtectedChange]);
+    onProtectedChange(agreementProtected ? 'pending' : requestProtection);
+  }, [requestProtection, agreementProtected, onProtectedChange]);
   const [command, setCommand] =
     useState<DealStagePanelContext['requestCommand']>();
   const opportunity = useRef(
@@ -248,9 +252,10 @@ export function DealPage({
   const panelContext: DealStagePanelContext = {
     ...context,
     onDealChanged,
-    onRequestProtectedChange: setRequestProtected,
+    onRequestProtectedChange: setRequestProtection,
     onAgreementProtectedChange: setAgreementProtected,
     requestCommand: command,
+    openingHeld,
     requestedVersion,
     requestedAgreement: agreement,
   };
