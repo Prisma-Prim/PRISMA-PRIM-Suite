@@ -241,11 +241,15 @@
   justify-content: flex-end;
   gap: 6px 10px;
   margin: 0;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .clarity-frame .clarity-task-facts div {
   display: flex;
   align-items: center;
+  min-width: 0;
+  max-width: 100%;
 }
 
 /* The values carry their meaning; the labels stay for assistive technology. */
@@ -263,10 +267,13 @@
   color: var(--clarity-ink-soft);
   font-size: 13px;
   font-weight: 600;
-  white-space: nowrap;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 .clarity-frame .clarity-task-due {
+  max-width: 100%;
   display: inline-flex;
   align-items: center;
   gap: 5px;

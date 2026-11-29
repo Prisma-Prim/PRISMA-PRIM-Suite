@@ -255,16 +255,21 @@ for (const appInterface of todayInterfaces) {
       await expect(
         tasks.getByRole('heading', { name: taskTitle, exact: true }),
       ).toBeVisible();
+      // Clarity lists the due date on the Task row and in the open Task panel.
+      const openTaskFacts = clarity
+        ? tasks.locator('.clarity-task-panel-facts')
+        : tasks;
       await expect(
-        tasks.locator('dd').getByText('Oct 15, 2026', { exact: true }),
+        openTaskFacts.locator('dd').getByText('Oct 15, 2026', { exact: true }),
       ).toBeVisible();
       await expect(
         tasks.locator('dd').getByText('Important', { exact: true }),
       ).toBeVisible();
-      await expect(tasks.locator('.task-facts time')).toHaveAttribute(
-        'datetime',
-        '2026-10-15',
-      );
+      await expect(
+        clarity
+          ? openTaskFacts.locator('time')
+          : tasks.locator('.task-facts time'),
+      ).toHaveAttribute('datetime', '2026-10-15');
       await capture(
         page,
         testInfo,
