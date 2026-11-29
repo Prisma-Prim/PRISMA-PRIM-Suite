@@ -536,15 +536,18 @@ for (const mode of missionInterfaces) {
       );
       await dismissMissionPanel(page, mode);
       await showMissionList(projects, mode);
-      // Clarity hides the checkbox behind its label, so click the label.
+      // The checkbox leaves the list while its rows are read again, so press
+      // Space on it only once it is back, enabled and focused.
       const includeClosed = page.getByLabel('Include closed Projects');
-      if (mode === 'current') await includeClosed.check();
-      else
-        await page
-          .locator('label.clarity-segmented-toggle')
-          .filter({ hasText: 'Include closed Projects' })
-          .click();
-      await expect(includeClosed).toBeChecked();
+      await expect(async () => {
+        await expect(includeClosed).toBeEnabled({ timeout: 1_000 });
+        if (!(await includeClosed.isChecked())) {
+          await includeClosed.focus();
+          await expect(includeClosed).toBeFocused({ timeout: 1_000 });
+          await page.keyboard.press('Space');
+        }
+        await expect(includeClosed).toBeChecked({ timeout: 1_000 });
+      }).toPass();
 
       expect(lifecycleRequests.map((request) => request.body)).toEqual([
         {
