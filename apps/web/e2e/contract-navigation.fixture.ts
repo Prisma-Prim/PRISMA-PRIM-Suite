@@ -8,6 +8,7 @@ import {
 import { clarityFrameMessages } from '../src/clarity/clarity-frame.copy';
 import { interfaceLocaleMessages } from '../src/localization/interface-locale.copy';
 import { resolveMessage } from '../src/localization/messages';
+import { companyContextMessages } from '../src/company/company-context.copy';
 import { dealDetailFor, dealSummaryFor } from '../src/test/deal-responses';
 import type { ProjectFact } from '../src/clarity/deals/deal-response';
 import { isPhoneLayout, openClarity } from './clarity.fixture';
@@ -82,6 +83,7 @@ export async function selectContractCompany(
   page: Page,
   mode: ContractInterface,
   label: string,
+  locale: InterfaceLocale = 'en',
 ) {
   const menu = mode === 'current' && isPhoneLayout(page);
   if (menu) await page.getByRole('button', { name: 'Open navigation' }).click();
@@ -96,9 +98,15 @@ export async function selectContractCompany(
       await expect(layer).toHaveCount(0);
     }
   }
-  await selectOption(page.getByLabel('Active Company', { exact: true }), {
-    label,
-  });
+  await selectOption(
+    page.getByLabel(
+      resolveMessage(companyContextMessages, locale, 'activeCompany'),
+      {
+        exact: true,
+      },
+    ),
+    { label },
+  );
   if (menu)
     await page.getByRole('button', { name: 'Close navigation' }).click();
 }
@@ -139,6 +147,7 @@ export async function selectContractLanguage(
   const language = await page.locator('html').getAttribute('lang');
   const current = interfaceLocales.find((code) => code === language);
   if (!current) throw new Error(`Unexpected interface locale: ${language}`);
+  if (current === locale) return;
   const menu = page.getByRole('button', {
     name: resolveMessage(clarityFrameMessages, current, 'userMenu'),
     exact: true,

@@ -282,9 +282,12 @@ function signingAdapter(
       async function openCase() {
         const desiredLocale = locale;
         await openInInterface(page, mode, '/', desiredLocale);
-        await selectContractLanguage(page, mode, 'en');
-        locale = 'en';
-        await selectContractCompany(page, mode, ready.companyName);
+        // Clarity's controls resolve in any language, so it skips the two
+        // language switches the current interface needs around this step.
+        const working = mode === 'clarity' ? desiredLocale : 'en';
+        await selectContractLanguage(page, mode, working);
+        locale = working;
+        await selectContractCompany(page, mode, ready.companyName, working);
         await navigateContractSection(
           page,
           mode,
@@ -292,10 +295,12 @@ function signingAdapter(
           'requests',
           narrow,
         );
-        await openAgreement(page, mode, {
-          subject: ready.subject,
-          title: ready.subject,
-        });
+        await openAgreement(
+          page,
+          mode,
+          { subject: ready.subject, title: ready.subject },
+          working,
+        );
         if (declaration)
           await expect(
             panel.getByRole('heading', { name: word('recorded'), exact: true }),
@@ -866,15 +871,21 @@ function signingAdapter(
               .click(),
           replace: async () => {
             const previousLocale = locale;
-            await selectContractLanguage(page, mode, 'en');
-            locale = 'en';
-            await selectContractCompany(page, mode, ready.otherCompanyName);
+            const working = mode === 'clarity' ? locale : 'en';
+            await selectContractLanguage(page, mode, working);
+            locale = working;
+            await selectContractCompany(
+              page,
+              mode,
+              ready.otherCompanyName,
+              working,
+            );
             await expect(
               page
                 .getByRole('banner')
                 .getByText(ready.otherCompanyName, { exact: true }),
             ).toBeVisible();
-            await selectContractCompany(page, mode, ready.companyName);
+            await selectContractCompany(page, mode, ready.companyName, working);
             await expect(
               page
                 .getByRole('banner')

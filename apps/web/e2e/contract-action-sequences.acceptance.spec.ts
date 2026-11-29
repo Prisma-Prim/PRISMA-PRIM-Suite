@@ -21,11 +21,14 @@ test.describe('generated Contract sequences', () => {
   test('explores generated native Contract signing action sequences [Clarity]', async ({
     page,
   }, info) => {
-    test.setTimeout(150_000);
+    // Each Clarity step reads a dialog or a stage, so its trials are slower
+    // than the native ones: it gets the largest budget the options allow.
+    test.setTimeout(240_000);
     await runBrowserSequences({
       page,
       info,
       adapter: clarityContractSigningSequenceAdapter,
+      budgetMilliseconds: 120_000,
     });
   });
 });
