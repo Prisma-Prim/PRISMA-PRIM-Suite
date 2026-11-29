@@ -493,11 +493,11 @@ for (const appInterface of taskInterfaces) {
       await taskMenu(page, appInterface, narrow, false);
       await navigateTaskApp(page, appInterface, narrow, 'Projects');
       await projects.getByRole('button').filter({ hasText: title }).click();
-      const { activities } = await showCopiedMissionPlan(
+      const { activities: copiedActivities } = await showCopiedMissionPlan(
         projects,
         appInterface,
       );
-      await expect(activities).toHaveCount(13);
+      await expect(copiedActivities).toHaveCount(13);
       expect(
         await read(page, `/projects/${projectId}/template`, companyId),
       ).toEqual(source);
