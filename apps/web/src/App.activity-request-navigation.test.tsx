@@ -257,14 +257,17 @@ function requestsRegion(appInterface: AppInterface) {
   if (!(deals instanceof HTMLElement)) throw new Error('Expected the Deals.');
   return deals;
 }
-/** The opened Request takes focus: its section, or its deal page's heading. */
+/**
+ * The opened Request takes focus: its section, or its deal page's heading,
+ * which is the page title (level 1) once the deal page owns its header.
+ */
 async function expectOpenedRequestFocused(appInterface: AppInterface) {
   await waitFor(() =>
     expect(
       appInterface === 'current'
         ? requestsRegion(appInterface)
         : within(requestsRegion(appInterface)).getByRole('heading', {
-            level: 2,
+            level: 1,
             name: requestDetail().initialOpportunity.title,
           }),
     ).toHaveFocus(),

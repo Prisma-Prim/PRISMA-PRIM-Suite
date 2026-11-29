@@ -44,6 +44,7 @@ it('shows the Clarity screen App composed once its tab renderer is replaced', ()
       <ClarityFrame
         context={{
           actorName: 'Ada Ionescu',
+          workspaceName: 'PRISMA Workspace',
           companyName: 'PRISMA-PRIM',
         }}
         sections={[

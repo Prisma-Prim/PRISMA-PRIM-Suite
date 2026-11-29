@@ -461,10 +461,18 @@
 }
 
 .clarity-eyebrow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
   margin: 0 0 4px;
   color: var(--clarity-muted);
   font-size: 13px;
   font-weight: 600;
+}
+
+.clarity-eyebrow span + span::before {
+  margin-right: 8px;
+  content: '·';
 }
 
 .clarity-screen-head h1 {

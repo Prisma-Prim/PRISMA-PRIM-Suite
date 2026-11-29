@@ -19,6 +19,7 @@ import {
   seededDocumentIds,
 } from './clarity/documents/clarity-documents.test-fixture';
 import { renderInInterface } from './test/app-interface';
+import { clarityPageHeader } from './test/clarity-page-header';
 import {
   fireEvent,
   screen,
@@ -68,6 +69,12 @@ function register() {
 /** The register once the App and its first Documents read have settled. */
 async function registerLoaded() {
   return screen.findByRole('region', { name: 'Working Documents' });
+}
+
+/** The page header, which holds the register's actions, once it has loaded. */
+async function headerLoaded() {
+  await registerLoaded();
+  return clarityPageHeader();
 }
 
 async function openDocument(title: string) {
@@ -279,7 +286,9 @@ describe('Clarity Documents register', () => {
     expect(within(list).getAllByRole('listitem')).toHaveLength(3);
 
     fireEvent.click(
-      screen.getByRole('button', { name: 'Register a Document' }),
+      within(clarityPageHeader()).getByRole('button', {
+        name: 'Register a Document',
+      }),
     );
     const form = screen.getByRole('dialog', { name: 'Register a Document' });
     changeValue(
@@ -435,7 +444,7 @@ describe('Clarity Documents register', () => {
     const { bodies } = serve();
     openDocuments();
     fireEvent.click(
-      await screen.findByRole('button', {
+      await within(await headerLoaded()).findByRole('button', {
         name: 'Register a Document',
       }),
     );
@@ -511,7 +520,7 @@ describe('Clarity Documents register', () => {
     serve({ actor });
     openDocuments();
     fireEvent.click(
-      await screen.findByRole('button', {
+      await within(await headerLoaded()).findByRole('button', {
         name: 'Register a Document',
       }),
     );
@@ -552,7 +561,7 @@ describe('Clarity Documents register', () => {
     const { api } = serve();
     openDocuments();
     fireEvent.click(
-      await screen.findByRole('button', {
+      await within(await headerLoaded()).findByRole('button', {
         name: 'Documents of a Project',
       }),
     );

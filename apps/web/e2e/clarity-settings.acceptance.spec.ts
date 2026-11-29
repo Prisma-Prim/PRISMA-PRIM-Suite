@@ -451,7 +451,9 @@ test('administers access from the Settings console and switches the interface la
   await screenshot(page, 'clarity-settings-activity');
   await log.getByRole('button', { name: 'Open Offer Version' }).click();
   await expect(page).toHaveURL(/#requests$/u);
-  await expect(screenTitle(page)).toBeVisible();
+  // This journey serves no deal, so the deal page shows no heading of its
+  // own and the frame keeps its title.
+  await expect(screenTitle(page)).toHaveText('Deals');
 
   // Language and region: French, as in the user menu.
   await openClarityEntry(page, 'Settings');

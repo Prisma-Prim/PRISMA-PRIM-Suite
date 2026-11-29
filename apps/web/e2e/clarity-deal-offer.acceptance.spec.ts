@@ -60,8 +60,9 @@ test('records a snapshot, approves an estimate, then prepares, checks, approves 
   const api = await serveDeal(page);
   await openClarity(page, '/#requests');
   await page.getByRole('button', { name: dealTitle }).click();
+  // The deal page owns its header: the deal title is the page title.
   await expect(
-    page.getByRole('heading', { level: 2, name: dealTitle }),
+    page.getByRole('heading', { level: 1, name: dealTitle }),
   ).toBeFocused();
   const thread = page.getByRole('list', { name: 'Deal stages' });
 

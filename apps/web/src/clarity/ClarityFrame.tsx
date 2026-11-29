@@ -44,6 +44,8 @@ import './components/clarity-components.css';
 
 export type ClarityFrameContext = Readonly<{
   actorName: string;
+  /** Shown beside the missing Company state, the only time the frame names it. */
+  workspaceName: string;
   companyName: string | undefined;
 }>;
 
@@ -542,7 +544,10 @@ export function ClarityFrame({
         </header>
         <main className="clarity-content" ref={mainRef}>
           {context.companyName === undefined && (
-            <p className="clarity-eyebrow">{copy.noCompany}</p>
+            <p className="clarity-eyebrow">
+              <span>{context.workspaceName}</span>
+              <span>{copy.noCompany}</span>
+            </p>
           )}
           <div className="clarity-screen-head">
             <div className="clarity-screen-title-row">

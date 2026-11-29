@@ -10,6 +10,7 @@ import {
   type ClarityImprovementApiOptions,
 } from './clarity/improvement/clarity-improvement.test-fixture';
 import { renderInInterface } from './test/app-interface';
+import { clarityPageHeader } from './test/clarity-page-header';
 import {
   fireEvent,
   screen,
@@ -120,7 +121,11 @@ describe('Clarity Improvement › Ideas', () => {
     ]);
     expect(within(list).getByText('Ideas: 3')).toBeVisible();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Propose an Idea' }));
+    fireEvent.click(
+      within(clarityPageHeader()).getByRole('button', {
+        name: 'Propose an Idea',
+      }),
+    );
     const form = await screen.findByRole('dialog', {
       name: 'Propose an Idea',
     });
@@ -377,7 +382,11 @@ describe('Clarity Improvement › Operational risks', () => {
       }),
     ).toHaveAttribute('aria-pressed', 'false');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Record a risk' }));
+    fireEvent.click(
+      within(clarityPageHeader()).getByRole('button', {
+        name: 'Record a risk',
+      }),
+    );
     const form = await screen.findByRole('dialog', { name: 'Record a risk' });
     const values = {
       'Process / activity': 'Fictional supplier audits',
@@ -436,8 +445,9 @@ describe('Clarity Improvement › Operational risks', () => {
   it('keeps the line breaks of every fact when recording and correcting a risk', async () => {
     const { bodies } = serve();
     openImprovement('#operational-risks');
+    await riskRegister();
     fireEvent.click(
-      await screen.findByRole('button', {
+      await within(clarityPageHeader()).findByRole('button', {
         name: 'Record a risk',
       }),
     );
@@ -773,6 +783,8 @@ describe('Clarity Improvement in every interface language', () => {
       await screen.findByRole('heading', { level: 1, name: title }),
     ).toBeVisible();
     expect(await screen.findByRole('region', { name: list })).toBeVisible();
-    expect(screen.getByRole('button', { name: propose })).toBeVisible();
+    expect(
+      within(clarityPageHeader()).getByRole('button', { name: propose }),
+    ).toBeVisible();
   });
 });

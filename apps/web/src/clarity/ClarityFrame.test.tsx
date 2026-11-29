@@ -77,6 +77,7 @@ function renderFrame(props: Partial<ClarityFrameProps> = {}) {
       <ClarityFrame
         context={{
           actorName: 'Ada Ionescu',
+          workspaceName: 'PRISMA Workspace',
           companyName: 'PRISMA-PRIM',
         }}
         sections={everySection}
@@ -125,16 +126,21 @@ describe('Clarity entries and tabs', () => {
     expect(
       screen.queryByText('PRISMA-PRIM', { exact: true }),
     ).not.toBeInTheDocument();
+    expect(screen.queryByText('PRISMA Workspace')).not.toBeInTheDocument();
     expect(screen.queryByText('No active Company')).not.toBeInTheDocument();
     active.unmount();
 
     renderFrame({
       context: {
         actorName: 'Ada Ionescu',
+        workspaceName: 'PRISMA Workspace',
         companyName: undefined,
       },
     });
+    expect(screen.getByText('PRISMA Workspace')).toBeVisible();
     expect(screen.getByText('No active Company')).toBeVisible();
+    // Without a Company the Today welcome card is absent, so the frame greets.
+    expect(screen.getByText('Hello, Ada Ionescu.')).toBeVisible();
     expect(
       screen.getByRole('heading', { level: 1, name: 'Today' }),
     ).toBeVisible();
@@ -276,6 +282,8 @@ describe('Clarity entries and tabs', () => {
       screen.getByRole('heading', { level: 1, name: 'Today' }),
     ).toBeInTheDocument();
     expect(screen.getByText('Overview content')).toBeVisible();
+    // The Clarity Today screen greets in its own welcome card.
+    expect(screen.queryByText('Hello, Ada Ionescu.')).not.toBeInTheDocument();
   });
 
   it('keeps hidden sections mounted and follows the mounting rules of the current shell', () => {

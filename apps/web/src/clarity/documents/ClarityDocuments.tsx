@@ -144,7 +144,10 @@ function ClarityDocumentSession(props: DocumentWorkspaceProps) {
           </ClarityButton>
         )}
         {canOrganizeByProject && state.status === 'ready' && (
-          <ClarityButton disabled={rowsBusy} onClick={() => setOrganizing(true)}>
+          <ClarityButton
+            disabled={rowsBusy}
+            onClick={() => setOrganizing(true)}
+          >
             <FolderKanban aria-hidden="true" />
             {clarity.projectsAction}
           </ClarityButton>

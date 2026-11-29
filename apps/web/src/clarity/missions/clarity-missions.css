@@ -21,7 +21,7 @@
     > .clarity-sections > .clarity-section:not([hidden]) .clarity-missions
   )
   > .clarity-screen-head
-  > .clarity-screen-description,
+  .clarity-screen-description,
 .clarity-content:has(
     > .clarity-sections
       > .clarity-section:not([hidden])

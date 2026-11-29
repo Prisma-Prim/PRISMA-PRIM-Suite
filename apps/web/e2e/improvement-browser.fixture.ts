@@ -32,7 +32,10 @@ export function improvementView(
       : workspace.locator('.ideas-register')
     : workspace.getByRole('region', { name: 'Recorded risks', exact: true });
   const panel = redesign ? workspace.getByRole('dialog') : workspace;
-  const recordButton = (redesign ? register : workspace).getByRole('button', {
+  // Clarity places a screen's primary action in the frame's page header.
+  const recordButton = (
+    redesign ? page.locator('.clarity-screen-head') : workspace
+  ).getByRole('button', {
     name: ideas
       ? redesign
         ? 'Propose an Idea'
