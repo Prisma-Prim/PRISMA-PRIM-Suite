@@ -26,6 +26,9 @@ import type { CertificationRegistry } from '../../certification/use-certificatio
 import { clarityFindingPresentation } from './ClarityFindings';
 import { ClarityClosing } from './ClarityClosing';
 import { ClarityCaseDocuments } from './ClarityCaseDocuments';
+import { ClarityApplicationStep } from './ClarityApplicationStep';
+import { ClarityTeamStep } from './ClarityTeamStep';
+import { useClarityCertificationCopy } from './clarity-certification.copy';
 import { OpenDossierAnalysis } from '../verification/ClarityAnalysisLayout';
 
 /** What a step or register renderer receives: the Case owner and its read Case. */
@@ -68,7 +71,9 @@ export const caseSteps = [
     covers: ['application'],
     recorded: (detail) => detail.application !== null,
     state: (states) => states.application,
-    render: ({ registry, busy }) => registry.intake.render(busy, 'application'),
+    render: ({ registry, view, busy }) => (
+      <ClarityApplicationStep registry={registry} view={view} busy={busy} />
+    ),
   },
   {
     id: 'review',
@@ -102,9 +107,14 @@ export const caseSteps = [
     state: (states, detail) =>
       detail.team === null ? states.team : states.teamDecision,
     render: ({ registry, view, busy }) =>
-      view.caseDetail.agreement === null && view.caseDetail.team === null
-        ? null
-        : registry.team.render(busy),
+      view.caseDetail.agreement === null &&
+      view.caseDetail.team === null ? null : (
+        <ClarityTeamStep
+          registry={registry}
+          detail={view.caseDetail}
+          busy={busy}
+        />
+      ),
   },
   {
     id: 'stage1',
@@ -112,14 +122,24 @@ export const caseSteps = [
     covers: ['stage_1_plan', 'stage_1_report'],
     recorded: (detail) => detail.stage1Report !== null,
     state: (states) => states.stage1,
-    render: ({ registry, busy, reload }) =>
-      registry.stages.renderStage(busy, 'stage_1', (stage) =>
+    render: ({ registry, view, busy, reload }) => {
+      const stage = registry.stages.renderStage(busy, 'stage_1', (stage) =>
         registry.findings.render(
           stage,
           busy,
           clarityFindingPresentation(reload),
         ),
-      ),
+      );
+      if (stage === null) return null;
+      return (
+        <>
+          {view.caseDetail.status === 'open' &&
+            view.caseDetail.stage1Plan !== null &&
+            !registry.authority.manage && <PlanRestriction />}
+          {stage}
+        </>
+      );
+    },
   },
   {
     id: 'stage2',
@@ -146,6 +166,11 @@ export const caseSteps = [
     render: ({ registry, view, busy, reload }) =>
       view.caseDetail.stage1Plan === null ? null : (
         <>
+          {view.caseDetail.nextStep === 'findings_follow_up' && (
+            <p className="certification-note">
+              {registry.copy('nextFindingsFollowUpPending')}
+            </p>
+          )}
           {registry.findings.render(
             'stage_1',
             busy,
@@ -345,4 +370,13 @@ export function landingStep(detail: CaseDetail): CaseStepId {
   if (current) return current.id;
   const recorded = caseSteps.filter((step) => step.recorded(detail)).at(-1);
   return recorded?.id ?? 'application';
+}
+
+function PlanRestriction() {
+  const copy = useClarityCertificationCopy();
+  return (
+    <p className="certification-note clarity-certification-plan-note">
+      {copy('planRestriction')}
+    </p>
+  );
 }

@@ -1,7 +1,6 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   fireEvent,
-  render,
   screen,
   waitFor,
   within,
@@ -9,6 +8,9 @@ import {
 import { selectOption } from '../test/select-option';
 import { assertMessageCoverage } from '../localization/messages';
 import type { ActorContext } from '../access-types';
+import { appInterfaces, renderInInterface } from '../test/app-interface';
+import type { InterfacePreference } from '../clarity/interface-preference';
+import { showCaseSection } from './certification-navigation.test-fixture';
 import { CertificationWorkspace } from './CertificationWorkspace';
 import { certificationMessages } from './certification.copy';
 import {
@@ -19,6 +21,8 @@ import {
   lactisFacts,
   reviewCriteria,
 } from './certification.test-fixture';
+
+let appInterface: InterfacePreference;
 
 const criteria = {
   scopeCertifiable:
@@ -44,7 +48,8 @@ function renderWorkspace(
   actor: ActorContext = certificationActor({ manager: true }),
   callbacks: { onActorRevalidated?: (actor: ActorContext) => void } = {},
 ) {
-  return render(
+  return renderInInterface(
+    appInterface,
     <CertificationWorkspace
       actor={actor}
       identity={certificationIdentity}
@@ -98,6 +103,12 @@ function answer(
 
 /** Waits for visible text in one Case section; the timeline repeats values. */
 async function expectInRegion(name: string, text: string | RegExp) {
+  if (appInterface === 'clarity') {
+    await screen.findByRole('navigation', {
+      name: 'Steps of the Certification Case',
+    });
+    showCaseSection(appInterface, name);
+  }
   await waitFor(() =>
     expect(
       within(screen.getByRole('region', { name })).getByText(text),
@@ -113,6 +124,7 @@ async function openSeededCase(reference: string) {
 }
 
 function durationRegion() {
+  showCaseSection(appInterface, 'Audit duration');
   return screen.getByRole('region', { name: 'Audit duration' });
 }
 
@@ -137,6 +149,7 @@ function definition(container: HTMLElement, term: string) {
 }
 
 function timelineTitles() {
+  showCaseSection(appInterface, 'Timeline');
   return [
     ...screen
       .getByRole('region', { name: 'Timeline' })
@@ -153,7 +166,10 @@ const AS_PROPOSED = {
   recertificationOnSite: '2',
 };
 
-describe('Certification Case workspace', () => {
+describe.each(appInterfaces)('Certification Case workspace (%s)', (mode) => {
+  beforeEach(() => {
+    appInterface = mode;
+  });
   it('keeps every Certification message localized in en, fr, ro and ru', () => {
     expect(() =>
       assertMessageCoverage('certification', certificationMessages),
@@ -193,6 +209,7 @@ describe('Certification Case workspace', () => {
         name: 'Certification Case CERT-0001/01',
       }),
     ).toBeVisible();
+    showCaseSection(appInterface, 'Application review');
     expect(
       screen.getByText(
         'The review becomes available once the application is recorded.',
@@ -209,6 +226,7 @@ describe('Certification Case workspace', () => {
     });
     expect(server.mutations()[0]?.key).toBeTruthy();
 
+    showCaseSection(appInterface, 'Application');
     const record = screen.getByRole('form', { name: 'Record the application' });
     fillApplication(record);
     fireEvent.click(
@@ -260,6 +278,7 @@ describe('Certification Case workspace', () => {
       facts: lactisFacts({ haccpStudyCount: 3 }),
     });
 
+    showCaseSection(appInterface, 'Application review');
     const review = screen.getByRole('form', { name: 'Record the review' });
     expect(within(review).queryAllByRole('radio', { checked: true })).toEqual(
       [],
@@ -294,15 +313,18 @@ describe('Certification Case workspace', () => {
     });
     // The accepted application stays correctable, with a reason, until the
     // decision: the dossier consistency check compares what changed.
+    showCaseSection(appInterface, 'Application');
     expect(
       within(screen.getByRole('region', { name: 'Application' })).getByRole(
         'button',
         { name: 'Correct the application' },
       ),
     ).toBeVisible();
+    showCaseSection(appInterface, 'Application review');
     expect(
       screen.queryByRole('form', { name: 'Record the review' }),
     ).not.toBeInTheDocument();
+    showCaseSection(appInterface, 'Timeline');
     const timeline = [
       ...screen
         .getByRole('region', { name: 'Timeline' })
@@ -332,6 +354,7 @@ describe('Certification Case workspace', () => {
     server.install();
     renderWorkspace();
     await openSeededCase('CERT-REJECT');
+    showCaseSection(appInterface, 'Application review');
     const review = screen.getByRole('form', { name: 'Record the review' });
     answer(review, 'scopeCertifiable', 'Yes');
     answer(review, 'competentTeamAvailable', 'Yes');
@@ -374,17 +397,34 @@ describe('Certification Case workspace', () => {
         },
       },
     });
-    await waitFor(() =>
+    if (appInterface === 'clarity') {
       expect(
-        screen.getAllByText('Closed — application rejected').length,
-      ).toBeGreaterThanOrEqual(2),
-    );
+        within(screen.getByRole('article')).getByText(
+          'Closed — application rejected',
+        ),
+      ).toBeVisible();
+    } else {
+      await waitFor(() =>
+        expect(
+          screen.getAllByText('Closed — application rejected').length,
+        ).toBeGreaterThanOrEqual(2),
+      );
+    }
+    showCaseSection(appInterface, 'Application');
     expect(
       screen.queryByRole('button', { name: 'Correct the application' }),
     ).not.toBeInTheDocument();
     expect(
       screen.queryByRole('form', { name: 'Record the review' }),
     ).not.toBeInTheDocument();
+    if (appInterface === 'clarity') {
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Back to Certification Cases' }),
+      );
+      expect(
+        await screen.findByText('Closed — application rejected'),
+      ).toBeVisible();
+    }
   });
 
   it('refuses an acceptance with a "no" answer before any request, like the server', async () => {
@@ -393,6 +433,7 @@ describe('Certification Case workspace', () => {
     server.install();
     renderWorkspace();
     await openSeededCase('CERT-GUARD');
+    showCaseSection(appInterface, 'Application review');
     const review = screen.getByRole('form', { name: 'Record the review' });
     answer(review, 'scopeCertifiable', 'Yes');
     answer(review, 'competentTeamAvailable', 'No');
@@ -505,6 +546,7 @@ describe('Certification Case workspace', () => {
     server.install();
     renderWorkspace();
     await openSeededCase('CERT-STALE');
+    showCaseSection(appInterface, 'Application');
     fireEvent.click(
       screen.getByRole('button', { name: 'Correct the application' }),
     );
@@ -629,6 +671,7 @@ describe('Certification Case workspace', () => {
     server.install();
     renderWorkspace();
     await openSeededCase('CERT-LONG-TIMELINE');
+    showCaseSection(appInterface, 'Application');
     const reads = server.requests
       .filter(
         (request) =>
@@ -712,6 +755,7 @@ describe('Certification Case workspace', () => {
     server.install();
     renderWorkspace();
     await openSeededCase('CERT-SAME');
+    showCaseSection(appInterface, 'Application');
     fireEvent.click(
       screen.getByRole('button', { name: 'Correct the application' }),
     );
@@ -748,6 +792,10 @@ describe('Certification Case workspace', () => {
     server.seed({ orderReference: 'CERT-READ', application: true });
     server.install();
     renderWorkspace(certificationActor({ manager: false }));
+    await screen.findByRole('button', { name: 'CERT-READ' });
+    expect(
+      screen.queryByRole('button', { name: 'Open a Certification Case' }),
+    ).not.toBeInTheDocument();
     await openSeededCase('CERT-READ');
     await expectInRegion(
       'Application',
@@ -762,8 +810,11 @@ describe('Certification Case workspace', () => {
       'Open a Certification Case',
       'Correct the application',
       'Record the review',
-    ])
+    ]) {
+      if (name === 'Record the review')
+        showCaseSection(appInterface, 'Application review');
       expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+    }
     expect(screen.queryByRole('form')).not.toBeInTheDocument();
     expect(
       server.requests.some((request) =>
