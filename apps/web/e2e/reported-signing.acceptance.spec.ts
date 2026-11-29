@@ -30,7 +30,9 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
     const narrow = info.project.name.endsWith('narrow');
     const ready = await prepareReceivedContractCase(
       page,
-      'reported-' + (narrow ? 'narrow' : 'desktop'),
+      'reported-' +
+        (narrow ? 'narrow' : 'desktop') +
+        (mode === 'clarity' ? '-clarity' : ''),
     );
     for (const bundle of [
       'company-received-contract-access',

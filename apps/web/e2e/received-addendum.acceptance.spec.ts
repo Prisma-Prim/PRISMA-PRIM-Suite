@@ -169,7 +169,7 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
     await expect(documents.getByLabel('Title', { exact: true })).toBeDisabled();
     await expect(documents.getByLabel('Document family')).toBeDisabled();
     const protectedUrl = page.url();
-    if (narrow)
+    if (mode === 'current' && narrow)
       await page
         .getByRole('button', {
           name: resolveMessage(prismeMessages, 'en', 'openNavigation'),
@@ -188,7 +188,7 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
         exact: true,
       }),
     ).toBeDisabled();
-    if (narrow)
+    if (mode === 'current' && narrow)
       await page
         .getByRole('button', {
           name: resolveMessage(prismeMessages, 'en', 'closeNavigation'),

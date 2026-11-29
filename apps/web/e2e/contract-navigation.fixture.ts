@@ -74,6 +74,17 @@ export async function selectContractCompany(
 ) {
   const menu = mode === 'current' && isPhoneLayout(page);
   if (menu) await page.getByRole('button', { name: 'Open navigation' }).click();
+  // A scrolled Clarity page lets its heading overlap the top bar.
+  if (mode === 'clarity')
+    await page.evaluate(() => {
+      for (
+        let node: Element | null = document.querySelector('main');
+        node;
+        node = node.parentElement
+      )
+        node.scrollTop = 0;
+      window.scrollTo(0, 0);
+    });
   await selectOption(page.getByLabel('Active Company', { exact: true }), {
     label,
   });
@@ -98,7 +109,9 @@ export async function grantClarityContractBundles(
     await rights.click();
     await expect(rights).toBeChecked();
     await expect(
-      member.getByRole('listitem').filter({ has: rights }),
+      member
+        .getByRole('listitem')
+        .filter({ has: page.getByRole('switch', { name, exact: true }) }),
     ).toContainText(`Granted — captured version ${version}`);
   }
 }
