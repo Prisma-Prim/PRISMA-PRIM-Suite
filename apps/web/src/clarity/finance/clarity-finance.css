@@ -448,6 +448,11 @@
   gap: 14px;
 }
 
+.clarity-frame .clarity-finance .clarity-card-actions .clarity-button {
+  max-width: 100%;
+  white-space: normal;
+}
+
 .clarity-frame
   .clarity-finance-proof
   .payment-evidence-registration

@@ -69,6 +69,12 @@ for (const [mode, legalName] of [
     await finance.start(
       mode === 'clarity' ? '/#payment-proofs' : '/#documents',
     );
+    // Wide fallback fonts make the result the same on every machine: the CI
+    // runner and a developer PC otherwise measure Cyrillic text differently.
+    await page.addStyleTag({
+      content:
+        ".clarity-frame, .clarity-frame * { font-family: Verdana, 'DejaVu Sans', sans-serif !important; }",
+    });
     await page
       .getByRole('button', {
         name:
