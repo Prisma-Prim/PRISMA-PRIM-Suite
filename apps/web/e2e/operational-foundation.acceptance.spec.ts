@@ -128,10 +128,7 @@ for (const appInterface of todayInterfaces) {
       await expect(
         projects.getByRole('heading', { name: projectTitle, exact: true }),
       ).toHaveCount(0);
-      if (clarity)
-        await projects
-          .getByRole('button', { name: 'Preparatory Project', exact: true })
-          .click();
+      if (clarity) await openClarityPreparatoryProject(projects);
       await projects.getByLabel('Project title').fill(projectTitle);
       await selectOption(projects.getByLabel('Client', { exact: true }), {
         label: clientName,
@@ -571,9 +568,7 @@ for (const appInterface of todayInterfaces) {
         await projects
           .getByRole('button', { name: 'Back to Projects', exact: true })
           .click();
-        await projects
-          .getByRole('button', { name: 'Preparatory Project', exact: true })
-          .click();
+        await openClarityPreparatoryProject(projects);
       }
       await projects.getByLabel('Project title').fill(otherProjectTitle);
       await selectOption(projects.getByLabel('Client', { exact: true }), {
@@ -1200,6 +1195,16 @@ function requiredEnvironment(name: string): string {
 
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
+}
+
+async function openClarityPreparatoryProject(projects: Locator) {
+  await projects
+    .getByRole('button', { name: 'New Project', exact: true })
+    .click();
+  await projects
+    .getByRole('dialog', { name: 'New Project', exact: true })
+    .getByRole('button', { name: 'Preparatory Project', exact: true })
+    .click();
 }
 
 async function closeClarityPanel(panel: Locator) {
