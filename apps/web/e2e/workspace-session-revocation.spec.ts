@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { actorContextFixture } from './actor-context.fixture';
 
 // The same journey in both interfaces until the switch-over (#1548).
-for (const appInterface of ['current', 'clarte'] as const)
+for (const appInterface of ['current', 'clarity'] as const)
   test(`an administrator sees a provider failure and safely retries session revocation in the ${appInterface} interface`, async ({
     page,
   }, testInfo) => {
@@ -54,7 +54,7 @@ for (const appInterface of ['current', 'clarte'] as const)
       },
     );
     await page.goto(
-      appInterface === 'clarte' ? '/?interface=clarte#access' : '/#access',
+      appInterface === 'clarity' ? '/?interface=clarity#access' : '/#access',
     );
     await page
       .getByRole('button', { name: 'Check session revocations' })

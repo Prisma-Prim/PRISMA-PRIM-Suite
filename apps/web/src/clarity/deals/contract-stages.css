@@ -1,0 +1,96 @@
+.clarity-contract-stage {
+  container-type: inline-size;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.clarity-contract-stage > .clarity-card {
+  min-width: 0;
+}
+
+.clarity-contract-stage .contract-panel {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.clarity-contract-stage .contract-banner {
+  padding: 10px 14px;
+  border: 0;
+  border-radius: var(--clarity-radius-sm);
+  background: var(--clarity-surface-sunken);
+  color: var(--clarity-ink-soft);
+}
+
+.clarity-contract-stage .clarity-contract-stage-content:not([hidden]) {
+  display: contents;
+}
+
+.clarity-contract-stage .clarity-contract-review {
+  display: grid;
+  gap: 14px;
+  align-items: start;
+  margin-block: 12px 16px;
+}
+
+.clarity-contract-stage .clarity-contract-review > *,
+.clarity-contract-stage .clarity-contract-review fieldset {
+  min-width: 0;
+}
+
+.clarity-contract-stage .clarity-contract-review-actions {
+  display: grid;
+  gap: 12px;
+}
+
+.clarity-contract-stage .clarity-contract-review-actions > fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.clarity-contract-stage .clarity-contract-review-actions section {
+  margin: 0;
+  padding: 14px;
+  border: 1px solid var(--clarity-line);
+  border-radius: var(--clarity-radius-md);
+  background: var(--clarity-surface);
+}
+
+.clarity-contract-stage .contract-representation {
+  margin: 0;
+}
+
+.clarity-contract-stage .contract-representation iframe {
+  height: clamp(20rem, 48vh, 36rem);
+  margin-top: 8px;
+  border-color: var(--clarity-line);
+  border-radius: var(--clarity-radius-md);
+  background: var(--clarity-surface);
+  box-shadow: var(--clarity-shadow);
+}
+
+.clarity-contract-stage .contract-panel :is(h5, h6) {
+  margin-block: 12px 6px;
+  color: var(--clarity-ink);
+}
+
+.clarity-contract-stage .contract-panel button {
+  margin: 0 6px 6px 0;
+}
+
+@container (min-width: 530px) {
+  .clarity-contract-stage .clarity-contract-review {
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  }
+
+  .clarity-contract-stage .clarity-contract-review > :first-child {
+    position: sticky;
+    top: 80px;
+  }
+}
+
+@container (max-width: 529px) {
+  .clarity-contract-stage .contract-panel button {
+    min-height: 44px;
+  }
+}

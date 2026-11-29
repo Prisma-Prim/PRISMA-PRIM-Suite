@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { useInterfacePreference } from '../clarte/InterfacePreferenceProvider';
-import { ClarteChatGptCallback } from '../clarte/entry/ClarteChatGptCallback';
+import { useInterfacePreference } from '../clarity/InterfacePreferenceProvider';
+import { ClarityChatGptCallback } from '../clarity/entry/ClarityChatGptCallback';
 import { useHarnessCopy } from './harness-copy';
 
 /** How handing the authorization code to the opening window stands. */
@@ -11,8 +11,8 @@ export function ChatGptCallback() {
   const c = useHarnessCopy();
   const { preference } = useInterfacePreference();
   const delivery = useChatGptCallbackDelivery();
-  if (preference === 'clarte')
-    return <ClarteChatGptCallback delivery={delivery} />;
+  if (preference === 'clarity')
+    return <ClarityChatGptCallback delivery={delivery} />;
   return (
     <main>
       <p role="status">

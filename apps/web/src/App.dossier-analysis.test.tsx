@@ -328,7 +328,7 @@ describe.each(appInterfaces)(
       fireEvent.click(
         await analysis.findByRole('button', { name: 'Open run' }),
       );
-      if (appInterface === 'clarte') {
+      if (appInterface === 'clarity') {
         fireEvent.click(
           await analysis.findByRole('button', { name: 'Verify proposals' }),
         );
@@ -392,7 +392,7 @@ describe.each(appInterfaces)(
       if (!upload) throw new Error('Missing proposal upload form.');
       fireEvent.click(within(upload).getByRole('button', { name: 'Submit' }));
       async function review(decision: 'Confirm' | 'Reject' | 'Correct') {
-        if (appInterface === 'clarte') {
+        if (appInterface === 'clarity') {
           const verify = analysis.queryByRole('button', {
             name: 'Verify proposals',
           });
@@ -437,7 +437,7 @@ describe.each(appInterfaces)(
           },
         ]),
       );
-      if (appInterface === 'clarte') {
+      if (appInterface === 'clarity') {
         // Confirm approves the original proposal, so both values stay visible.
         const original = await analysis.findByText(
           'Value originally proposed (Confirm approves this one)',
@@ -481,7 +481,7 @@ describe.each(appInterfaces)(
       fireEvent.click(
         review.getByRole('button', { name: 'Import proposals for review' }),
       );
-      if (appInterface === 'clarte') {
+      if (appInterface === 'clarity') {
         fireEvent.click(
           await analysis.findByRole('button', { name: 'Verify proposals' }),
         );
@@ -566,7 +566,7 @@ it('only groups verbatim proposals after opening every eligible citation', async
       },
     ],
   });
-  const analysis = await openAnalysis('clarte');
+  const analysis = await openAnalysis('clarity');
   fireEvent.click(await analysis.findByRole('button', { name: 'Open run' }));
   fireEvent.click(
     await analysis.findByRole('button', { name: 'Verify proposals' }),
@@ -619,7 +619,7 @@ it('holds app and Project navigation until a source removal is acknowledged', as
         ? deleteSource()
         : undefined,
   });
-  const analysis = await openAnalysis('clarte');
+  const analysis = await openAnalysis('clarity');
   fireEvent.click(await analysis.findByRole('button', { name: 'Remove' }));
   await waitFor(() => expect(deleteSource).toHaveBeenCalledOnce());
   expect(

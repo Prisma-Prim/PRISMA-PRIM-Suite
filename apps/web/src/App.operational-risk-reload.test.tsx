@@ -78,7 +78,7 @@ afterEach(() => {
 });
 
 // The reload races run in both interfaces until the switch-over (#1548). In
-// Clarté the register's Reload and rows sit behind the Risk's side panel:
+// Clarity the register's Reload and rows sit behind the Risk's side panel:
 // the steps drive the shared Risk owner the way a concurrent read would.
 describe.each(appInterfaces)(
   'App Risk reload selection lifetime in the %s interface',
