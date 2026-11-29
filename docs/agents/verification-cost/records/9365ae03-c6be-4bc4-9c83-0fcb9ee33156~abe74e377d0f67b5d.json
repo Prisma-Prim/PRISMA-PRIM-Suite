@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "runId": "9365ae03-c6be-4bc4-9c83-0fcb9ee33156:abe74e377d0f67b5d",
+  "date": "2026-11-29",
+  "runType": "pull-request-proof",
+  "issue": 1638,
+  "pullRequest": 1640,
+  "harness": "claude-code-local",
+  "figuresSource": "claude-code-transcript",
+  "time": {
+    "start": "2026-11-29T10:43:40.295Z",
+    "end": "2026-11-29T10:49:12.118Z",
+    "durationSeconds": 332
+  },
+  "tokens": {
+    "input": 28,
+    "output": 4939,
+    "cacheCreation": 58571,
+    "cacheRead": 1153638
+  },
+  "models": [
+    {
+      "model": "claude-sonnet-5-5",
+      "tokens": {
+        "input": 28,
+        "output": 4939,
+        "cacheCreation": 58571,
+        "cacheRead": 1153638
+      },
+      "estimatedPriceUsd": 0.311237
+    }
+  ],
+  "price": {
+    "estimatedUsd": 0.311237,
+    "priceTable": "2026-11-11"
+  },
+  "outcome": {
+    "result": "pass",
+    "findings": {
+      "P0": 0,
+      "P1": 0,
+      "P2": 0,
+      "P3": 0
+    },
+    "notes": "Review and delivery of a Codex-written test-only fix; real-backend journey proof runs in CI."
+  }
+}
