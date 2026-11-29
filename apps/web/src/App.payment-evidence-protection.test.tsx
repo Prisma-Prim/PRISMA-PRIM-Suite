@@ -5,7 +5,7 @@ import {
   deterministicBrowserIdentity,
   type BrowserIdentity,
 } from './access-composition';
-import { ClarteLocaleSelect } from './clarte/entry/ClarteLocaleSelect';
+import { ClarityLocaleSelect } from './clarity/entry/ClarityLocaleSelect';
 import {
   paymentEvidenceActor,
   paymentEvidenceDocument,
@@ -240,20 +240,20 @@ function installHttp(owner: Owner, holdVersions = false) {
 function app(identity: BrowserIdentity) {
   return (
     <>
-      <ClarteLocaleSelect />
+      <ClarityLocaleSelect />
       <App identity={identity} />
     </>
   );
 }
 /** Where each interface keeps payment evidence: Documents, or Finance › Payment proofs. */
 const evidenceHash = {
-  clarte: '#payment-proofs',
+  clarity: '#payment-proofs',
 } as const satisfies Record<AppInterface, string>;
 async function sourceReady() {
   await screen.findByRole('region', { name: 'Preserved payment proofs' });
 }
 async function openSource(appInterface: AppInterface) {
-  if (appInterface === 'clarte') {
+  if (appInterface === 'clarity') {
     await sourceReady();
     return;
   }
@@ -262,10 +262,10 @@ async function openSource(appInterface: AppInterface) {
   );
   await screen.findByRole('button', { name: 'Other Documents' });
 }
-/** The current interface opens on registration; Clarté opens it from the register action. */
+/** The current interface opens on registration; Clarity opens it from the register action. */
 async function openRegistration(appInterface: AppInterface) {
   await openSource(appInterface);
-  if (appInterface === 'clarte')
+  if (appInterface === 'clarity')
     fireEvent.click(
       await screen.findByRole('button', { name: 'Register payment evidence' }),
     );
@@ -278,7 +278,7 @@ async function openEvidence() {
   );
 }
 /**
- * Where the evidence owner renders: the page, or Clarté's side panel. Clarté
+ * Where the evidence owner renders: the page, or Clarity's side panel. Clarity
  * keeps the unmigrated Documents section mounted while hidden, with its own
  * fields of the same names.
  */

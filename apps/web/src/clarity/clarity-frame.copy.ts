@@ -3,7 +3,7 @@ import {
   formatMessage,
   useMessages,
 } from '../localization/messages';
-import type { ClarteEntryId } from './clarte-entries';
+import type { ClarityEntryId } from './clarity-entries';
 
 const keys = [
   'primaryNavigation',
@@ -35,7 +35,7 @@ const keys = [
   'greeting',
 ] as const;
 
-export const clarteFrameMessages = defineMessages(keys, {
+export const clarityFrameMessages = defineMessages(keys, {
   ro: {
     primaryNavigation: 'Navigare principală',
     phoneNavigation: 'Navigare rapidă',
@@ -164,17 +164,17 @@ const entryKeys = {
   finance: 'entryFinance',
   improvement: 'entryImprovement',
   settings: 'entrySettings',
-} as const satisfies Record<ClarteEntryId, (typeof keys)[number]>;
+} as const satisfies Record<ClarityEntryId, (typeof keys)[number]>;
 
-export function useClarteFrameCopy() {
-  const message = useMessages(clarteFrameMessages);
+export function useClarityFrameCopy() {
+  const message = useMessages(clarityFrameMessages);
   return {
     primaryNavigation: message('primaryNavigation'),
     phoneNavigation: message('phoneNavigation'),
     skipToContent: message('skipToContent'),
     brandHome: message('brandHome'),
     brandTagline: message('brandTagline'),
-    entry: (id: ClarteEntryId) => message(entryKeys[id]),
+    entry: (id: ClarityEntryId) => message(entryKeys[id]),
     tabsLabel: (entry: string) =>
       formatMessage(message('tabsLabel'), { entry }),
     jumpOpen: message('jumpOpen'),

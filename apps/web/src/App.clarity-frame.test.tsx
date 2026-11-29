@@ -165,7 +165,7 @@ function companyActor(companyId: string | null) {
   return directorIn(companyId === bic.id ? bic : prismaPrim);
 }
 
-async function clarteShown() {
+async function clarityShown() {
   return screen.findByRole('button', { name: 'Go to a screen' });
 }
 
@@ -222,7 +222,7 @@ afterEach(() => {
 });
 
 describe('one interface', () => {
-  it('shows Clarté to an admitted user without any opt-in', async () => {
+  it('shows Clarity to an admitted user without any opt-in', async () => {
     installServer({ actorFor: companyActor });
     localStorage.setItem(interfaceLocaleStorageKey, 'en');
     window.history.replaceState(
@@ -237,7 +237,7 @@ describe('one interface', () => {
       />,
     );
 
-    await clarteShown();
+    await clarityShown();
     expect(window.location.search).toBe('?source=kept');
     expect(window.location.hash).toBe('#clients');
     expect(window.history.state).toEqual({ recovery: 'kept' });
@@ -265,9 +265,9 @@ describe('one interface', () => {
         identity={deterministicBrowserIdentity()}
       />,
     );
-    await clarteShown();
+    await clarityShown();
     openEntry('Documents');
-    expect(await clarteShown()).toBeInTheDocument();
+    expect(await clarityShown()).toBeInTheDocument();
   });
 
   it.each([
@@ -277,11 +277,11 @@ describe('one interface', () => {
       null,
     ],
     [
-      'a leftover Clarté opt-in parameter',
-      '/?interface=clarte&source=kept#clients',
+      'a leftover Clarity opt-in parameter',
+      '/?interface=clarity&source=kept#clients',
       null,
     ],
-    ['a stored interface choice', '/?source=kept#clients', 'clarte'],
+    ['a stored interface choice', '/?source=kept#clients', 'clarity'],
   ])('ignores %s without error', async (_case, url, stored) => {
     installServer({ actorFor: companyActor });
     localStorage.setItem(interfaceLocaleStorageKey, 'en');
@@ -294,7 +294,7 @@ describe('one interface', () => {
       />,
     );
 
-    await clarteShown();
+    await clarityShown();
     expect(
       screen.getByRole('heading', { level: 1, name: 'Clients' }),
     ).toBeInTheDocument();
@@ -304,7 +304,7 @@ describe('one interface', () => {
     expect(localStorage.getItem('prisma-prim.interface')).toBe(stored);
   });
 
-  it('shows Clarté when browser storage is unavailable', async () => {
+  it('shows Clarity when browser storage is unavailable', async () => {
     installServer({ actorFor: companyActor });
     const identity = deterministicBrowserIdentity();
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
@@ -320,19 +320,19 @@ describe('one interface', () => {
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Astăzi' }),
     ).toBeInTheDocument();
-    expect(document.querySelector('.clarte-frame')).not.toBeNull();
+    expect(document.querySelector('.clarity-frame')).not.toBeNull();
   });
 });
 
-describe('Clarté entries for actors with different grants', () => {
+describe('Clarity entries for actors with different grants', () => {
   it('offers a Workspace administrator only the entries, tabs and jump destinations granted', async () => {
     installServer({ actorFor: () => administratorIn(prismaPrim) });
     window.history.replaceState(null, '', '/#clients');
     renderInInterface(
-      'clarte',
+      'clarity',
       <App identity={deterministicBrowserIdentity()} />,
     );
-    await clarteShown();
+    await clarityShown();
 
     expect(names(primaryNavigation(), 'link')).toEqual([
       'Today',
@@ -409,10 +409,10 @@ describe('Clarté entries for actors with different grants', () => {
     installServer({ actorFor: companyActor });
     window.history.replaceState(null, '', '/#clients');
     renderInInterface(
-      'clarte',
+      'clarity',
       <App identity={deterministicBrowserIdentity()} />,
     );
-    await clarteShown();
+    await clarityShown();
     expect(await screen.findByText(recordName)).toBeVisible();
 
     expect(names(primaryNavigation(), 'link')).toEqual([
@@ -463,21 +463,21 @@ describe('Clarté entries for actors with different grants', () => {
   });
 });
 
-describe('Clarté top bar', () => {
+describe('Clarity top bar', () => {
   it('shows the five latest Activity Log changes from the bell and opens the full log', async () => {
     installServer({
       actorFor: companyActor,
       activity: () => Response.json({ events: datedEvents }),
     });
     renderInInterface(
-      'clarte',
+      'clarity',
       <App identity={deterministicBrowserIdentity()} />,
     );
-    await clarteShown();
+    await clarityShown();
 
     fireEvent.click(screen.getByRole('button', { name: 'Recent changes' }));
     const panel = await waitFor(() => {
-      const element = document.getElementById('clarte-recent-changes');
+      const element = document.getElementById('clarity-recent-changes');
       if (!element) throw new Error('Expected the recent changes panel.');
       return element;
     });
@@ -494,7 +494,7 @@ describe('Clarté top bar', () => {
       within(recent).getByRole('button', { name: 'Open full Activity Log' }),
     );
     expect(window.location.hash).toBe('#activity');
-    expect(document.getElementById('clarte-recent-changes')).toBeNull();
+    expect(document.getElementById('clarity-recent-changes')).toBeNull();
     expect(
       within(primaryNavigation()).getByRole('link', { name: 'Settings' }),
     ).toHaveAttribute('aria-current', 'page');
@@ -516,14 +516,14 @@ describe('Clarté top bar', () => {
     async (_state, activity, message) => {
       installServer({ actorFor: companyActor, activity });
       renderInInterface(
-        'clarte',
+        'clarity',
         <App identity={deterministicBrowserIdentity()} />,
       );
-      await clarteShown();
+      await clarityShown();
 
       fireEvent.click(screen.getByRole('button', { name: 'Recent changes' }));
 
-      const panel = document.getElementById('clarte-recent-changes');
+      const panel = document.getElementById('clarity-recent-changes');
       if (!panel) throw new Error('Expected the recent changes panel.');
       expect(await within(panel).findByText(message)).toBeInTheDocument();
     },
@@ -559,8 +559,8 @@ describe('Clarté top bar', () => {
       ...deterministicBrowserIdentity(),
       signOut,
     };
-    renderInInterface('clarte', <App identity={identity} />);
-    await clarteShown();
+    renderInInterface('clarity', <App identity={identity} />);
+    await clarityShown();
 
     fireEvent.click(screen.getByRole('button', { name: 'User menu' }));
     const menu = screen.getByRole('group', { name: 'User menu' });
@@ -618,10 +618,10 @@ describe('Clarté top bar', () => {
     installServer({ actorFor: companyActor });
     window.history.replaceState(null, '', '/#clients');
     renderInInterface(
-      'clarte',
+      'clarity',
       <App identity={deterministicBrowserIdentity()} />,
     );
-    await clarteShown();
+    await clarityShown();
     fireEvent.click(await screen.findByRole('button', { name: 'New Client' }));
     changeValue(screen.getByLabelText('Client display name'), 'Draft Client');
 
@@ -631,7 +631,7 @@ describe('Clarté top bar', () => {
     );
 
     await waitFor(() =>
-      expect(document.querySelector('.clarte-eyebrow')).toHaveTextContent(
+      expect(document.querySelector('.clarity-eyebrow')).toHaveTextContent(
         'BIC',
       ),
     );
@@ -643,12 +643,12 @@ describe('Clarté top bar', () => {
   it('shows the no-active-Company state', async () => {
     installServer({ actorFor: () => directorIn(undefined) });
     renderInInterface(
-      'clarte',
+      'clarity',
       <App identity={deterministicBrowserIdentity()} />,
     );
-    await clarteShown();
+    await clarityShown();
 
-    expect(document.querySelector('.clarte-eyebrow')).toHaveTextContent(
+    expect(document.querySelector('.clarity-eyebrow')).toHaveTextContent(
       'No active Company',
     );
     expect(
@@ -657,7 +657,7 @@ describe('Clarté top bar', () => {
   });
 });
 
-describe('Clarté navigation during a protected source write', () => {
+describe('Clarity navigation during a protected source write', () => {
   function installPaymentEvidence() {
     const recorder = paymentEvidenceActor();
     const writes: string[] = [];
@@ -708,10 +708,10 @@ describe('Clarté navigation during a protected source write', () => {
     const api = installPaymentEvidence();
     window.history.replaceState(null, '', '/#documents');
     renderInInterface(
-      'clarte',
+      'clarity',
       <App identity={deterministicBrowserIdentity()} />,
     );
-    await clarteShown();
+    await clarityShown();
     fireEvent.click(
       await screen.findByRole('button', { name: 'Payment evidence' }),
     );
@@ -766,7 +766,7 @@ describe('Clarté navigation during a protected source write', () => {
     expect(
       screen.getByRole('combobox', { name: 'Active Company' }),
     ).toBeDisabled();
-    expect(await clarteShown()).toBeInTheDocument();
+    expect(await clarityShown()).toBeInTheDocument();
     expect(title.isConnected).toBe(true);
     expect(api.writes).toHaveLength(1);
   });

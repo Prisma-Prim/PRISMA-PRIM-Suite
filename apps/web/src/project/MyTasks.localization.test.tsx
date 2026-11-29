@@ -10,7 +10,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { deterministicBrowserIdentity } from '../access-composition';
 import type { ActorContext } from '../access-types';
 import { InterfaceLocaleProvider } from '../localization/interface-locale';
-import { ClarteLocaleSelect } from '../clarte/entry/ClarteLocaleSelect';
+import { ClarityLocaleSelect } from '../clarity/entry/ClarityLocaleSelect';
 import { MyTasks } from './MyTasks';
 import { deferred } from '../production-shell/production-shell-context.test-fixtures';
 import type { AssignedTask } from './task-response';
@@ -78,7 +78,7 @@ const task: AssignedTask = {
 function renderTasks(onOpenTask = vi.fn()) {
   render(
     <InterfaceLocaleProvider>
-      <ClarteLocaleSelect />
+      <ClarityLocaleSelect />
       <MyTasks
         actor={actor}
         identity={deterministicBrowserIdentity()}
@@ -412,7 +412,7 @@ it('does not revive old rows after access loss and subsequent locale changes', a
   const identity = deterministicBrowserIdentity();
   const compose = (current: ActorContext) => (
     <InterfaceLocaleProvider>
-      <ClarteLocaleSelect />
+      <ClarityLocaleSelect />
       <MyTasks actor={current} identity={identity} onOpenTask={vi.fn()} />
     </InterfaceLocaleProvider>
   );

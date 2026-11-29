@@ -14,7 +14,7 @@ import {
 import type { ApplicationSection } from '../production-shell/application-section';
 import { settingsTabs } from './settings/settings-tabs';
 
-export type ClarteEntryId =
+export type ClarityEntryId =
   | 'today'
   | 'deals'
   | 'clients'
@@ -27,38 +27,38 @@ export type ClarteEntryId =
 
 /**
  * Destinations that are not App sections, composed by App and passed to the
- * frame as `clarteScreens`: the Settings console's home and Language and region.
+ * frame as `clarityScreens`: the Settings console's home and Language and region.
  */
-export type ClarteOnlyDestinationId = 'settings' | 'language';
+export type ClarityOnlyDestinationId = 'settings' | 'language';
 
-/** Every destination the frame shows: Today's overview, App's sections and Clarté-only screens. */
-export type ClarteDestinationId =
-  'overview' | ApplicationSection['id'] | ClarteOnlyDestinationId;
+/** Every destination the frame shows: Today's overview, App's sections and Clarity-only screens. */
+export type ClarityDestinationId =
+  'overview' | ApplicationSection['id'] | ClarityOnlyDestinationId;
 
 /** What App composed for one destination, as its tab renderer receives it. */
-export type ClarteScreen = Omit<ApplicationSection, 'id'> & {
-  id: ClarteDestinationId;
+export type ClarityScreen = Omit<ApplicationSection, 'id'> & {
+  id: ClarityDestinationId;
 };
 
 /** A destination that is not an App section, such as the Settings console's home. */
-export type ClarteOnlyScreen = Readonly<{
-  id: ClarteOnlyDestinationId;
+export type ClarityOnlyScreen = Readonly<{
+  id: ClarityOnlyDestinationId;
   label: string;
   description: string;
   content: ReactNode;
 }>;
 
 /** One offered view of an entry, as a screen that draws its own views receives it. */
-export type ClarteView = Readonly<{
-  id: ClarteDestinationId;
+export type ClarityView = Readonly<{
+  id: ClarityDestinationId;
   label: string;
   description: string;
   href: string;
 }>;
 
 /** The offered views of the entry a screen belongs to. */
-export type ClarteEntryViews = Readonly<{
-  views: readonly ClarteView[];
+export type ClarityEntryViews = Readonly<{
+  views: readonly ClarityView[];
   /** Follows a view link through the frame: history, focus and the protected-write hold. */
   onNavigate: MouseEventHandler<HTMLAnchorElement>;
 }>;
@@ -68,21 +68,22 @@ export type ClarteEntryViews = Readonly<{
  * mounting, hidden sections, focus and the protected-write hold. An entry
  * whose screens draw their own views receives them as `entry`.
  */
-export type ClarteTabRenderer = (
-  screen: ClarteScreen,
-  entry: ClarteEntryViews,
+export type ClarityTabRenderer = (
+  screen: ClarityScreen,
+  entry: ClarityEntryViews,
 ) => ReactNode;
 
 /** A tab shows the screen App composed for its destination. */
-export const renderClarteScreen: ClarteTabRenderer = (screen) => screen.content;
+export const renderClarityScreen: ClarityTabRenderer = (screen) =>
+  screen.content;
 
-export type ClarteTab = Readonly<{
-  destination: ClarteDestinationId;
-  render: ClarteTabRenderer;
+export type ClarityTab = Readonly<{
+  destination: ClarityDestinationId;
+  render: ClarityTabRenderer;
 }>;
 
-export type ClarteEntry = Readonly<{
-  id: ClarteEntryId;
+export type ClarityEntry = Readonly<{
+  id: ClarityEntryId;
   /** Primary entries come first; secondary ones are set apart below them. */
   group: 'primary' | 'secondary';
   icon: LucideIcon;
@@ -93,50 +94,50 @@ export type ClarteEntry = Readonly<{
    */
   viewNavigation?: 'frame' | 'screen';
   /** In display order; the first authorized tab is the entry's landing view. */
-  tabs: readonly ClarteTab[];
+  tabs: readonly ClarityTab[];
 }>;
 
 /**
- * The one table from App's authorized composition to the Clarté menu: an
+ * The one table from App's authorized composition to the Clarity menu: an
  * entry appears only when App offers at least one of its destinations, and
  * each offered destination is one tab. A slice replaces only its own tab's
  * `render` here; see README.md.
  */
-export const clarteEntries = [
+export const clarityEntries = [
   {
     id: 'today',
     group: 'primary',
     icon: Sun,
-    tabs: [{ destination: 'overview', render: renderClarteScreen }],
+    tabs: [{ destination: 'overview', render: renderClarityScreen }],
   },
   {
     id: 'deals',
     group: 'primary',
     icon: Briefcase,
-    tabs: [{ destination: 'requests', render: renderClarteScreen }],
+    tabs: [{ destination: 'requests', render: renderClarityScreen }],
   },
   {
     id: 'clients',
     group: 'primary',
     icon: Building2,
-    tabs: [{ destination: 'clients', render: renderClarteScreen }],
+    tabs: [{ destination: 'clients', render: renderClarityScreen }],
   },
   {
     id: 'missions',
     group: 'primary',
     icon: ShieldCheck,
-    tabs: [{ destination: 'projects', render: renderClarteScreen }],
+    tabs: [{ destination: 'projects', render: renderClarityScreen }],
   },
   {
     id: 'tasks',
     group: 'primary',
     icon: ListChecks,
     tabs: [
-      { destination: 'my-tasks', render: renderClarteScreen },
-      { destination: 'unassigned-tasks', render: renderClarteScreen },
-      { destination: 'blocked-tasks', render: renderClarteScreen },
-      { destination: 'team-tasks', render: renderClarteScreen },
-      { destination: 'internal-tasks', render: renderClarteScreen },
+      { destination: 'my-tasks', render: renderClarityScreen },
+      { destination: 'unassigned-tasks', render: renderClarityScreen },
+      { destination: 'blocked-tasks', render: renderClarityScreen },
+      { destination: 'team-tasks', render: renderClarityScreen },
+      { destination: 'internal-tasks', render: renderClarityScreen },
     ],
   },
   {
@@ -144,8 +145,8 @@ export const clarteEntries = [
     group: 'primary',
     icon: Files,
     tabs: [
-      { destination: 'documents', render: renderClarteScreen },
-      { destination: 'knowledge-evidence', render: renderClarteScreen },
+      { destination: 'documents', render: renderClarityScreen },
+      { destination: 'knowledge-evidence', render: renderClarityScreen },
     ],
   },
   {
@@ -153,9 +154,9 @@ export const clarteEntries = [
     group: 'primary',
     icon: Wallet,
     tabs: [
-      { destination: 'invoice-records', render: renderClarteScreen },
-      { destination: 'payments', render: renderClarteScreen },
-      { destination: 'payment-proofs', render: renderClarteScreen },
+      { destination: 'invoice-records', render: renderClarityScreen },
+      { destination: 'payments', render: renderClarityScreen },
+      { destination: 'payment-proofs', render: renderClarityScreen },
     ],
   },
   {
@@ -163,8 +164,8 @@ export const clarteEntries = [
     group: 'secondary',
     icon: Lightbulb,
     tabs: [
-      { destination: 'ideas', render: renderClarteScreen },
-      { destination: 'operational-risks', render: renderClarteScreen },
+      { destination: 'ideas', render: renderClarityScreen },
+      { destination: 'operational-risks', render: renderClarityScreen },
     ],
   },
   {
@@ -176,10 +177,10 @@ export const clarteEntries = [
     viewNavigation: 'screen',
     tabs: settingsTabs,
   },
-] as const satisfies readonly ClarteEntry[];
+] as const satisfies readonly ClarityEntry[];
 
 /** The entries the phone bottom bar shows; every other one is under More. */
-export const clartePhoneEntries: ReadonlySet<ClarteEntryId> = new Set([
+export const clarityPhoneEntries: ReadonlySet<ClarityEntryId> = new Set([
   'today',
   'deals',
   'tasks',

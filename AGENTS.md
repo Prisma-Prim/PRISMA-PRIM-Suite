@@ -12,7 +12,7 @@ PRISMA-PRIM Suite. One session delivers only its assigned GitHub issue, as one p
 - Drafting or decomposing product work: `docs/product/prd-index.md`, `docs/product/specification-and-ticketing-standard.md`.
 - Documentation changes: [repository knowledge system](docs/agents/repository-knowledge-system.md).
 - TypeScript: before reading or editing any `.ts` or `.tsx` file, apply the [mandatory TypeScript discipline](docs/agents/typescript-discipline.md), the default for every implementation and review.
-- Product UI: Clarté, the only interface ([ADR 0011](docs/adr/0011-clarte-interface-replaces-prisme-lumiere.md), [Clarté README](apps/web/src/clarte/README.md)). `/ui-baseline` is synthetic and does not prove business behaviour.
+- Product UI: Clarity, the only interface ([ADR 0011](docs/adr/0011-clarity-interface-replaces-the-previous-design.md), [Clarity README](apps/web/src/clarity/README.md)). `/ui-baseline` is synthetic and does not prove business behaviour.
 - Skills: `.agents/skills/<name>/SKILL.md`. `thermos`, `thermo-nuclear-code-quality-review` and `improve-codebase-architecture` only at structural checkpoints; findings are candidate issues.
 
 ## Guardrails

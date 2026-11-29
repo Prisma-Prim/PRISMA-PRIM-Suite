@@ -135,7 +135,7 @@ function transport() {
   let detailResponse = () => Promise.resolve(Response.json(detail));
   let listClient:
     { clientDisplayName: string; clientDossierId: string } | undefined;
-  // The deal reads of Clarté state the same Request as the server holds,
+  // The deal reads of Clarity state the same Request as the server holds,
   // with its Client only under the member's current Client read.
   let stored: ClientRequest = detail;
   const dealRequest = (): ClientRequest =>
@@ -250,8 +250,8 @@ function transport() {
     },
   };
 }
-// Each test runs in both interfaces until the Clarté switch-over (#1548).
-let shownInterface: AppInterface = 'clarte';
+// Each test runs in both interfaces until the Clarity switch-over (#1548).
+let shownInterface: AppInterface = 'clarity';
 function navigate(label: string) {
   navigateInInterface(shownInterface, label);
 }
@@ -384,7 +384,7 @@ describe.each(appInterfaces)(
       const current = deferredReply();
       api.detailWith(current.response);
       await refreshAuthority();
-      // The Request detail withdraws its own Client projection; Clarté's
+      // The Request detail withdraws its own Client projection; Clarity's
       // deal header shows what its own fresh deal read returned.
       const request = screen.getByRole('article', { name: detail.subject });
       expect(

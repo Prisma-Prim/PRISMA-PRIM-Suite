@@ -478,7 +478,7 @@ describe('ApplicationRoot', () => {
     },
   );
 
-  it('renders the protected Clarté frame with local identity', async () => {
+  it('renders the protected Clarity frame with local identity', async () => {
     render(
       <ApplicationRoot
         pathname="/"
@@ -519,11 +519,11 @@ const languageGroupName =
 const userMenuName =
   /^(Meniul utilizatorului|Меню пользователя|Menu de l’utilisateur|User menu)$/u;
 
-/** The four languages, in the order Clarté offers them. */
+/** The four languages, in the order Clarity offers them. */
 const languageOrder = ['Română', 'Русский', 'Français', 'English'];
 
 /**
- * Clarté's language choice: on an entry page, or in the frame's user menu,
+ * Clarity's language choice: on an entry page, or in the frame's user menu,
  * which this opens when the choice is not on screen.
  */
 function languageChoice(): HTMLElement {

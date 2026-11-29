@@ -12,7 +12,7 @@ import {
   InterfaceLocaleProvider,
   interfaceLocaleStorageKey,
 } from '../localization/interface-locale';
-import { ClarteLocaleSelect } from '../clarte/entry/ClarteLocaleSelect';
+import { ClarityLocaleSelect } from '../clarity/entry/ClarityLocaleSelect';
 import { selectOption } from '../test/select-option';
 import { CompanyContextAccess } from './CompanyContextAccess';
 import {
@@ -68,7 +68,7 @@ function accessProps() {
 function accessTree({ props }: { props: AccessProps }) {
   return (
     <InterfaceLocaleProvider>
-      <ClarteLocaleSelect />
+      <ClarityLocaleSelect />
       <CompanyContextAccess {...props} />
     </InterfaceLocaleProvider>
   );

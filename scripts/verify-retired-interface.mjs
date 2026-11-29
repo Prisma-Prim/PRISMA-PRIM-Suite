@@ -105,7 +105,7 @@ const dependencyFields = [
 const retiredPackages = ['three', '@types/three'];
 
 // The one exception: links to the ADR that records the decision
-// (docs/adr/0011-clarte-interface-replaces-prisme-lumiere.md). Web app READMEs
+// (docs/adr/0011-clarity-interface-replaces-the-previous-design.md). Web app READMEs
 // cite it, and its file name holds the retired name.
 const decisionRecordLink = /adr\/0011-[a-z0-9-]+\.md/gu;
 

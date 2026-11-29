@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ClarteChatGptCallback } from '../clarte/entry/ClarteChatGptCallback';
+import { ClarityChatGptCallback } from '../clarity/entry/ClarityChatGptCallback';
 
 /** How handing the authorization code to the opening window stands. */
 export type ChatGptCallbackDelivery = 'waiting' | 'received' | 'failed';
@@ -7,7 +7,7 @@ export type ChatGptCallbackDelivery = 'waiting' | 'received' | 'failed';
 /** Authorization codes are transient; tokens never enter the browser. */
 export function ChatGptCallback() {
   const delivery = useChatGptCallbackDelivery();
-  return <ClarteChatGptCallback delivery={delivery} />;
+  return <ClarityChatGptCallback delivery={delivery} />;
 }
 
 /**

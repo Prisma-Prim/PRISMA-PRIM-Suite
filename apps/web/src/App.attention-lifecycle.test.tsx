@@ -13,7 +13,7 @@ import { deterministicBrowserIdentity } from './access-composition';
 import type { ActorContext } from './access-types';
 import { holds } from './access/company-grants';
 import { changeValue } from './test/select-option';
-import { ClarteLocaleSelect } from './clarte/entry/ClarteLocaleSelect';
+import { ClarityLocaleSelect } from './clarity/entry/ClarityLocaleSelect';
 import {
   offerDecisionQueuePath,
   refuseOverviewQueueRefresh,
@@ -774,7 +774,7 @@ describe.each(appInterfaces)(
       const api = server();
       render(
         <>
-          <ClarteLocaleSelect />
+          <ClarityLocaleSelect />
           <App identity={deterministicBrowserIdentity()} />
         </>,
       );
@@ -837,7 +837,7 @@ describe.each(appInterfaces)(
       api.hold();
       render(
         <>
-          <ClarteLocaleSelect />
+          <ClarityLocaleSelect />
           <App identity={deterministicBrowserIdentity()} />
         </>,
       );

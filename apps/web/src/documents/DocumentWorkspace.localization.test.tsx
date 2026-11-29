@@ -15,7 +15,7 @@ import {
   interfaceLocaleStorageKey,
   useInterfaceLocale,
 } from '../localization/interface-locale';
-import { ClarteLocaleSelect } from '../clarte/entry/ClarteLocaleSelect';
+import { ClarityLocaleSelect } from '../clarity/entry/ClarityLocaleSelect';
 import { selectOption } from '../test/select-option';
 import { DocumentWorkspace, type RequestedDocument } from './DocumentWorkspace';
 import { documentGrants } from './document-grants.test-fixture';
@@ -145,7 +145,7 @@ it('retains a held Document and the exact uncertain correction across locale cha
   const onActivityRecorded = vi.fn();
   const content = (requestedDocument?: RequestedDocument) => (
     <InterfaceLocaleProvider>
-      <ClarteLocaleSelect />
+      <ClarityLocaleSelect />
       <DocumentWorkspace
         actor={actor}
         identity={identity}
@@ -252,7 +252,7 @@ it('translates the ready registry without replacing literal drafts, Client selec
   const onOpenProject = vi.fn();
   render(
     <InterfaceLocaleProvider>
-      <ClarteLocaleSelect />
+      <ClarityLocaleSelect />
       <ChangeLocaleWithoutMovingFocus />
       <DocumentWorkspace
         actor={actor}

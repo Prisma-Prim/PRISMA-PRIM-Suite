@@ -17,7 +17,7 @@ import {
 } from '../access-composition';
 import { SectionVisibility } from '../production-shell/section-visibility';
 import { changeValue } from '../test/select-option';
-import { ClarteLocaleSelect } from '../clarte/entry/ClarteLocaleSelect';
+import { ClarityLocaleSelect } from '../clarity/entry/ClarityLocaleSelect';
 import { DocumentWorkspace } from './DocumentWorkspace';
 import type { ActorContext } from '../access-types';
 import {
@@ -328,7 +328,7 @@ it('preserves literal entry and focused native controls through all four locales
   const identity = deterministicBrowserIdentity();
   render(
     <>
-      <ClarteLocaleSelect />
+      <ClarityLocaleSelect />
       {view(identity)}
     </>,
   );

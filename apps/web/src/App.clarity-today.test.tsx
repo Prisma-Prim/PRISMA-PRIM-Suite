@@ -4,14 +4,14 @@ import { App } from './App';
 import { deterministicBrowserIdentity } from './access-composition';
 import {
   capturedRequestId,
-  createClarteTodayApi,
+  createClarityTodayApi,
   todayActor,
   todayDecisions,
   todayDirectRequest,
   todayOtherCompany,
   todayTasks,
   type TodayApiOptions,
-} from './clarte/today/clarte-today.test-fixture';
+} from './clarity/today/clarity-today.test-fixture';
 import { operationalHomeCopy as home } from './operational-home/operational-home.copy';
 import { render as plainRender } from '@testing-library/react';
 import { InterfaceLocaleProvider } from './localization/interface-locale';
@@ -25,7 +25,7 @@ import {
 } from './test/render-with-interface-locale';
 
 function serve(options: TodayApiOptions = {}) {
-  const api = createClarteTodayApi(options);
+  const api = createClarityTodayApi(options);
   const bodies: unknown[] = [];
   vi.stubGlobal(
     'fetch',
@@ -49,7 +49,7 @@ function serve(options: TodayApiOptions = {}) {
 function openToday() {
   window.history.replaceState(null, '', '/');
   renderInInterface(
-    'clarte',
+    'clarity',
     <App identity={deterministicBrowserIdentity()} />,
   );
 }
@@ -78,7 +78,7 @@ afterEach(() => {
   window.history.replaceState(null, '', '/');
 });
 
-describe('Clarté Today', () => {
+describe('Clarity Today', () => {
   it('greets the actor with the date and the active Company and offers every destination', async () => {
     serve();
     openToday();
@@ -89,7 +89,7 @@ describe('Clarté Today', () => {
     expect(screen.getByText('Hello, Ada Ionescu.')).toBeVisible();
     expect(
       screen.getByText('Saturday, November 28, 2026', {
-        selector: '.clarte-today-hero-date time',
+        selector: '.clarity-today-hero-date time',
       }),
     ).toBeVisible();
     const navigation = screen.getByRole('navigation', {
@@ -813,7 +813,7 @@ describe('Clarté Today', () => {
   });
 
   it('offers no quick action, decision or summary the actor cannot open', async () => {
-    const api = createClarteTodayApi();
+    const api = createClarityTodayApi();
     const actor = todayActor();
     const company = actor.activeCompany;
     if (!company) throw new Error('Missing fictional Company');
@@ -885,7 +885,7 @@ describe('Clarté Today', () => {
     ).toBeVisible();
     expect(
       screen.getByText('sâmbătă, 28 noiembrie 2026', {
-        selector: '.clarte-today-hero-date time',
+        selector: '.clarity-today-hero-date time',
       }),
     ).toBeVisible();
   });

@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test';
-import { openClarte, openClarteEntry } from './clarte.fixture';
+import { openClarity, openClarityEntry } from './clarity.fixture';
 import { expectValue, selectOption } from './select-option';
 
 type View = 'ideas' | 'operational-risks';
@@ -12,7 +12,7 @@ function activate(locator: Locator, activation: Activation) {
 export function improvementView(page: Page, options: { view: View }) {
   const ideas = options.view === 'ideas';
   const title = ideas ? 'Ideas' : 'Operational risks';
-  const workspace = page.locator(`#${options.view}.clarte-improvement`);
+  const workspace = page.locator(`#${options.view}.clarity-improvement`);
   const register = workspace.getByRole('region', {
     name: ideas ? 'Recorded Ideas' : 'Recorded risks',
     exact: true,
@@ -30,7 +30,7 @@ export function improvementView(page: Page, options: { view: View }) {
     panel,
     recordButton,
     async start() {
-      await openClarte(page);
+      await openClarity(page);
     },
     async selectCompany(companyId: string) {
       const company = page.getByRole('combobox', {
@@ -42,7 +42,7 @@ export function improvementView(page: Page, options: { view: View }) {
     },
     async open() {
       if (new URL(page.url()).hash !== `#${options.view}`) {
-        await openClarteEntry(page, 'Improvement');
+        await openClarityEntry(page, 'Improvement');
         if (new URL(page.url()).hash !== `#${options.view}`)
           await page
             .getByRole('navigation', { name: 'Improvement views' })
@@ -84,7 +84,7 @@ export async function changeImprovementLocale(
 ) {
   // Exercise the frame's locale control while the modal keeps its frozen
   // command open. The backdrop prevents pointer access to the user menu.
-  const menu = page.locator('.clarte-avatar-button');
+  const menu = page.locator('.clarity-avatar-button');
   await menu.press('Enter');
   await page.getByRole('radio', { name: languageNames[locale] }).press('Space');
   await menu.press('Escape');

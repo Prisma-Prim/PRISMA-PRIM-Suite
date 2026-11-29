@@ -15,7 +15,7 @@ import {
   interfaceLocaleStorageKey,
   useInterfaceLocale,
 } from '../localization/interface-locale';
-import { ClarteLocaleSelect } from '../clarte/entry/ClarteLocaleSelect';
+import { ClarityLocaleSelect } from '../clarity/entry/ClarityLocaleSelect';
 import { selectOption } from '../test/select-option';
 import { DocumentVersions } from './DocumentVersions';
 import { documentGrants } from './document-grants.test-fixture';
@@ -196,7 +196,7 @@ it.each(otherReceiptCases)(
     const onRefresh = vi.fn();
     render(
       <InterfaceLocaleProvider>
-        <ClarteLocaleSelect />
+        <ClarityLocaleSelect />
         <DocumentVersions
           actor={actor}
           identity={identity}
@@ -331,7 +331,7 @@ it('preserves the reference form, validation, focused append confirmation and ex
   const onRefresh = vi.fn();
   render(
     <InterfaceLocaleProvider>
-      <ClarteLocaleSelect />
+      <ClarityLocaleSelect />
       <SwitchToFrenchWithoutMovingFocus />
       <DocumentVersions
         actor={actor}
@@ -514,7 +514,7 @@ it.each([
     const onActorRevalidated = vi.fn();
     render(
       <InterfaceLocaleProvider>
-        <ClarteLocaleSelect />
+        <ClarityLocaleSelect />
         <DocumentVersions
           actor={actor}
           identity={identity}
@@ -602,7 +602,7 @@ it('rerenders an already confirmed Version receipt in the current locale while a
   });
   render(
     <InterfaceLocaleProvider>
-      <ClarteLocaleSelect />
+      <ClarityLocaleSelect />
       <DocumentVersions
         actor={actor}
         identity={identity}

@@ -311,7 +311,7 @@ function installTransport(initial: ActorContext) {
         nativeReads.push(path);
         return Response.json(detail);
       }
-      // Clarté's deal reads of the same Request and Opportunity.
+      // Clarity's deal reads of the same Request and Opportunity.
       if (path.startsWith('/api/deals?'))
         return Response.json({ items: [dealSummaryFor(detail)] });
       if (path === `/api/deals/${opportunityId}`)
@@ -351,8 +351,8 @@ function installTransport(initial: ActorContext) {
   };
 }
 
-// Each test runs in both interfaces until the Clarté switch-over (#1548).
-let shownInterface: AppInterface = 'clarte';
+// Each test runs in both interfaces until the Clarity switch-over (#1548).
+let shownInterface: AppInterface = 'clarity';
 function navigate(label: string) {
   navigateInInterface(shownInterface, label);
 }
@@ -424,8 +424,8 @@ describe.each(appInterfaces)(
     });
 
     // The current Requests section shows its follow-up discovery beside an open
-    // Request; Clarté shows it in the Deals list, never beside a deal.
-    it.runIf(appInterface === 'clarte')(
+    // Request; Clarity shows it in the Deals list, never beside a deal.
+    it.runIf(appInterface === 'clarity')(
       'retires the list discovery’s optional Client pages and an ignored-abort reply, and opens a discovered deal',
       async () => {
         const server = installTransport(projectionOwner());
@@ -492,7 +492,7 @@ describe.each(appInterfaces)(
       },
     );
 
-    it.skipIf(appInterface === 'clarte').each(['date', 'native'])(
+    it.skipIf(appInterface === 'clarity').each(['date', 'native'])(
       'retires optional Client pages and ignored-abort replies while preserving an independent %s draft',
       async (editor) => {
         const server = installTransport(projectionOwner());
@@ -591,7 +591,7 @@ describe.each(appInterfaces)(
           screen.queryByRole('heading', { name: 'Opportunity follow-up' }),
         ).not.toBeInTheDocument();
         expect(server.dateReads).toEqual([]);
-        // Clarté lists deals, not Requests, and reads only the opened one.
+        // Clarity lists deals, not Requests, and reads only the opened one.
         expect(
           server.nativeReads.filter((path) => path.includes('/requests?')),
         ).toHaveLength(0);

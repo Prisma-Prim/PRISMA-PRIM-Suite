@@ -7,7 +7,7 @@ import {
 } from '../test/render-with-interface-locale';
 import { afterEach, expect, it, vi } from 'vitest';
 import { deterministicBrowserIdentity } from '../access-composition';
-import { ClarteLocaleSelect } from '../clarte/entry/ClarteLocaleSelect';
+import { ClarityLocaleSelect } from '../clarity/entry/ClarityLocaleSelect';
 import { changeValue } from '../test/select-option';
 import { PaymentEvidenceRegistration } from './PaymentEvidenceRegistration';
 import {
@@ -230,7 +230,7 @@ it('preserves literal drafts through locale changes without repeated source read
   };
   render(
     <>
-      <ClarteLocaleSelect />
+      <ClarityLocaleSelect />
       <PaymentEvidenceRegistration {...props} />
     </>,
   );

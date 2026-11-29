@@ -1,7 +1,7 @@
 import { StrictMode } from 'react';
 import { App } from './App';
 import { deterministicBrowserIdentity } from './access-composition';
-import { ClarteLocaleSelect } from './clarte/entry/ClarteLocaleSelect';
+import { ClarityLocaleSelect } from './clarity/entry/ClarityLocaleSelect';
 import { changeValue } from './test/select-option';
 import { companyId } from './test/mission-applicability-app-fixture';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -316,14 +316,14 @@ it.each(
     if (retirement === 'identity') {
       original.view.rerender(
         <StrictMode>
-          <ClarteLocaleSelect />
+          <ClarityLocaleSelect />
           <App identity={deterministicBrowserIdentity()} />
         </StrictMode>,
       );
       await screen.findByRole('region', { name: 'Internal Tasks' });
       original.view.rerender(
         <StrictMode>
-          <ClarteLocaleSelect />
+          <ClarityLocaleSelect />
           <App identity={identity} />
         </StrictMode>,
       );

@@ -21,7 +21,7 @@ import {
 } from './test/client-interface';
 
 /** The interface the running parameterized test renders. */
-let shown: (typeof appInterfaces)[number] = 'clarte';
+let shown: (typeof appInterfaces)[number] = 'clarity';
 
 const companyA = { id: 'company-a', displayName: 'Company A' };
 const companyB = { id: 'company-b', displayName: 'Company B' };

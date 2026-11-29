@@ -20,11 +20,11 @@ const options: readonly Readonly<{
  * The interface language as a compact select, for the invitation pages where
  * the identity provider's form fills the card.
  */
-export function ClarteLocaleSelect() {
+export function ClarityLocaleSelect() {
   const copy = useInterfaceLocaleCopy();
   const { locale, changeLocale } = useInterfaceLocale();
   return (
-    <div className="clarte-locale-select">
+    <div className="clarity-locale-select">
       <label htmlFor="interface-locale">{copy.label}</label>
       <Select
         id="interface-locale"

@@ -202,7 +202,7 @@ administrators. No activity-read grant or projection is introduced.
 
 ## 13. Configuration, localization and accessibility
 
-Reuse UX owner and the [Clarté interface](../../apps/web/src/clarte/README.md) ([ADR 0011](../adr/0011-clarte-interface-replaces-prisme-lumiere.md)).
+Reuse UX owner and the [Clarity interface](../../apps/web/src/clarity/README.md) ([ADR 0011](../adr/0011-clarity-interface-replaces-the-previous-design.md)).
 Use the default violet/yellow Prisme hierarchy, clear primary/secondary/destructive
 review actions, styled accessible controls and four locales. Do not introduce raw
 browser checkbox/select appearance.

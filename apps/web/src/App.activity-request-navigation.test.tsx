@@ -183,7 +183,7 @@ function installTransport(
         const reply = state.detailReplies.shift();
         return reply ? reply() : respond(requestDetail());
       }
-      // Clarté shows the Requests as deals and opens each in its deal page.
+      // Clarity shows the Requests as deals and opens each in its deal page.
       if (path.includes('/deals?'))
         return respond({
           items:
@@ -223,7 +223,7 @@ function navigation() {
 type Section = 'Activity Log' | 'Client Requests';
 /**
  * The menu link that opens a section: the section itself in the current
- * interface; in Clarté, the entry that holds it (Deals holds only the
+ * interface; in Clarity, the entry that holds it (Deals holds only the
  * Requests, and the Settings console lists the Activity Log).
  */
 function queryMenuLink(appInterface: AppInterface, section: Section) {
@@ -237,7 +237,7 @@ function menuLink(appInterface: AppInterface, section: Section) {
 }
 function navigateTo(appInterface: AppInterface, section: Section) {
   fireEvent.click(menuLink(appInterface, section));
-  if (appInterface === 'clarte' && section === 'Activity Log')
+  if (appInterface === 'clarity' && section === 'Activity Log')
     fireEvent.click(
       within(
         screen.getByRole('navigation', { name: 'Settings sections' }),
@@ -246,7 +246,7 @@ function navigateTo(appInterface: AppInterface, section: Section) {
 }
 /**
  * Where the Requests show: their own section in the current interface; in
- * Clarté, the Deals screen that lists them and opens each deal's page.
+ * Clarity, the Deals screen that lists them and opens each deal's page.
  */
 function requestsRegion() {
   const deals = document.getElementById('requests');
@@ -264,7 +264,7 @@ async function expectOpenedRequestFocused() {
     ).toHaveFocus(),
   );
 }
-/** The listed Request: its row in the current interface, its deal's row in Clarté. */
+/** The listed Request: its row in the current interface, its deal's row in Clarity. */
 function findListedRequest() {
   return screen.findByRole('button', {
     name: requestDetail().initialOpportunity.title,
@@ -346,7 +346,7 @@ describe.each(appInterfaces)(
       ).toBeVisible();
       expect(window.location.hash).toBe('#requests');
       await expectOpenedRequestFocused();
-      // Clarté's deal page first reads the Request to find its Opportunity;
+      // Clarity's deal page first reads the Request to find its Opportunity;
       // its Request stage then reads it once, as the current section does.
       expect(transport.detailReads).toEqual([companyA.id, companyA.id]);
       expect(transport.mutations).toEqual([]);
@@ -506,9 +506,9 @@ describe.each(appInterfaces)(
       ).not.toBeInTheDocument();
     });
 
-    // Clarté's deal page does not yet hold a requested deal behind an open
-    // editor; #1558 owns that, and this test then runs in Clarté too.
-    it.skipIf(appInterface === 'clarte')(
+    // Clarity's deal page does not yet hold a requested deal behind an open
+    // editor; #1558 owns that, and this test then runs in Clarity too.
+    it.skipIf(appInterface === 'clarity')(
       'holds the requested Request behind an open next-action edit and opens it on cancel',
       async () => {
         const transport = installTransport();

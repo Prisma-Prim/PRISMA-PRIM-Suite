@@ -20,7 +20,7 @@ import {
   installParentServer,
 } from './test/mission-applicability-app-fixture';
 import { App } from './App';
-import { ClarteLocaleSelect } from './clarte/entry/ClarteLocaleSelect';
+import { ClarityLocaleSelect } from './clarity/entry/ClarityLocaleSelect';
 import { deterministicBrowserIdentity } from './access-composition';
 import type { TaskView } from './project/task-response';
 import {
@@ -267,7 +267,7 @@ it.each(
     );
     render(
       <StrictMode>
-        <ClarteLocaleSelect />
+        <ClarityLocaleSelect />
         <App identity={deterministicBrowserIdentity()} />
       </StrictMode>,
     );
@@ -418,7 +418,7 @@ it.each(
     );
     render(
       <StrictMode>
-        <ClarteLocaleSelect />
+        <ClarityLocaleSelect />
         <App identity={deterministicBrowserIdentity()} />
       </StrictMode>,
     );

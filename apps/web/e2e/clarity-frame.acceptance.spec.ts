@@ -7,11 +7,11 @@ import {
 } from '../src/payment-evidence/payment-evidence.test-fixture';
 import { actorContextFixture } from './actor-context.fixture';
 import {
-  clarteJumpField,
+  clarityJumpField,
   isPhoneLayout,
-  openClarte,
-  openClarteEntry,
-} from './clarte.fixture';
+  openClarity,
+  openClarityEntry,
+} from './clarity.fixture';
 import { selectOption } from './select-option';
 
 // Every API response is intercepted: fictional data, no live backend.
@@ -148,41 +148,41 @@ function screenTitle(page: Page) {
   return page.getByRole('heading', { level: 1 });
 }
 
-test('opens Clarté without any opt-in and ignores a leftover interface choice', async ({
+test('opens Clarity without any opt-in and ignores a leftover interface choice', async ({
   page,
 }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await serveTester(page);
-  await openClarte(page, '/?source=kept#clients');
+  await openClarity(page, '/?source=kept#clients');
 
   expect(new URL(page.url()).search).toBe('?source=kept');
   await expect(screenTitle(page)).toHaveText('Clients');
   await expect(
     page.getByRole('combobox', { name: 'Interface language' }),
   ).toHaveCount(0);
-  await screenshot(page, 'clarte-clients');
+  await screenshot(page, 'clarity-clients');
 
   await page.reload();
-  await expect(clarteJumpField(page)).toBeVisible();
+  await expect(clarityJumpField(page)).toBeVisible();
   await page.goto('/#documents');
   await expect(screenTitle(page)).toHaveText('Documents');
 
   await page.getByRole('button', { name: 'User menu' }).click();
-  await screenshot(page, 'clarte-user-menu');
+  await screenshot(page, 'clarity-user-menu');
   await expect(
-    page.getByRole('button', { name: 'Leave the Clarté interface' }),
+    page.getByRole('button', { name: 'Leave the Clarity interface' }),
   ).toHaveCount(0);
 
   // A parameter or stored choice left by the retired tester switch changes nothing.
   await page.evaluate(() =>
-    window.localStorage.setItem('prisma-prim.interface', 'clarte'),
+    window.localStorage.setItem('prisma-prim.interface', 'clarity'),
   );
   await page.goto('/?interface=current#clients');
-  await expect(clarteJumpField(page)).toBeVisible();
+  await expect(clarityJumpField(page)).toBeVisible();
   await expect(screenTitle(page)).toHaveText('Clients');
   await page.reload();
-  await expect(clarteJumpField(page)).toBeVisible();
+  await expect(clarityJumpField(page)).toBeVisible();
   await expect(screenTitle(page)).toHaveText('Clients');
   expect(errors).toEqual([]);
 });
@@ -191,12 +191,12 @@ test('reaches every authorized entry and tab from the menu and the jump list', a
   page,
 }) => {
   const unhandled = await serveTester(page);
-  await openClarte(page, '/');
+  await openClarity(page, '/');
   await expect(screenTitle(page)).toHaveText('Today');
   await expect(
     page.getByRole('region', { name: 'Company summary' }),
   ).toBeVisible();
-  await screenshot(page, 'clarte-today');
+  await screenshot(page, 'clarity-today');
 
   const walk: ReadonlyArray<readonly [string, readonly string[]]> = [
     ['Deals', ['Client Requests']],
@@ -217,7 +217,7 @@ test('reaches every authorized entry and tab from the menu and the jump list', a
     ['Improvement', ['Ideas', 'Operational risks']],
   ];
   for (const [entry, tabs] of walk) {
-    await openClarteEntry(page, entry);
+    await openClarityEntry(page, entry);
     await expect(screenTitle(page)).toHaveText(entry);
     const views = page.getByRole('navigation', { name: `${entry} views` });
     if (tabs.length === 1) {
@@ -231,27 +231,27 @@ test('reaches every authorized entry and tab from the menu and the jump list', a
         views.getByRole('link', { name: tab, exact: true }),
       ).toHaveAttribute('aria-current', 'page');
     }
-    if (entry === 'Tasks') await screenshot(page, 'clarte-tasks');
+    if (entry === 'Tasks') await screenshot(page, 'clarity-tasks');
   }
   // Settings is a console that lists its own sections (#1546).
-  await openClarteEntry(page, 'Settings');
+  await openClarityEntry(page, 'Settings');
   await expect(screenTitle(page)).toHaveText('Settings');
   await expect(
     page.getByRole('navigation', { name: 'Settings views' }),
   ).toHaveCount(0);
-  // With Sales stages and Procedure deadlines, which only Clarté shows (#1547).
+  // With Sales stages and Procedure deadlines, which only Clarity shows (#1547).
   await expect(
     page.getByRole('region', { name: 'All settings' }).getByRole('link'),
   ).toHaveCount(7);
 
-  await clarteJumpField(page).click();
+  await clarityJumpField(page).click();
   const jump = page.getByRole('dialog', { name: 'Go to a screen' });
   // Today, the 18 sections this tester can open, Sales stages and Procedure
   // deadlines, the Settings console's home and Language and region.
   await expect(jump.getByRole('option')).toHaveCount(23);
   await jump.getByRole('combobox', { name: 'Screen name' }).fill('blocked');
   await expect(jump.getByRole('option')).toHaveText(['Blocked TasksTasks']);
-  await screenshot(page, 'clarte-jump-list');
+  await screenshot(page, 'clarity-jump-list');
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/#blocked-tasks$/u);
   await expect(jump).toHaveCount(0);
@@ -275,18 +275,18 @@ test('opens the latest changes from the bell and switches the interface language
   page,
 }) => {
   await serveTester(page);
-  await openClarte(page, '/');
+  await openClarity(page, '/');
 
   await page
     .getByRole('button', { name: 'Recent changes', exact: true })
     .click();
   const recent = page
-    .locator('#clarte-recent-changes')
+    .locator('#clarity-recent-changes')
     .getByRole('region', { name: 'Recent changes' });
   await expect(recent.getByRole('listitem')).toHaveCount(5);
-  await screenshot(page, 'clarte-recent-changes');
+  await screenshot(page, 'clarity-recent-changes');
   await page.keyboard.press('Escape');
-  await expect(page.locator('#clarte-recent-changes')).toHaveCount(0);
+  await expect(page.locator('#clarity-recent-changes')).toHaveCount(0);
   await expect(
     page.getByRole('button', { name: 'Recent changes', exact: true }),
   ).toBeFocused();
@@ -294,7 +294,7 @@ test('opens the latest changes from the bell and switches the interface language
   await page.getByRole('button', { name: 'User menu' }).click();
   const languages = page.getByRole('group', { name: 'Interface language' });
   await expect(languages.getByRole('radio', { name: 'English' })).toBeChecked();
-  await screenshot(page, 'clarte-user-menu-today');
+  await screenshot(page, 'clarity-user-menu-today');
   await languages.getByRole('radio', { name: 'Русский' }).check();
   await expect(screenTitle(page)).toHaveText('Сегодня');
   await page.keyboard.press('Escape');
@@ -306,14 +306,14 @@ test('opens the latest changes from the bell and switches the interface language
   await expect(
     page.getByRole('navigation', { name: 'Разделы: Задачи' }),
   ).toBeVisible();
-  await screenshot(page, 'clarte-russian-tasks');
+  await screenshot(page, 'clarity-russian-tasks');
 });
 
 test('keeps the skip link, Escape and Back and Forward focus', async ({
   page,
 }) => {
   await serveTester(page);
-  await openClarte(page, '/#clients');
+  await openClarity(page, '/#clients');
 
   await page.keyboard.press('Tab');
   const skip = page.getByRole('link', { name: 'Skip to content' });
@@ -321,7 +321,7 @@ test('keeps the skip link, Escape and Back and Forward focus', async ({
   await page.keyboard.press('Enter');
   await expect(screenTitle(page)).toBeFocused();
 
-  await openClarteEntry(page, 'Documents');
+  await openClarityEntry(page, 'Documents');
   await expect(page).toHaveURL(/#documents$/u);
   await page.goBack();
   await expect(page).toHaveURL(/#clients$/u);
@@ -338,7 +338,7 @@ test('keeps the skip link, Escape and Back and Forward focus', async ({
     await expect(
       page.getByRole('group', { name: 'More screens' }),
     ).toBeVisible();
-    await screenshot(page, 'clarte-more');
+    await screenshot(page, 'clarity-more');
     await page.keyboard.press('Escape');
     await expect(page.getByRole('group', { name: 'More screens' })).toHaveCount(
       0,
@@ -399,7 +399,7 @@ test('holds navigation and Company during a protected write', async ({
       return route.fulfill({ json: [paymentEvidenceDocument()] });
     return route.fulfill({ status: 404, json: {} });
   });
-  await openClarte(page, '/#documents');
+  await openClarity(page, '/#documents');
 
   await page.getByRole('button', { name: 'Payment evidence' }).click();
   const form = page.getByRole('form', { name: 'Register payment evidence' });
@@ -412,9 +412,9 @@ test('holds navigation and Company during a protected write', async ({
   await expect.poll(() => writes).toBe(1);
   await expect(form.getByLabel('Title')).toBeDisabled();
 
-  await openClarteEntry(page, 'Clients');
+  await openClarityEntry(page, 'Clients');
   await expect(page).toHaveURL(/#documents$/u);
-  await clarteJumpField(page).click();
+  await clarityJumpField(page).click();
   await page.getByRole('combobox', { name: 'Screen name' }).fill('clients');
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/#documents$/u);
@@ -422,19 +422,19 @@ test('holds navigation and Company during a protected write', async ({
     page.getByRole('combobox', { name: 'Active Company' }),
   ).toBeDisabled();
   await expect(screenTitle(page)).toHaveText('Documents');
-  await screenshot(page, 'clarte-protected-write');
+  await screenshot(page, 'clarity-protected-write');
 });
 
 test('changes the active Company from the top bar', async ({ page }) => {
   await serveTester(page);
-  await openClarte(page, '/#clients');
-  await expect(page.locator('.clarte-eyebrow')).toContainText('PRISMA-PRIM');
+  await openClarity(page, '/#clients');
+  await expect(page.locator('.clarity-eyebrow')).toContainText('PRISMA-PRIM');
 
   await selectOption(page.getByRole('combobox', { name: 'Active Company' }), {
     label: 'BIC',
   });
 
-  await expect(page.locator('.clarte-eyebrow')).toContainText('BIC');
+  await expect(page.locator('.clarity-eyebrow')).toContainText('BIC');
   await expect(screenTitle(page)).toHaveText('Clients');
-  await screenshot(page, 'clarte-company-changed');
+  await screenshot(page, 'clarity-company-changed');
 });

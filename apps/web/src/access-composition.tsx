@@ -8,7 +8,7 @@ import { useMemo, type ReactNode } from 'react';
 import { clearWorkspaceSelection } from './access/workspace-selection';
 import { clerkAuthenticationLocalization } from './access/clerk-authentication-localization';
 import { useInterfaceLocale } from './localization/interface-locale';
-import { ClarteAccessState } from './clarte/entry/ClarteAccessState';
+import { ClarityAccessState } from './clarity/entry/ClarityAccessState';
 
 export interface BrowserIdentity {
   loaded: boolean;
@@ -95,5 +95,5 @@ export function deterministicBrowserIdentity(
 }
 
 function DeterministicSignedOutView() {
-  return <ClarteAccessState state="signed-out" />;
+  return <ClarityAccessState state="signed-out" />;
 }

@@ -1,10 +1,10 @@
 import { expect, test } from '@playwright/test';
-import { openClarte } from './clarte.fixture';
+import { openClarity } from './clarity.fixture';
 
 test('preserves published synthetic baseline routes, tabs and analysis choices', async ({
   page,
 }, info) => {
-  await openClarte(page, '/#overview');
+  await openClarity(page, '/#overview');
 
   await page.goto('/ui-baseline#/not-a-page');
   await expect(

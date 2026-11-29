@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { openClarte } from './clarte.fixture';
+import { openClarity } from './clarity.fixture';
 import { actorContextFixture } from './actor-context.fixture';
 
 test('server-denied registration reveals no protected Company metadata', async ({
@@ -24,7 +24,7 @@ test('server-denied registration reveals no protected Company metadata', async (
       : route.fulfill({ json: [] }),
   );
 
-  await openClarte(page, '/#companies');
+  await openClarity(page, '/#companies');
   const registration = page.getByRole('region', {
     name: 'Provider Company',
   });

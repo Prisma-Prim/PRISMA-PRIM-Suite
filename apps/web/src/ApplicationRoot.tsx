@@ -8,7 +8,7 @@ import {
 } from './access-composition';
 import { InterfaceLocaleProvider } from './localization/interface-locale';
 import { ChatGptCallback } from './dossier-analysis/ChatGptCallback';
-import { ClartePublicWelcome } from './clarte/entry/ClartePublicWelcome';
+import { ClarityPublicWelcome } from './clarity/entry/ClarityPublicWelcome';
 
 const PrismaCertUiBaseline = lazy(async () => {
   const module = await import('./ui-baseline/PrismaCertUiBaseline');
@@ -21,7 +21,7 @@ interface ApplicationRootProps {
 }
 
 function getPublicSignedOutView(pathname: string): ReactNode | undefined {
-  return pathname === '/' ? <ClartePublicWelcome /> : undefined;
+  return pathname === '/' ? <ClarityPublicWelcome /> : undefined;
 }
 
 function withPublicWelcome(

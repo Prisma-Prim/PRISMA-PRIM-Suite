@@ -47,10 +47,10 @@ test('every generated browser case names its runnable native test and adapter', 
     'workspace-access',
   ]);
   const e2e = new URL('../apps/web/e2e/', import.meta.url);
-  for (const { id, journey, title } of BROWSER_SEQUENCE_CASES.filter(
-    ({ id }) => RETIRED_BROWSER_SEQUENCE_CASES.has(id),
+  for (const { id, journey, title } of BROWSER_SEQUENCE_CASES.filter(({ id }) =>
+    RETIRED_BROWSER_SEQUENCE_CASES.has(id),
   )) {
-    // A retired case has no runnable test left until its Clarté replay.
+    // A retired case has no runnable test left until its Clarity replay.
     const spec = await readFile(
       new URL(`${journey}.acceptance.spec.ts`, e2e),
       'utf8',

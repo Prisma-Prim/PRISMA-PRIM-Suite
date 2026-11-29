@@ -2,9 +2,9 @@ import { useInterfaceLocale } from './localization/interface-locale';
 import { paymentAuthority } from './payment-observation/payment-authority';
 import { paymentCopy } from './payment-observation/ui';
 import { DocumentsSection } from './documents/DocumentsSection';
-import { ClarteDocumentWorkspace } from './clarte/documents/ClarteDocuments';
-import { useClarteDocumentsCopy } from './clarte/documents/clarte-documents.copy';
-import { ClarteKnowledge } from './clarte/documents/ClarteKnowledge';
+import { ClarityDocumentWorkspace } from './clarity/documents/ClarityDocuments';
+import { useClarityDocumentsCopy } from './clarity/documents/clarity-documents.copy';
+import { ClarityKnowledge } from './clarity/documents/ClarityKnowledge';
 import { useInvoiceRecordCopy } from './invoice-record/invoice-record-copy';
 import {
   invoiceRecordAuthority,
@@ -22,15 +22,15 @@ import {
 import { useKnowledgeCopy } from './knowledge-evidence/knowledge.copy';
 import { useTeamTasksCopy } from './project/team-tasks.copy';
 import { missionPlanAuthority } from './mission-plan/mission-plan-authority';
-import { ClarteIdeas } from './clarte/improvement/ClarteIdeas';
-import { ClarteInternalTasks } from './clarte/tasks/ClarteInternalTasks';
+import { ClarityIdeas } from './clarity/improvement/ClarityIdeas';
+import { ClarityInternalTasks } from './clarity/tasks/ClarityInternalTasks';
 import {
-  ClarteBlockedTasks,
-  ClarteMyTasks,
-  ClarteTeamTasks,
-  ClarteUnassignedTasks,
-} from './clarte/tasks/ClarteTaskViews';
-import { ClarteOperationalRisks } from './clarte/improvement/ClarteOperationalRisks';
+  ClarityBlockedTasks,
+  ClarityMyTasks,
+  ClarityTeamTasks,
+  ClarityUnassignedTasks,
+} from './clarity/tasks/ClarityTaskViews';
+import { ClarityOperationalRisks } from './clarity/improvement/ClarityOperationalRisks';
 import { ideasAuthority, ideasContextKey } from './ideas/ideas-contract';
 import { useIdeasCopy } from './ideas/ideas.copy';
 import { canReadOperationalRisks } from './operational-risk/OperationalRiskWorkspace';
@@ -50,8 +50,8 @@ import { canReadTasks } from './project/MyTasks';
 import { useBlockedTasksCopy } from './project/blocked-tasks.copy';
 import { useUnassignedTasksCopy } from './project/unassigned-tasks.copy';
 import type { ProjectWorkspaceProps } from './project/use-project-workspace';
-import { ClarteMissions } from './clarte/missions/ClarteMissions';
-import { ClarteEvidenceLink } from './clarte/missions/ClarteEvidenceLink';
+import { ClarityMissions } from './clarity/missions/ClarityMissions';
+import { ClarityEvidenceLink } from './clarity/missions/ClarityEvidenceLink';
 import {
   useProjectNavigation,
   type ProjectOpenTarget,
@@ -69,7 +69,7 @@ import type { ActorContext } from './access-types';
 import { grantOf, holds } from './access/company-grants';
 import { CompanyContextSelector } from './company/CompanyContextSelector';
 import type { ClientWorkspaceProps } from './client/use-client-workspace';
-import { ClarteClients } from './clarte/clients/ClarteClients';
+import { ClarityClients } from './clarity/clients/ClarityClients';
 import { ClientCommercialOverview } from './commercial-intake/ClientCommercialOverview';
 import { ClientMissionOverview } from './project/ClientMissionOverview';
 import {
@@ -82,49 +82,49 @@ import { MultiCompanySummary } from './operational-home/MultiCompanySummary';
 import type { RecentChangesProps } from './operational-home/RecentChanges';
 import type { CompanySummaryKind } from './operational-home/operational-home-response';
 import { useProductionShellContext } from './production-shell/useProductionShellContext';
-import { ClarteFrame } from './clarte/ClarteFrame';
+import { ClarityFrame } from './clarity/ClarityFrame';
 import {
-  ClarteDeals,
+  ClarityDeals,
   type RequestedDealRequest,
-} from './clarte/deals/ClarteDeals';
+} from './clarity/deals/ClarityDeals';
 import type { LinkedContractTarget } from './contract/contract-projects-response';
-import { ClarteToday } from './clarte/today/ClarteToday';
-import { offersDirectContract } from './clarte/today/TodayQuickActions';
+import { ClarityToday } from './clarity/today/ClarityToday';
+import { offersDirectContract } from './clarity/today/TodayQuickActions';
 import {
-  ClarteAccessState,
-  type ClarteAccessStateKind,
-} from './clarte/entry/ClarteAccessState';
-import { ClarteInvoiceRecords } from './clarte/finance/ClarteInvoiceRecords';
-import { ClartePaymentObservations } from './clarte/finance/ClartePaymentObservations';
+  ClarityAccessState,
+  type ClarityAccessStateKind,
+} from './clarity/entry/ClarityAccessState';
+import { ClarityInvoiceRecords } from './clarity/finance/ClarityInvoiceRecords';
+import { ClarityPaymentObservations } from './clarity/finance/ClarityPaymentObservations';
 import {
-  ClartePaymentProofs,
+  ClarityPaymentProofs,
   type RequestedPaymentProof,
-} from './clarte/finance/ClartePaymentProofs';
-import { useClarteFinanceCopy } from './clarte/finance/clarte-finance.copy';
+} from './clarity/finance/ClarityPaymentProofs';
+import { useClarityFinanceCopy } from './clarity/finance/clarity-finance.copy';
 import type { InvoiceContractTarget } from './invoice-record/InvoiceRecordContractLink';
 import { paymentEvidenceAuthority } from './payment-evidence/payment-evidence-authority';
 import { usePaymentEvidenceCopy } from './payment-evidence/payment-evidence.copy';
-import { ClarteActivityLog } from './clarte/settings/ClarteActivityLog';
-import { ClarteCompanies } from './clarte/settings/ClarteCompanies';
-import { ClarteInvitations } from './clarte/settings/ClarteInvitations';
-import { ClarteTeamAccess } from './clarte/settings/ClarteTeamAccess';
-import { useSettingsConsoleScreens } from './clarte/settings/settings-screens';
-import { ClarteCompanyModel } from './clarte/settings-config/ClarteCompanyModel';
-import { ClartePricing } from './clarte/settings-config/ClartePricing';
-import { ClarteProcedureDeadlines } from './clarte/settings-config/ClarteProcedureDeadlines';
-import { ClarteProjectTemplates } from './clarte/settings-config/ClarteProjectTemplates';
-import { ClarteSalesStages } from './clarte/settings-config/ClarteSalesStages';
-import { ClarteServiceCatalogue } from './clarte/settings-config/ClarteServiceCatalogue';
-import { useSettingsConfigCopy } from './clarte/settings-config/settings-config.copy';
+import { ClarityActivityLog } from './clarity/settings/ClarityActivityLog';
+import { ClarityCompanies } from './clarity/settings/ClarityCompanies';
+import { ClarityInvitations } from './clarity/settings/ClarityInvitations';
+import { ClarityTeamAccess } from './clarity/settings/ClarityTeamAccess';
+import { useSettingsConsoleScreens } from './clarity/settings/settings-screens';
+import { ClarityCompanyModel } from './clarity/settings-config/ClarityCompanyModel';
+import { ClarityPricing } from './clarity/settings-config/ClarityPricing';
+import { ClarityProcedureDeadlines } from './clarity/settings-config/ClarityProcedureDeadlines';
+import { ClarityProjectTemplates } from './clarity/settings-config/ClarityProjectTemplates';
+import { ClaritySalesStages } from './clarity/settings-config/ClaritySalesStages';
+import { ClarityServiceCatalogue } from './clarity/settings-config/ClarityServiceCatalogue';
+import { useSettingsConfigCopy } from './clarity/settings-config/settings-config.copy';
 
-/** The Clarté access state shown for each access status before the frame. */
-const clarteAccessStates = {
+/** The Clarity access state shown for each access status before the frame. */
+const clarityAccessStates = {
   checking: 'checking',
   forbidden: 'inactive',
   error: 'error',
 } as const satisfies Record<
   'checking' | 'forbidden' | 'error',
-  ClarteAccessStateKind
+  ClarityAccessStateKind
 >;
 
 type HomeScopeLifetime = {
@@ -142,12 +142,12 @@ export function App({ identity }: { identity: BrowserIdentity }) {
   const ideasCopy = useIdeasCopy();
   const internalTaskCopy = useInternalTaskCopy();
   const knowledgeCopy = useKnowledgeCopy();
-  const clarteDocumentsCopy = useClarteDocumentsCopy();
+  const clarityDocumentsCopy = useClarityDocumentsCopy();
   const sectionCopy = useAppSectionCopy();
   const unassignedCopy = useUnassignedTasksCopy();
   const blockedCopy = useBlockedTasksCopy();
   const teamCopy = useTeamTasksCopy();
-  const financeCopy = useClarteFinanceCopy();
+  const financeCopy = useClarityFinanceCopy();
   const paymentEvidenceCopy = usePaymentEvidenceCopy();
   const [clientAuthorityGeneration, setClientAuthorityGeneration] = useState(0);
   const [templateCatalogueRevision, setTemplateCatalogueRevision] = useState(0);
@@ -180,7 +180,7 @@ export function App({ identity }: { identity: BrowserIdentity }) {
       paymentEvidenceVersionId?: string;
     }
   >();
-  // Clarté's Finance › Payment proofs opens a proof a Payment cites once.
+  // Clarity's Finance › Payment proofs opens a proof a Payment cites once.
   const [requestedProof, setRequestedProof] = useState<
     RequestedPaymentProof & { documentsContext: string }
   >();
@@ -229,7 +229,7 @@ export function App({ identity }: { identity: BrowserIdentity }) {
     scope: string;
     active: boolean;
   }>();
-  // A capture, direct Contract or decision held in a Clarté Today panel.
+  // A capture, direct Contract or decision held in a Clarity Today panel.
   const [overviewProtection, setOverviewProtection] = useState<{
     scope: string;
     active: boolean;
@@ -556,12 +556,12 @@ export function App({ identity }: { identity: BrowserIdentity }) {
     navigateToSection,
   ]);
 
-  if (!identity.loaded) return <ClarteAccessState state="checking" />;
+  if (!identity.loaded) return <ClarityAccessState state="checking" />;
   if (!identity.signedIn) return <>{identity.signedOutView}</>;
   if (access.status === 'signed-out') return <>{identity.signedOutView}</>;
 
   if (access.status !== 'active')
-    return <ClarteAccessState state={clarteAccessStates[access.status]} />;
+    return <ClarityAccessState state={clarityAccessStates[access.status]} />;
 
   const canReadCompanyClients =
     holds(
@@ -693,7 +693,7 @@ export function App({ identity }: { identity: BrowserIdentity }) {
   // list and Task reads. Any session, Company, Client authority, assignment or
   // version change remounts it, dropping its late replies and closing its panel.
   const activeCompany = access.actor.activeCompany;
-  // The latest Activity Log changes follow the same rule; the Clarté bell
+  // The latest Activity Log changes follow the same rule; the Clarity bell
   // offers exactly these.
   const recentChanges: RecentChangesProps | undefined =
     activeCompany &&
@@ -815,7 +815,7 @@ export function App({ identity }: { identity: BrowserIdentity }) {
       description: paymentText.manualNotice,
       retainAfterSelection: true,
       content: (
-        <ClartePaymentObservations
+        <ClarityPaymentObservations
           {...paymentProps}
           onOpenDocument={
             openPaymentProof ??
@@ -855,7 +855,7 @@ export function App({ identity }: { identity: BrowserIdentity }) {
       label: financeCopy.text('invoicesLabel'),
       description: invoiceCopy.description,
       retainAfterSelection: true,
-      content: <ClarteInvoiceRecords {...invoiceProps} />,
+      content: <ClarityInvoiceRecords {...invoiceProps} />,
     });
   }
   if (offersPaymentProofs)
@@ -865,7 +865,7 @@ export function App({ identity }: { identity: BrowserIdentity }) {
       description: paymentEvidenceCopy('description'),
       mountWhenSelected: true,
       content: (
-        <ClartePaymentProofs
+        <ClarityPaymentProofs
           key={`payment-proofs:${documentsContext}`}
           actor={access.actor}
           identity={identity}
@@ -899,10 +899,10 @@ export function App({ identity }: { identity: BrowserIdentity }) {
     };
     sections.push({
       id: 'knowledge-evidence',
-      label: clarteDocumentsCopy.knowledgeTab,
+      label: clarityDocumentsCopy.knowledgeTab,
       description: knowledgeCopy('help'),
       mountWhenSelected: true,
-      content: <ClarteKnowledge {...knowledge} />,
+      content: <ClarityKnowledge {...knowledge} />,
     });
   }
   if (canReadInternalTasks(access.actor))
@@ -911,7 +911,7 @@ export function App({ identity }: { identity: BrowserIdentity }) {
       label: internalTaskCopy('title'),
       description: internalTaskCopy('help'),
       content: (
-        <ClarteInternalTasks
+        <ClarityInternalTasks
           key={`internal-tasks:${access.sessionGeneration}:${companySelectionGeneration}:${internalTaskAuthority(access.actor)}`}
           actor={access.actor}
           identity={identity}
@@ -935,7 +935,7 @@ export function App({ identity }: { identity: BrowserIdentity }) {
       id: 'ideas',
       label: ideasCopy('label'),
       description: ideasCopy('introduction'),
-      content: <ClarteIdeas key={ideasKey} {...ideas} />,
+      content: <ClarityIdeas key={ideasKey} {...ideas} />,
     });
   }
   if (canReadOperationalRisks(access.actor) && access.actor.activeCompany) {
@@ -950,7 +950,7 @@ export function App({ identity }: { identity: BrowserIdentity }) {
     sections.push({
       id: 'operational-risks',
       ...sectionCopy.risks,
-      content: <ClarteOperationalRisks key={risksKey} {...risks} />,
+      content: <ClarityOperationalRisks key={risksKey} {...risks} />,
     });
   }
   if (canAccessCommercial && access.actor.activeCompany)
@@ -958,8 +958,8 @@ export function App({ identity }: { identity: BrowserIdentity }) {
       id: 'requests',
       ...sectionCopy.requests,
       content: (
-        <ClarteDeals
-          key={`clarte-deals:${requestsMount}`}
+        <ClarityDeals
+          key={`clarity-deals:${requestsMount}`}
           actor={access.actor}
           identity={identity}
           onCompanyContextRejected={rejectCompanyContext}
@@ -1006,7 +1006,7 @@ export function App({ identity }: { identity: BrowserIdentity }) {
     sections.push({
       id: 'catalogue',
       ...sectionCopy.catalogue,
-      content: <ClarteServiceCatalogue key={catalogueKey} {...catalogue} />,
+      content: <ClarityServiceCatalogue key={catalogueKey} {...catalogue} />,
     });
   }
   // Any change of session, membership, Company, captured assignment or
@@ -1024,7 +1024,7 @@ export function App({ identity }: { identity: BrowserIdentity }) {
     sections.push({
       id: 'pricing',
       ...sectionCopy.pricing,
-      content: <ClartePricing key={pricingKey} {...pricing} />,
+      content: <ClarityPricing key={pricingKey} {...pricing} />,
     });
   }
   const companyModel = {
@@ -1040,7 +1040,7 @@ export function App({ identity }: { identity: BrowserIdentity }) {
       label: modelCopy('title'),
       description: modelCopy('description'),
       content: (
-        <ClarteCompanyModel
+        <ClarityCompanyModel
           key={`offer-model:${access.sessionGeneration}`}
           kind={OFFER_MODEL}
           {...companyModel}
@@ -1053,7 +1053,7 @@ export function App({ identity }: { identity: BrowserIdentity }) {
       label: contractModelCopy('title'),
       description: contractModelCopy('description'),
       content: (
-        <ClarteCompanyModel
+        <ClarityCompanyModel
           key={`contract-model:${access.sessionGeneration}`}
           kind={CONTRACT_MODEL}
           {...companyModel}
@@ -1068,7 +1068,7 @@ export function App({ identity }: { identity: BrowserIdentity }) {
       label: settingsConfigCopy.salesStagesLabel,
       description: settingsConfigCopy.salesStagesDescription,
       content: (
-        <ClarteSalesStages
+        <ClaritySalesStages
           key={`sales-stages:${requestsMount}`}
           actor={access.actor}
           identity={identity}
@@ -1090,7 +1090,7 @@ export function App({ identity }: { identity: BrowserIdentity }) {
       label: settingsConfigCopy.deadlinesLabel,
       description: settingsConfigCopy.deadlinesDescription,
       content: (
-        <ClarteProcedureDeadlines
+        <ClarityProcedureDeadlines
           key={`procedure-deadlines:${access.sessionGeneration}:${access.actor.activeCompany.id}`}
           actor={access.actor}
           identity={identity}
@@ -1131,12 +1131,12 @@ export function App({ identity }: { identity: BrowserIdentity }) {
     sections.push({
       id: 'documents',
       ...sectionCopy.documents,
-      label: clarteDocumentsCopy.registerTab,
+      label: clarityDocumentsCopy.registerTab,
       content: (
         <DocumentsSection
           key={documentsKey}
           {...documents}
-          workspace={ClarteDocumentWorkspace}
+          workspace={ClarityDocumentWorkspace}
         />
       ),
     });
@@ -1245,7 +1245,7 @@ export function App({ identity }: { identity: BrowserIdentity }) {
     sections.push({
       id: 'clients',
       ...sectionCopy.clients,
-      content: <ClarteClients key={clientsKey} {...clients} />,
+      content: <ClarityClients key={clientsKey} {...clients} />,
     });
   }
   // Settings shows Mission Plans and Project templates (#1547).
@@ -1272,7 +1272,7 @@ export function App({ identity }: { identity: BrowserIdentity }) {
       id: 'projects',
       ...sectionCopy.projects,
       content: (
-        <ClarteMissions
+        <ClarityMissions
           key={projectsKey}
           {...projects}
           onOpenLinkedContract={
@@ -1291,7 +1291,7 @@ export function App({ identity }: { identity: BrowserIdentity }) {
       label: settingsConfigCopy.projectTemplatesLabel,
       description: settingsConfigCopy.projectTemplatesDescription,
       content: (
-        <ClarteProjectTemplates
+        <ClarityProjectTemplates
           key={`project-templates:${access.sessionGeneration}`}
           actor={access.actor}
           identity={identity}
@@ -1312,7 +1312,7 @@ export function App({ identity }: { identity: BrowserIdentity }) {
       id: 'my-tasks',
       ...sectionCopy.myTasks,
       content: (
-        <ClarteMyTasks
+        <ClarityMyTasks
           key={`my-tasks:${access.sessionGeneration}:${clientAuthorityGeneration}:${activeCompanyId ?? 'no-company'}`}
           actor={access.actor}
           identity={identity}
@@ -1328,7 +1328,7 @@ export function App({ identity }: { identity: BrowserIdentity }) {
       description: unassignedCopy('description'),
       mountWhenSelected: true,
       content: (
-        <ClarteUnassignedTasks
+        <ClarityUnassignedTasks
           key={`unassigned-tasks:${access.sessionGeneration}:${clientAuthorityGeneration}:${activeCompanyId ?? 'no-company'}`}
           actor={access.actor}
           identity={identity}
@@ -1344,7 +1344,7 @@ export function App({ identity }: { identity: BrowserIdentity }) {
       description: blockedCopy('description'),
       mountWhenSelected: true,
       content: (
-        <ClarteBlockedTasks
+        <ClarityBlockedTasks
           key={`blocked-tasks:${access.sessionGeneration}:${clientAuthorityGeneration}:${activeCompanyId ?? 'no-company'}`}
           actor={access.actor}
           identity={identity}
@@ -1361,7 +1361,7 @@ export function App({ identity }: { identity: BrowserIdentity }) {
       mountWhenSelected: true,
       retainAfterSelection: true,
       content: (
-        <ClarteTeamTasks
+        <ClarityTeamTasks
           key={`team:${access.sessionGeneration}:${clientAuthorityGeneration}:${clientIdentityGeneration}:${activeCompanyId}`}
           actor={access.actor}
           identity={identity}
@@ -1378,7 +1378,7 @@ export function App({ identity }: { identity: BrowserIdentity }) {
       id: 'access',
       ...sectionCopy.access,
       content: (
-        <ClarteTeamAccess
+        <ClarityTeamAccess
           key={`access:${access.sessionGeneration}`}
           actor={access.actor}
           identity={identity}
@@ -1397,7 +1397,7 @@ export function App({ identity }: { identity: BrowserIdentity }) {
       id: 'companies',
       ...sectionCopy.companies,
       content: (
-        <ClarteCompanies
+        <ClarityCompanies
           key={`company-registration:${access.sessionGeneration}:${access.actor.activeCompany?.id ?? 'no-company'}`}
           actor={access.actor}
           identity={identity}
@@ -1412,7 +1412,7 @@ export function App({ identity }: { identity: BrowserIdentity }) {
     id: 'activity',
     ...sectionCopy.activity,
     content: (
-      <ClarteActivityLog
+      <ClarityActivityLog
         state={access.activityLog}
         activeCompanyId={activeCompanyId}
         onOpenRequest={openRequest}
@@ -1424,7 +1424,7 @@ export function App({ identity }: { identity: BrowserIdentity }) {
       id: 'invitations',
       ...sectionCopy.invitations,
       content: (
-        <ClarteInvitations
+        <ClarityInvitations
           key={`invitations:${access.sessionGeneration}`}
           actor={access.actor}
           identity={identity}
@@ -1443,14 +1443,14 @@ export function App({ identity }: { identity: BrowserIdentity }) {
     />
   );
   return (
-    <ClarteFrame
+    <ClarityFrame
       context={{
         actorName: access.actor.displayName,
         workspaceName: access.actor.workspaceName,
         companyName: access.actor.activeCompany?.displayName,
       }}
       sections={sections}
-      clarteScreens={settingsScreens}
+      clarityScreens={settingsScreens}
       onNavigate={retireMultiCompanyNavigation}
       navigationProtected={navigationProtected}
       companyContext={companyContext}
@@ -1461,14 +1461,14 @@ export function App({ identity }: { identity: BrowserIdentity }) {
       }}
       overview={
         <>
-          <ClarteEvidenceLink
+          <ClarityEvidenceLink
             actor={access.actor}
             identity={identity}
             onActorRevalidated={acceptRevalidatedActor}
             onCompanyContextRejected={rejectCompanyContext}
             onWorkspaceAccessRejected={rejectWorkspaceAccess}
           />
-          <ClarteToday
+          <ClarityToday
             actor={access.actor}
             identity={identity}
             sessionGeneration={access.sessionGeneration}

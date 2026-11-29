@@ -87,7 +87,7 @@ async function ideaJourney(page: Page, testInfo: TestInfo) {
       exact: true,
     });
     await submit.click();
-    await expect(recording.locator('#clarte-idea-validation')).toContainText(
+    await expect(recording.locator('#clarity-idea-validation')).toContainText(
       'Enter nonblank text',
     );
     await expect(
@@ -120,13 +120,13 @@ async function ideaJourney(page: Page, testInfo: TestInfo) {
     const panel = await view.openRecord(title, 'keyboard');
     const article = panel.locator('article');
     const originalDescription = article
-      .locator('.clarte-improvement-lead')
+      .locator('.clarity-improvement-lead')
       .first();
     const history = article.getByRole('region', {
       name: 'Disposition history',
     });
     const historyRows = history.getByRole('listitem');
-    const reasons = history.locator('.clarte-improvement-literal');
+    const reasons = history.locator('.clarity-improvement-literal');
     // The panel includes the original filing as the last history row.
     const filingRows = 1;
     await expect(

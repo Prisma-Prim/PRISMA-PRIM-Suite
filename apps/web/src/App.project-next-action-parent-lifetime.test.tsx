@@ -2,7 +2,7 @@ import { StrictMode } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { App } from './App';
 import { deterministicBrowserIdentity } from './access-composition';
-import { ClarteLocaleSelect } from './clarte/entry/ClarteLocaleSelect';
+import { ClarityLocaleSelect } from './clarity/entry/ClarityLocaleSelect';
 import {
   act,
   fireEvent,
@@ -103,14 +103,14 @@ it.each(
     if (retirement === 'identity') {
       original.view.rerender(
         <StrictMode>
-          <ClarteLocaleSelect />
+          <ClarityLocaleSelect />
           <App identity={deterministicBrowserIdentity()} />
         </StrictMode>,
       );
       await screen.findByRole('region', { name: 'Projects' });
       original.view.rerender(
         <StrictMode>
-          <ClarteLocaleSelect />
+          <ClarityLocaleSelect />
           <App identity={original.identity} />
         </StrictMode>,
       );

@@ -8,8 +8,8 @@ import {
   waitFor,
   within,
 } from '../test/render-with-interface-locale';
-import { ClarteFrame, type ClarteFrameProps } from './ClarteFrame';
-import { clarteEntries } from './clarte-entries';
+import { ClarityFrame, type ClarityFrameProps } from './ClarityFrame';
+import { clarityEntries } from './clarity-entries';
 
 const sectionLabels = {
   payments: 'Payment Observations',
@@ -66,10 +66,10 @@ function section(
 
 const everySection = sectionIds.map((id) => section(id));
 
-function renderFrame(props: Partial<ClarteFrameProps> = {}) {
+function renderFrame(props: Partial<ClarityFrameProps> = {}) {
   const onSignOut = vi.fn();
   const view = render(
-    <ClarteFrame
+    <ClarityFrame
       context={{
         actorName: 'Ada Ionescu',
         workspaceName: 'PRISMA Workspace',
@@ -112,7 +112,7 @@ afterEach(() => {
   window.history.replaceState(null, '', '/');
 });
 
-describe('Clarté entries and tabs', () => {
+describe('Clarity entries and tabs', () => {
   it('places every section of the composition under its entry and tab in order', () => {
     renderFrame();
 
@@ -213,7 +213,7 @@ describe('Clarté entries and tabs', () => {
   });
 
   it('places each section exactly once in the table', () => {
-    const placed = clarteEntries.flatMap((entry) =>
+    const placed = clarityEntries.flatMap((entry) =>
       entry.tabs.map((tab) => tab.destination),
     );
 
@@ -278,7 +278,7 @@ describe('Clarté entries and tabs', () => {
   });
 });
 
-describe('Clarté-only screens and screens that draw their own views', () => {
+describe('Clarity-only screens and screens that draw their own views', () => {
   const language = {
     id: 'language',
     label: 'Language',
@@ -286,11 +286,11 @@ describe('Clarté-only screens and screens that draw their own views', () => {
     content: <p>Language content</p>,
   } as const;
 
-  it('selects, mounts and places a Clarté-only screen like a section', () => {
+  it('selects, mounts and places a Clarity-only screen like a section', () => {
     window.history.replaceState(null, '', '/#language');
     renderFrame({
       sections: [section('clients'), section('activity')],
-      clarteScreens: [language],
+      clarityScreens: [language],
     });
 
     expect(
@@ -314,7 +314,7 @@ describe('Clarté-only screens and screens that draw their own views', () => {
     window.history.replaceState(null, '', '/#activity');
     renderFrame({
       sections: [section('access'), section('activity')],
-      clarteScreens: [language],
+      clarityScreens: [language],
     });
 
     expect(
@@ -322,7 +322,7 @@ describe('Clarté-only screens and screens that draw their own views', () => {
     ).not.toBeInTheDocument();
     expect(
       screen.queryByText('Activity Log description', {
-        selector: '.clarte-screen-description',
+        selector: '.clarity-screen-description',
       }),
     ).toBeNull();
     const sectionList = screen.getByRole('navigation', {
@@ -350,7 +350,7 @@ describe('Clarté-only screens and screens that draw their own views', () => {
   });
 });
 
-describe('Clarté navigation', () => {
+describe('Clarity navigation', () => {
   it('focuses the destination after Back and Forward', async () => {
     window.history.replaceState(null, '', '/#clients');
     renderFrame();
@@ -492,7 +492,7 @@ describe('Clarté navigation', () => {
   });
 });
 
-describe('Clarté jump list', () => {
+describe('Clarity jump list', () => {
   it('keeps the option chosen with the arrow keys in view', () => {
     const scrolled: Array<{ element: Element; options: unknown }> = [];
     const scrollable: {
@@ -576,7 +576,7 @@ describe('Clarté jump list', () => {
   });
 });
 
-describe('Clarté user menu', () => {
+describe('Clarity user menu', () => {
   it('shows the identity, signs out and changes the interface language', () => {
     const { onSignOut } = renderFrame();
     fireEvent.click(screen.getByRole('button', { name: 'User menu' }));

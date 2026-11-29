@@ -21,7 +21,7 @@ import {
 import { navigateIn } from './test/task-views-interface';
 
 /** The interface of the running case; `describe.each` below sets it. */
-let appInterface: AppInterface = 'clarte';
+let appInterface: AppInterface = 'clarity';
 const render = (
   ui: Parameters<typeof renderInInterface>[1],
   options?: Parameters<typeof renderInInterface>[2],

@@ -15,7 +15,7 @@ import {
   companyGrants,
   type CompanyGrantRequest,
 } from './access/company-grants.test-fixture';
-import { ClarteLocaleSelect } from './clarte/entry/ClarteLocaleSelect';
+import { ClarityLocaleSelect } from './clarity/entry/ClarityLocaleSelect';
 import {
   appInterfaces,
   renderInInterface,
@@ -104,18 +104,18 @@ afterEach(() => {
 });
 
 /**
- * The current interface shows the recording form beside the list; Clarté
+ * The current interface shows the recording form beside the list; Clarity
  * opens it in a side panel from Propose an Idea.
  */
 async function recordingForm(appInterface: AppInterface) {
-  if (appInterface === 'clarte')
+  if (appInterface === 'clarity')
     fireEvent.click(
       await screen.findByRole('button', { name: 'Propose an Idea' }),
     );
   return screen.findByLabelText('Description');
 }
 /**
- * Where an open Idea renders: the page, or Clarté's side panel. Clarté's
+ * Where an open Idea renders: the page, or Clarity's side panel. Clarity's
  * list also shows each Idea's origin, so detail reads are scoped there.
  */
 async function ideaView() {
@@ -135,7 +135,7 @@ function leaveAndReturn() {
 }
 
 // The Ideas journeys run in both interfaces until the switch-over (#1548).
-// In Clarté some steps reach a control behind the open side panel: they
+// In Clarity some steps reach a control behind the open side panel: they
 // drive the shared Ideas owner the way a concurrent read would.
 describe.each(appInterfaces)(
   'Ideas through the real App composition in the %s interface',
@@ -491,7 +491,7 @@ describe.each(appInterfaces)(
           expect(
             view.queryByRole('article', { name: 'Original submission' }),
           ).not.toBeInTheDocument();
-          // The Clarté panel header names the listed origin before any detail.
+          // The Clarity panel header names the listed origin before any detail.
         }
       },
     );
@@ -731,7 +731,7 @@ describe.each(appInterfaces)(
         await act(async () => {
           resolveDetail?.(Response.json(original));
         });
-        // Clarté's list shows each origin again once a fresh owner reads it;
+        // Clarity's list shows each origin again once a fresh owner reads it;
         // the late detail itself must not open.
         expect(
           screen.queryByRole('article', { name: 'Original submission' }),
@@ -857,7 +857,7 @@ describe.each(appInterfaces)(
           return Response.json({}, { status: 404 });
         });
         renderInInterface(appInterface, <App identity={browserIdentity} />);
-        // Clarté shows one side panel at a time: the draft comes first.
+        // Clarity shows one side panel at a time: the draft comes first.
         fireEvent.change(await recordingForm(appInterface), {
           target: { value: 'Retired session confidential draft' },
         });
@@ -920,7 +920,7 @@ describe.each(appInterfaces)(
       renderInInterface(
         appInterface,
         <>
-          <ClarteLocaleSelect />
+          <ClarityLocaleSelect />
           <App identity={identity} />
         </>,
       );

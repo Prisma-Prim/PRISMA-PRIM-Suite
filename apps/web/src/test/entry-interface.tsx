@@ -9,11 +9,11 @@ export type InterfaceLanguageName =
   'Română' | 'Русский' | 'Français' | 'English';
 
 /**
- * Asserts that Clarté draws an entry screen: a light page outside the frame
+ * Asserts that Clarity draws an entry screen: a light page outside the frame
  * that offers the four languages itself.
  */
 export function expectEntryInterface(): void {
-  expect(document.querySelector('main.clarte-page')).not.toBeNull();
+  expect(document.querySelector('main.clarity-page')).not.toBeNull();
   expect(
     screen.getByRole('group', { name: languageControlName }),
   ).toBeInTheDocument();
@@ -22,7 +22,7 @@ export function expectEntryInterface(): void {
   ).not.toBeInTheDocument();
 }
 
-/** Chooses the interface language among Clarté's four choices. */
+/** Chooses the interface language among Clarity's four choices. */
 export function chooseEntryLanguage(
   _appInterface: AppInterface,
   language: InterfaceLanguageName,

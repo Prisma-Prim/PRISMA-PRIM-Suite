@@ -18,7 +18,7 @@ import { deterministicBrowserIdentity } from './access-composition';
 import type { ActorContext } from './access-types';
 import { withoutCompanyGrants } from './access/company-grants.test-fixture';
 import { selectOption } from './test/select-option';
-import { ClarteLocaleSelect } from './clarte/entry/ClarteLocaleSelect';
+import { ClarityLocaleSelect } from './clarity/entry/ClarityLocaleSelect';
 import {
   journalActor,
   journalReadResponse,
@@ -61,7 +61,7 @@ afterEach(() => {
 
 /** The navigation links that leave and reopen the register in each frame. */
 const registerLinks = {
-  clarte: { away: 'Today', back: 'Improvement' },
+  clarity: { away: 'Today', back: 'Improvement' },
 } as const satisfies Record<
   AppInterface,
   Readonly<{ away: string; back: string }>
@@ -292,7 +292,7 @@ describe.each(appInterfaces)(
       renderInInterface(
         appInterface,
         <>
-          <ClarteLocaleSelect />
+          <ClarityLocaleSelect />
           <App identity={deterministicBrowserIdentity()} />
         </>,
       );
@@ -340,7 +340,7 @@ describe.each(appInterfaces)(
 );
 
 // Granting the Risk bundles is Company access administration, which the
-// Settings slice (#1546) moves into Clarté.
+// Settings slice (#1546) moves into Clarity.
 describe('Operational Risk access through App', () => {
   it('offers explicit Reader and Recorder grants after Company administration is ready', async () => {
     const requests: { path: string; method: string }[] = [];

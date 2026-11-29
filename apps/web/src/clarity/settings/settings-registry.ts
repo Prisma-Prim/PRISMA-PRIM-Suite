@@ -13,11 +13,11 @@ import {
   UsersRound,
   type LucideIcon,
 } from 'lucide-react';
-import type { ClarteDestinationId } from '../clarte-entries';
+import type { ClarityDestinationId } from '../clarity-entries';
 import type { SettingsGroup } from './settings-console.copy';
 
 export type SettingsSection = Readonly<{
-  destination: ClarteDestinationId;
+  destination: ClarityDestinationId;
   group: SettingsGroup;
   icon: LucideIcon;
 }>;

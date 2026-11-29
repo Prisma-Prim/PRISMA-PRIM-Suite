@@ -1,6 +1,6 @@
 import './certification.css';
 import { useMemo } from 'react';
-import { ClarteCertification } from '../clarte/certification/ClarteCertification';
+import { ClarityCertification } from '../clarity/certification/ClarityCertification';
 import {
   certificationAuthority,
   certificationContextKey,
@@ -23,5 +23,5 @@ export function CertificationWorkspace(props: CertificationWorkspaceProps) {
     props.projectId,
     certificationContextKey(props.actor),
   ]);
-  return <ClarteCertification key={scope} scope={scope} {...props} />;
+  return <ClarityCertification key={scope} scope={scope} {...props} />;
 }

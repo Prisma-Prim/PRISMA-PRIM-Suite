@@ -13,7 +13,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { deterministicBrowserIdentity } from '../access-composition';
 import type { ActorContext } from '../access-types';
 import { InterfaceLocaleProvider } from '../localization/interface-locale';
-import { ClarteLocaleSelect } from '../clarte/entry/ClarteLocaleSelect';
+import { ClarityLocaleSelect } from '../clarity/entry/ClarityLocaleSelect';
 import { ProjectTasks } from './ProjectTasks';
 import {
   companyGrants,
@@ -73,7 +73,7 @@ it('starts the public Project Task journey in Romanian without a saved language 
   vi.stubGlobal('fetch', fetch);
   render(
     <InterfaceLocaleProvider>
-      <ClarteLocaleSelect />
+      <ClarityLocaleSelect />
       <ProjectTasks
         actor={actor}
         identity={deterministicBrowserIdentity()}
@@ -363,7 +363,7 @@ function mountTasks(
 ) {
   return render(
     <InterfaceLocaleProvider>
-      <ClarteLocaleSelect />
+      <ClarityLocaleSelect />
       <ProjectTasks
         actor={nextActor}
         identity={identity}
@@ -630,7 +630,7 @@ it.each(languages)(
     localStorage.setItem('prisma-prim.interface-locale', 'en');
     render(
       <InterfaceLocaleProvider>
-        <ClarteLocaleSelect />
+        <ClarityLocaleSelect />
         <ProjectTasks
           actor={actor}
           identity={deterministicBrowserIdentity()}
@@ -843,7 +843,7 @@ it.each(languages)(
     function owner(value: ActorContext) {
       return (
         <InterfaceLocaleProvider>
-          <ClarteLocaleSelect />
+          <ClarityLocaleSelect />
           <ProjectTasks
             actor={value}
             identity={identity}

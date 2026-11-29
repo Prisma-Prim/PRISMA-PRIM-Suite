@@ -11,9 +11,9 @@ import {
 } from './invitation-acceptance-intent';
 import { WorkspaceInvitationAcceptance } from './WorkspaceInvitationAcceptance';
 import {
-  ClarteInvitationAuthentication,
-  ClarteInvitationRefusal,
-} from '../clarte/entry/ClarteInvitation';
+  ClarityInvitationAuthentication,
+  ClarityInvitationRefusal,
+} from '../clarity/entry/ClarityInvitation';
 import '../presentation/shared-panels.css';
 
 export function WorkspaceInvitationEntry({
@@ -23,7 +23,7 @@ export function WorkspaceInvitationEntry({
 }) {
   // Capture before mounting Clerk, including on a fresh invitation redirect.
   const [intent] = useState(captureAcceptanceIntent);
-  if (!intent) return <ClarteInvitationRefusal />;
+  if (!intent) return <ClarityInvitationRefusal />;
   if (identity)
     return (
       <WorkspaceInvitationAcceptance identity={identity} intent={intent} />
@@ -67,7 +67,7 @@ function InvitationAuthentication({ intent }: { intent: AcceptanceIntent }) {
       />
     ) : undefined;
   return (
-    <ClarteInvitationAuthentication
+    <ClarityInvitationAuthentication
       provider={provider}
       signInUrl={signInUrl}
       signUpUrl={signUpUrl}

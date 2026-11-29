@@ -14,7 +14,7 @@ import { App } from './App';
 import { deterministicBrowserIdentity } from './access-composition';
 import type { ActorContext } from './access-types';
 import { operationalHomeCopy as copy } from './operational-home/operational-home.copy';
-import { ClarteLocaleSelect } from './clarte/entry/ClarteLocaleSelect';
+import { ClarityLocaleSelect } from './clarity/entry/ClarityLocaleSelect';
 import {
   offerDecisionQueuePath,
   refuseOverviewQueueRefresh,
@@ -572,7 +572,7 @@ describe.each(appInterfaces)(
       const server = installServer();
       render(
         <>
-          <ClarteLocaleSelect />
+          <ClarityLocaleSelect />
           <App identity={deterministicBrowserIdentity()} />
         </>,
       );

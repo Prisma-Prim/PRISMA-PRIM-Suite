@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 
 /**
- * One authorized section of App's composition. The Clarté frame shows what
+ * One authorized section of App's composition. The Clarity frame shows what
  * its tab renderer returns for the section.
  */
 export interface ApplicationSection {

@@ -24,15 +24,15 @@ const cleanManifest = JSON.stringify(
   2,
 );
 
-// A switched web app: Clarté only, with the files every check reads.
+// A switched web app: Clarity only, with the files every check reads.
 const cleanFiles = {
   'apps/web/package.json': cleanManifest,
   'apps/web/index.html': '<!doctype html><title>PRISMA-PRIM</title>\n',
   'apps/web/src/App.tsx':
-    "import { ClarteFrame } from './clarte/ClarteFrame';\nexport const App = () => ClarteFrame;\n",
-  'apps/web/src/clarte/clarte-tokens.css':
-    '.clarte-frame {\n  --clarte-ink: #1d2433;\n}\n',
-  'apps/web/public/clarte/fonts/dm-sans.ttf': 'binary font bytes',
+    "import { ClarityFrame } from './clarity/ClarityFrame';\nexport const App = () => ClarityFrame;\n",
+  'apps/web/src/clarity/clarity-tokens.css':
+    '.clarity-frame {\n  --clarity-ink: #1d2433;\n}\n',
+  'apps/web/public/clarity/fonts/dm-sans.ttf': 'binary font bytes',
 };
 
 async function webApp(t, files = {}) {
@@ -53,7 +53,7 @@ function runCheck(...args) {
   return spawnSync(process.execPath, [check, ...args], { encoding: 'utf8' });
 }
 
-test('passes on a switched web app with Clarté only', async (t) => {
+test('passes on a switched web app with Clarity only', async (t) => {
   const root = await webApp(t);
   assert.deepEqual(await findingLines(root), []);
 });
@@ -146,7 +146,7 @@ test('fails on the old shell, fibre motion, floating selector and preference mod
     'apps/web/src/Root.tsx': [
       "import { FiberMotion } from './production-shell/fiber/FiberMotion';",
       "import { InterfaceLocaleSelect } from './localization/InterfaceLocaleSelect';",
-      "import { useInterfacePreference } from './clarte/InterfacePreferenceProvider';",
+      "import { useInterfacePreference } from './clarity/InterfacePreferenceProvider';",
     ].join('\n'),
   });
   assert.deepEqual(await findingLines(root), [
@@ -164,19 +164,19 @@ test('fails on the old shell, fibre motion, floating selector and preference mod
 
 test('passes on a README that links the ADR recording the decision', async (t) => {
   const root = await webApp(t, {
-    'apps/web/src/clarte/README.md':
-      '# Clarté interface\n\n[ADR 0011](../../../../docs/adr/0011-clarte-interface-replaces-prisme-lumiere.md) records the decision.\n',
+    'apps/web/src/clarity/README.md':
+      '# Clarity interface\n\n[ADR 0011](../../../../docs/adr/0011-clarity-interface-replaces-the-previous-design.md) records the decision.\n',
   });
   assert.deepEqual(await findingLines(root), []);
 });
 
 test('still fails on the retired name beside the ADR link on the same line', async (t) => {
   const root = await webApp(t, {
-    'apps/web/src/clarte/README.md':
-      'See [ADR 0011](../../../../docs/adr/0011-clarte-interface-replaces-prisme-lumiere.md) and .prisme-shell.\n',
+    'apps/web/src/clarity/README.md':
+      'See [ADR 0011](../../../../docs/adr/0011-clarity-interface-replaces-the-previous-design.md) and .prisme-shell.\n',
   });
   assert.deepEqual(await findingLines(root), [
-    'apps/web/src/clarte/README.md:1: retired-name: prisme',
+    'apps/web/src/clarity/README.md:1: retired-name: prisme',
   ]);
 });
 

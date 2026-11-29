@@ -1,13 +1,13 @@
-import type { ClarteOnlyScreen } from '../clarte-entries';
-import { ClarteLanguageSettings } from './ClarteLanguageSettings';
+import type { ClarityOnlyScreen } from '../clarity-entries';
+import { ClarityLanguageSettings } from './ClarityLanguageSettings';
 import { useSettingsConsoleCopy } from './settings-console.copy';
 
 /**
  * The Settings destinations that are not App sections, for App to pass as
- * `clarteScreens`: the console's home, which lists the sections, and
+ * `clarityScreens`: the console's home, which lists the sections, and
  * Language and region, open to every member.
  */
-export function useSettingsConsoleScreens(): readonly ClarteOnlyScreen[] {
+export function useSettingsConsoleScreens(): readonly ClarityOnlyScreen[] {
   const copy = useSettingsConsoleCopy();
   return [
     {
@@ -21,7 +21,7 @@ export function useSettingsConsoleScreens(): readonly ClarteOnlyScreen[] {
       id: 'language',
       label: copy.languageLabel,
       description: copy.languageDescription,
-      content: <ClarteLanguageSettings />,
+      content: <ClarityLanguageSettings />,
     },
   ];
 }

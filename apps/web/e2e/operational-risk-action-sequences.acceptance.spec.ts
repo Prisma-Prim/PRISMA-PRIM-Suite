@@ -4,7 +4,7 @@ import { clarityOperationalRiskSequenceAdapter } from './operational-risk-browse
 
 test.use({ actionTimeout: 20_000, chaosOwner: 'sequence' });
 
-test('explores generated native Operational Risk action sequences in Clarté', async ({
+test('explores generated native Operational Risk action sequences in Clarity', async ({
   page,
 }, info) => {
   test.setTimeout(150_000);

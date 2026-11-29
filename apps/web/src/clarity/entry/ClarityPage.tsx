@@ -1,19 +1,19 @@
 import type { ReactNode } from 'react';
-import { ClarteLanguageChoice } from '../ClarteLanguageChoice';
-import { ClarteMark } from '../ClarteMark';
-import { ClarteLocaleSelect } from './ClarteLocaleSelect';
-import '../clarte-tokens.css';
-import '../clarte-frame.css';
-import '../components/clarte-components.css';
-import './clarte-entry.css';
+import { ClarityLanguageChoice } from '../ClarityLanguageChoice';
+import { ClarityMark } from '../ClarityMark';
+import { ClarityLocaleSelect } from './ClarityLocaleSelect';
+import '../clarity-tokens.css';
+import '../clarity-frame.css';
+import '../components/clarity-components.css';
+import './clarity-entry.css';
 
 /**
- * A Clarté screen shown outside the frame: before sign-in, while access is
+ * A Clarity screen shown outside the frame: before sign-in, while access is
  * checked, during an invitation and in the ChatGPT callback window. The root
  * carries the frame's scope class for the tokens and base components, and
- * `clarte-page` instead of the frame's layout.
+ * `clarity-page` instead of the frame's layout.
  */
-export function ClartePage({
+export function ClarityPage({
   children,
   kind = 'standard',
 }: Readonly<{
@@ -21,17 +21,17 @@ export function ClartePage({
   kind?: 'standard' | 'welcome' | 'invitation';
 }>) {
   return (
-    <main className={`clarte-frame clarte-page clarte-page--${kind}`}>
-      {kind === 'invitation' && <ClarteLocaleSelect />}
-      <div className="clarte-page-card">
-        <p className="clarte-page-brand">
-          <ClarteMark />
+    <main className={`clarity-frame clarity-page clarity-page--${kind}`}>
+      {kind === 'invitation' && <ClarityLocaleSelect />}
+      <div className="clarity-page-card">
+        <p className="clarity-page-brand">
+          <ClarityMark />
           {kind === 'standard' && <span>PRISMA-PRIM Suite</span>}
         </p>
         {children}
         {kind !== 'invitation' && (
-          <div className="clarte-page-language">
-            <ClarteLanguageChoice />
+          <div className="clarity-page-language">
+            <ClarityLanguageChoice />
           </div>
         )}
       </div>

@@ -16,7 +16,7 @@ import {
   interfaceLocaleStorageKey,
 } from './localization/interface-locale';
 import { changeValue } from './test/select-option';
-import { ClarteLocaleSelect } from './clarte/entry/ClarteLocaleSelect';
+import { ClarityLocaleSelect } from './clarity/entry/ClarityLocaleSelect';
 import {
   confirmationActor,
   confirmationCompanies,
@@ -196,7 +196,7 @@ describe.each(appInterfaces)(
       renderInInterface(
         appInterface,
         <InterfaceLocaleProvider>
-          <ClarteLocaleSelect />
+          <ClarityLocaleSelect />
           <App identity={deterministicBrowserIdentity()} />
         </InterfaceLocaleProvider>,
       );
@@ -387,7 +387,7 @@ describe.each(appInterfaces)(
           renderInInterface(
             appInterface,
             <InterfaceLocaleProvider>
-              <ClarteLocaleSelect />
+              <ClarityLocaleSelect />
               <App identity={deterministicBrowserIdentity()} />
             </InterfaceLocaleProvider>,
           );

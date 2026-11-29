@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, within } from './render-with-interface-locale';
 import type { AppInterface } from './app-interface';
 
-/** Contract commands live on the deal's Contract stage in Clarté. */
+/** Contract commands live on the deal's Contract stage in Clarity. */
 export async function openContractInInterface(
   appInterface: AppInterface,
   request: { subject: string | null; initialOpportunity: { title: string } },
@@ -12,7 +12,7 @@ export async function openContractInInterface(
   await act(async () => {
     fireEvent.click(row);
   });
-  if (appInterface === 'clarte') {
+  if (appInterface === 'clarity') {
     fireEvent.click(
       within(
         await screen.findByRole('list', { name: 'Deal stages' }),

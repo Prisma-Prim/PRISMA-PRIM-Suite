@@ -10,9 +10,9 @@ import {
 } from './invitation-acceptance-intent';
 import { isUuid, selectWorkspace } from './workspace-selection';
 import {
-  ClarteInvitationAcceptance,
-  ClarteInvitationIdentityCheck,
-} from '../clarte/entry/ClarteInvitation';
+  ClarityInvitationAcceptance,
+  ClarityInvitationIdentityCheck,
+} from '../clarity/entry/ClarityInvitation';
 
 type AcceptanceState =
   'ready' | 'loading' | 'error' | 'denied' | 'unauthorized' | 'accepted';
@@ -124,12 +124,12 @@ export function WorkspaceInvitationAcceptance({
     }
   }
 
-  if (!identity.loaded) return <ClarteInvitationIdentityCheck />;
+  if (!identity.loaded) return <ClarityInvitationIdentityCheck />;
   if (!identity.signedIn || state === 'unauthorized')
     return <>{identity.signedOutView}</>;
   if (state === 'accepted') return <App identity={identity} />;
   return (
-    <ClarteInvitationAcceptance
+    <ClarityInvitationAcceptance
       step={state}
       onAccept={() => void accept()}
       onUseAnotherAccount={() => void identity.signOut()}

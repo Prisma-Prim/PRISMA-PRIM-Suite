@@ -14,7 +14,7 @@ import {
   type BrowserIdentity,
 } from '../access-composition';
 import type { ActorContext } from '../access-types';
-import { ClarteLocaleSelect } from '../clarte/entry/ClarteLocaleSelect';
+import { ClarityLocaleSelect } from '../clarity/entry/ClarityLocaleSelect';
 import { ProjectWorkspace } from './ProjectWorkspace';
 import { preparatoryLifecycle } from './project-lifecycle.test-fixtures';
 import { templateFixture } from './project-template.test-fixtures';
@@ -389,7 +389,7 @@ function element(
 ) {
   return (
     <>
-      <ClarteLocaleSelect />
+      <ClarityLocaleSelect />
       <ProjectWorkspace actor={givenActor} identity={identity} {...extra} />
     </>
   );

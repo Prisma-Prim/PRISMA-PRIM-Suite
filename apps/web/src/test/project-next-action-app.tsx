@@ -1,7 +1,7 @@
 import { StrictMode } from 'react';
 import { App } from '../App';
 import { deterministicBrowserIdentity } from '../access-composition';
-import { ClarteLocaleSelect } from '../clarte/entry/ClarteLocaleSelect';
+import { ClarityLocaleSelect } from '../clarity/entry/ClarityLocaleSelect';
 import {
   fireEvent,
   screen,
@@ -150,21 +150,21 @@ export function installNextActionPublication(
 /**
  * Renders App in `appInterface`, leaves an independent Project registration
  * draft, opens the fixture Project and its next action: inline in the
- * current interface, in the mission space's panel in Clarté.
+ * current interface, in the mission space's panel in Clarity.
  */
 export async function openNextActionApp(
   identity = deterministicBrowserIdentity(),
-  appInterface: AppInterface = 'clarte',
+  appInterface: AppInterface = 'clarity',
 ) {
   const view = renderInInterface(
     appInterface,
     <StrictMode>
-      <ClarteLocaleSelect />
+      <ClarityLocaleSelect />
       <App identity={identity} />
     </StrictMode>,
   );
   const projects = await screen.findByRole('region', { name: 'Projects' });
-  if (appInterface === 'clarte')
+  if (appInterface === 'clarity')
     fireEvent.click(
       await within(projects).findByRole('button', {
         name: 'Preparatory Project',
@@ -174,8 +174,8 @@ export async function openNextActionApp(
     await within(projects).findByRole('textbox', { name: 'Project title' }),
     { target: { value: 'Independent parent Project draft DEMO' } },
   );
-  // The Clarté draft stays in the Projects session while its panel is closed.
-  if (appInterface === 'clarte')
+  // The Clarity draft stays in the Projects session while its panel is closed.
+  if (appInterface === 'clarity')
     fireEvent.click(
       within(
         screen.getByRole('dialog', { name: 'New preparatory Project' }),

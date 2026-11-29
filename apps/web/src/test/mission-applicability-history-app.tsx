@@ -1,4 +1,4 @@
-import { ClarteLocaleSelect } from '../clarte/entry/ClarteLocaleSelect';
+import { ClarityLocaleSelect } from '../clarity/entry/ClarityLocaleSelect';
 import { StrictMode } from 'react';
 import {
   fireEvent,
@@ -37,7 +37,7 @@ export async function openDistantHistory({
   });
   const view = render(
     <StrictMode>
-      <ClarteLocaleSelect />
+      <ClarityLocaleSelect />
       <App identity={deterministicBrowserIdentity()} />
     </StrictMode>,
   );

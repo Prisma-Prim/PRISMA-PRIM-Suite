@@ -273,10 +273,10 @@ function installTransport(options: { united?: boolean } = {}) {
   return state;
 }
 /** The interface the running parameterized test renders. */
-let shown: AppInterface = 'clarte';
+let shown: AppInterface = 'clarity';
 function navigateTo(label: string) {
-  // Clarté groups sections under entries; its jump list reaches any of them.
-  // The overview is Clarté's Today.
+  // Clarity groups sections under entries; its jump list reaches any of them.
+  // The overview is Clarity's Today.
   fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
   const field = screen.getByRole('combobox', { name: 'Screen name' });
   fireEvent.change(field, {
@@ -284,7 +284,7 @@ function navigateTo(label: string) {
   });
   fireEvent.keyDown(field, { key: 'Enter' });
 }
-/** Chooses the All or open-only view: a select, or two buttons in Clarté. */
+/** Chooses the All or open-only view: a select, or two buttons in Clarity. */
 function chooseView(view: 'all' | 'mine_open') {
   fireEvent.click(
     within(projectsRegion()).getByRole('button', {
@@ -301,7 +301,7 @@ function expectView(label: 'All Projects' | 'My open Projects') {
 function projectsRegion() {
   return screen.getByRole('region', { name: 'Projects' });
 }
-/** The listed Projects' row names; Clarté first returns from an opened Project. */
+/** The listed Projects' row names; Clarity first returns from an opened Project. */
 /** The listed Projects' row names, as the member sees them. */
 function projectRows() {
   return within(
@@ -318,14 +318,14 @@ function projectSearch() {
   });
 }
 /**
- * The opened Project's Task title. Clarté shows a Client's Project list over
+ * The opened Project's Task title. Clarity shows a Client's Project list over
  * the opened Project; the member returns to the Project to see its Tasks.
  */
 function taskTitle() {
   const back = within(projectsRegion()).queryByRole('button', {
     name: /^Return to /u,
   });
-  if (shown === 'clarte' && back) fireEvent.click(back);
+  if (shown === 'clarity' && back) fireEvent.click(back);
   return within(
     within(projectsRegion()).getByRole('region', { name: 'Tasks' }),
   ).getByLabelText('Task title');
@@ -523,8 +523,8 @@ describe.each(appInterfaces)('in the %s interface', (appInterface) => {
           ).toBeNull();
         } else {
           if (recovery === 'company') {
-            // Clarté names the member inside its user menu.
-            if (shown === 'clarte')
+            // Clarity names the member inside its user menu.
+            if (shown === 'clarity')
               fireEvent.click(
                 screen.getByRole('button', { name: 'User menu' }),
               );
@@ -828,7 +828,7 @@ describe.each(appInterfaces)('in the %s interface', (appInterface) => {
 // stay in the current interface until that screen migrates.
 describe('Client Task-preview recovery after actual administration', () => {
   beforeEach(() => {
-    shown = 'clarte';
+    shown = 'clarity';
     resetCurrentWorkApp();
     scrollable.scrollIntoView = vi.fn();
     window.history.replaceState(null, '', '/#clients');

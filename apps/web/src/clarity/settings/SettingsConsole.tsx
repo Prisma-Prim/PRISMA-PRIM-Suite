@@ -2,10 +2,10 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useId } from 'react';
 import { sectionsOwningFocusTarget } from '../../production-shell/application-section';
 import type {
-  ClarteEntryViews,
-  ClarteScreen,
-  ClarteView,
-} from '../clarte-entries';
+  ClarityEntryViews,
+  ClarityScreen,
+  ClarityView,
+} from '../clarity-entries';
 import {
   settingsGroups,
   settingsSections,
@@ -15,12 +15,12 @@ import { useSettingsConsoleCopy } from './settings-console.copy';
 import './settings.css';
 
 type OfferedSection = Readonly<{
-  view: ClarteView;
+  view: ClarityView;
   section: SettingsSection;
 }>;
 
 /** The offered views that are registered console sections, in view order. */
-function offeredSections(views: readonly ClarteView[]): OfferedSection[] {
+function offeredSections(views: readonly ClarityView[]): OfferedSection[] {
   return views.flatMap((view) => {
     const section = settingsSections.find(
       (candidate) => candidate.destination === view.id,
@@ -30,7 +30,7 @@ function offeredSections(views: readonly ClarteView[]): OfferedSection[] {
 }
 
 /** The frame leaves these sections' focus destination to the screen. */
-function ownsFocusTarget(id: ClarteScreen['id']): boolean {
+function ownsFocusTarget(id: ClarityScreen['id']): boolean {
   return [...sectionsOwningFocusTarget].some((owner) => owner === id);
 }
 
@@ -43,24 +43,24 @@ function ownsFocusTarget(id: ClarteScreen['id']): boolean {
 export function SettingsConsole({
   screen,
   entry,
-}: Readonly<{ screen: ClarteScreen; entry: ClarteEntryViews }>) {
+}: Readonly<{ screen: ClarityScreen; entry: ClarityEntryViews }>) {
   const copy = useSettingsConsoleCopy();
   const titleId = useId();
   const sections = offeredSections(entry.views);
   const home = entry.views.find((view) => view.id === 'settings');
   return (
-    <div className="clarte-settings">
-      <nav className="clarte-settings-nav" aria-label={copy.sections}>
+    <div className="clarity-settings">
+      <nav className="clarity-settings-nav" aria-label={copy.sections}>
         <SectionList
           sections={sections}
           currentId={screen.id}
           onNavigate={entry.onNavigate}
         />
       </nav>
-      <div className="clarte-settings-content">
+      <div className="clarity-settings-content">
         {screen.id === 'settings' ? (
           <section aria-labelledby={titleId}>
-            <div className="clarte-settings-head">
+            <div className="clarity-settings-head">
               <h2 id={titleId}>{screen.label}</h2>
               <p>{screen.description}</p>
             </div>
@@ -70,7 +70,7 @@ export function SettingsConsole({
           <>
             {home && (
               <a
-                className="clarte-settings-back"
+                className="clarity-settings-back"
                 href={home.href}
                 onClick={entry.onNavigate}
               >
@@ -83,9 +83,9 @@ export function SettingsConsole({
               // The section's own focus destination, when the frame leaves it to the screen.
               id={ownsFocusTarget(screen.id) ? screen.id : undefined}
               tabIndex={ownsFocusTarget(screen.id) ? -1 : undefined}
-              className="clarte-settings-section"
+              className="clarity-settings-section"
             >
-              <div className="clarte-settings-head">
+              <div className="clarity-settings-head">
                 <h2 id={titleId}>{screen.label}</h2>
                 <p>{screen.description}</p>
               </div>
@@ -104,8 +104,8 @@ function SectionList({
   onNavigate,
 }: Readonly<{
   sections: readonly OfferedSection[];
-  currentId: ClarteScreen['id'];
-  onNavigate: ClarteEntryViews['onNavigate'];
+  currentId: ClarityScreen['id'];
+  onNavigate: ClarityEntryViews['onNavigate'];
 }>) {
   const copy = useSettingsConsoleCopy();
   const listId = useId();
@@ -113,8 +113,8 @@ function SectionList({
     const members = sections.filter(({ section }) => section.group === group);
     if (members.length === 0) return null;
     return (
-      <div className="clarte-settings-group" key={group}>
-        <p className="clarte-settings-group-title" id={`${listId}-${group}`}>
+      <div className="clarity-settings-group" key={group}>
+        <p className="clarity-settings-group-title" id={`${listId}-${group}`}>
           {copy.group(group)}
         </p>
         <ul aria-labelledby={`${listId}-${group}`}>
@@ -145,19 +145,19 @@ function SettingsHome({
   onNavigate,
 }: Readonly<{
   sections: readonly OfferedSection[];
-  onNavigate: ClarteEntryViews['onNavigate'];
+  onNavigate: ClarityEntryViews['onNavigate'];
 }>) {
   const copy = useSettingsConsoleCopy();
   const listId = useId();
   return (
-    <div className="clarte-settings-home">
+    <div className="clarity-settings-home">
       {settingsGroups.map((group) => {
         const members = sections.filter(
           ({ section }) => section.group === group,
         );
         if (members.length === 0) return null;
         return (
-          <div className="clarte-card clarte-settings-home-group" key={group}>
+          <div className="clarity-card clarity-settings-home-group" key={group}>
             <h3 id={`${listId}-${group}`}>{copy.group(group)}</h3>
             <ul aria-labelledby={`${listId}-${group}`}>
               {members.map(({ view, section }) => {

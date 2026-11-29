@@ -16,52 +16,55 @@ import {
   type ApplicationSection,
 } from '../production-shell/application-section';
 import { SectionVisibility } from '../production-shell/section-visibility';
-import { ClarteJumpList, type ClarteJumpDestination } from './ClarteJumpList';
-import { ClarteLanguageChoice } from './ClarteLanguageChoice';
-import { ClarteMark } from './ClarteMark';
 import {
-  clarteEntries,
-  clartePhoneEntries,
-  renderClarteScreen,
-  type ClarteDestinationId,
-  type ClarteEntry,
-  type ClarteEntryViews,
-  type ClarteOnlyScreen,
-  type ClarteScreen,
-  type ClarteTabRenderer,
-} from './clarte-entries';
-import { useClarteFrameCopy } from './clarte-frame.copy';
-import { ClarteTabs } from './components/ClarteTabs';
-import './clarte-tokens.css';
-import './clarte-frame.css';
-import './components/clarte-components.css';
+  ClarityJumpList,
+  type ClarityJumpDestination,
+} from './ClarityJumpList';
+import { ClarityLanguageChoice } from './ClarityLanguageChoice';
+import { ClarityMark } from './ClarityMark';
+import {
+  clarityEntries,
+  clarityPhoneEntries,
+  renderClarityScreen,
+  type ClarityDestinationId,
+  type ClarityEntry,
+  type ClarityEntryViews,
+  type ClarityOnlyScreen,
+  type ClarityScreen,
+  type ClarityTabRenderer,
+} from './clarity-entries';
+import { useClarityFrameCopy } from './clarity-frame.copy';
+import { ClarityTabs } from './components/ClarityTabs';
+import './clarity-tokens.css';
+import './clarity-frame.css';
+import './components/clarity-components.css';
 
-export type ClarteFrameContext = Readonly<{
+export type ClarityFrameContext = Readonly<{
   actorName: string;
   workspaceName: string;
   companyName: string | undefined;
 }>;
 
-export type ClarteUser = Readonly<{
+export type ClarityUser = Readonly<{
   name: string;
   email: string;
   onSignOut: () => void;
 }>;
 
-export type ClarteFrameProps = Readonly<{
-  context: ClarteFrameContext;
+export type ClarityFrameProps = Readonly<{
+  context: ClarityFrameContext;
   /** App's authorized section composition. */
   sections: readonly ApplicationSection[];
   /** App's active Company selector, with its own remount and draft rules. */
   companyContext: ReactNode;
-  user: ClarteUser;
+  user: ClarityUser;
   /** Today's screen, composed by App. */
   overview: ReactNode;
   /**
-   * Destinations only Clarté shows, composed by App with the same gates as
+   * Destinations only Clarity shows, composed by App with the same gates as
    * its sections. They are selected, mounted and placed like sections.
    */
-  clarteScreens?: readonly ClarteOnlyScreen[];
+  clarityScreens?: readonly ClarityOnlyScreen[];
   /** The latest Activity Log changes, offered exactly where the current overview shows them. */
   recentChanges: RecentChangesProps | undefined;
   /** Retires a pending continuation when the user deliberately leaves its view. */
@@ -73,22 +76,22 @@ export type ClarteFrameProps = Readonly<{
 type MenuId = 'jump' | 'recent' | 'user' | 'more';
 
 type OfferedTab = Readonly<{
-  screen: ClarteScreen;
-  render: ClarteTabRenderer;
+  screen: ClarityScreen;
+  render: ClarityTabRenderer;
 }>;
 
 type OfferedEntry = Readonly<{
-  entry: ClarteEntry;
+  entry: ClarityEntry;
   label: string;
   tabs: readonly [OfferedTab, ...OfferedTab[]];
 }>;
 
 /** The entries App's composition offers, each with only its offered tabs. */
 function offeredEntries(
-  screens: ReadonlyMap<ClarteDestinationId, ClarteScreen>,
-  label: (entry: ClarteEntry) => string,
+  screens: ReadonlyMap<ClarityDestinationId, ClarityScreen>,
+  label: (entry: ClarityEntry) => string,
 ): OfferedEntry[] {
-  return clarteEntries.flatMap((entry: ClarteEntry) => {
+  return clarityEntries.flatMap((entry: ClarityEntry) => {
     const tabs = entry.tabs.flatMap((tab): OfferedTab[] => {
       const screen = screens.get(tab.destination);
       return screen ? [{ screen, render: tab.render }] : [];
@@ -104,31 +107,31 @@ function offeredEntries(
   });
 }
 
-function hrefOf(destination: ClarteDestinationId): string {
+function hrefOf(destination: ClarityDestinationId): string {
   const url = new URL(window.location.href);
   url.hash = destination;
   return url.href;
 }
 
 /**
- * The Clarté frame (#1530): left menu, top bar, screen title with views,
+ * The Clarity frame (#1530): left menu, top bar, screen title with views,
  * phone bottom bar and jump list around App's authorized composition. Like
  * the current shell it keeps every section mounted while hidden, selects
  * only authorized sections from the URL fragment and holds navigation while
  * a protected write is in progress. It owns no data, request or permission.
  */
-export function ClarteFrame({
+export function ClarityFrame({
   context,
   sections,
   companyContext,
   user,
   overview,
-  clarteScreens = [],
+  clarityScreens = [],
   recentChanges,
   onNavigate,
   navigationProtected = false,
-}: ClarteFrameProps) {
-  const copy = useClarteFrameCopy();
+}: ClarityFrameProps) {
+  const copy = useClarityFrameCopy();
   const [location, setLocation] = useState(() => window.location.href);
   const navigation = useRef({ protected: navigationProtected, href: location });
   navigation.current.protected = navigationProtected;
@@ -145,9 +148,9 @@ export function ClarteFrame({
   const previousHash = useRef(window.location.hash);
   const url = new URL(location);
   // URL fragments only select from the destinations already authorized by App.
-  const entered = useRef(new Set<ClarteDestinationId>());
-  const onlyClarte: readonly ClarteScreen[] = clarteScreens;
-  const selected = [...sections, ...onlyClarte].find(
+  const entered = useRef(new Set<ClarityDestinationId>());
+  const onlyClarity: readonly ClarityScreen[] = clarityScreens;
+  const selected = [...sections, ...onlyClarity].find(
     (section) => `#${section.id}` === url.hash,
   );
   if (selected) entered.current.add(selected.id);
@@ -286,26 +289,26 @@ export function ClarteFrame({
     go(event.currentTarget.href);
   }
 
-  function jumpTo(destination: ClarteDestinationId) {
+  function jumpTo(destination: ClarityDestinationId) {
     const href = hrefOf(destination);
     if (held(href)) dismissMenu();
     else go(href);
   }
 
-  const overviewScreen: ClarteScreen = {
+  const overviewScreen: ClarityScreen = {
     id: 'overview',
     label: copy.entry('today'),
     description: copy.greeting(context.actorName),
     content: overview,
   };
-  const screens = new Map<ClarteDestinationId, ClarteScreen>([
+  const screens = new Map<ClarityDestinationId, ClarityScreen>([
     ['overview', overviewScreen],
-    ...[...sections, ...onlyClarte].map(
-      (section): [ClarteDestinationId, ClarteScreen] => [section.id, section],
+    ...[...sections, ...onlyClarity].map(
+      (section): [ClarityDestinationId, ClarityScreen] => [section.id, section],
     ),
   ]);
   const entries = offeredEntries(screens, (entry) => copy.entry(entry.id));
-  const selectedId: ClarteDestinationId = selected?.id ?? 'overview';
+  const selectedId: ClarityDestinationId = selected?.id ?? 'overview';
   const activeEntry = entries.find((offered) =>
     offered.tabs.some((tab) => tab.screen.id === selectedId),
   );
@@ -313,7 +316,7 @@ export function ClarteFrame({
   const screenDrawsViews = activeEntry?.entry.viewNavigation === 'screen';
   const renderers = new Map(
     entries.flatMap((offered) => {
-      const views: ClarteEntryViews = {
+      const views: ClarityEntryViews = {
         views: offered.tabs.map((tab) => ({
           id: tab.screen.id,
           label: tab.screen.label,
@@ -323,31 +326,32 @@ export function ClarteFrame({
         onNavigate: navigate,
       };
       return offered.tabs.map(
-        (tab): [ClarteDestinationId, (screen: ClarteScreen) => ReactNode] => [
+        (tab): [ClarityDestinationId, (screen: ClarityScreen) => ReactNode] => [
           tab.screen.id,
           (screen) => tab.render(screen, views),
         ],
       );
     }),
   );
-  const renderScreen = (screen: ClarteScreen) => {
+  const renderScreen = (screen: ClarityScreen) => {
     const render = renderers.get(screen.id);
     return render
       ? render(screen)
-      : renderClarteScreen(screen, { views: [], onNavigate: navigate });
+      : renderClarityScreen(screen, { views: [], onNavigate: navigate });
   };
-  const jumpDestinations: ClarteJumpDestination[] = entries.flatMap((offered) =>
-    offered.tabs.map((tab) => ({
-      id: tab.screen.id,
-      label: tab.screen.id === 'overview' ? offered.label : tab.screen.label,
-      entryLabel: offered.label,
-    })),
+  const jumpDestinations: ClarityJumpDestination[] = entries.flatMap(
+    (offered) =>
+      offered.tabs.map((tab) => ({
+        id: tab.screen.id,
+        label: tab.screen.id === 'overview' ? offered.label : tab.screen.label,
+        entryLabel: offered.label,
+      })),
   );
   const phoneEntries = entries.filter((offered) =>
-    clartePhoneEntries.has(offered.entry.id),
+    clarityPhoneEntries.has(offered.entry.id),
   );
   const moreEntries = entries.filter(
-    (offered) => !clartePhoneEntries.has(offered.entry.id),
+    (offered) => !clarityPhoneEntries.has(offered.entry.id),
   );
   const initials = user.name
     .split(/\s+/u)
@@ -373,10 +377,10 @@ export function ClarteFrame({
   };
 
   return (
-    <div className="clarte-frame">
+    <div className="clarity-frame">
       <a
-        className="clarte-skip-link"
-        href="#clarte-screen-title"
+        className="clarity-skip-link"
+        href="#clarity-screen-title"
         onClick={(event) => {
           event.preventDefault();
           setOpenMenu(undefined);
@@ -385,27 +389,27 @@ export function ClarteFrame({
       >
         {copy.skipToContent}
       </a>
-      <aside className="clarte-sidebar">
-        <div className="clarte-sidebar-content">
+      <aside className="clarity-sidebar">
+        <div className="clarity-sidebar-content">
           <a
-            className="clarte-brand"
+            className="clarity-brand"
             href="#overview"
             aria-label={copy.brandHome}
             onClick={navigate}
           >
-            <ClarteMark />
+            <ClarityMark />
             <span>
               <strong>PRISMA</strong>
               <small>{copy.brandTagline}</small>
             </span>
           </a>
-          <nav className="clarte-menu" aria-label={copy.primaryNavigation}>
+          <nav className="clarity-menu" aria-label={copy.primaryNavigation}>
             <ul>
               {entries
                 .filter((offered) => offered.entry.group === 'primary')
                 .map(entryLink)}
             </ul>
-            <ul className="clarte-menu-secondary">
+            <ul className="clarity-menu-secondary">
               {entries
                 .filter((offered) => offered.entry.group === 'secondary')
                 .map(entryLink)}
@@ -413,12 +417,12 @@ export function ClarteFrame({
           </nav>
         </div>
       </aside>
-      <div className="clarte-main">
-        <header className="clarte-topbar">
+      <div className="clarity-main">
+        <header className="clarity-topbar">
           <button
             ref={jumpTrigger}
             type="button"
-            className="clarte-jump-trigger"
+            className="clarity-jump-trigger"
             // The phone layout shows only the search icon.
             aria-label={copy.jumpOpen}
             aria-haspopup="dialog"
@@ -430,17 +434,17 @@ export function ClarteFrame({
             <span>{copy.jumpOpen}</span>
             <kbd aria-hidden="true">Ctrl K</kbd>
           </button>
-          <div className="clarte-company">{companyContext}</div>
+          <div className="clarity-company">{companyContext}</div>
           {recentChanges && (
-            <div className="clarte-popover" ref={recentArea}>
+            <div className="clarity-popover" ref={recentArea}>
               <button
                 ref={recentTrigger}
                 type="button"
-                className="clarte-icon-button"
+                className="clarity-icon-button"
                 aria-label={copy.recentChanges}
                 aria-expanded={openMenu === 'recent'}
                 aria-controls={
-                  openMenu === 'recent' ? 'clarte-recent-changes' : undefined
+                  openMenu === 'recent' ? 'clarity-recent-changes' : undefined
                 }
                 onClick={() => toggle('recent', recentTrigger)}
               >
@@ -448,23 +452,23 @@ export function ClarteFrame({
               </button>
               {openMenu === 'recent' && (
                 <div
-                  id="clarte-recent-changes"
-                  className="clarte-popover-panel clarte-recent-panel"
+                  id="clarity-recent-changes"
+                  className="clarity-popover-panel clarity-recent-panel"
                 >
                   <RecentChanges {...recentChanges} />
                 </div>
               )}
             </div>
           )}
-          <div className="clarte-popover" ref={userArea}>
+          <div className="clarity-popover" ref={userArea}>
             <button
               ref={userTrigger}
               type="button"
-              className="clarte-avatar-button"
+              className="clarity-avatar-button"
               aria-label={copy.userMenu}
               aria-expanded={openMenu === 'user'}
               aria-controls={
-                openMenu === 'user' ? 'clarte-user-menu' : undefined
+                openMenu === 'user' ? 'clarity-user-menu' : undefined
               }
               onClick={() => toggle('user', userTrigger)}
             >
@@ -472,20 +476,20 @@ export function ClarteFrame({
             </button>
             {openMenu === 'user' && (
               <div
-                id="clarte-user-menu"
-                className="clarte-popover-panel clarte-user-panel"
+                id="clarity-user-menu"
+                className="clarity-popover-panel clarity-user-panel"
                 role="group"
                 aria-label={copy.userMenu}
               >
-                <p className="clarte-user-identity">
+                <p className="clarity-user-identity">
                   <strong>{user.name}</strong>
                   <span>{user.email}</span>
                 </p>
-                <ClarteLanguageChoice />
-                <div className="clarte-user-actions">
+                <ClarityLanguageChoice />
+                <div className="clarity-user-actions">
                   <button
                     type="button"
-                    className="clarte-button clarte-button--quiet"
+                    className="clarity-button clarity-button--quiet"
                     onClick={user.onSignOut}
                   >
                     <LogOut aria-hidden="true" />
@@ -496,24 +500,24 @@ export function ClarteFrame({
             )}
           </div>
         </header>
-        <main className="clarte-content">
-          <div className="clarte-screen-head">
-            <p className="clarte-eyebrow">
+        <main className="clarity-content">
+          <div className="clarity-screen-head">
+            <p className="clarity-eyebrow">
               <span>{context.workspaceName}</span>
               <span>{context.companyName ?? copy.noCompany}</span>
             </p>
-            <h1 id="clarte-screen-title" tabIndex={-1} ref={titleRef}>
+            <h1 id="clarity-screen-title" tabIndex={-1} ref={titleRef}>
               {activeEntry?.label ?? overviewScreen.label}
             </h1>
             {!screenDrawsViews && (
-              <p className="clarte-screen-description">
+              <p className="clarity-screen-description">
                 {selectedScreen.description}
               </p>
             )}
             {activeEntry &&
               !screenDrawsViews &&
               activeEntry.tabs.length > 1 && (
-                <ClarteTabs
+                <ClarityTabs
                   label={copy.tabsLabel(activeEntry.label)}
                   tabs={activeEntry.tabs.map((tab) => ({
                     href: `#${tab.screen.id}`,
@@ -525,14 +529,14 @@ export function ClarteFrame({
               )}
           </div>
           {!selected && (
-            <div className="clarte-overview">
+            <div className="clarity-overview">
               {renderScreen(overviewScreen)}
             </div>
           )}
-          <div className="clarte-sections">
+          <div className="clarity-sections">
             {sections.map((section) => (
               <div
-                className="clarte-section"
+                className="clarity-section"
                 key={section.id}
                 id={
                   sectionsOwningFocusTarget.has(section.id)
@@ -554,9 +558,9 @@ export function ClarteFrame({
                 ) : null}
               </div>
             ))}
-            {onlyClarte.map((screen) => (
+            {onlyClarity.map((screen) => (
               <div
-                className="clarte-section"
+                className="clarity-section"
                 key={screen.id}
                 id={screen.id}
                 tabIndex={-1}
@@ -570,18 +574,18 @@ export function ClarteFrame({
           </div>
         </main>
       </div>
-      <nav className="clarte-bottom-bar" aria-label={copy.phoneNavigation}>
+      <nav className="clarity-bottom-bar" aria-label={copy.phoneNavigation}>
         <ul>
           {phoneEntries.map(entryLink)}
           {moreEntries.length > 0 && (
             <li>
-              <div className="clarte-popover" ref={moreArea}>
+              <div className="clarity-popover" ref={moreArea}>
                 <button
                   ref={moreTrigger}
                   type="button"
                   aria-expanded={openMenu === 'more'}
                   aria-controls={
-                    openMenu === 'more' ? 'clarte-more' : undefined
+                    openMenu === 'more' ? 'clarity-more' : undefined
                   }
                   data-current={
                     moreEntries.some((offered) => offered === activeEntry) ||
@@ -594,8 +598,8 @@ export function ClarteFrame({
                 </button>
                 {openMenu === 'more' && (
                   <div
-                    id="clarte-more"
-                    className="clarte-more-sheet"
+                    id="clarity-more"
+                    className="clarity-more-sheet"
                     role="group"
                     aria-label={copy.moreTitle}
                   >
@@ -608,7 +612,7 @@ export function ClarteFrame({
         </ul>
       </nav>
       {openMenu === 'jump' && (
-        <ClarteJumpList
+        <ClarityJumpList
           destinations={jumpDestinations}
           onChoose={jumpTo}
           onDismiss={dismissMenu}

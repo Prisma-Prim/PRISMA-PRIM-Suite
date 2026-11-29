@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { actorContextFixture } from './actor-context.fixture';
-import { openClarte } from './clarte.fixture';
+import { openClarity } from './clarity.fixture';
 
 test('an administrator sees a provider failure and safely retries session revocation', async ({
   page,
@@ -50,7 +50,7 @@ test('an administrator sees a provider failure and safely retries session revoca
       });
     },
   );
-  await openClarte(page, '/#access');
+  await openClarity(page, '/#access');
   await page.getByRole('button', { name: 'Check session revocations' }).click();
   await expect(
     page.getByText(

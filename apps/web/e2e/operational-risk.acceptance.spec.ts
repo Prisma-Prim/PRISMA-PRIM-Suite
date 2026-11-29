@@ -1,7 +1,7 @@
 import { removeRoute } from './route-removal';
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
-import { openClarteEntry } from './clarte.fixture';
+import { openClarityEntry } from './clarity.fixture';
 import {
   changeImprovementLocale,
   improvementView,
@@ -278,7 +278,7 @@ async function riskJourney(page: Page, testInfo: TestInfo) {
   // Feature-only revocation must not discard independently valid Company,
   // Project, Client and Task authority. The same Company survives revalidation.
   await view.closePanel();
-  const openProjects = () => openClarteEntry(page, 'Missions and audits');
+  const openProjects = () => openClarityEntry(page, 'Missions and audits');
   const projects = page.getByRole('region', { name: 'Projects', exact: true });
   const registration = projects.getByRole('dialog', {
     name: 'New preparatory Project',
@@ -316,12 +316,12 @@ async function riskJourney(page: Page, testInfo: TestInfo) {
   await openProjectDraft();
   await expect(projectTitle).toHaveValue('Synthetic independent Project draft');
   await closeProjectDraft();
-  await openClarteEntry(page, 'Tasks');
+  await openClarityEntry(page, 'Tasks');
   await expect(
     page.getByRole('region', { name: 'My Tasks', exact: true }),
   ).toBeVisible();
-  await openClarteEntry(page, 'Clients');
-  await expect(page.locator('.clarte-clients-directory')).toBeVisible();
+  await openClarityEntry(page, 'Clients');
+  await expect(page.locator('.clarity-clients-directory')).toBeVisible();
 }
 
 async function journalCorrectionJourney({
