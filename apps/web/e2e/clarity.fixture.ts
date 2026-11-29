@@ -50,16 +50,28 @@ export async function openClarityEntry(page: Page, entry: string) {
   }
   const bar = page.getByRole('navigation', { name: 'Quick navigation' });
   const direct = bar.getByRole('link', { name: entry, exact: true });
-  // The bar lists its links once access is read: wait for it before deciding
-  // whether the entry is in the bar or in the More panel.
-  await expect(bar.getByRole('link').first()).toBeVisible();
-  if (await direct.isVisible()) {
-    await direct.click();
-    return;
-  }
-  await bar.getByRole('button', { name: 'More' }).click();
-  await page
-    .getByRole('group', { name: 'More screens' })
-    .getByRole('link', { name: entry, exact: true })
-    .click();
+  const more = bar.getByRole('button', { name: 'More' });
+  const panel = page.getByRole('group', { name: 'More screens' });
+  const inMore = panel.getByRole('link', { name: entry, exact: true });
+  // The bar lists its links once access is read, and an entry can arrive in
+  // the bar or in the More panel after the page loads: look in both until
+  // it shows.
+  await expect
+    .poll(
+      async () => {
+        if (await direct.isVisible()) {
+          await direct.click();
+          return true;
+        }
+        if (!(await panel.isVisible()) && (await more.isVisible()))
+          await more.click();
+        if (await inMore.isVisible()) {
+          await inMore.click();
+          return true;
+        }
+        return false;
+      },
+      { timeout: 30_000 },
+    )
+    .toBe(true);
 }
