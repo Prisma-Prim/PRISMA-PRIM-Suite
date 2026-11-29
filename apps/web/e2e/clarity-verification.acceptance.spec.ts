@@ -543,7 +543,7 @@ test('imports two originals, verifies proposals with cited text, and resolves tw
   await page.getByRole('tab', { name: 'Certification', exact: true }).click();
   await page.getByRole('button', { name: 'CASE-1537', exact: true }).click();
   await expect(
-    page.getByRole('heading', { name: 'Certification Case CASE-1537' }),
+    page.getByRole('heading', { name: 'Certification Case · ISO 22000:2018' }),
   ).toBeVisible();
   await page
     .getByRole('button', { name: 'Dossier consistency', exact: true })
