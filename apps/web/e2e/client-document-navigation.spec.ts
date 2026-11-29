@@ -191,7 +191,15 @@ async function navigateClientDocuments(
   await api.install();
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await openClientApp(page, mode);
+  // The reload below must find the choice kept: wait until the Clients read
+  // made under the chosen Company has been answered.
+  const clientsRead = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === '/api/clients' &&
+      response.request().headers()['x-company-context-id'] === company.id,
+  );
   await selectBrowserCompany(page, mode, company.id);
+  await clientsRead;
   await openClientApp(page, mode);
 
   const workingDocuments = page.locator(
