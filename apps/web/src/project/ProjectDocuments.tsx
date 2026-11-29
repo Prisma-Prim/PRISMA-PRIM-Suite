@@ -382,11 +382,7 @@ function ProjectDocumentSession({
   return (
     <section
       aria-label={copy.title}
-      className={
-        browseOnly
-          ? 'project-documents'
-          : 'project-documents project-documents--prisme'
-      }
+      className={browseOnly ? 'project-documents' : 'project-documents'}
     >
       <h4>{copy.title}</h4>
       {!browseOnly && <p>{copy.warning}</p>}

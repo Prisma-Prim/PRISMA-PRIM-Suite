@@ -1,8 +1,8 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
 import type { ActorContext } from '../src/access-types';
-import { isPhoneLayout } from './clarity.fixture';
+import { isPhoneLayout } from './clarte.fixture';
 
-// The screens before the Clarity frame (#1531). Every API request is
+// The screens before the Clarté frame (#1531). Every API request is
 // intercepted with fictional data; no live backend answers.
 const invitationId = 'aaaaaaaa-0000-4000-8000-000000001531';
 const workspaceId = '00000000-0000-4000-8000-000000001530';
@@ -26,7 +26,7 @@ async function screenshot(page: Page, name: string) {
 }
 
 async function expectEntryLayout(page: Page) {
-  const main = page.locator('main.clarity-page');
+  const main = page.locator('main.clarte-page');
   await expect(main).toBeVisible();
   await expect(page.getByRole('banner')).toHaveCount(0);
   expect(
@@ -37,7 +37,7 @@ async function expectEntryLayout(page: Page) {
   return main;
 }
 
-async function expectClarityPage(page: Page) {
+async function expectClartePage(page: Page) {
   const main = await expectEntryLayout(page);
   await expect(
     main.getByRole('group', { name: 'Interface language' }),
@@ -49,8 +49,8 @@ async function expectClarityPage(page: Page) {
 
 async function expectInvitationPage(page: Page) {
   const main = await expectEntryLayout(page);
-  const card = main.locator('.clarity-page-card');
-  const brand = card.locator('.clarity-page-brand');
+  const card = main.locator('.clarte-page-card');
+  const brand = card.locator('.clarte-page-brand');
   await expect(brand.locator('svg')).toBeVisible();
   await expect(brand).toHaveText('');
   await expect(card.getByRole('radio')).toHaveCount(0);
@@ -65,7 +65,7 @@ function signedOut(page: Page) {
   });
 }
 
-test('welcomes a signed-out visitor in Clarity and continues to sign-in', async ({
+test('welcomes a signed-out visitor in Clarté and continues to sign-in', async ({
   page,
 }) => {
   let protectedRequests = 0;
@@ -75,7 +75,7 @@ test('welcomes a signed-out visitor in Clarity and continues to sign-in', async 
     return route.fulfill({ status: 500 });
   });
 
-  await page.goto('/?interface=clarity');
+  await page.goto('/');
 
   await expect(
     page.getByRole('heading', {
@@ -86,7 +86,7 @@ test('welcomes a signed-out visitor in Clarity and continues to sign-in', async 
   await expect(page.getByText('Make every decision traceable.')).toBeVisible();
   await expect(page.getByText('Access is invitation-only.')).toBeVisible();
   await expect(page.getByRole('link', { name: /sign up/iu })).toHaveCount(0);
-  await expectClarityPage(page);
+  await expectClartePage(page);
   await expect(page).toHaveURL(/\/$/u);
 
   await page.getByRole('radio', { name: 'Română' }).check();
@@ -97,32 +97,30 @@ test('welcomes a signed-out visitor in Clarity and continues to sign-in', async 
     page.getByRole('link', { name: 'Continuați pentru autentificare' }),
   ).toBeVisible();
   await page.getByRole('radio', { name: 'English' }).check();
-  // A later visit without the opt-in parameter keeps the tester's choice.
+  // A later visit shows the Clarté welcome again.
   await page.goto('/');
   await expect(
     page.getByRole('heading', { name: 'PRISMA-PRIM Suite' }),
   ).toBeVisible();
   await expect(page.getByText('Make every decision traceable.')).toBeVisible();
-  await expectClarityPage(page);
+  await expectClartePage(page);
   if (isPhoneLayout(page)) {
-    const card = page.locator('.clarity-page-card');
+    const card = page.locator('.clarte-page-card');
     await expect(card).toHaveCSS('padding-left', '28px');
     await expect(card).toHaveCSS('padding-right', '28px');
     await expect(
-      card
-        .locator('.clarity-language-options > label')
-        .evaluateAll((labels) => {
-          const bounds = labels.map((label) => label.getBoundingClientRect());
-          return {
-            width:
-              Math.max(...bounds.map(({ right }) => right)) -
-              Math.min(...bounds.map(({ left }) => left)),
-            minHeight: Math.min(...bounds.map(({ height }) => height)),
-          };
-        }),
+      card.locator('.clarte-language-options > label').evaluateAll((labels) => {
+        const bounds = labels.map((label) => label.getBoundingClientRect());
+        return {
+          width:
+            Math.max(...bounds.map(({ right }) => right)) -
+            Math.min(...bounds.map(({ left }) => left)),
+          minHeight: Math.min(...bounds.map(({ height }) => height)),
+        };
+      }),
     ).resolves.toEqual({ width: 292, minHeight: 44 });
   }
-  await screenshot(page, 'clarity-entry-welcome');
+  await screenshot(page, 'clarte-entry-welcome');
 
   // The one way on is the first stop of the keyboard.
   const signIn = page.getByRole('link', { name: 'Continue to sign in' });
@@ -136,12 +134,12 @@ test('welcomes a signed-out visitor in Clarity and continues to sign-in', async 
   await expect(page.getByRole('alert')).toHaveText(
     'Sign in is required to access this workspace.',
   );
-  await expectClarityPage(page);
-  await screenshot(page, 'clarity-entry-sign-in');
+  await expectClartePage(page);
+  await screenshot(page, 'clarte-entry-sign-in');
   expect(protectedRequests).toBe(0);
 });
 
-test('shows the access check, inactive access, access error and signed-out states in Clarity', async ({
+test('shows the access check, inactive access, access error and signed-out states in Clarté', async ({
   page,
 }) => {
   let pendingActor: Route | undefined;
@@ -150,10 +148,10 @@ test('shows the access check, inactive access, access error and signed-out state
     pendingActor = route;
   });
 
-  await page.goto('/?interface=clarity');
+  await page.goto('/');
   await expect(page.getByRole('status')).toHaveText('Verifying your access…');
-  await expectClarityPage(page);
-  await screenshot(page, 'clarity-entry-checking');
+  await expectClartePage(page);
+  await screenshot(page, 'clarte-entry-checking');
 
   await expect.poll(() => Boolean(pendingActor)).toBe(true);
   if (!pendingActor) throw new Error('Expected the pending access check');
@@ -161,8 +159,8 @@ test('shows the access check, inactive access, access error and signed-out state
   await expect(page.getByRole('alert')).toHaveText(
     'Your access to this workspace is inactive.',
   );
-  await expectClarityPage(page);
-  await screenshot(page, 'clarity-entry-inactive');
+  await expectClartePage(page);
+  await screenshot(page, 'clarte-entry-inactive');
 
   await page.route('**/api/access/current-actor', (route) =>
     route.fulfill({ status: 503 }),
@@ -171,8 +169,8 @@ test('shows the access check, inactive access, access error and signed-out state
   await expect(page.getByRole('alert')).toHaveText(
     'We could not verify your access. Please try again.',
   );
-  await expectClarityPage(page);
-  await screenshot(page, 'clarity-entry-error');
+  await expectClartePage(page);
+  await screenshot(page, 'clarte-entry-error');
 
   await page.evaluate(() =>
     sessionStorage.setItem('deterministic-auth-state', 'signed-out'),
@@ -182,10 +180,10 @@ test('shows the access check, inactive access, access error and signed-out state
     page.getByRole('heading', { name: 'PRISMA-PRIM Suite' }),
   ).toBeVisible();
   await expect(page.getByText('Make every decision traceable.')).toBeVisible();
-  await expectClarityPage(page);
+  await expectClartePage(page);
 });
 
-test('refuses an invalid invitation ticket in Clarity without entering the Workspace', async ({
+test('refuses an invalid invitation ticket in Clarté without entering the Workspace', async ({
   page,
 }) => {
   let attempts = 0;
@@ -199,7 +197,7 @@ test('refuses an invalid invitation ticket in Clarity without entering the Works
   });
 
   await page.goto(
-    `/accept-invitation?invitation=${invitationId}&__clerk_ticket=invalid_ticket&interface=clarity`,
+    `/accept-invitation?invitation=${invitationId}&__clerk_ticket=invalid_ticket`,
   );
   await expect(
     page.getByRole('heading', { level: 1, name: 'Join your Workspace' }),
@@ -213,7 +211,7 @@ test('refuses an invalid invitation ticket in Clarity without entering the Works
   ).toBeVisible();
   await page.getByRole('combobox', { name: 'Limba interfeței' }).click();
   await page.getByRole('option', { name: 'English' }).click();
-  await screenshot(page, 'clarity-entry-invitation');
+  await screenshot(page, 'clarte-entry-invitation');
 
   await page.getByRole('button', { name: 'Accept invitation' }).click();
   await expect(page.getByRole('alert')).toHaveText(
@@ -229,10 +227,10 @@ test('refuses an invalid invitation ticket in Clarity without entering the Works
   expect(attempts).toBe(1);
   expect(page.url()).not.toContain('invalid_ticket');
   await expectInvitationPage(page);
-  await screenshot(page, 'clarity-entry-invitation-refused');
+  await screenshot(page, 'clarte-entry-invitation-refused');
 });
 
-test('accepts an invitation in Clarity after an uncertain attempt and opens the Workspace', async ({
+test('accepts an invitation in Clarté after an uncertain attempt and opens the Workspace', async ({
   page,
 }) => {
   const keys: string[] = [];
@@ -268,14 +266,14 @@ test('accepts an invitation in Clarity after an uncertain attempt and opens the 
   });
 
   await page.goto(
-    `/accept-invitation?invitation=${invitationId}&__clerk_ticket=opaque_ticket&interface=clarity`,
+    `/accept-invitation?invitation=${invitationId}&__clerk_ticket=opaque_ticket`,
   );
   await page.getByRole('button', { name: 'Accept invitation' }).click();
   await expect(page.getByRole('alert')).toHaveText(
     'Acceptance could not be confirmed. Retry to check the same request safely.',
   );
   await expectInvitationPage(page);
-  await screenshot(page, 'clarity-entry-invitation-retry');
+  await screenshot(page, 'clarte-entry-invitation-retry');
 
   await page.getByRole('button', { name: 'Retry acceptance' }).click();
   await expect(
@@ -286,17 +284,17 @@ test('accepts an invitation in Clarity after an uncertain attempt and opens the 
   expect(keys[0]).toBeTruthy();
   expect(keys[1]).toBe(keys[0]);
   expect(page.url()).not.toContain('opaque_ticket');
-  await expect(page.locator('main.clarity-page')).toHaveCount(0);
-  await screenshot(page, 'clarity-entry-invitation-accepted');
+  await expect(page.locator('main.clarte-page')).toHaveCount(0);
+  await screenshot(page, 'clarte-entry-invitation-accepted');
 });
 
-test('returns the ChatGPT consent code to the opening window from a Clarity callback window', async ({
+test('returns the ChatGPT consent code to the opening window from a Clarté callback window', async ({
   page,
 }) => {
   await signedOut(page);
   await page.route('**/api/**', (route) => route.fulfill({ status: 500 }));
-  await page.goto('/?interface=clarity');
-  await expectClarityPage(page);
+  await page.goto('/');
+  await expectClartePage(page);
   const openerUrl = page.url();
   // The fixture plays the window that asked for consent.
   await page.evaluate(() => {
@@ -328,14 +326,14 @@ test('returns the ChatGPT consent code to the opening window from a Clarity call
   await expect(
     callback.getByRole('heading', { level: 1, name: 'ChatGPT connection' }),
   ).toBeVisible();
-  await expect(callback.locator('main.clarity-page')).toBeVisible();
+  await expect(callback.locator('main.clarte-page')).toBeVisible();
   expect(new URL(callback.url()).pathname).toBe('/chatgpt/callback');
   expect(new URL(callback.url()).search).toBe('');
   await callback.screenshot({
     path: test
       .info()
       .outputPath(
-        `clarity-entry-chatgpt-callback-${isPhoneLayout(page) ? '390' : '1440'}.png`,
+        `clarte-entry-chatgpt-callback-${isPhoneLayout(page) ? '390' : '1440'}.png`,
       ),
   });
   await expect

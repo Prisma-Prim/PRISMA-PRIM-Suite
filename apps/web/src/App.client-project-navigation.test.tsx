@@ -13,12 +13,15 @@ import {
   within,
 } from './test/render-with-interface-locale';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { appInterfaces, renderInInterface } from './test/app-interface';
+import {
+  appInterfaces,
+  renderInInterface,
+  type AppInterface,
+} from './test/app-interface';
 import {
   openClientDossierInInterface,
   showDossierView,
 } from './test/client-interface';
-import type { InterfacePreference } from './clarity/interface-preference';
 import { App } from './App';
 import {
   isLifecycleRead,
@@ -269,19 +272,11 @@ function installTransport(options: { united?: boolean } = {}) {
   );
   return state;
 }
-
-function navigation() {
-  return screen.getByRole('navigation', { name: 'Primary navigation' });
-}
 /** The interface the running parameterized test renders. */
-let shown: InterfacePreference = 'current';
+let shown: AppInterface = 'clarte';
 function navigateTo(label: string) {
-  if (shown === 'current') {
-    fireEvent.click(within(navigation()).getByRole('link', { name: label }));
-    return;
-  }
-  // Clarity groups sections under entries; its jump list reaches any of them.
-  // The overview is Clarity's Today.
+  // Clarté groups sections under entries; its jump list reaches any of them.
+  // The overview is Clarté's Today.
   fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
   const field = screen.getByRole('combobox', { name: 'Screen name' });
   fireEvent.change(field, {
@@ -289,39 +284,28 @@ function navigateTo(label: string) {
   });
   fireEvent.keyDown(field, { key: 'Enter' });
 }
-/** Chooses the All or open-only view: a select, or two buttons in Clarity. */
+/** Chooses the All or open-only view: a select, or two buttons in Clarté. */
 function chooseView(view: 'all' | 'mine_open') {
-  if (shown === 'current')
-    changeValue(
-      within(projectsRegion()).getByRole('combobox', { name: 'Project view' }),
-      view,
-    );
-  else
-    fireEvent.click(
-      within(projectsRegion()).getByRole('button', {
-        name: view === 'all' ? 'All Projects' : 'My open Projects',
-      }),
-    );
+  fireEvent.click(
+    within(projectsRegion()).getByRole('button', {
+      name: view === 'all' ? 'All Projects' : 'My open Projects',
+    }),
+  );
 }
 /** Whether the named view is the chosen one. */
 function expectView(label: 'All Projects' | 'My open Projects') {
-  if (shown === 'current')
-    expect(
-      within(projectsRegion()).getByRole('combobox', { name: 'Project view' }),
-    ).toHaveTextContent(label);
-  else
-    expect(
-      within(projectsRegion()).getByRole('button', { name: label }),
-    ).toHaveAttribute('aria-pressed', 'true');
+  expect(
+    within(projectsRegion()).getByRole('button', { name: label }),
+  ).toHaveAttribute('aria-pressed', 'true');
 }
 function projectsRegion() {
   return screen.getByRole('region', { name: 'Projects' });
 }
-/** The listed Projects' row names; Clarity first returns from an opened Project. */
+/** The listed Projects' row names; Clarté first returns from an opened Project. */
 /** The listed Projects' row names, as the member sees them. */
 function projectRows() {
   return within(
-    within(projectsRegion()).getByRole(shown === 'current' ? 'list' : 'table', {
+    within(projectsRegion()).getByRole('table', {
       name: 'Projects',
     }),
   )
@@ -334,14 +318,14 @@ function projectSearch() {
   });
 }
 /**
- * The opened Project's Task title. Clarity shows a Client's Project list over
+ * The opened Project's Task title. Clarté shows a Client's Project list over
  * the opened Project; the member returns to the Project to see its Tasks.
  */
 function taskTitle() {
   const back = within(projectsRegion()).queryByRole('button', {
     name: /^Return to /u,
   });
-  if (shown === 'clarity' && back) fireEvent.click(back);
+  if (shown === 'clarte' && back) fireEvent.click(back);
   return within(
     within(projectsRegion()).getByRole('region', { name: 'Tasks' }),
   ).getByLabelText('Task title');
@@ -539,8 +523,8 @@ describe.each(appInterfaces)('in the %s interface', (appInterface) => {
           ).toBeNull();
         } else {
           if (recovery === 'company') {
-            // Clarity names the member inside its user menu.
-            if (shown === 'clarity')
+            // Clarté names the member inside its user menu.
+            if (shown === 'clarte')
               fireEvent.click(
                 screen.getByRole('button', { name: 'User menu' }),
               );
@@ -844,7 +828,7 @@ describe.each(appInterfaces)('in the %s interface', (appInterface) => {
 // stay in the current interface until that screen migrates.
 describe('Client Task-preview recovery after actual administration', () => {
   beforeEach(() => {
-    shown = 'current';
+    shown = 'clarte';
     resetCurrentWorkApp();
     scrollable.scrollIntoView = vi.fn();
     window.history.replaceState(null, '', '/#clients');

@@ -9,33 +9,21 @@ import {
   acceptanceContinuationUrl,
   type AcceptanceIntent,
 } from './invitation-acceptance-intent';
-import { useInvitationAcceptanceCopy } from './invitation-acceptance.copy';
 import { WorkspaceInvitationAcceptance } from './WorkspaceInvitationAcceptance';
-import { ClerkNativeValidation } from './ClerkNativeValidation';
-import { useInterfacePreference } from '../clarity/InterfacePreferenceProvider';
 import {
-  ClarityInvitationAuthentication,
-  ClarityInvitationRefusal,
-} from '../clarity/entry/ClarityInvitation';
-import '../production-shell/application-shell.css';
+  ClarteInvitationAuthentication,
+  ClarteInvitationRefusal,
+} from '../clarte/entry/ClarteInvitation';
+import '../presentation/shared-panels.css';
 
 export function WorkspaceInvitationEntry({
   identity,
 }: {
   identity?: BrowserIdentity;
 }) {
-  const copy = useInvitationAcceptanceCopy();
-  const { preference } = useInterfacePreference();
   // Capture before mounting Clerk, including on a fresh invitation redirect.
   const [intent] = useState(captureAcceptanceIntent);
-  if (!intent)
-    return preference === 'clarity' ? (
-      <ClarityInvitationRefusal />
-    ) : (
-      <main className="production-access-state">
-        <p role="alert">{copy.denied}</p>
-      </main>
-    );
+  if (!intent) return <ClarteInvitationRefusal />;
   if (identity)
     return (
       <WorkspaceInvitationAcceptance identity={identity} intent={intent} />
@@ -55,8 +43,6 @@ export function WorkspaceInvitationEntry({
 }
 
 function InvitationAuthentication({ intent }: { intent: AcceptanceIntent }) {
-  const copy = useInvitationAcceptanceCopy();
-  const { preference } = useInterfacePreference();
   const returnUrl = acceptanceContinuationUrl(intent);
   const signInUrl = acceptanceContinuationUrl(intent, 'signin');
   const signUpUrl = intent.ticket
@@ -80,28 +66,11 @@ function InvitationAuthentication({ intent }: { intent: AcceptanceIntent }) {
         signUpForceRedirectUrl={returnUrl}
       />
     ) : undefined;
-  if (preference === 'clarity')
-    return (
-      <ClarityInvitationAuthentication
-        provider={provider}
-        signInUrl={signInUrl}
-        signUpUrl={signUpUrl}
-      />
-    );
   return (
-    <main className="production-access-state">
-      <section className="production-content-surface invitation-entry">
-        <h1>{copy.title}</h1>
-        <p>{copy.authentication}</p>
-        <ClerkNativeValidation>
-          {provider ?? (
-            <div className="invitation-entry-actions">
-              <a href={signInUrl}>{copy.signIn}</a>
-              {signUpUrl && <a href={signUpUrl}>{copy.signUp}</a>}
-            </div>
-          )}
-        </ClerkNativeValidation>
-      </section>
-    </main>
+    <ClarteInvitationAuthentication
+      provider={provider}
+      signInUrl={signInUrl}
+      signUpUrl={signUpUrl}
+    />
   );
 }

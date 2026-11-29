@@ -11,7 +11,6 @@ import { ApplicationRoot } from '../ApplicationRoot';
 import { captureAcceptanceIntent } from './invitation-acceptance-intent';
 import { interfaceLocaleStorageKey } from '../localization/interface-locale';
 import { appInterfaces } from '../test/app-interface';
-import { storeInterfacePreference } from '../test/entry-interface';
 
 const auth = vi.hoisted(() => ({
   signedIn: false,
@@ -496,9 +495,6 @@ it('does not read an intent from a fragment without the hash route', () => {
 describe.each(appInterfaces)(
   'invitation entry in the %s interface',
   (appInterface) => {
-    beforeEach(() => storeInterfacePreference(appInterface));
-    afterEach(() => storeInterfacePreference('current'));
-
     for (const entry of ['Sign in', 'Create your invited account']) {
       it(`retains the captured intent through ${entry} and the provider return without session storage`, async () => {
         vi.stubEnv('VITE_CLERK_PUBLISHABLE_KEY', 'pk_test_fixture');

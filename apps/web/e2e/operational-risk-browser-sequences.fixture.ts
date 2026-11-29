@@ -19,7 +19,6 @@ import {
 import {
   changeImprovementLocale,
   improvementView,
-  type ImprovementInterface,
 } from './improvement-browser.fixture';
 import { removeRoute } from './route-removal';
 import {
@@ -44,37 +43,21 @@ const readerRole = 'company-operational-risk-reader-assignments';
 const recorderRole = 'company-operational-risk-recorder-assignments';
 const root = '/api/operational-risks';
 const pattern = `**${root}`;
-const heading = 'Operational risks';
 
 type RiskSequenceAdapter = BrowserSequenceAdapter<Variant, Variant>;
 
-export const operationalRiskSequenceAdapter = riskSequenceAdapter(
-  'operational-risk',
-  'current',
-);
-export const clarityOperationalRiskSequenceAdapter = riskSequenceAdapter(
-  'operational-risk-clarity',
-  'clarity',
-);
+export const clarityOperationalRiskSequenceAdapter: RiskSequenceAdapter = {
+  caseId: 'operational-risk-clarity',
+  initial: variants,
+  values: variants,
+  open: (run) => openRiskSequence(run),
+};
 
-function riskSequenceAdapter(
-  caseId: string,
-  browserInterface: ImprovementInterface,
-): RiskSequenceAdapter {
-  return {
-    caseId,
-    initial: variants,
-    values: variants,
-    open: (run) => openRiskSequence(run, browserInterface),
-  };
-}
-
-async function openRiskSequence(
-  { page, info, trial, initial }: Parameters<RiskSequenceAdapter['open']>[0],
-  browserInterface: ImprovementInterface,
-) {
-  const narrow = info.project.name.endsWith('narrow');
-  const redesign = browserInterface === 'clarity';
+async function openRiskSequence({
+  page,
+  trial,
+  initial,
+}: Parameters<RiskSequenceAdapter['open']>[0]) {
   const membershipId = required('ACCEPTANCE_PRIMARY_MEMBERSHIP_ID');
   const companies = {
     a: {
@@ -130,20 +113,14 @@ async function openRiskSequence(
   let writes = 0;
   let capture: { sent: Sent[]; lose: boolean; createdId?: string } | undefined;
   const scope = () => companies[active];
-  const view = improvementView(page, {
-    interface: browserInterface,
-    view: 'operational-risks',
-    narrow,
-  });
+  const view = improvementView(page, { view: 'operational-risks' });
   const {
     workspace: risks,
     register: region,
     panel,
     recordButton: newButton,
   } = view;
-  const listed = redesign
-    ? region.getByRole('row').getByRole('button')
-    : region.locator('.risk-list strong');
+  const listed = region.getByRole('row').getByRole('button');
   const processField = panel.getByLabel(/^Process \/ activity/u);
   const retry = panel.getByRole('button', {
     name: 'Retry the same record',
@@ -181,14 +158,11 @@ async function openRiskSequence(
   async function selectCompany(next: Variant) {
     await view.selectCompany(companies[next].id);
     await view.open();
+    expect(new URL(page.url()).hash).toBe('#operational-risks');
     active = next;
     phase = { kind: 'list' };
   }
   await view.start();
-  if (!redesign)
-    await expect(
-      page.getByRole('heading', { name: 'Hello, Ada Ionescu.' }),
-    ).toBeVisible();
   await selectCompany(initial);
   await page.route(pattern, track);
 
@@ -307,11 +281,7 @@ async function openRiskSequence(
     await page.reload();
   }
   async function verify() {
-    await expect(
-      redesign
-        ? region
-        : risks.getByRole('heading', { name: heading, exact: true }),
-    ).toBeVisible();
+    await expect(region).toBeVisible();
     const { id, records, recorder } = scope();
     const native = await page.request.get(`${apiOrigin}${root}`, {
       headers: headersFor(id),
@@ -364,11 +334,11 @@ async function openRiskSequence(
           async run() {
             if (phase.kind !== 'draft')
               throw new Error('Risk draft is required.');
-            await changeImprovementLocale(page, browserInterface, 'fr');
+            await changeImprovementLocale(page, 'fr');
             await expect(
               panel.getByLabel(/^Processus \/ activité/u),
             ).toHaveValue(phase.literal);
-            await changeImprovementLocale(page, browserInterface, 'en');
+            await changeImprovementLocale(page, 'en');
           },
         },
       ];

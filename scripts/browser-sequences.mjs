@@ -1,6 +1,14 @@
 import { parseChaosSeed } from './ui-chaos.mjs';
 import { pathToFileURL } from 'node:url';
 
+/**
+ * Cases whose test the switch-over (#1548) removed with the previous
+ * interface: the current-interface variant of a journey that now runs only in
+ * Clarté. They stay registered so earlier weekly inspection comments and
+ * evidence remain readable.
+ */
+export const RETIRED_BROWSER_SEQUENCE_CASES = new Set(['operational-risk']);
+
 export const BROWSER_SEQUENCE_CASES = [
   {
     id: 'certification-recommendation',

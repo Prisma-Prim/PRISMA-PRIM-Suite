@@ -43,22 +43,6 @@ describe('Company registration presentation', () => {
     localStorage.clear();
   });
 
-  it('presents first-Company onboarding in Prisme', () => {
-    render(
-      <CompanyRegistration actor={actor} identity={identity} {...callbacks} />,
-    );
-    const prismeRegistration = screen.getByRole('region', {
-      name: 'Provider Company',
-    });
-    expect(prismeRegistration).toHaveClass('company-registration--prisme');
-    expect(prismeRegistration.querySelector('form')).toHaveClass(
-      'company-registration-form',
-    );
-    expect(
-      screen.getByRole('button', { name: 'Register Company' }),
-    ).toHaveClass('company-registration-primary-action');
-  });
-
   it('translates a visible client validation error without clearing the draft or sending a command', () => {
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);

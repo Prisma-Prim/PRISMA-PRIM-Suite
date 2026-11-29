@@ -8,9 +8,8 @@ import {
   waitFor,
   within,
 } from '../test/render-with-interface-locale';
-import { ClarityFrame, type ClarityFrameProps } from './ClarityFrame';
-import { InterfacePreferenceProvider } from './InterfacePreferenceProvider';
-import { clarityEntries } from './clarity-entries';
+import { ClarteFrame, type ClarteFrameProps } from './ClarteFrame';
+import { clarteEntries } from './clarte-entries';
 
 const sectionLabels = {
   payments: 'Payment Observations',
@@ -56,40 +55,33 @@ function section(
       {label} content
     </section>
   );
-  // A migrated tab renders `clarityContent`; this frame test needs one
-  // placeholder screen whichever renderer a slice chose for the tab.
   return {
     id,
     label,
     description: `${label} description`,
     content: placeholder,
-    clarityContent: placeholder,
     ...options,
   };
 }
 
 const everySection = sectionIds.map((id) => section(id));
 
-function renderFrame(props: Partial<ClarityFrameProps> = {}) {
+function renderFrame(props: Partial<ClarteFrameProps> = {}) {
   const onSignOut = vi.fn();
   const view = render(
-    <InterfacePreferenceProvider>
-      <ClarityFrame
-        context={{
-          actorName: 'Ada Ionescu',
-          workspaceName: 'PRISMA Workspace',
-          companyName: 'PRISMA-PRIM',
-        }}
-        sections={everySection}
-        companyContext={<p>Company selector</p>}
-        user={{ name: 'Ada Ionescu', email: 'ada@example.test', onSignOut }}
-        overview={<p>Overview content</p>}
-        // Today's tab renders the Clarity overview once its slice migrated it.
-        clarityOverview={<p>Overview content</p>}
-        recentChanges={undefined}
-        {...props}
-      />
-    </InterfacePreferenceProvider>,
+    <ClarteFrame
+      context={{
+        actorName: 'Ada Ionescu',
+        workspaceName: 'PRISMA Workspace',
+        companyName: 'PRISMA-PRIM',
+      }}
+      sections={everySection}
+      companyContext={<p>Company selector</p>}
+      user={{ name: 'Ada Ionescu', email: 'ada@example.test', onSignOut }}
+      overview={<p>Overview content</p>}
+      recentChanges={undefined}
+      {...props}
+    />,
   );
   return { ...view, onSignOut };
 }
@@ -120,7 +112,7 @@ afterEach(() => {
   window.history.replaceState(null, '', '/');
 });
 
-describe('Clarity entries and tabs', () => {
+describe('Clarté entries and tabs', () => {
   it('places every section of the composition under its entry and tab in order', () => {
     renderFrame();
 
@@ -221,7 +213,7 @@ describe('Clarity entries and tabs', () => {
   });
 
   it('places each section exactly once in the table', () => {
-    const placed = clarityEntries.flatMap((entry) =>
+    const placed = clarteEntries.flatMap((entry) =>
       entry.tabs.map((tab) => tab.destination),
     );
 
@@ -286,19 +278,19 @@ describe('Clarity entries and tabs', () => {
   });
 });
 
-describe('Clarity-only screens and screens that draw their own views', () => {
+describe('Clarté-only screens and screens that draw their own views', () => {
   const language = {
     id: 'language',
     label: 'Language',
     description: 'Language description',
-    clarityContent: <p>Language content</p>,
+    content: <p>Language content</p>,
   } as const;
 
-  it('selects, mounts and places a Clarity-only screen like a section', () => {
+  it('selects, mounts and places a Clarté-only screen like a section', () => {
     window.history.replaceState(null, '', '/#language');
     renderFrame({
       sections: [section('clients'), section('activity')],
-      clarityScreens: [language],
+      clarteScreens: [language],
     });
 
     expect(
@@ -322,7 +314,7 @@ describe('Clarity-only screens and screens that draw their own views', () => {
     window.history.replaceState(null, '', '/#activity');
     renderFrame({
       sections: [section('access'), section('activity')],
-      clarityScreens: [language],
+      clarteScreens: [language],
     });
 
     expect(
@@ -330,7 +322,7 @@ describe('Clarity-only screens and screens that draw their own views', () => {
     ).not.toBeInTheDocument();
     expect(
       screen.queryByText('Activity Log description', {
-        selector: '.clarity-screen-description',
+        selector: '.clarte-screen-description',
       }),
     ).toBeNull();
     const sectionList = screen.getByRole('navigation', {
@@ -358,7 +350,7 @@ describe('Clarity-only screens and screens that draw their own views', () => {
   });
 });
 
-describe('Clarity navigation', () => {
+describe('Clarté navigation', () => {
   it('focuses the destination after Back and Forward', async () => {
     window.history.replaceState(null, '', '/#clients');
     renderFrame();
@@ -497,14 +489,10 @@ describe('Clarity navigation', () => {
     visit('#clients');
     await waitFor(held);
     expect(screen.getByText('Working Documents content')).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: 'User menu' }));
-    expect(
-      screen.getByRole('button', { name: 'Leave the Clarity interface' }),
-    ).toBeDisabled();
   });
 });
 
-describe('Clarity jump list', () => {
+describe('Clarté jump list', () => {
   it('keeps the option chosen with the arrow keys in view', () => {
     const scrolled: Array<{ element: Element; options: unknown }> = [];
     const scrollable: {
@@ -588,7 +576,7 @@ describe('Clarity jump list', () => {
   });
 });
 
-describe('Clarity user menu', () => {
+describe('Clarté user menu', () => {
   it('shows the identity, signs out and changes the interface language', () => {
     const { onSignOut } = renderFrame();
     fireEvent.click(screen.getByRole('button', { name: 'User menu' }));

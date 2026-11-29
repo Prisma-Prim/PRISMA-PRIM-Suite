@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { deterministicBrowserIdentity } from '../access-composition';
 import type { ActorContext } from '../access-types';
 import { InterfaceLocaleProvider } from '../localization/interface-locale';
-import { InterfaceLocaleSelect } from '../localization/InterfaceLocaleSelect';
+import { ClarteLocaleSelect } from '../clarte/entry/ClarteLocaleSelect';
 import {
   buildClientRequest,
   requestListItemFor,
@@ -247,7 +247,7 @@ function renderWorkspace() {
   const identity = deterministicBrowserIdentity();
   const element = () => (
     <InterfaceLocaleProvider>
-      <InterfaceLocaleSelect />
+      <ClarteLocaleSelect />
       <CommercialIntakeWorkspace
         actor={currentActor}
         identity={identity}

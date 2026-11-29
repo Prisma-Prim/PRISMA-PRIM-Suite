@@ -12,7 +12,7 @@ import {
   interfaceLocaleStorageKey,
   type InterfaceLocale,
 } from '../localization/interface-locale';
-import { InterfaceLocaleSelect } from '../localization/InterfaceLocaleSelect';
+import { ClarteLocaleSelect } from '../clarte/entry/ClarteLocaleSelect';
 import { selectOption } from '../test/select-option';
 import { ClientDossierPanel } from './ClientDossierPanel';
 
@@ -160,7 +160,7 @@ function renderDossier(
   vi.stubGlobal('fetch', fetchMock);
   render(
     <InterfaceLocaleProvider>
-      <InterfaceLocaleSelect />
+      <ClarteLocaleSelect />
       <ClientDossierPanel
         clientAccountId={savedDossier.id}
         companyContextId="company-contact-localization"

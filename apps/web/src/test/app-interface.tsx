@@ -1,44 +1,22 @@
 import type { ReactNode } from 'react';
-import { InterfacePreferenceProvider } from '../clarity/InterfacePreferenceProvider';
-import {
-  interfacePreferenceStorageKey,
-  type InterfacePreference,
-} from '../clarity/interface-preference';
 import { render, type RenderOptions } from './render-with-interface-locale';
 
 /**
- * Both interfaces, for `describe.each(appInterfaces)` in App-level tests. The
- * switch-over (#1548) removes `current`, and with it the parameterization.
+ * The one interface App renders since the switch-over (#1548). App-level
+ * tests written for both interfaces keep `describe.each(appInterfaces)`, so
+ * their titles, which the slices' acceptance proofs cite, stay unchanged.
  */
-export const appInterfaces = [
-  'current',
-  'clarity',
-] as const satisfies readonly InterfacePreference[];
+export const appInterfaces = ['clarte'] as const;
+export type AppInterface = (typeof appInterfaces)[number];
 
 /**
- * Renders a historical business test in the chosen interface: the stored
- * tester choice is set as after an opt-in and the real preference provider
- * reads it, inside the explicit English interface locale of `render`.
+ * Renders a historical business test, inside the explicit English interface
+ * locale of `render`. App shows Clarté without any opt-in.
  */
 export function renderInInterface(
-  appInterface: InterfacePreference,
+  _appInterface: AppInterface,
   ui: ReactNode,
   options: RenderOptions = {},
 ) {
-  if (appInterface === 'clarity')
-    localStorage.setItem(interfacePreferenceStorageKey, 'clarity');
-  else localStorage.removeItem(interfacePreferenceStorageKey);
-  const ExistingWrapper = options.wrapper;
-  return render(ui, {
-    ...options,
-    wrapper: ({ children }) => (
-      <InterfacePreferenceProvider>
-        {ExistingWrapper ? (
-          <ExistingWrapper>{children}</ExistingWrapper>
-        ) : (
-          children
-        )}
-      </InterfacePreferenceProvider>
-    ),
-  });
+  return render(ui, options);
 }

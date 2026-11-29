@@ -1,17 +1,12 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 
 /**
- * Opens an application path in the Clarity interface the way a tester does:
- * with the `interface=clarity` opt-in parameter, which the page stores for
- * every later load in this browser context and removes from the URL.
+ * Opens an application path, which every member sees in the Clarté interface
+ * (#1548), and waits for the frame.
  */
-export async function openClarity(page: Page, path = '/'): Promise<void> {
-  const url = new URL(path, 'http://application.invalid');
-  const separator = url.search ? '&' : '?';
-  await page.goto(
-    `${url.pathname}${url.search}${separator}interface=clarity${url.hash}`,
-  );
-  await expect(clarityJumpField(page)).toBeVisible();
+export async function openClarte(page: Page, path = '/'): Promise<void> {
+  await page.goto(path);
+  await expect(clarteJumpField(page)).toBeVisible();
 }
 
 /** True at the phone layout (768 px and below), where the bottom bar replaces the left menu. */
@@ -20,15 +15,15 @@ export function isPhoneLayout(page: Page): boolean {
 }
 
 /** The jump field on desktop and the search icon on phone: the same control. */
-export function clarityJumpField(page: Page): Locator {
+export function clarteJumpField(page: Page): Locator {
   return page.getByRole('button', { name: 'Go to a screen' });
 }
 
 /**
- * Opens a Clarity entry from the left menu on desktop, or from the bottom bar
+ * Opens a Clarté entry from the left menu on desktop, or from the bottom bar
  * and its More panel on phone.
  */
-export async function openClarityEntry(page: Page, entry: string) {
+export async function openClarteEntry(page: Page, entry: string) {
   if (!isPhoneLayout(page)) {
     await page
       .getByRole('navigation', { name: 'Primary navigation' })

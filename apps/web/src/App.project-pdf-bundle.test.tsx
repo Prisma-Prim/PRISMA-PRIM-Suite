@@ -308,7 +308,7 @@ async function open() {
   if (tab) fireEvent.click(tab);
   return screen.findByRole('region', { name: 'Selected Project PDFs' });
 }
-/** Prisme shows one Project detail tab at a time. */
+/** The Project shows one detail tab at a time. */
 function showTab(name: 'Tasks' | 'Working Documents') {
   fireEvent.click(
     within(screen.getByRole('region', { name: 'Projects' })).getByRole('tab', {

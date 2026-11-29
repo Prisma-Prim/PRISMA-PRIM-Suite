@@ -19,11 +19,14 @@ import {
   interfaceLocaleStorageKey,
   type InterfaceLocale,
 } from './localization/interface-locale';
-import { InterfaceLocaleSelect } from './localization/InterfaceLocaleSelect';
+import { ClarteLocaleSelect } from './clarte/entry/ClarteLocaleSelect';
 import { selectOption } from './test/select-option';
-import { appInterfaces, renderInInterface } from './test/app-interface';
+import {
+  appInterfaces,
+  renderInInterface,
+  type AppInterface,
+} from './test/app-interface';
 import { showClientDirectory, showDossierView } from './test/client-interface';
-import type { InterfacePreference } from './clarity/interface-preference';
 
 const locales = [
   {
@@ -260,7 +263,7 @@ function renderDossier({
   clientAccountId = dossier.id,
   locale = 'en',
   application = false,
-  appInterface = 'current',
+  appInterface = 'clarte',
 }: {
   entities?: Entity[];
   route?: Route;
@@ -270,7 +273,7 @@ function renderDossier({
   locale?: InterfaceLocale | null;
   application?: boolean;
   /** The interface App renders in, for an `application` render. */
-  appInterface?: InterfacePreference;
+  appInterface?: AppInterface;
 } = {}) {
   const server = {
     version: dossier.version,
@@ -467,7 +470,7 @@ function renderDossier({
     {
       wrapper: ({ children }) => (
         <InterfaceLocaleProvider>
-          <InterfaceLocaleSelect />
+          <ClarteLocaleSelect />
           {children}
         </InterfaceLocaleProvider>
       ),
@@ -1699,7 +1702,7 @@ describe.each(appInterfaces)(
         });
         const fetchBoundary = vi.mocked(fetch);
         async function openClient(displayName = dossier.displayName) {
-          showClientDirectory(appInterface);
+          showClientDirectory();
           const heading = (
             await screen.findAllByRole('heading', {
               name: displayName,
@@ -1766,7 +1769,7 @@ describe.each(appInterfaces)(
                     }),
             },
           };
-          showClientDirectory(appInterface);
+          showClientDirectory();
           fireEvent.change(screen.getByLabelText('Find a shared Client'), {
             target: { value: 'Refresh authority' },
           });

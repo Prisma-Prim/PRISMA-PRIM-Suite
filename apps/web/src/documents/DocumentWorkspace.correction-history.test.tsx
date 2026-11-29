@@ -834,19 +834,3 @@ it('shows a URL-only correction the server withholds as a generic attributed ent
     within(historySection()).queryByText(/https:\/\/example\.test/u),
   ).not.toBeInTheDocument();
 });
-
-it('presents the history inside the Prisme detail', async () => {
-  serve({ history: () => historyPage([purposeCorrection]) });
-  render(<DocumentWorkspace actor={correctingActor} identity={identity} />);
-  await openDocument();
-  expect(historySection()).toHaveClass('working-document-correction-history');
-  expect(historySection().closest('.working-document-detail')).not.toBeNull();
-  fireEvent.click(historyToggle());
-  expect(await historyEntries()).toHaveLength(1);
-  expect(
-    within(historySection()).getByRole('heading', {
-      name: 'Correction history',
-      level: 4,
-    }),
-  ).toBeInTheDocument();
-});

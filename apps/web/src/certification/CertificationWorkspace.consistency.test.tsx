@@ -7,8 +7,11 @@ import {
   within,
 } from '../test/render-with-interface-locale';
 import { selectOptionByLabel } from '../test/select-option';
-import { appInterfaces, renderInInterface } from '../test/app-interface';
-import type { InterfacePreference } from '../clarity/interface-preference';
+import {
+  appInterfaces,
+  renderInInterface,
+  type AppInterface,
+} from '../test/app-interface';
 import type { ActorContext } from '../access-types';
 import { useInterfaceLocale } from '../localization/interface-locale';
 import { assertMessageCoverage } from '../localization/messages';
@@ -51,10 +54,7 @@ function LocaleSwitch() {
   );
 }
 
-function renderWorkspace(
-  actor: ActorContext,
-  appInterface?: InterfacePreference,
-) {
+function renderWorkspace(actor: ActorContext, appInterface?: AppInterface) {
   const workspace = (
     <>
       <LocaleSwitch />
@@ -81,15 +81,12 @@ function serve(grants: {
   return { server, actor };
 }
 
-async function openSeededCase(
-  reference: string,
-  appInterface?: InterfacePreference,
-) {
+async function openSeededCase(reference: string, appInterface?: AppInterface) {
   fireEvent.click(await screen.findByRole('button', { name: reference }));
   const heading = await screen.findByRole('heading', {
     name: `Certification Case ${reference}`,
   });
-  if (appInterface === 'clarity')
+  if (appInterface === 'clarte')
     fireEvent.click(screen.getByRole('button', { name: REGION }));
   return heading;
 }
@@ -492,7 +489,7 @@ describe('Dossier consistency region', () => {
       const manual = await within(region()).findByRole('listitem', {
         name: /^Manual Discrepancy 1: Stage type/u,
       });
-      if (appInterface === 'clarity') {
+      if (appInterface === 'clarte') {
         expect(
           [...manual.querySelectorAll('mark')].map((item) => item.textContent),
         ).toEqual(['Stage 1', 'Stage 2']);
@@ -523,7 +520,7 @@ describe('Dossier consistency region', () => {
       expect(
         within(manual).queryByRole('button', { name: 'Resolve as corrected' }),
       ).toBeNull();
-      if (appInterface !== 'clarity')
+      if (appInterface !== 'clarte')
         expect(within(manual).queryByRole('button')).toBeNull();
       unmount();
 

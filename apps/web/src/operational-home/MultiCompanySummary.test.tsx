@@ -15,7 +15,7 @@ import { MultiCompanySummary } from './MultiCompanySummary';
 import { assertMessageCoverage } from '../localization/messages';
 import { multiCompanySummaryMessages } from './multi-company-summary.copy';
 import { deferred } from '../production-shell/production-shell-context.test-fixtures';
-import { InterfaceLocaleSelect } from '../localization/InterfaceLocaleSelect';
+import { ClarteLocaleSelect } from '../clarte/entry/ClarteLocaleSelect';
 import { changeValue } from '../test/select-option';
 import { companyGrants } from '../access/company-grants.test-fixture';
 
@@ -929,7 +929,7 @@ describe('multi-Company summaries through the HTTP boundary', () => {
     const onContinue = vi.fn(async () => 'not-opened' as const);
     render(
       <>
-        <InterfaceLocaleSelect />
+        <ClarteLocaleSelect />
         <input
           aria-label="Independent draft"
           defaultValue="Held native input"

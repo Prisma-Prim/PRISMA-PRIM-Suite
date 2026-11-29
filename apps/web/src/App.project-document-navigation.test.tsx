@@ -19,10 +19,7 @@ import {
 } from './access/company-grants.test-fixture';
 import { projectDocumentGrants } from './project/project-document-grants.test-fixture';
 import { appInterfaces, renderInInterface } from './test/app-interface';
-import { clarityScreenName } from './test/clarity-screen-name';
-
-/** The interface the running parameterized test renders. */
-let shown: (typeof appInterfaces)[number] = 'current';
+import { clarteScreenName } from './test/clarte-screen-name';
 
 const companyA = { id: 'company-a', displayName: 'Company A' };
 const companyB = { id: 'company-b', displayName: 'Company B' };
@@ -227,74 +224,41 @@ function installTransport(
   );
   return state;
 }
-
-function navigation() {
-  return screen.getByRole('navigation', { name: 'Primary navigation' });
-}
 function navigateTo(label: string) {
-  if (shown === 'current') {
-    fireEvent.click(within(navigation()).getByRole('link', { name: label }));
-    return;
-  }
-  // Clarity groups sections under entries; its jump list reaches any of them.
+  // Clarté groups sections under entries; its jump list reaches any of them.
   fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
   const field = screen.getByRole('combobox', { name: 'Screen name' });
-  fireEvent.change(field, { target: { value: clarityScreenName(label) } });
+  fireEvent.change(field, { target: { value: clarteScreenName(label) } });
   fireEvent.keyDown(field, { key: 'Enter' });
 }
 /**
  * Grants Company Director Client Access to the member for Company A: through
  * the access form in the current interface, through the member's rights in
- * the Clarity Settings console.
+ * the Clarté Settings console.
  */
 async function grantDirectorClientAccess() {
   navigateTo('Team & access');
-  if (shown === 'current') {
-    const access = await screen.findByRole('region', {
-      name: 'Company access',
-    });
-    changeValue(
-      within(access).getByLabelText('Workspace member'),
-      membershipId,
-    );
-    changeValue(
-      within(access).getByLabelText('Company', { exact: true }),
-      companyA.id,
-    );
-    changeValue(
-      within(access).getByLabelText('Access bundle'),
-      'director-client',
-    );
-    fireEvent.click(
-      within(access).getByRole('button', { name: 'Grant access' }),
-    );
-  } else {
-    const team = await screen.findByRole('region', { name: 'Team & access' });
-    fireEvent.click(
-      await within(team).findByRole('button', { name: 'Preparer' }),
-    );
-    const panel = screen.getByRole('dialog', { name: 'Preparer' });
-    fireEvent.click(
-      within(panel).getByRole('button', { name: companyA.displayName }),
-    );
-    fireEvent.click(
-      within(panel).getByRole('switch', {
-        name: 'Company Director Client Access',
-      }),
-    );
-  }
+  const team = await screen.findByRole('region', { name: 'Team & access' });
+  fireEvent.click(
+    await within(team).findByRole('button', { name: 'Preparer' }),
+  );
+  const panel = screen.getByRole('dialog', { name: 'Preparer' });
+  fireEvent.click(
+    within(panel).getByRole('button', { name: companyA.displayName }),
+  );
+  fireEvent.click(
+    within(panel).getByRole('switch', {
+      name: 'Company Director Client Access',
+    }),
+  );
   await screen.findByText('Access granted. Server state refreshed.');
 }
-/** The opened Document: an article in the current interface, a side panel in Clarity. */
+/** The opened Document: an article in the current interface, a side panel in Clarté. */
 function documentDetail() {
-  return shown === 'current'
-    ? within(documentsSection()).findByRole('article')
-    : screen.findByRole('dialog', { name: sharedTitle });
+  return screen.findByRole('dialog', { name: sharedTitle });
 }
 function queryDocumentDetail() {
-  return shown === 'current'
-    ? within(documentsSection()).queryByRole('article')
-    : screen.queryByRole('dialog', { name: sharedTitle });
+  return screen.queryByRole('dialog', { name: sharedTitle });
 }
 function projectsRegion() {
   return screen.getByRole('region', { name: 'Projects' });
@@ -345,11 +309,10 @@ describe.each(appInterfaces)(
   'Project detail and working Document navigation through App in the %s interface',
   (appInterface) => {
     beforeEach(() => {
-      shown = appInterface;
       localStorage.clear();
       sessionStorage.clear();
       scrollable.scrollIntoView = vi.fn();
-      // The Prisme overview renders the motion hero once the frame is left.
+      // jsdom has no matchMedia; a screen may query it.
       vi.stubGlobal(
         'matchMedia',
         vi.fn(
@@ -399,15 +362,13 @@ describe.each(appInterfaces)(
       ).not.toBeInTheDocument();
       expect(transport.detailReads.get(linkedDocument.id)).toBe(1);
       expect(transport.detailReads.has(unlinkedDocument.id)).toBe(false);
-      // Clarity opens the Document in a modal side panel that takes the focus.
+      // Clarté opens the Document in a modal side panel that takes the focus.
       await waitFor(() =>
-        shown === 'current'
-          ? expect(documentsSection()).toHaveFocus()
-          : expect(detail).toContainElement(
-              document.activeElement instanceof HTMLElement
-                ? document.activeElement
-                : null,
-            ),
+        expect(detail).toContainElement(
+          document.activeElement instanceof HTMLElement
+            ? document.activeElement
+            : null,
+        ),
       );
       // The target travels only through the shell's in-memory intent.
       expect(window.location.hash).toBe('#documents');

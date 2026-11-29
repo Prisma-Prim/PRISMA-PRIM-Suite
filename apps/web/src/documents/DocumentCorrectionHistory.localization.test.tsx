@@ -14,7 +14,7 @@ import {
   InterfaceLocaleProvider,
   interfaceLocaleStorageKey,
 } from '../localization/interface-locale';
-import { InterfaceLocaleSelect } from '../localization/InterfaceLocaleSelect';
+import { ClarteLocaleSelect } from '../clarte/entry/ClarteLocaleSelect';
 import { selectOption } from '../test/select-option';
 import { DocumentCorrectionHistory } from './DocumentCorrectionHistory';
 import {
@@ -96,7 +96,7 @@ it('keeps expanded history and pending continuation while translating late pages
   vi.stubGlobal('fetch', fetcher);
   render(
     <InterfaceLocaleProvider>
-      <InterfaceLocaleSelect />
+      <ClarteLocaleSelect />
       <DocumentCorrectionHistory
         actor={actor}
         identity={identity}
@@ -214,7 +214,7 @@ it('retires prior URLs on Registrar revocation and never reveals withheld change
   vi.stubGlobal('fetch', fetcher);
   const content = (nextActor: ActorContext) => (
     <InterfaceLocaleProvider>
-      <InterfaceLocaleSelect />
+      <ClarteLocaleSelect />
       <DocumentCorrectionHistory
         actor={nextActor}
         identity={identity}

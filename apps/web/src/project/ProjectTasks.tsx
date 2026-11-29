@@ -213,9 +213,7 @@ function TaskProject(props: Props & { projectId: string; active: boolean }) {
     <section
       aria-label={copy.title}
       className={
-        present
-          ? 'project-tasks clarity-mission-tasks'
-          : 'project-tasks project-tasks--prisme'
+        present ? 'project-tasks clarte-mission-tasks' : 'project-tasks'
       }
     >
       <header className="task-header">

@@ -7,15 +7,18 @@ import {
   screen,
   within,
 } from './test/render-with-interface-locale';
-import type { InterfacePreference } from './clarity/interface-preference';
-import { appInterfaces, renderInInterface } from './test/app-interface';
+import {
+  appInterfaces,
+  renderInInterface,
+  type AppInterface,
+} from './test/app-interface';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 import { deterministicBrowserIdentity } from './access-composition';
 import type { ActorContext } from './access-types';
 import { withoutCompanyGrants } from './access/company-grants.test-fixture';
 import { selectOption } from './test/select-option';
-import { InterfaceLocaleSelect } from './localization/InterfaceLocaleSelect';
+import { ClarteLocaleSelect } from './clarte/entry/ClarteLocaleSelect';
 import {
   journalActor,
   journalReadResponse,
@@ -58,10 +61,9 @@ afterEach(() => {
 
 /** The navigation links that leave and reopen the register in each frame. */
 const registerLinks = {
-  current: { away: 'Overview', back: 'Operational risks' },
-  clarity: { away: 'Today', back: 'Improvement' },
+  clarte: { away: 'Today', back: 'Improvement' },
 } as const satisfies Record<
-  InterfacePreference,
+  AppInterface,
   Readonly<{ away: string; back: string }>
 >;
 
@@ -290,7 +292,7 @@ describe.each(appInterfaces)(
       renderInInterface(
         appInterface,
         <>
-          <InterfaceLocaleSelect />
+          <ClarteLocaleSelect />
           <App identity={deterministicBrowserIdentity()} />
         </>,
       );
@@ -338,7 +340,7 @@ describe.each(appInterfaces)(
 );
 
 // Granting the Risk bundles is Company access administration, which the
-// Settings slice (#1546) moves into Clarity.
+// Settings slice (#1546) moves into Clarté.
 describe('Operational Risk access through App', () => {
   it('offers explicit Reader and Recorder grants after Company administration is ready', async () => {
     const requests: { path: string; method: string }[] = [];

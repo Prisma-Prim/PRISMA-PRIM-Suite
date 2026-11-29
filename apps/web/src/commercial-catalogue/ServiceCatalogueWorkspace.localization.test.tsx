@@ -10,7 +10,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { deterministicBrowserIdentity } from '../access-composition';
 import type { ActorContext } from '../access-types';
 import { InterfaceLocaleProvider } from '../localization/interface-locale';
-import { InterfaceLocaleSelect } from '../localization/InterfaceLocaleSelect';
+import { ClarteLocaleSelect } from '../clarte/entry/ClarteLocaleSelect';
 import { changeValue, selectOption } from '../test/select-option';
 import { ServiceCatalogueWorkspace } from './ServiceCatalogueWorkspace';
 import { companyGrants } from '../access/company-grants.test-fixture';
@@ -42,7 +42,7 @@ const actor: ActorContext = {
 function renderWorkspace(context = actor) {
   return render(
     <InterfaceLocaleProvider>
-      <InterfaceLocaleSelect />
+      <ClarteLocaleSelect />
       <ServiceCatalogueWorkspace
         actor={context}
         identity={deterministicBrowserIdentity()}

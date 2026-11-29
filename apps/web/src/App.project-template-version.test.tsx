@@ -11,7 +11,7 @@ import { App } from './App';
 import { deterministicBrowserIdentity } from './access-composition';
 import { changeValue } from './test/select-option';
 import { templateFixture } from './project/project-template.test-fixtures';
-import { InterfaceLocaleSelect } from './localization/InterfaceLocaleSelect';
+import { ClarteLocaleSelect } from './clarte/entry/ClarteLocaleSelect';
 
 import {
   companyGrants,
@@ -373,7 +373,7 @@ it('keeps literal drafts and frozen uncertain command bytes, key and source acro
   });
   render(
     <>
-      <InterfaceLocaleSelect />
+      <ClarteLocaleSelect />
       <App identity={deterministicBrowserIdentity()} />
     </>,
   );

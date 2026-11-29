@@ -128,11 +128,11 @@ afterEach(() => {
   window.history.replaceState(null, '', '/');
 });
 
-// Clarity lists the sections in the Settings console, not the left menu.
+// Clarté lists the sections in the Settings console, not the left menu.
 function sectionNavigation(appInterface: (typeof appInterfaces)[number]) {
   return screen.findByRole('navigation', {
     name:
-      appInterface === 'clarity' ? 'Settings sections' : 'Primary navigation',
+      appInterface === 'clarte' ? 'Settings sections' : 'Primary navigation',
   });
 }
 
@@ -150,27 +150,25 @@ describe.each(appInterfaces)('Pricing in the %s interface', (appInterface) => {
         name: 'Pricing Configuration',
       }),
     ).toHaveAttribute('aria-current', 'page');
-    const prisme = screen.getByRole('region', {
+    const section = screen.getByRole('region', {
       name: 'Pricing Configuration',
     });
     expect(
-      await within(prisme).findByText(
+      await within(section).findByText(
         pricingConfigurationCopy.illustrativeMarker,
       ),
     ).toBeVisible();
     expect(
-      await within(prisme).findByText(pricingConfigurationCopy.noCurrent),
+      await within(section).findByText(pricingConfigurationCopy.noCurrent),
     ).toBeVisible();
     expect(paths).toContain('/api/pricing-configuration/rule-scope');
     // The Tariff panel sits beside the Pricing Rule screen, separate from it;
-    // Clarity shows both as cards of the Pricing section.
-    const tariffs = within(prisme.parentElement ?? document.body).getByRole(
+    // Clarté shows both as cards of the Pricing section.
+    const tariffs = within(section.parentElement ?? document.body).getByRole(
       'region',
       { name: tariffVersionCopy.title },
     );
-    if (appInterface === 'current')
-      expect(prisme).not.toContainElement(tariffs);
-    else expect(prisme).toContainElement(tariffs);
+    expect(section).toContainElement(tariffs);
     expect(
       await within(tariffs).findByText(tariffVersionCopy.illustrativeMarker),
     ).toBeVisible();
@@ -191,7 +189,7 @@ describe.each(appInterfaces)('Pricing in the %s interface', (appInterface) => {
     window.history.replaceState(
       null,
       '',
-      appInterface === 'clarity' ? '/#settings' : '/#pricing',
+      appInterface === 'clarte' ? '/#settings' : '/#pricing',
     );
     renderInInterface(
       appInterface,

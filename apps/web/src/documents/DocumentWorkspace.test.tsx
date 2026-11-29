@@ -162,35 +162,6 @@ it('retires a correction before dispatch when the identity changes during token 
     screen.queryByRole('button', { name: 'Retry same correction' }),
   ).not.toBeInTheDocument();
 });
-it('presents real Working Documents in Prisme', async () => {
-  stubFetch(
-    vi.fn(async (url: string) =>
-      Response.json(
-        url.endsWith('/clients')
-          ? [{ id: 'client', displayName: 'Synthetic Client' }]
-          : [document],
-      ),
-    ),
-  );
-  render(<DocumentWorkspace actor={actor} identity={identity} />);
-  const workspace = await screen.findByRole('region', {
-    name: 'Working Documents',
-  });
-  expect(workspace).toHaveClass('working-documents--prisme');
-  expect(
-    within(workspace)
-      .getByRole('heading', { name: 'Working Documents' })
-      .closest('header'),
-  ).toHaveClass('working-documents-heading');
-  await waitFor(() =>
-    expect(workspace.querySelector('ul')).toHaveClass('working-document-list'),
-  );
-  expect(
-    within(workspace)
-      .getByRole('button', { name: 'Register working reference' })
-      .closest('form'),
-  ).toHaveClass('working-document-registration');
-});
 it('filters only loaded visible fields in server order and resets for a new Company', async () => {
   const firstCompanyDocuments = [
     document,

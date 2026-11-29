@@ -10,7 +10,6 @@ import {
 } from './access/company-grants.test-fixture';
 import { commercialIntakeCopy } from './commercial-intake/commercial-intake.copy';
 import type { FollowUpCurrent } from './opportunity-follow-up/follow-up-contract';
-import type { InterfacePreference } from './clarity/interface-preference';
 import {
   buildClientRequest,
   requestListItemFor,
@@ -22,7 +21,11 @@ import {
   openRequestInInterface,
   publishAccessInInterface,
 } from './test/deal-interface';
-import { appInterfaces, renderInInterface } from './test/app-interface';
+import {
+  appInterfaces,
+  renderInInterface,
+  type AppInterface,
+} from './test/app-interface';
 import {
   act,
   fireEvent,
@@ -308,7 +311,7 @@ function installTransport(initial: ActorContext) {
         nativeReads.push(path);
         return Response.json(detail);
       }
-      // Clarity's deal reads of the same Request and Opportunity.
+      // Clarté's deal reads of the same Request and Opportunity.
       if (path.startsWith('/api/deals?'))
         return Response.json({ items: [dealSummaryFor(detail)] });
       if (path === `/api/deals/${opportunityId}`)
@@ -348,8 +351,8 @@ function installTransport(initial: ActorContext) {
   };
 }
 
-// Each test runs in both interfaces until the Clarity switch-over (#1548).
-let shownInterface: InterfacePreference = 'current';
+// Each test runs in both interfaces until the Clarté switch-over (#1548).
+let shownInterface: AppInterface = 'clarte';
 function navigate(label: string) {
   navigateInInterface(shownInterface, label);
 }
@@ -421,8 +424,8 @@ describe.each(appInterfaces)(
     });
 
     // The current Requests section shows its follow-up discovery beside an open
-    // Request; Clarity shows it in the Deals list, never beside a deal.
-    it.runIf(appInterface === 'clarity')(
+    // Request; Clarté shows it in the Deals list, never beside a deal.
+    it.runIf(appInterface === 'clarte')(
       'retires the list discovery’s optional Client pages and an ignored-abort reply, and opens a discovered deal',
       async () => {
         const server = installTransport(projectionOwner());
@@ -489,7 +492,7 @@ describe.each(appInterfaces)(
       },
     );
 
-    it.skipIf(appInterface === 'clarity').each(['date', 'native'])(
+    it.skipIf(appInterface === 'clarte').each(['date', 'native'])(
       'retires optional Client pages and ignored-abort replies while preserving an independent %s draft',
       async (editor) => {
         const server = installTransport(projectionOwner());
@@ -588,10 +591,10 @@ describe.each(appInterfaces)(
           screen.queryByRole('heading', { name: 'Opportunity follow-up' }),
         ).not.toBeInTheDocument();
         expect(server.dateReads).toEqual([]);
-        // Clarity lists deals, not Requests, and reads only the opened one.
+        // Clarté lists deals, not Requests, and reads only the opened one.
         expect(
           server.nativeReads.filter((path) => path.includes('/requests?')),
-        ).toHaveLength(appInterface === 'current' ? 1 : 0);
+        ).toHaveLength(0);
         expect(
           server.nativeReads.filter((path) => path.endsWith(requestId)),
         ).toHaveLength(1);

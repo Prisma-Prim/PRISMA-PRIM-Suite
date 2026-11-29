@@ -14,7 +14,7 @@ import {
   withCompanyGrants,
 } from '../access/company-grants.test-fixture';
 import { changeValue } from '../test/select-option';
-import { InterfaceLocaleSelect } from '../localization/InterfaceLocaleSelect';
+import { ClarteLocaleSelect } from '../clarte/entry/ClarteLocaleSelect';
 import { SourceRegistrationForm } from './SourceRegistrationForm';
 import { RECEIVED_ADDENDUM_SOURCE_ADAPTER } from './source-registration-adapters';
 
@@ -284,7 +284,7 @@ it('preserves literal fields through all locales without duplicate source reads'
   };
   render(
     <>
-      <InterfaceLocaleSelect />
+      <ClarteLocaleSelect />
       <SourceRegistrationForm
         adapter={RECEIVED_ADDENDUM_SOURCE_ADAPTER}
         {...props}

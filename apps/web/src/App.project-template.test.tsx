@@ -14,7 +14,7 @@ import { App } from './App';
 import { deterministicBrowserIdentity } from './access-composition';
 import type { ActorContext } from './access-types';
 import { changeValue, selectOptionLabels } from './test/select-option';
-import { InterfaceLocaleSelect } from './localization/InterfaceLocaleSelect';
+import { ClarteLocaleSelect } from './clarte/entry/ClarteLocaleSelect';
 import {
   isLifecycleRead,
   preparatoryLifecycle,
@@ -185,12 +185,12 @@ describe.each(appInterfaces)('in the %s interface', (appInterface) => {
     renderInInterface(
       appInterface,
       <>
-        <InterfaceLocaleSelect />
+        <ClarteLocaleSelect />
         <App identity={deterministicBrowserIdentity()} />
       </>,
     );
     const projects = await screen.findByRole('region', { name: 'Projects' });
-    if (appInterface === 'clarity')
+    if (appInterface === 'clarte')
       await within(projects).findByRole('button', { name: 'From a template' });
     const form = () =>
       projectInterface.registrationForm(appInterface, projects, 'template');
@@ -284,15 +284,12 @@ describe.each(appInterfaces)('in the %s interface', (appInterface) => {
     await within(projects).findByRole('article', {
       name: 'Exact Version 20 Project',
     });
-    // Clarity closes the creation panel; its next opening starts afresh.
-    if (appInterface === 'current')
-      expect(newerSelector).toHaveAttribute('data-value', '');
-    else
-      expect(
-        await within(form()).findByRole('combobox', {
-          name: 'Project template',
-        }),
-      ).toHaveAttribute('data-value', '');
+    // Clarté closes the creation panel; its next opening starts afresh.
+    expect(
+      await within(form()).findByRole('combobox', {
+        name: 'Project template',
+      }),
+    ).toHaveAttribute('data-value', '');
     fireEvent.click(
       within(form()).getByRole('button', {
         name: 'Load older Template Versions',
@@ -324,18 +321,11 @@ describe.each(appInterfaces)('in the %s interface', (appInterface) => {
       templateKey: 'CONSULTING_PREPARATION_ILLUSTRATIVE',
       templateVersion: 1,
     });
-    if (appInterface === 'current') {
-      expect(finalSelector).toHaveAttribute('data-value', '');
-      fireEvent.click(
-        within(projects).getByRole('button', {
-          name: 'Return to latest Template Versions',
-        }),
-      );
-    }
+
     const afterCreationSelector = await within(form()).findByRole('combobox', {
       name: 'Project template',
     });
-    if (appInterface === 'clarity')
+    if (appInterface === 'clarte')
       expect(afterCreationSelector).toHaveAttribute('data-value', '');
     changeValue(
       afterCreationSelector,
@@ -776,7 +766,7 @@ describe.each(appInterfaces)('in the %s interface', (appInterface) => {
         name: `${project.title} Client: ${project.clientDisplayName}`,
       }),
     );
-    // Clarity shows the copied stage in the mission space's current work.
+    // Clarté shows the copied stage in the mission space's current work.
     projectInterface.showProjectView(
       appInterface,
       await within(projects).findByRole('article', { name: project.title }),

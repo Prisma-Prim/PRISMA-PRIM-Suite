@@ -4,7 +4,7 @@ import {
   deterministicBrowserIdentity,
   type BrowserIdentity,
 } from '../access-composition';
-import { InterfaceLocaleSelect } from '../localization/InterfaceLocaleSelect';
+import { ClarteLocaleSelect } from '../clarte/entry/ClarteLocaleSelect';
 import {
   render,
   screen,
@@ -230,7 +230,7 @@ export async function openInternalTaskApp(
 ) {
   const view = render(
     <StrictMode>
-      <InterfaceLocaleSelect />
+      <ClarteLocaleSelect />
       <App identity={identity} />
     </StrictMode>,
   );

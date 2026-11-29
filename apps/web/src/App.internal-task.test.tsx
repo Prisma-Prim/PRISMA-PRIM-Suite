@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 import { deterministicBrowserIdentity } from './access-composition';
 import { readCurrentActor } from './access/current-actor';
-import { InterfaceLocaleSelect } from './localization/InterfaceLocaleSelect';
+import { ClarteLocaleSelect } from './clarte/entry/ClarteLocaleSelect';
 import {
   act,
   fireEvent,
@@ -205,14 +205,14 @@ it.each(
     if (retirement === 'identity') {
       original.view.rerender(
         <StrictMode>
-          <InterfaceLocaleSelect />
+          <ClarteLocaleSelect />
           <App identity={deterministicBrowserIdentity()} />
         </StrictMode>,
       );
       await screen.findByRole('region', { name: 'Internal Tasks' });
       original.view.rerender(
         <StrictMode>
-          <InterfaceLocaleSelect />
+          <ClarteLocaleSelect />
           <App identity={identity} />
         </StrictMode>,
       );

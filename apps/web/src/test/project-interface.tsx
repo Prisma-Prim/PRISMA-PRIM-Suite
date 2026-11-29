@@ -1,14 +1,13 @@
 import { fireEvent, screen, within } from '@testing-library/react';
-import type { InterfacePreference } from '../clarity/interface-preference';
-import { changeValue } from './select-option';
+import type { AppInterface } from './app-interface';
 
 /**
- * The opened Project's sections that the Clarity mission space shows in a side
+ * The opened Project's sections that the Clarté mission space shows in a side
  * panel, with the header button that opens it. The current interface shows
  * them inline in the Project detail. The switch-over (#1548) keeps only the
- * Clarity steps.
+ * Clarté steps.
  */
-const clarityPanels = {
+const clartePanels = {
   Lifecycle: { opener: 'Lifecycle', panel: 'Project lifecycle' },
   'Responsible member': { opener: 'Owner', panel: 'Project owner' },
   'Project next action': {
@@ -16,25 +15,23 @@ const clarityPanels = {
     panel: 'Project next action',
   },
 } as const;
-export type PanelledProjectSection = keyof typeof clarityPanels;
+export type PanelledProjectSection = keyof typeof clartePanels;
 
 /** The menu entry that leads to the Projects section. */
-export function projectsMenuLabel(appInterface: InterfacePreference) {
-  return appInterface === 'current' ? 'Projects' : 'Missions and audits';
+export function projectsMenuLabel() {
+  return 'Missions and audits';
 }
 
 /**
  * One section of the opened Project `detail`: inline in the current
- * interface, inside its panel in Clarity, which this opens when closed.
+ * interface, inside its panel in Clarté, which this opens when closed.
  */
 export function projectDetailSection(
-  appInterface: InterfacePreference,
+  appInterface: AppInterface,
   detail: HTMLElement,
   name: PanelledProjectSection,
 ): HTMLElement {
-  if (appInterface === 'current')
-    return within(detail).getByRole('region', { name });
-  const { opener, panel } = clarityPanels[name];
+  const { opener, panel } = clartePanels[name];
   if (!screen.queryByRole('dialog', { name: panel }))
     fireEvent.click(within(detail).getByRole('button', { name: opener }));
   return within(screen.getByRole('dialog', { name: panel })).getByRole(
@@ -43,7 +40,7 @@ export function projectDetailSection(
   );
 }
 
-/** The listed Project's row: a list item, or a table row in Clarity. */
+/** The listed Project's row: a list item, or a table row in Clarté. */
 export function projectRowOf(button: HTMLElement): HTMLElement {
   const row = button.closest<HTMLElement>('li, tr');
   if (!row) throw new Error('The Project button is not in a listed row.');
@@ -51,14 +48,13 @@ export function projectRowOf(button: HTMLElement): HTMLElement {
 }
 
 /**
- * Clarity shows an opened Project instead of the list: its "Back to Projects"
+ * Clarté shows an opened Project instead of the list: its "Back to Projects"
  * button returns to the list. The current interface shows both at once.
  */
 export function showProjectList(
-  appInterface: InterfacePreference,
+  appInterface: AppInterface,
   projects: HTMLElement,
 ) {
-  if (appInterface === 'current') return;
   const back = within(projects).queryByRole('button', {
     name: 'Back to Projects',
   });
@@ -78,14 +74,13 @@ const registrationPanels = {
 
 /**
  * Where a Project is registered: the form beside the list in the current
- * interface, the creation panel in Clarity, which this opens from the list.
+ * interface, the creation panel in Clarté, which this opens from the list.
  */
 export function registrationForm(
-  appInterface: InterfacePreference,
+  appInterface: AppInterface,
   projects: HTMLElement,
   kind: keyof typeof registrationPanels,
 ): HTMLElement {
-  if (appInterface === 'current') return projects;
   const { opener, panel } = registrationPanels[kind];
   const open = screen.queryByRole('dialog', { name: panel });
   if (open) return open;
@@ -96,11 +91,11 @@ export function registrationForm(
 
 /** The mission space views; the current interface shows these sections at once. */
 export function showProjectView(
-  appInterface: InterfacePreference,
+  appInterface: AppInterface,
   detail: HTMLElement,
   view: 'Plan' | 'Current work' | 'Tasks',
 ) {
-  if (appInterface === 'clarity')
+  if (appInterface === 'clarte')
     fireEvent.click(within(detail).getByRole('tab', { name: view }));
 }
 
@@ -113,21 +108,12 @@ const languageNames = {
 
 /**
  * Chooses the interface language: the floating selector of the current
- * interface, or the four choices of Clarity's user menu, which stays open.
+ * interface, or the four choices of Clarté's user menu, which stays open.
  */
 export function chooseInterfaceLanguage(
-  appInterface: InterfacePreference,
+  appInterface: AppInterface,
   locale: keyof typeof languageNames,
 ) {
-  if (appInterface === 'current') {
-    changeValue(
-      screen.getByRole('combobox', {
-        name: /Interface language|Limba interfeței|Язык интерфейса|Langue de l’interface/u,
-      }),
-      locale,
-    );
-    return;
-  }
   if (!screen.queryByRole('radio', { name: languageNames[locale] }))
     fireEvent.click(screen.getByRole('button', { name: 'User menu' }));
   fireEvent.click(screen.getByRole('radio', { name: languageNames[locale] }));

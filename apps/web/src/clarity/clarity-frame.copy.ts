@@ -3,7 +3,7 @@ import {
   formatMessage,
   useMessages,
 } from '../localization/messages';
-import type { ClarityEntryId } from './clarity-entries';
+import type { ClarteEntryId } from './clarte-entries';
 
 const keys = [
   'primaryNavigation',
@@ -29,14 +29,13 @@ const keys = [
   'noCompany',
   'recentChanges',
   'userMenu',
-  'leaveClarity',
   'signOut',
   'more',
   'moreTitle',
   'greeting',
 ] as const;
 
-export const clarityFrameMessages = defineMessages(keys, {
+export const clarteFrameMessages = defineMessages(keys, {
   ro: {
     primaryNavigation: 'Navigare principală',
     phoneNavigation: 'Navigare rapidă',
@@ -61,7 +60,6 @@ export const clarityFrameMessages = defineMessages(keys, {
     noCompany: 'Nicio Companie activă',
     recentChanges: 'Modificări recente',
     userMenu: 'Meniul utilizatorului',
-    leaveClarity: 'Părăsiți interfața Clarity',
     signOut: 'Deconectare',
     more: 'Mai mult',
     moreTitle: 'Alte ecrane',
@@ -91,7 +89,6 @@ export const clarityFrameMessages = defineMessages(keys, {
     noCompany: 'Нет активной Компании',
     recentChanges: 'Последние изменения',
     userMenu: 'Меню пользователя',
-    leaveClarity: 'Выйти из интерфейса Clarity',
     signOut: 'Выйти из аккаунта',
     more: 'Ещё',
     moreTitle: 'Другие экраны',
@@ -121,7 +118,6 @@ export const clarityFrameMessages = defineMessages(keys, {
     noCompany: 'Aucune Entreprise active',
     recentChanges: 'Changements récents',
     userMenu: 'Menu de l’utilisateur',
-    leaveClarity: 'Quitter l’interface Clarté',
     signOut: 'Se déconnecter',
     more: 'Plus',
     moreTitle: 'Autres écrans',
@@ -151,7 +147,6 @@ export const clarityFrameMessages = defineMessages(keys, {
     noCompany: 'No active Company',
     recentChanges: 'Recent changes',
     userMenu: 'User menu',
-    leaveClarity: 'Leave the Clarity interface',
     signOut: 'Sign out',
     more: 'More',
     moreTitle: 'More screens',
@@ -169,17 +164,17 @@ const entryKeys = {
   finance: 'entryFinance',
   improvement: 'entryImprovement',
   settings: 'entrySettings',
-} as const satisfies Record<ClarityEntryId, (typeof keys)[number]>;
+} as const satisfies Record<ClarteEntryId, (typeof keys)[number]>;
 
-export function useClarityFrameCopy() {
-  const message = useMessages(clarityFrameMessages);
+export function useClarteFrameCopy() {
+  const message = useMessages(clarteFrameMessages);
   return {
     primaryNavigation: message('primaryNavigation'),
     phoneNavigation: message('phoneNavigation'),
     skipToContent: message('skipToContent'),
     brandHome: message('brandHome'),
     brandTagline: message('brandTagline'),
-    entry: (id: ClarityEntryId) => message(entryKeys[id]),
+    entry: (id: ClarteEntryId) => message(entryKeys[id]),
     tabsLabel: (entry: string) =>
       formatMessage(message('tabsLabel'), { entry }),
     jumpOpen: message('jumpOpen'),
@@ -190,7 +185,6 @@ export function useClarityFrameCopy() {
     noCompany: message('noCompany'),
     recentChanges: message('recentChanges'),
     userMenu: message('userMenu'),
-    leaveClarity: message('leaveClarity'),
     signOut: message('signOut'),
     more: message('more'),
     moreTitle: message('moreTitle'),

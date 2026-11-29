@@ -348,11 +348,7 @@ describe.each(appInterfaces)(
         ).getByRole('button', { name: 'Open Offer Version' }),
       );
 
-      expect(
-        await offerVersionPlace(appInterface, {
-          originalText: `Original source of ${subject}`,
-        }),
-      ).toBeVisible();
+      expect(await offerVersionPlace()).toBeVisible();
       expect(
         await within(offerRegion()).findByText(
           'Historical version · read only',

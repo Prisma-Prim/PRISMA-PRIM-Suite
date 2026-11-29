@@ -10,7 +10,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import type { ComponentProps } from 'react';
 import type { ActorContext } from '../access-types';
 import { deterministicBrowserIdentity } from '../access-composition';
-import { InterfaceLocaleSelect } from '../localization/InterfaceLocaleSelect';
+import { ClarteLocaleSelect } from '../clarte/entry/ClarteLocaleSelect';
 import { selectOptionByLabel } from '../test/select-option';
 import { ClientDocumentOverview } from './ClientDocumentOverview';
 import {
@@ -151,7 +151,7 @@ function show(overrides: Partial<Props> = {}) {
   };
   const ui = () => (
     <>
-      <InterfaceLocaleSelect />
+      <ClarteLocaleSelect />
       <ClientDocumentOverview {...props} />
     </>
   );

@@ -1,7 +1,7 @@
 import { removeRoute } from './route-removal';
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
-import { openClarity } from './clarity.fixture';
+import { openClarte } from './clarte.fixture';
 import {
   prepareReceivedContractCase,
   modelContractIdentities as identities,
@@ -13,17 +13,16 @@ import {
 const api = 'http://127.0.0.1:4174/api';
 const missionJourney =
   'creates a configured mission from the eligible Contract, recovers after real candidate refresh and preserves native Tasks and exact source';
-for (const interfaceName of ['current', 'clarity'] as const)
+// Only Clarté since the switch-over (#1548).
+for (const interfaceName of ['clarte'] as const)
   test(
-    interfaceName === 'clarity'
-      ? `${missionJourney} in Clarity`
-      : missionJourney,
+    interfaceName === 'clarte' ? `${missionJourney} in Clarté` : missionJourney,
     async ({ page }, info) => {
       test.setTimeout(180_000);
-      const inClarity = interfaceName === 'clarity';
+      const inClarte = interfaceName === 'clarte';
       const narrow = info.project.name.endsWith('narrow');
       const width = narrow ? 'Narrow' : 'Desktop';
-      const suffix = inClarity ? `${width}-Clarity` : width;
+      const suffix = inClarte ? `${width}-Clarte` : width;
       const f = await prepareReceivedContractCase(
         page,
         'configured-mission-' + suffix,
@@ -161,8 +160,8 @@ for (const interfaceName of ['current', 'clarity'] as const)
         }),
       );
       async function openCase() {
-        if (inClarity) {
-          await openClarity(page, '/#requests');
+        if (inClarte) {
+          await openClarte(page, '/#requests');
           await selectReceivedCompany(page, f.companyName, false);
           await page
             .getByRole('button', { name: f.subject, exact: true })
@@ -314,14 +313,14 @@ for (const interfaceName of ['current', 'clarity'] as const)
         path: info.outputPath('contract-configured-confirmation.png'),
         fullPage: true,
       });
-      await (inClarity ? panel : projects)
+      await (inClarte ? panel : projects)
         .getByRole('button', {
-          name: inClarity ? 'Open the Project' : 'Open Project',
+          name: inClarte ? 'Open the Project' : 'Open Project',
           exact: true,
         })
         .click();
       const native = page.locator(
-          inClarity ? '.clarity-missions' : '.project-workspace',
+          inClarte ? '.clarte-missions' : '.project-workspace',
         ),
         copy = native.getByRole('region', {
           name: 'Preserved mission plan',
@@ -330,7 +329,7 @@ for (const interfaceName of ['current', 'clarity'] as const)
       await expect(
         native.getByRole('heading', { name: projectTitle, exact: true }),
       ).toBeVisible();
-      if (inClarity)
+      if (inClarte)
         await native.getByRole('tab', { name: 'Plan', exact: true }).click();
       await expect(
         copy.getByText('Original scope recorded', { exact: true }),
@@ -400,7 +399,7 @@ for (const interfaceName of ['current', 'clarity'] as const)
         ).version,
       );
       expect(changed.versionNumber).toBe(2);
-      if (inClarity)
+      if (inClarte)
         await native.getByRole('tab', { name: 'Plan', exact: true }).click();
       await copy
         .getByRole('button', { name: 'Refresh list', exact: true })

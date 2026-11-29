@@ -379,12 +379,7 @@ describe.each(appInterfaces)(
         ),
       );
 
-      expect(
-        await contractVersionPlace(
-          appInterface,
-          `Original source of ${subject}`,
-        ),
-      ).toBeVisible();
+      expect(await contractVersionPlace()).toBeVisible();
       await waitFor(() =>
         expect(
           within(contractRegion()).getByText('Conditions of version 1'),

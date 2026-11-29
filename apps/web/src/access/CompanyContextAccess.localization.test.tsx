@@ -6,7 +6,7 @@ import {
   InterfaceLocaleProvider,
   interfaceLocaleStorageKey,
 } from '../localization/interface-locale';
-import { InterfaceLocaleSelect } from '../localization/InterfaceLocaleSelect';
+import { ClarteLocaleSelect } from '../clarte/entry/ClarteLocaleSelect';
 import { selectOption } from '../test/select-option';
 import { CompanyContextAccess } from './CompanyContextAccess';
 
@@ -98,7 +98,7 @@ it('translates canonical Director Client v2 from English to Romanian without rep
   localStorage.setItem(interfaceLocaleStorageKey, 'en');
   render(
     <InterfaceLocaleProvider>
-      <InterfaceLocaleSelect />
+      <ClarteLocaleSelect />
       <CompanyContextAccess actor={actor} identity={identity} {...callbacks} />
     </InterfaceLocaleProvider>,
   );

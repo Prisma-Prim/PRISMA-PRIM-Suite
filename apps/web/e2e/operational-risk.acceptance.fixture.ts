@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { expect, type APIRequestContext, type Page } from '@playwright/test';
+import { expect, type APIRequestContext } from '@playwright/test';
 
 export const apiOrigin = 'http://127.0.0.1:4174';
 export const owner = {
@@ -15,18 +15,6 @@ export const ada = {
   'x-test-email': 'ada@example.test',
 };
 
-export async function navigate(
-  page: Page,
-  label: string,
-  narrow: boolean,
-): Promise<void> {
-  if (narrow)
-    await page.getByRole('button', { name: 'Open navigation' }).click();
-  await page
-    .getByRole('navigation', { name: 'Primary navigation' })
-    .getByRole('link', { name: label, exact: true })
-    .click();
-}
 export async function createCompany(
   request: APIRequestContext,
   displayName: string,

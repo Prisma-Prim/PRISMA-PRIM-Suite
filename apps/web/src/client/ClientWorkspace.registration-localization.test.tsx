@@ -17,7 +17,7 @@ import {
   InterfaceLocaleProvider,
   interfaceLocaleStorageKey,
 } from '../localization/interface-locale';
-import { InterfaceLocaleSelect } from '../localization/InterfaceLocaleSelect';
+import { ClarteLocaleSelect } from '../clarte/entry/ClarteLocaleSelect';
 import { ClientWorkspace } from './ClientWorkspace';
 import { selectOption } from '../test/select-option';
 
@@ -44,7 +44,7 @@ function renderWorkspace(workspaceActor: ActorContext = actor) {
   const onActorRevalidated = vi.fn();
   const content = (nextActor: ActorContext) => (
     <InterfaceLocaleProvider>
-      <InterfaceLocaleSelect />
+      <ClarteLocaleSelect />
       <ClientWorkspace
         actor={nextActor}
         identity={identity}

@@ -306,8 +306,8 @@ it('offers the explicitly captured pilot model and renders thirteen preserved ac
 it('lets a source-only v2 reader inspect the pilot before creation and preserves literal text through all interface locales', async () => {
   const { ProjectTemplateConfiguration } =
     await import('./ProjectTemplateConfiguration');
-  const { InterfaceLocaleSelect } =
-    await import('../localization/InterfaceLocaleSelect');
+  const { ClarteLocaleSelect } =
+    await import('../clarte/entry/ClarteLocaleSelect');
   const { pilotSourceFixture } =
     await import('./project-pilot-plan.test-fixtures');
   const reader: ActorContext = {
@@ -347,7 +347,7 @@ it('lets a source-only v2 reader inspect the pilot before creation and preserves
   const identity = deterministicBrowserIdentity();
   const view = render(
     <InterfaceLocaleProvider>
-      <InterfaceLocaleSelect />
+      <ClarteLocaleSelect />
       <ProjectTemplateConfiguration actor={reader} identity={identity} />
     </InterfaceLocaleProvider>,
   );
@@ -382,7 +382,7 @@ it('lets a source-only v2 reader inspect the pilot before creation and preserves
   const replacementIdentity = deterministicBrowserIdentity();
   view.rerender(
     <InterfaceLocaleProvider>
-      <InterfaceLocaleSelect />
+      <ClarteLocaleSelect />
       <ProjectTemplateConfiguration
         actor={reader}
         identity={replacementIdentity}
@@ -411,7 +411,7 @@ it('lets a source-only v2 reader inspect the pilot before creation and preserves
   };
   view.rerender(
     <InterfaceLocaleProvider>
-      <InterfaceLocaleSelect />
+      <ClarteLocaleSelect />
       <ProjectTemplateConfiguration
         actor={v1Reader}
         identity={replacementIdentity}

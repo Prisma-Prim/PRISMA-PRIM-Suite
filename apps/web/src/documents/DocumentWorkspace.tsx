@@ -1504,11 +1504,11 @@ function DocumentSession(props: DocumentWorkspaceProps) {
     <section
       id="documents"
       tabIndex={-1}
-      className="working-documents working-documents--prisme"
+      className="working-documents"
       aria-label={copy.title}
     >
       <header className="working-documents-heading">
-        <p className="prisme-eyebrow">{copy.eyebrow}</p>
+        <p>{copy.eyebrow}</p>
         <h2>{copy.title}</h2>
         <p>{actor.activeCompany?.displayName}</p>
       </header>
@@ -1599,7 +1599,6 @@ function DocumentSession(props: DocumentWorkspaceProps) {
                     </label>
                   )}
                   <button
-                    className="prisme-primary-action"
                     disabled={
                       correction === 'pending' || correction === 'uncertain'
                     }
@@ -1678,12 +1677,7 @@ function DocumentSession(props: DocumentWorkspaceProps) {
                 detail.correction === 'allowed' &&
                 (!documentHas(detail, 'referenceUrl') ||
                   detail.version.representation.access === 'granted') && (
-                  <button
-                    className="prisme-primary-action"
-                    onClick={beginCorrection}
-                  >
-                    {copy.edit}
-                  </button>
+                  <button onClick={beginCorrection}>{copy.edit}</button>
                 )}
               {!editing && (
                 <button onClick={() => setDetail(undefined)}>
@@ -1874,10 +1868,7 @@ function DocumentSession(props: DocumentWorkspaceProps) {
                           />
                         </label>
                       )}
-                      <button
-                        className="prisme-primary-action"
-                        disabled={mutation === 'pending' || receivedBusy}
-                      >
+                      <button disabled={mutation === 'pending' || receivedBusy}>
                         {copy.register}
                       </button>
                     </form>

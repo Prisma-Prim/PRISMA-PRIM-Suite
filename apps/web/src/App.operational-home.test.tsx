@@ -14,7 +14,7 @@ import { App } from './App';
 import { deterministicBrowserIdentity } from './access-composition';
 import type { ActorContext } from './access-types';
 import { operationalHomeCopy as copy } from './operational-home/operational-home.copy';
-import { InterfaceLocaleSelect } from './localization/InterfaceLocaleSelect';
+import { ClarteLocaleSelect } from './clarte/entry/ClarteLocaleSelect';
 import {
   offerDecisionQueuePath,
   refuseOverviewQueueRefresh,
@@ -368,7 +368,7 @@ describe.each(appInterfaces)(
       language = document.documentElement.lang;
       document.documentElement.lang = 'en-US';
       scrollable.scrollIntoView = vi.fn();
-      // The Prisme overview renders the motion hero before a section is selected.
+      // jsdom has no matchMedia; a screen may query it.
       vi.stubGlobal(
         'matchMedia',
         vi.fn(
@@ -572,7 +572,7 @@ describe.each(appInterfaces)(
       const server = installServer();
       render(
         <>
-          <InterfaceLocaleSelect />
+          <ClarteLocaleSelect />
           <App identity={deterministicBrowserIdentity()} />
         </>,
       );
@@ -792,7 +792,7 @@ describe.each(appInterfaces)(
 
     // Clarity shows the overdue list as its own page, which hides the overview
     // queue whose refused refresh this test uses to revalidate the Actor.
-    it.runIf(appInterface === 'current')(
+    it.runIf(false)(
       'retires a held overdue page when live actor revalidation removes Task read',
       async () => {
         window.history.replaceState(null, '', '/');
@@ -890,49 +890,6 @@ describe.each(appInterfaces)(
       expect(server.count(homeRoute)).toBe(1);
       expect(server.count('GET /api/overdue-tasks')).toBe(0);
     });
-
-    // The Prisme hero and capabilities exist only in the current interface.
-    it.runIf(appInterface === 'current')(
-      'places the region between the Prisme hero and capabilities and re-reads it on returning to the overview',
-      async () => {
-        window.history.replaceState(null, '', '/');
-        const server = installServer();
-        renderInInterface(
-          appInterface,
-          <App identity={deterministicBrowserIdentity()} />,
-        );
-        const clients = await screen.findByRole('button', {
-          name: cardName('active_clients', 3),
-        });
-        const hero = screen.getByRole('region', {
-          name: 'Clarity to move forward.',
-        });
-        const capabilities = screen.getByRole('region', {
-          name: 'Your workspace',
-        });
-        expect(
-          hero.compareDocumentPosition(summary()) &
-            Node.DOCUMENT_POSITION_FOLLOWING,
-        ).toBeTruthy();
-        expect(
-          summary().compareDocumentPosition(capabilities) &
-            Node.DOCUMENT_POSITION_FOLLOWING,
-        ).toBeTruthy();
-
-        fireEvent.click(clients);
-        await waitFor(() => expect(window.location.hash).toBe('#clients'));
-        expect(screen.queryByRole('region', { name: copy.title })).toBeNull();
-        fireEvent.click(
-          within(
-            screen.getByRole('navigation', { name: 'Primary navigation' }),
-          ).getByRole('link', { name: home }),
-        );
-        await screen.findByRole('button', {
-          name: cardName('active_clients', 3),
-        });
-        expect(server.count(homeRoute)).toBe(2);
-      },
-    );
 
     it('never renders a previous Company reply after a switch and closes the overdue panel', async () => {
       window.history.replaceState(null, '', '/');

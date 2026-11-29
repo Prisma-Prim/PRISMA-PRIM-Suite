@@ -461,7 +461,7 @@ describe('Client correction history', () => {
 });
 
 /** The interface the running parameterized test renders. */
-let shown: (typeof appInterfaces)[number] = 'current';
+let shown: (typeof appInterfaces)[number] = 'clarte';
 
 describe.each(appInterfaces)(
   'Client correction history through App in the %s interface',

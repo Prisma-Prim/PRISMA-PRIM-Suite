@@ -19,7 +19,7 @@ export function WorkspaceMembershipSuspension(
   return (
     <section
       aria-labelledby="workspace-access-suspension-title"
-      className="membership-suspension membership-suspension--prisme"
+      className="membership-suspension"
     >
       <h3 id="workspace-access-suspension-title">{copy.title}</h3>
       <p>{copy.description}</p>

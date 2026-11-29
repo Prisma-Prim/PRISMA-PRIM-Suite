@@ -15,9 +15,12 @@ import {
   companyGrants,
   type CompanyGrantRequest,
 } from './access/company-grants.test-fixture';
-import { InterfaceLocaleSelect } from './localization/InterfaceLocaleSelect';
-import type { InterfacePreference } from './clarity/interface-preference';
-import { appInterfaces, renderInInterface } from './test/app-interface';
+import { ClarteLocaleSelect } from './clarte/entry/ClarteLocaleSelect';
+import {
+  appInterfaces,
+  renderInInterface,
+  type AppInterface,
+} from './test/app-interface';
 
 const COMPANY = '00000000-0000-4000-8000-000000000733';
 const IDEA = '00000000-0000-4000-8000-000000001733';
@@ -101,53 +104,43 @@ afterEach(() => {
 });
 
 /**
- * The current interface shows the recording form beside the list; Clarity
+ * The current interface shows the recording form beside the list; Clarté
  * opens it in a side panel from Propose an Idea.
  */
-async function recordingForm(appInterface: InterfacePreference) {
-  if (appInterface === 'clarity')
+async function recordingForm(appInterface: AppInterface) {
+  if (appInterface === 'clarte')
     fireEvent.click(
       await screen.findByRole('button', { name: 'Propose an Idea' }),
     );
   return screen.findByLabelText('Description');
 }
 /**
- * Where an open Idea renders: the page, or Clarity's side panel. Clarity's
+ * Where an open Idea renders: the page, or Clarté's side panel. Clarté's
  * list also shows each Idea's origin, so detail reads are scoped there.
  */
-async function ideaView(appInterface: InterfacePreference) {
-  return appInterface === 'current'
-    ? screen
-    : within(await screen.findByRole('dialog'));
+async function ideaView() {
+  return within(await screen.findByRole('dialog'));
 }
-function chooseRejection(appInterface: InterfacePreference) {
-  if (appInterface === 'current')
-    selectOption(screen.getByLabelText('Disposition'), 'rejected');
-  else fireEvent.click(screen.getByRole('radio', { name: 'Reject' }));
+function chooseRejection() {
+  fireEvent.click(screen.getByRole('radio', { name: 'Reject' }));
 }
 /** Leaves Ideas for another section, then returns, through each frame's menu. */
-function leaveAndReturn(appInterface: InterfacePreference) {
+function leaveAndReturn() {
   const navigation = screen.getByRole('navigation', {
     name: 'Primary navigation',
   });
-  const [away, back] =
-    appInterface === 'current'
-      ? ['Activity Log', 'Ideas']
-      : ['Settings', 'Improvement'];
+  const [away, back] = ['Settings', 'Improvement'];
   fireEvent.click(within(navigation).getByRole('link', { name: away }));
   fireEvent.click(within(navigation).getByRole('link', { name: back }));
 }
 
 // The Ideas journeys run in both interfaces until the switch-over (#1548).
-// In Clarity some steps reach a control behind the open side panel: they
+// In Clarté some steps reach a control behind the open side panel: they
 // drive the shared Ideas owner the way a concurrent read would.
 describe.each(appInterfaces)(
   'Ideas through the real App composition in the %s interface',
   (appInterface) => {
-    const originText =
-      appInterface === 'current'
-        ? original.origin
-        : `Origin: ${original.origin}`;
+    const originText = `Origin: ${original.origin}`;
 
     it('shows literal saved text and original attribution to a Reader without offering mutation controls', async () => {
       const requests: string[] = [];
@@ -183,7 +176,7 @@ describe.each(appInterfaces)(
           name: /Reduce repeated questionnaire entry/u,
         }),
       );
-      const view = await ideaView(appInterface);
+      const view = await ideaView();
       expect(await view.findByText(originText)).toBeVisible();
       expect(view.getByText('Submitted by: Ana')).toBeVisible();
       expect(
@@ -403,7 +396,7 @@ describe.each(appInterfaces)(
         const detail = within(
           screen.getByRole('article', { name: 'Original submission' }),
         );
-        const view = await ideaView(appInterface);
+        const view = await ideaView();
         expect(view.getByText(originText)).toBeVisible();
         expect(detail.getByText('Submitted by: Ana')).toBeVisible();
         expect(detail.getByText(/Revision 2/u)).toBeVisible();
@@ -481,7 +474,7 @@ describe.each(appInterfaces)(
             name: /Reduce repeated questionnaire entry/u,
           }),
         );
-        const view = await ideaView(appInterface);
+        const view = await ideaView();
         if (valid) {
           expect(
             await screen.findByText('Preserved calendar reason'),
@@ -498,9 +491,7 @@ describe.each(appInterfaces)(
           expect(
             view.queryByRole('article', { name: 'Original submission' }),
           ).not.toBeInTheDocument();
-          // The Clarity panel header names the listed origin before any detail.
-          if (appInterface === 'current')
-            expect(view.queryByText(original.origin)).not.toBeInTheDocument();
+          // The Clarté panel header names the listed origin before any detail.
         }
       },
     );
@@ -623,7 +614,7 @@ describe.each(appInterfaces)(
       fireEvent.click(screen.getByRole('button', { name: 'Reload Idea' }));
       expect(await screen.findByText('Other reviewer reason')).toBeVisible();
       expect(screen.getByLabelText('Reason')).toHaveValue('');
-      chooseRejection(appInterface);
+      chooseRejection();
       fireEvent.change(screen.getByLabelText('Reason'), {
         target: { value: 'Deliberate fresh reason' },
       });
@@ -740,21 +731,16 @@ describe.each(appInterfaces)(
         await act(async () => {
           resolveDetail?.(Response.json(original));
         });
-        // Clarity's list shows each origin again once a fresh owner reads it;
+        // Clarté's list shows each origin again once a fresh owner reads it;
         // the late detail itself must not open.
         expect(
           screen.queryByRole('article', { name: 'Original submission' }),
         ).not.toBeInTheDocument();
-        if (appInterface === 'current')
-          expect(
-            screen.queryByText('Internal suggestion'),
-          ).not.toBeInTheDocument();
-        else
-          expect(
-            screen.queryByRole('dialog', {
-              name: /Reduce repeated questionnaire entry/u,
-            }),
-          ).not.toBeInTheDocument();
+        expect(
+          screen.queryByRole('dialog', {
+            name: /Reduce repeated questionnaire entry/u,
+          }),
+        ).not.toBeInTheDocument();
         expect(
           screen.queryByDisplayValue('Retired confidential source'),
         ).not.toBeInTheDocument();
@@ -871,7 +857,7 @@ describe.each(appInterfaces)(
           return Response.json({}, { status: 404 });
         });
         renderInInterface(appInterface, <App identity={browserIdentity} />);
-        // Clarity shows one side panel at a time: the draft comes first.
+        // Clarté shows one side panel at a time: the draft comes first.
         fireEvent.change(await recordingForm(appInterface), {
           target: { value: 'Retired session confidential draft' },
         });
@@ -880,7 +866,7 @@ describe.each(appInterfaces)(
             name: /Reduce repeated questionnaire entry/u,
           }),
         );
-        const view = await ideaView(appInterface);
+        const view = await ideaView();
         expect(await view.findByText('Submitted by: Ana')).toBeVisible();
         expect(view.getByText(originText)).toBeVisible();
         refused = true;
@@ -934,7 +920,7 @@ describe.each(appInterfaces)(
       renderInInterface(
         appInterface,
         <>
-          <InterfaceLocaleSelect />
+          <ClarteLocaleSelect />
           <App identity={identity} />
         </>,
       );
@@ -960,7 +946,7 @@ describe.each(appInterfaces)(
           '  Literal multilingual intent — Идея\nîmbunătățire ',
         );
       }
-      leaveAndReturn(appInterface);
+      leaveAndReturn();
       expect(description).toHaveValue(
         '  Literal multilingual intent — Идея\nîmbunătățire ',
       );

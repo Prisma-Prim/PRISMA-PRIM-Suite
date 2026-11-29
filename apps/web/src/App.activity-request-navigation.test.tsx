@@ -8,8 +8,11 @@ import {
 } from './test/render-with-interface-locale';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
-import { appInterfaces, renderInInterface } from './test/app-interface';
-import type { InterfacePreference as AppInterface } from './clarity/interface-preference';
+import {
+  appInterfaces,
+  renderInInterface,
+  type AppInterface,
+} from './test/app-interface';
 import { companyGrants } from './access/company-grants.test-fixture';
 import { deterministicBrowserIdentity } from './access-composition';
 import type { ActorContext } from './access-types';
@@ -180,7 +183,7 @@ function installTransport(
         const reply = state.detailReplies.shift();
         return reply ? reply() : respond(requestDetail());
       }
-      // Clarity shows the Requests as deals and opens each in its deal page.
+      // Clarté shows the Requests as deals and opens each in its deal page.
       if (path.includes('/deals?'))
         return respond({
           items:
@@ -220,16 +223,11 @@ function navigation() {
 type Section = 'Activity Log' | 'Client Requests';
 /**
  * The menu link that opens a section: the section itself in the current
- * interface; in Clarity, the entry that holds it (Deals holds only the
+ * interface; in Clarté, the entry that holds it (Deals holds only the
  * Requests, and the Settings console lists the Activity Log).
  */
 function queryMenuLink(appInterface: AppInterface, section: Section) {
-  const name =
-    appInterface === 'current'
-      ? section
-      : section === 'Client Requests'
-        ? 'Deals'
-        : 'Settings';
+  const name = section === 'Client Requests' ? 'Deals' : 'Settings';
   return within(navigation()).queryByRole('link', { name });
 }
 function menuLink(appInterface: AppInterface, section: Section) {
@@ -239,7 +237,7 @@ function menuLink(appInterface: AppInterface, section: Section) {
 }
 function navigateTo(appInterface: AppInterface, section: Section) {
   fireEvent.click(menuLink(appInterface, section));
-  if (appInterface === 'clarity' && section === 'Activity Log')
+  if (appInterface === 'clarte' && section === 'Activity Log')
     fireEvent.click(
       within(
         screen.getByRole('navigation', { name: 'Settings sections' }),
@@ -248,35 +246,28 @@ function navigateTo(appInterface: AppInterface, section: Section) {
 }
 /**
  * Where the Requests show: their own section in the current interface; in
- * Clarity, the Deals screen that lists them and opens each deal's page.
+ * Clarté, the Deals screen that lists them and opens each deal's page.
  */
-function requestsRegion(appInterface: AppInterface) {
-  if (appInterface === 'current')
-    return screen.getByRole('region', { name: 'Client Requests' });
+function requestsRegion() {
   const deals = document.getElementById('requests');
   if (!(deals instanceof HTMLElement)) throw new Error('Expected the Deals.');
   return deals;
 }
 /** The opened Request takes focus: its section, or its deal page's heading. */
-async function expectOpenedRequestFocused(appInterface: AppInterface) {
+async function expectOpenedRequestFocused() {
   await waitFor(() =>
     expect(
-      appInterface === 'current'
-        ? requestsRegion(appInterface)
-        : within(requestsRegion(appInterface)).getByRole('heading', {
-            level: 2,
-            name: requestDetail().initialOpportunity.title,
-          }),
+      within(requestsRegion()).getByRole('heading', {
+        level: 2,
+        name: requestDetail().initialOpportunity.title,
+      }),
     ).toHaveFocus(),
   );
 }
-/** The listed Request: its row in the current interface, its deal's row in Clarity. */
-function findListedRequest(appInterface: AppInterface) {
+/** The listed Request: its row in the current interface, its deal's row in Clarté. */
+function findListedRequest() {
   return screen.findByRole('button', {
-    name:
-      appInterface === 'current'
-        ? new RegExp(`^${subject}`, 'u')
-        : requestDetail().initialOpportunity.title,
+    name: requestDetail().initialOpportunity.title,
   });
 }
 async function activityRow(description: string): Promise<HTMLElement> {
@@ -349,17 +340,15 @@ describe.each(appInterfaces)(
       openRequestIn(row);
 
       expect(
-        await within(requestsRegion(appInterface)).findByText(
+        await within(requestsRegion()).findByText(
           `Original source of ${subject}`,
         ),
       ).toBeVisible();
       expect(window.location.hash).toBe('#requests');
-      await expectOpenedRequestFocused(appInterface);
-      // Clarity's deal page first reads the Request to find its Opportunity;
+      await expectOpenedRequestFocused();
+      // Clarté's deal page first reads the Request to find its Opportunity;
       // its Request stage then reads it once, as the current section does.
-      expect(transport.detailReads).toEqual(
-        appInterface === 'current' ? [companyA.id] : [companyA.id, companyA.id],
-      );
+      expect(transport.detailReads).toEqual([companyA.id, companyA.id]);
       expect(transport.mutations).toEqual([]);
     });
 
@@ -371,14 +360,14 @@ describe.each(appInterfaces)(
       );
 
       openRequestIn(await activityRow('captured a Client Request'));
-      await within(requestsRegion(appInterface)).findByText(
+      await within(requestsRegion()).findByText(
         `Original source of ${subject}`,
       );
       navigateTo(appInterface, 'Activity Log');
       openRequestIn(await activityRow('created an initial Opportunity'));
       await waitFor(() => expect(transport.detailReads).toHaveLength(2));
       expect(
-        await within(requestsRegion(appInterface)).findByText(
+        await within(requestsRegion()).findByText(
           `Original source of ${subject}`,
         ),
       ).toBeVisible();
@@ -517,9 +506,9 @@ describe.each(appInterfaces)(
       ).not.toBeInTheDocument();
     });
 
-    // Clarity's deal page does not yet hold a requested deal behind an open
-    // editor; #1558 owns that, and this test then runs in Clarity too.
-    it.skipIf(appInterface === 'clarity')(
+    // Clarté's deal page does not yet hold a requested deal behind an open
+    // editor; #1558 owns that, and this test then runs in Clarté too.
+    it.skipIf(appInterface === 'clarte')(
       'holds the requested Request behind an open next-action edit and opens it on cancel',
       async () => {
         const transport = installTransport();
@@ -530,17 +519,17 @@ describe.each(appInterfaces)(
         );
         await screen.findByRole('region', { name: 'Client Requests' });
         fireEvent.click(
-          await within(requestsRegion(appInterface)).findByRole('button', {
+          await within(requestsRegion()).findByRole('button', {
             name: new RegExp(`^${subject}`, 'u'),
           }),
         );
         fireEvent.click(
-          await within(requestsRegion(appInterface)).findByRole('button', {
+          await within(requestsRegion()).findByRole('button', {
             name: 'Edit next action',
           }),
         );
         changeValue(
-          within(requestsRegion(appInterface)).getByLabelText('Next action'),
+          within(requestsRegion()).getByLabelText('Next action'),
           'Book the audit window',
         );
 
@@ -548,36 +537,30 @@ describe.each(appInterfaces)(
         openRequestIn(await activityRow('updated an Opportunity next action'));
         expect(window.location.hash).toBe('#requests');
         expect(
-          within(requestsRegion(appInterface)).getByText(
-            requestedAfterNextActionEdit,
-            {
-              selector: '[role="status"]',
-            },
-          ),
+          within(requestsRegion()).getByText(requestedAfterNextActionEdit, {
+            selector: '[role="status"]',
+          }),
         ).toBeVisible();
         expect(
-          within(requestsRegion(appInterface)).getByLabelText('Next action'),
+          within(requestsRegion()).getByLabelText('Next action'),
         ).toHaveValue('Book the audit window');
         expect(transport.detailReads).toHaveLength(1);
 
         fireEvent.click(
-          within(requestsRegion(appInterface)).getByRole('button', {
+          within(requestsRegion()).getByRole('button', {
             name: 'Cancel',
           }),
         );
         await waitFor(() => expect(transport.detailReads).toHaveLength(2));
         expect(
-          await within(requestsRegion(appInterface)).findByRole('button', {
+          await within(requestsRegion()).findByRole('button', {
             name: 'Edit next action',
           }),
         ).toBeVisible();
         expect(
-          within(requestsRegion(appInterface)).queryByText(
-            requestedAfterNextActionEdit,
-            {
-              selector: '[role="status"]',
-            },
-          ),
+          within(requestsRegion()).queryByText(requestedAfterNextActionEdit, {
+            selector: '[role="status"]',
+          }),
         ).not.toBeInTheDocument();
         expect(transport.mutations).toEqual([]);
       },
@@ -601,20 +584,14 @@ describe.each(appInterfaces)(
       await late.settle(requestDetail());
       navigateTo(appInterface, 'Client Requests');
       expect(
-        await within(requestsRegion(appInterface)).findByText(
-          appInterface === 'current'
-            ? 'No Client Requests for Company B yet.'
-            : 'No deal yet.',
-        ),
+        await within(requestsRegion()).findByText('No deal yet.'),
       ).toBeVisible();
 
       selectCompany(companyA.id);
       // The remounted workspace of Company A lists its Request.
-      await findListedRequest(appInterface);
+      await findListedRequest();
       expect(
-        within(requestsRegion(appInterface)).queryByText(
-          `Original source of ${subject}`,
-        ),
+        within(requestsRegion()).queryByText(`Original source of ${subject}`),
       ).not.toBeInTheDocument();
       expect(transport.detailReads).toEqual([companyA.id]);
     });
@@ -647,14 +624,11 @@ describe.each(appInterfaces)(
         expect(menuLink(appInterface, 'Client Requests')).toBeVisible(),
       );
       selectCompany(companyA.id);
-      if (appInterface === 'current')
-        await screen.findByText('Company: Company A');
+
       navigateTo(appInterface, 'Client Requests');
-      await findListedRequest(appInterface);
+      await findListedRequest();
       expect(
-        within(requestsRegion(appInterface)).queryByText(
-          `Original source of ${subject}`,
-        ),
+        within(requestsRegion()).queryByText(`Original source of ${subject}`),
       ).not.toBeInTheDocument();
       expect(transport.detailReads).toEqual([companyA.id]);
     });

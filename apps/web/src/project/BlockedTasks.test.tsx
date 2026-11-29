@@ -9,7 +9,7 @@ import {
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { deterministicBrowserIdentity } from '../access-composition';
 import type { ActorContext } from '../access-types';
-import { InterfaceLocaleSelect } from '../localization/InterfaceLocaleSelect';
+import { ClarteLocaleSelect } from '../clarte/entry/ClarteLocaleSelect';
 import { assertMessageCoverage } from '../localization/messages';
 import { selectOptionByLabel } from '../test/select-option';
 import { BlockedTasks } from './BlockedTasks';
@@ -430,7 +430,7 @@ it('preserves the second page, literal content, focused language control and pen
   const api = server();
   render(
     <>
-      <InterfaceLocaleSelect />
+      <ClarteLocaleSelect />
       <BlockedTasks actor={actor} identity={deterministicBrowserIdentity()} />
     </>,
   );

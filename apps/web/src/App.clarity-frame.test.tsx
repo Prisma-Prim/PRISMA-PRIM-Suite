@@ -8,7 +8,6 @@ import {
 } from './access-composition';
 import type { ActorContext } from './access-types';
 import { companyGrants } from './access/company-grants.test-fixture';
-import { interfacePreferenceStorageKey } from './clarity/interface-preference';
 import { interfaceLocaleStorageKey } from './localization/interface-locale';
 import {
   paymentEvidenceActor,
@@ -166,7 +165,7 @@ function companyActor(companyId: string | null) {
   return directorIn(companyId === bic.id ? bic : prismaPrim);
 }
 
-async function clarityShown() {
+async function clarteShown() {
   return screen.findByRole('button', { name: 'Go to a screen' });
 }
 
@@ -187,17 +186,6 @@ function openJumpList() {
 
 function openEntry(name: string) {
   fireEvent.click(within(primaryNavigation()).getByRole('link', { name }));
-}
-
-async function settle(requests: readonly Request[]) {
-  let seen = -1;
-  while (seen !== requests.length) {
-    seen = requests.length;
-    await act(async () => {
-      for (let tick = 0; tick < 10; tick += 1)
-        await new Promise((resolve) => setTimeout(resolve, 0));
-    });
-  }
 }
 
 const nativeScrollIntoView = Element.prototype.scrollIntoView;
@@ -233,45 +221,14 @@ afterEach(() => {
   window.history.replaceState(null, '', '/');
 });
 
-describe('tester switch', () => {
-  it('shows the current interface with no Clarity control without the opt-in', async () => {
-    installServer({ actorFor: companyActor });
-    localStorage.setItem(interfaceLocaleStorageKey, 'en');
-    renderWithoutLocale(
-      <ApplicationRoot
-        pathname="/"
-        identity={deterministicBrowserIdentity()}
-      />,
-    );
-
-    expect(
-      await screen.findByRole('heading', {
-        level: 1,
-        name: 'Hello, Ada Ionescu.',
-      }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole('button', { name: 'Open navigation' }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole('combobox', { name: 'Interface language' }),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByRole('button', { name: 'Go to a screen' }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByText(/Clarity(?! to move forward)/u),
-    ).not.toBeInTheDocument();
-    expect(document.querySelector('.clarity-frame')).toBeNull();
-  });
-
-  it('opens Clarity from the opt-in URL, keeps it across sign-in and reload, and leaves it from the user menu', async () => {
+describe('one interface', () => {
+  it('shows Clarté to an admitted user without any opt-in', async () => {
     installServer({ actorFor: companyActor });
     localStorage.setItem(interfaceLocaleStorageKey, 'en');
     window.history.replaceState(
       { recovery: 'kept' },
       '',
-      '/?interface=clarity&source=kept#clients',
+      '/?source=kept#clients',
     );
     const view = renderWithoutLocale(
       <ApplicationRoot
@@ -280,17 +237,26 @@ describe('tester switch', () => {
       />,
     );
 
-    await clarityShown();
+    await clarteShown();
     expect(window.location.search).toBe('?source=kept');
     expect(window.location.hash).toBe('#clients');
     expect(window.history.state).toEqual({ recovery: 'kept' });
-    expect(localStorage.getItem(interfacePreferenceStorageKey)).toBe('clarity');
     expect(
       screen.getByRole('heading', { level: 1, name: 'Clients' }),
     ).toBeInTheDocument();
     expect(
+      screen.queryByRole('button', { name: 'Open navigation' }),
+    ).not.toBeInTheDocument();
+    expect(
       screen.queryByRole('combobox', { name: 'Interface language' }),
     ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'User menu' }));
+    // Sign out is the user menu's only action: there is no interface to leave.
+    expect(
+      within(screen.getByRole('group', { name: 'User menu' })).getAllByRole(
+        'button',
+      ),
+    ).toHaveLength(1);
 
     // A new sign-in renders App for a new identity under the same page.
     view.rerender(
@@ -299,39 +265,46 @@ describe('tester switch', () => {
         identity={deterministicBrowserIdentity()}
       />,
     );
-    await clarityShown();
-    // A reload starts a fresh page without the parameter.
-    view.unmount();
-    window.history.replaceState(null, '', '/#clients');
+    await clarteShown();
+    openEntry('Documents');
+    expect(await clarteShown()).toBeInTheDocument();
+  });
+
+  it.each([
+    [
+      'a leftover current opt-in parameter',
+      '/?interface=current&source=kept#clients',
+      null,
+    ],
+    [
+      'a leftover Clarté opt-in parameter',
+      '/?interface=clarte&source=kept#clients',
+      null,
+    ],
+    ['a stored interface choice', '/?source=kept#clients', 'clarte'],
+  ])('ignores %s without error', async (_case, url, stored) => {
+    installServer({ actorFor: companyActor });
+    localStorage.setItem(interfaceLocaleStorageKey, 'en');
+    if (stored) localStorage.setItem('prisma-prim.interface', stored);
+    window.history.replaceState(null, '', url);
     renderWithoutLocale(
       <ApplicationRoot
         pathname="/"
         identity={deterministicBrowserIdentity()}
       />,
     );
-    await clarityShown();
-    // Navigation keeps the choice.
-    openEntry('Documents');
-    expect(await clarityShown()).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'User menu' }));
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Leave the Clarity interface' }),
-    );
-
+    await clarteShown();
     expect(
-      await screen.findByRole('button', { name: 'Open navigation' }),
+      screen.getByRole('heading', { level: 1, name: 'Clients' }),
     ).toBeInTheDocument();
-    expect(
-      screen.queryByRole('button', { name: 'Go to a screen' }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.getByRole('combobox', { name: 'Interface language' }),
-    ).toBeInTheDocument();
-    expect(localStorage.getItem(interfacePreferenceStorageKey)).toBeNull();
+    // Nothing reads, rewrites or clears the leftover.
+    const { pathname, search, hash } = window.location;
+    expect(`${pathname}${search}${hash}`).toBe(url);
+    expect(localStorage.getItem('prisma-prim.interface')).toBe(stored);
   });
 
-  it('falls back to the current interface when browser storage is unavailable', async () => {
+  it('shows Clarté when browser storage is unavailable', async () => {
     installServer({ actorFor: companyActor });
     const identity = deterministicBrowserIdentity();
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
@@ -340,63 +313,26 @@ describe('tester switch', () => {
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new DOMException('blocked', 'SecurityError');
     });
-    window.history.replaceState(null, '', '/?interface=clarity');
+    window.history.replaceState(null, '', '/?interface=current');
     renderWithoutLocale(<ApplicationRoot pathname="/" identity={identity} />);
 
     // Unavailable storage also keeps the Romanian default locale.
     expect(
-      await screen.findByRole('heading', {
-        level: 1,
-        name: 'Bună, Ada Ionescu.',
-      }),
+      await screen.findByRole('heading', { level: 1, name: 'Astăzi' }),
     ).toBeInTheDocument();
-    expect(document.querySelector('.clarity-frame')).toBeNull();
-    expect(window.location.search).toBe('');
-  });
-
-  it('sends exactly the same API requests in both interfaces', async () => {
-    const observed: string[][] = [];
-    for (const appInterface of appInterfaces) {
-      // Each run starts from the same browser state, without a stored Company.
-      localStorage.clear();
-      sessionStorage.clear();
-      const { requests } = installServer({
-        actorFor: () => administratorIn(prismaPrim),
-        activity: () => Response.json({ events: datedEvents }),
-      });
-      window.history.replaceState(null, '', '/');
-      const view = renderInInterface(
-        appInterface,
-        <App identity={deterministicBrowserIdentity()} />,
-      );
-      await screen.findByRole('region', { name: 'Company summary' });
-      await settle(requests);
-      observed.push(
-        requests
-          .map(
-            (request) =>
-              `${request.method} ${request.path} ${request.companyId ?? '-'}`,
-          )
-          .sort(),
-      );
-      view.unmount();
-    }
-
-    const [current, clarity] = observed;
-    expect(current?.length).toBeGreaterThan(5);
-    expect(clarity).toEqual(current);
+    expect(document.querySelector('.clarte-frame')).not.toBeNull();
   });
 });
 
-describe('Clarity entries for actors with different grants', () => {
+describe('Clarté entries for actors with different grants', () => {
   it('offers a Workspace administrator only the entries, tabs and jump destinations granted', async () => {
     installServer({ actorFor: () => administratorIn(prismaPrim) });
     window.history.replaceState(null, '', '/#clients');
     renderInInterface(
-      'clarity',
+      'clarte',
       <App identity={deterministicBrowserIdentity()} />,
     );
-    await clarityShown();
+    await clarteShown();
 
     expect(names(primaryNavigation(), 'link')).toEqual([
       'Today',
@@ -473,10 +409,10 @@ describe('Clarity entries for actors with different grants', () => {
     installServer({ actorFor: companyActor });
     window.history.replaceState(null, '', '/#clients');
     renderInInterface(
-      'clarity',
+      'clarte',
       <App identity={deterministicBrowserIdentity()} />,
     );
-    await clarityShown();
+    await clarteShown();
     expect(await screen.findByText(recordName)).toBeVisible();
 
     expect(names(primaryNavigation(), 'link')).toEqual([
@@ -527,21 +463,21 @@ describe('Clarity entries for actors with different grants', () => {
   });
 });
 
-describe('Clarity top bar', () => {
+describe('Clarté top bar', () => {
   it('shows the five latest Activity Log changes from the bell and opens the full log', async () => {
     installServer({
       actorFor: companyActor,
       activity: () => Response.json({ events: datedEvents }),
     });
     renderInInterface(
-      'clarity',
+      'clarte',
       <App identity={deterministicBrowserIdentity()} />,
     );
-    await clarityShown();
+    await clarteShown();
 
     fireEvent.click(screen.getByRole('button', { name: 'Recent changes' }));
     const panel = await waitFor(() => {
-      const element = document.getElementById('clarity-recent-changes');
+      const element = document.getElementById('clarte-recent-changes');
       if (!element) throw new Error('Expected the recent changes panel.');
       return element;
     });
@@ -558,7 +494,7 @@ describe('Clarity top bar', () => {
       within(recent).getByRole('button', { name: 'Open full Activity Log' }),
     );
     expect(window.location.hash).toBe('#activity');
-    expect(document.getElementById('clarity-recent-changes')).toBeNull();
+    expect(document.getElementById('clarte-recent-changes')).toBeNull();
     expect(
       within(primaryNavigation()).getByRole('link', { name: 'Settings' }),
     ).toHaveAttribute('aria-current', 'page');
@@ -580,14 +516,14 @@ describe('Clarity top bar', () => {
     async (_state, activity, message) => {
       installServer({ actorFor: companyActor, activity });
       renderInInterface(
-        'clarity',
+        'clarte',
         <App identity={deterministicBrowserIdentity()} />,
       );
-      await clarityShown();
+      await clarteShown();
 
       fireEvent.click(screen.getByRole('button', { name: 'Recent changes' }));
 
-      const panel = document.getElementById('clarity-recent-changes');
+      const panel = document.getElementById('clarte-recent-changes');
       if (!panel) throw new Error('Expected the recent changes panel.');
       expect(await within(panel).findByText(message)).toBeInTheDocument();
     },
@@ -623,8 +559,8 @@ describe('Clarity top bar', () => {
       ...deterministicBrowserIdentity(),
       signOut,
     };
-    renderInInterface('clarity', <App identity={identity} />);
-    await clarityShown();
+    renderInInterface('clarte', <App identity={identity} />);
+    await clarteShown();
 
     fireEvent.click(screen.getByRole('button', { name: 'User menu' }));
     const menu = screen.getByRole('group', { name: 'User menu' });
@@ -646,7 +582,6 @@ describe('Clarity top bar', () => {
 
   it('offers Romanian by default in the user menu and hides the floating language selector', async () => {
     installServer({ actorFor: companyActor });
-    window.history.replaceState(null, '', '/?interface=clarity');
     renderWithoutLocale(
       <ApplicationRoot
         pathname="/"
@@ -683,10 +618,10 @@ describe('Clarity top bar', () => {
     installServer({ actorFor: companyActor });
     window.history.replaceState(null, '', '/#clients');
     renderInInterface(
-      'clarity',
+      'clarte',
       <App identity={deterministicBrowserIdentity()} />,
     );
-    await clarityShown();
+    await clarteShown();
     fireEvent.click(await screen.findByRole('button', { name: 'New Client' }));
     changeValue(screen.getByLabelText('Client display name'), 'Draft Client');
 
@@ -696,7 +631,7 @@ describe('Clarity top bar', () => {
     );
 
     await waitFor(() =>
-      expect(document.querySelector('.clarity-eyebrow')).toHaveTextContent(
+      expect(document.querySelector('.clarte-eyebrow')).toHaveTextContent(
         'BIC',
       ),
     );
@@ -708,12 +643,12 @@ describe('Clarity top bar', () => {
   it('shows the no-active-Company state', async () => {
     installServer({ actorFor: () => directorIn(undefined) });
     renderInInterface(
-      'clarity',
+      'clarte',
       <App identity={deterministicBrowserIdentity()} />,
     );
-    await clarityShown();
+    await clarteShown();
 
-    expect(document.querySelector('.clarity-eyebrow')).toHaveTextContent(
+    expect(document.querySelector('.clarte-eyebrow')).toHaveTextContent(
       'No active Company',
     );
     expect(
@@ -722,7 +657,7 @@ describe('Clarity top bar', () => {
   });
 });
 
-describe('Clarity navigation during a protected source write', () => {
+describe('Clarté navigation during a protected source write', () => {
   function installPaymentEvidence() {
     const recorder = paymentEvidenceActor();
     const writes: string[] = [];
@@ -773,10 +708,10 @@ describe('Clarity navigation during a protected source write', () => {
     const api = installPaymentEvidence();
     window.history.replaceState(null, '', '/#documents');
     renderInInterface(
-      'clarity',
+      'clarte',
       <App identity={deterministicBrowserIdentity()} />,
     );
-    await clarityShown();
+    await clarteShown();
     fireEvent.click(
       await screen.findByRole('button', { name: 'Payment evidence' }),
     );
@@ -831,16 +766,8 @@ describe('Clarity navigation during a protected source write', () => {
     expect(
       screen.getByRole('combobox', { name: 'Active Company' }),
     ).toBeDisabled();
-    // Leaving Clarity would unmount the owner of the uncertain write.
-    fireEvent.click(screen.getByRole('button', { name: 'User menu' }));
-    const leave = screen.getByRole('button', {
-      name: 'Leave the Clarity interface',
-    });
-    expect(leave).toBeDisabled();
-    fireEvent.click(leave);
-    expect(await clarityShown()).toBeInTheDocument();
+    expect(await clarteShown()).toBeInTheDocument();
     expect(title.isConnected).toBe(true);
-    expect(localStorage.getItem(interfacePreferenceStorageKey)).toBe('clarity');
     expect(api.writes).toHaveLength(1);
   });
 });

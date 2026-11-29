@@ -21,7 +21,7 @@ import {
 } from './test/client-interface';
 
 /** The interface the running parameterized test renders. */
-let shown: (typeof appInterfaces)[number] = 'current';
+let shown: (typeof appInterfaces)[number] = 'clarte';
 
 const companyA = { id: 'company-a', displayName: 'Company A' };
 const companyB = { id: 'company-b', displayName: 'Company B' };
@@ -299,7 +299,7 @@ describe.each(appInterfaces)(
         fireEvent.submit(form);
         await waitFor(() => expect(release).toBeDefined());
         if (boundary === 'Client') {
-          showClientDirectory(appInterface);
+          showClientDirectory();
           const buttons = screen.getAllByRole('button', {
             name: 'Open dossier',
           });
@@ -355,7 +355,7 @@ describe.each(appInterfaces)(
                     }),
             },
           };
-          showClientDirectory(appInterface);
+          showClientDirectory();
           changeValue(
             screen.getByLabelText('Find a shared Client'),
             'Check authority',
@@ -462,7 +462,7 @@ describe.each(appInterfaces)(
                     }),
             },
           };
-          showClientDirectory(appInterface);
+          showClientDirectory();
           changeValue(
             screen.getByLabelText('Find a shared Client'),
             'Check authority',

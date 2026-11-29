@@ -4,18 +4,16 @@ import { App } from './App';
 import { deterministicBrowserIdentity } from './access-composition';
 import {
   capturedRequestId,
-  createClarityTodayApi,
+  createClarteTodayApi,
   todayActor,
   todayDecisions,
   todayDirectRequest,
   todayOtherCompany,
   todayTasks,
   type TodayApiOptions,
-} from './clarity/today/clarity-today.test-fixture';
+} from './clarte/today/clarte-today.test-fixture';
 import { operationalHomeCopy as home } from './operational-home/operational-home.copy';
 import { render as plainRender } from '@testing-library/react';
-import { InterfacePreferenceProvider } from './clarity/InterfacePreferenceProvider';
-import { interfacePreferenceStorageKey } from './clarity/interface-preference';
 import { InterfaceLocaleProvider } from './localization/interface-locale';
 import { syntheticVersion } from './profitability-estimate/profitability.fixture';
 import { renderInInterface } from './test/app-interface';
@@ -27,7 +25,7 @@ import {
 } from './test/render-with-interface-locale';
 
 function serve(options: TodayApiOptions = {}) {
-  const api = createClarityTodayApi(options);
+  const api = createClarteTodayApi(options);
   const bodies: unknown[] = [];
   vi.stubGlobal(
     'fetch',
@@ -51,7 +49,7 @@ function serve(options: TodayApiOptions = {}) {
 function openToday() {
   window.history.replaceState(null, '', '/');
   renderInInterface(
-    'clarity',
+    'clarte',
     <App identity={deterministicBrowserIdentity()} />,
   );
 }
@@ -80,7 +78,7 @@ afterEach(() => {
   window.history.replaceState(null, '', '/');
 });
 
-describe('Clarity Today', () => {
+describe('Clarté Today', () => {
   it('greets the actor with the date and the active Company and offers every destination', async () => {
     serve();
     openToday();
@@ -91,7 +89,7 @@ describe('Clarity Today', () => {
     expect(screen.getByText('Hello, Ada Ionescu.')).toBeVisible();
     expect(
       screen.getByText('Saturday, November 28, 2026', {
-        selector: '.clarity-today-hero-date time',
+        selector: '.clarte-today-hero-date time',
       }),
     ).toBeVisible();
     const navigation = screen.getByRole('navigation', {
@@ -107,7 +105,6 @@ describe('Clarity Today', () => {
       expect(
         within(navigation).getByRole('link', { name: entry }),
       ).toBeVisible();
-    expect(document.querySelector('.prisme-overview')).toBeNull();
   });
 
   it('lists the three decision queues and opens an Offer decision in its existing review', async () => {
@@ -816,7 +813,7 @@ describe('Clarity Today', () => {
   });
 
   it('offers no quick action, decision or summary the actor cannot open', async () => {
-    const api = createClarityTodayApi();
+    const api = createClarteTodayApi();
     const actor = todayActor();
     const company = actor.activeCompany;
     if (!company) throw new Error('Missing fictional Company');
@@ -874,13 +871,10 @@ describe('Clarity Today', () => {
 
   it('shows Today in Romanian by default', async () => {
     serve();
-    localStorage.setItem(interfacePreferenceStorageKey, 'clarity');
     window.history.replaceState(null, '', '/');
     plainRender(
       <InterfaceLocaleProvider>
-        <InterfacePreferenceProvider>
-          <App identity={deterministicBrowserIdentity()} />
-        </InterfacePreferenceProvider>
+        <App identity={deterministicBrowserIdentity()} />
       </InterfaceLocaleProvider>,
     );
     expect(
@@ -891,7 +885,7 @@ describe('Clarity Today', () => {
     ).toBeVisible();
     expect(
       screen.getByText('sâmbătă, 28 noiembrie 2026', {
-        selector: '.clarity-today-hero-date time',
+        selector: '.clarte-today-hero-date time',
       }),
     ).toBeVisible();
   });

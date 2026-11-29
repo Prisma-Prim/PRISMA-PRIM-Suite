@@ -1,33 +1,26 @@
-import type { InterfacePreference } from '../clarity/interface-preference';
 import { act, fireEvent, screen, within } from './render-with-interface-locale';
-import { changeValue } from './select-option';
+import type { AppInterface } from './app-interface';
 
 /**
  * The steps of the Request App tests that differ between the interfaces
- * (#1533). The current interface lists sections in its left menu; Clarity
+ * (#1533). The current interface lists sections in its left menu; Clarté
  * lists entries, each section a view of its entry, and opens a Request's
  * detail inside its deal page. Everything after these steps is the same.
  */
-const clarityEntryOf: Readonly<Record<string, string>> = {
+const clarteEntryOf: Readonly<Record<string, string>> = {
   'Client Requests': 'Deals',
   Clients: 'Clients',
   'Team & access': 'Settings',
 };
 
 /** Opens a section by its current-interface label in either interface. */
-export function navigateInInterface(
-  appInterface: InterfacePreference,
-  label: string,
-) {
+export function navigateInInterface(appInterface: AppInterface, label: string) {
   const primary = screen.getByRole('navigation', {
     name: 'Primary navigation',
   });
-  if (appInterface === 'current') {
-    fireEvent.click(within(primary).getByRole('link', { name: label }));
-    return;
-  }
-  const entry = clarityEntryOf[label];
-  if (!entry) throw new Error(`No Clarity entry is known for ${label}.`);
+
+  const entry = clarteEntryOf[label];
+  if (!entry) throw new Error(`No Clarté entry is known for ${label}.`);
   fireEvent.click(within(primary).getByRole('link', { name: entry }));
   // An entry lists its sections as views, or as Settings lists its own.
   const views =
@@ -43,44 +36,26 @@ export type AccessChange = Readonly<{
   company: Readonly<{ id: string; displayName: string }>;
   /** The bundle's value in the current interface's form, e.g. `director-client`. */
   bundle: string;
-  /** Its label in Clarity's rights panel, e.g. `Company Director Client Access`. */
+  /** Its label in Clarté's rights panel, e.g. `Company Director Client Access`. */
   bundleLabel: string;
 }>;
 
 /**
  * Grants or revokes a Company access bundle and waits for App's refreshed
  * server state: through the current interface's Company access form, or
- * through the member's rights panel of Clarity's Settings console, which it
+ * through the member's rights panel of Clarté's Settings console, which it
  * closes again.
  */
 export async function publishAccessInInterface(
-  appInterface: InterfacePreference,
+  appInterface: AppInterface,
   change: AccessChange,
 ) {
-  const action =
-    change.operation === 'grant' ? 'Grant access' : 'Revoke access';
   const done =
     change.operation === 'grant'
       ? 'Access granted. Server state refreshed.'
       : 'Access revoked. Server state refreshed.';
   navigateInInterface(appInterface, 'Team & access');
-  if (appInterface === 'current') {
-    const access = await screen.findByRole('region', {
-      name: 'Company access',
-    });
-    changeValue(
-      within(access).getByLabelText('Workspace member'),
-      change.member.workspaceMembershipId,
-    );
-    changeValue(
-      within(access).getByLabelText('Company', { exact: true }),
-      change.company.id,
-    );
-    changeValue(within(access).getByLabelText('Access bundle'), change.bundle);
-    fireEvent.click(within(access).getByRole('button', { name: action }));
-    await screen.findByText(done);
-    return;
-  }
+
   const team = await screen.findByRole('region', { name: 'Team & access' });
   fireEvent.click(
     await within(team).findByRole('button', {
@@ -100,18 +75,13 @@ export async function publishAccessInInterface(
 
 /**
  * Opens a Request detail from the loaded list: its row in the current
- * interface, its deal's row and then its Request stage in Clarity.
+ * interface, its deal's row and then its Request stage in Clarté.
  */
 export async function openRequestInInterface(
-  appInterface: InterfacePreference,
+  appInterface: AppInterface,
   request: { subject: string; title: string },
 ) {
-  const row =
-    appInterface === 'current'
-      ? await screen.findByRole('button', {
-          name: new RegExp(`^${escapeRegExp(request.subject)}`, 'u'),
-        })
-      : await screen.findByRole('button', { name: request.title });
+  const row = await screen.findByRole('button', { name: request.title });
   // Settle the detail effects before a test types into the detail.
   await act(async () => {
     fireEvent.click(row);
@@ -120,36 +90,29 @@ export async function openRequestInInterface(
 }
 
 /**
- * Where an exact Offer Version opens: inside its Request detail in the
- * current interface, on its deal page's Offer stage in Clarity (#1534).
+ * Where an exact Offer Version opens: on its deal page's Offer stage (#1534).
  */
-export function offerVersionPlace(
-  appInterface: InterfacePreference,
-  request: { originalText: string },
-) {
-  return appInterface === 'current'
-    ? screen.findByText(request.originalText)
-    : screen.findByRole('region', { name: 'Offer' });
+export function offerVersionPlace() {
+  return screen.findByRole('region', { name: 'Offer' });
 }
 
 /** Leaves the Request detail for the list. */
-export function leaveRequestInInterface(appInterface: InterfacePreference) {
+export function leaveRequestInInterface() {
   fireEvent.click(
     screen.getByRole('button', {
-      name: appInterface === 'current' ? 'Back to Requests' : 'Back to deals',
+      name: 'Back to deals',
     }),
   );
 }
 
 /**
  * The signed-in member's name: shown in the current shell, inside the user
- * menu in Clarity, which this opens and closes again.
+ * menu in Clarté, which this opens and closes again.
  */
 export function actorNameShown(
-  appInterface: InterfacePreference,
+  appInterface: AppInterface,
   name: string,
 ): boolean {
-  if (appInterface === 'current') return screen.queryByText(name) !== null;
   const menu = screen.getByRole('button', { name: 'User menu' });
   fireEvent.click(menu);
   const shown =
@@ -158,8 +121,4 @@ export function actorNameShown(
     ) !== null;
   fireEvent.click(menu);
   return shown;
-}
-
-function escapeRegExp(value: string) {
-  return value.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
 }

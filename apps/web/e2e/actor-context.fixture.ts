@@ -22,7 +22,7 @@ export const preparatoryLifecycle = {
 type CompanySummaryKind = 'active_clients' | 'open_projects' | 'overdue_tasks';
 
 /**
- * The Company summary the Prisme overview reads for an actor holding a
+ * The Company summary Today reads for an actor holding a
  * Client, Project or Task read. Only the given kinds appear.
  */
 export function operationalHomeFixture(

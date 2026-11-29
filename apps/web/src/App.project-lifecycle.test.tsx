@@ -221,16 +221,8 @@ describe.each(appInterfaces)(
         name: project.title,
       });
       const lifecycle = projectDetailSection(appInterface, detail, 'Lifecycle');
-      // Clarity shows the responsible member in its own panel instead.
-      if (appInterface === 'current') {
-        const responsible = within(detail).getByRole('region', {
-          name: 'Responsible member',
-        });
-        expect(
-          lifecycle.compareDocumentPosition(responsible) &
-            Node.DOCUMENT_POSITION_FOLLOWING,
-        ).toBeTruthy();
-      }
+      // Clarté shows the responsible member in its own panel instead.
+
       // Only a preparatory Project repeats the preparation notice.
       expect(
         within(detail).queryByText(
@@ -265,8 +257,8 @@ describe.each(appInterfaces)(
         name: `${project.title} Client: ${project.clientDisplayName}`,
       });
       expect(projectRowOf(row)).toHaveTextContent('Preparatory');
-      // Clarity registers a preparatory Project from its side panel.
-      if (appInterface === 'clarity')
+      // Clarté registers a preparatory Project from its side panel.
+      if (appInterface === 'clarte')
         fireEvent.click(
           within(projects).getByRole('button', {
             name: 'Preparatory Project',

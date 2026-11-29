@@ -6,7 +6,7 @@ import {
   type Page,
 } from '@playwright/test';
 import { selectOption } from './select-option';
-import { openClarity } from './clarity.fixture';
+import { openClarte } from './clarte.fixture';
 
 // Synthetic data only. Every Contract here is illustrative and provisional.
 const api = 'http://127.0.0.1:4174/api';
@@ -46,15 +46,16 @@ test.afterEach(async () => {
 const eventJourney =
   'reads Contract events in the commercial Activity Log and opens each exact Contract Version';
 
-for (const interfaceName of ['current', 'clarity'] as const)
+// Only Clarté since the switch-over (#1548).
+for (const interfaceName of ['clarte'] as const)
   test(
-    interfaceName === 'clarity' ? `${eventJourney} in Clarity` : eventJourney,
+    interfaceName === 'clarte' ? `${eventJourney} in Clarté` : eventJourney,
     async ({ page, request }, testInfo) => {
       test.setTimeout(150_000);
-      const inClarity = interfaceName === 'clarity';
+      const inClarte = interfaceName === 'clarte';
       const narrow = testInfo.project.name.endsWith('narrow');
       const width = narrow ? 'Narrow' : 'Desktop';
-      const suffix = inClarity ? `${width}-Clarity` : width;
+      const suffix = inClarte ? `${width}-Clarte` : width;
       const companyName = `Contract History Company ${suffix}`;
       const membership = text(
         object(
@@ -101,19 +102,19 @@ for (const interfaceName of ['current', 'clarity'] as const)
       );
 
       await page.emulateMedia({ reducedMotion: 'reduce' });
-      if (inClarity) await openClarity(page, '/#activity');
+      if (inClarte) await openClarte(page, '/#activity');
       else await page.goto('/#activity');
-      if (narrow && !inClarity)
+      if (narrow && !inClarte)
         await page.getByRole('button', { name: 'Open navigation' }).click();
       await selectOption(page.getByLabel('Active Company', { exact: true }), {
         label: companyName,
       });
-      if (narrow && !inClarity)
+      if (narrow && !inClarte)
         await page.getByRole('button', { name: 'Close navigation' }).click();
 
       // The authorized reader sees every recorded Contract event of the sequence.
-      const list = inClarity ? '.clarity-activity-list' : '.activity-log-list';
-      const activity = page.locator(inClarity ? list : '.activity-log');
+      const list = inClarte ? '.clarte-activity-list' : '.activity-log-list';
+      const activity = page.locator(inClarte ? list : '.activity-log');
       const row = (description: string, target: string) =>
         page
           .locator(`${list} > li`)
@@ -160,7 +161,7 @@ for (const interfaceName of ['current', 'clarity'] as const)
           mutations.push(`${sent.method()} ${pathname}`);
       });
       const contractPanel = (
-        inClarity ? page.locator('.clarity-stage-panel') : page
+        inClarte ? page.locator('.clarte-stage-panel') : page
       ).getByRole('region', {
         name: 'Contract',
         exact: true,
@@ -170,10 +171,10 @@ for (const interfaceName of ['current', 'clarity'] as const)
         .getByRole('button', { name: 'Open agreement version' })
         .click();
       expect((await versionRead).status()).toBe(200);
-      if (inClarity) {
+      if (inClarte) {
         await expect(
           page
-            .locator('.clarity-stage-panel')
+            .locator('.clarte-stage-panel')
             .getByRole('heading', { name: 'Contract', level: 3 }),
         ).toBeVisible();
         await expect(contractPanel.locator('iframe')).toBeVisible();
