@@ -82,7 +82,7 @@ test('records and postpones an Idea, rejects another, records a risk, corrects i
   await screenshot(page, 'clarity-improvement-ideas');
 
   await page
-    .locator('.clarte-screen-head')
+    .locator('.clarity-screen-head')
     .getByRole('button', { name: 'Propose an Idea' })
     .click();
   const proposal = page.getByRole('dialog', { name: 'Propose an Idea' });
@@ -188,7 +188,7 @@ test('records and postpones an Idea, rejects another, records a risk, corrects i
   await screenshot(page, 'clarity-improvement-risks');
 
   await page
-    .locator('.clarte-screen-head')
+    .locator('.clarity-screen-head')
     .getByRole('button', { name: 'Record a risk' })
     .click();
   const intake = page.getByRole('dialog', { name: 'Record a risk' });
@@ -239,7 +239,7 @@ test('records and postpones an Idea, rejects another, records a risk, corrects i
   const correctFacts = risk.getByRole('button', {
     name: 'Correct intake facts',
   });
-  await expect(correctFacts).toHaveClass(/clarte-button--soft/u);
+  await expect(correctFacts).toHaveClass(/clarity-button--soft/u);
   await correctFacts.click();
   const correction = risk.getByRole('form', { name: 'Correct intake facts' });
   await correction

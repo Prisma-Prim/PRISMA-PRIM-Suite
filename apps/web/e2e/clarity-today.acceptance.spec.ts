@@ -68,7 +68,7 @@ test('walks Today in order, reviews an Offer, records a Client Request and conti
   const api = await serveToday(page);
   await openClarity(page, '/#overview');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Today');
-  const welcome = page.locator('.clarte-today-hero');
+  const welcome = page.locator('.clarity-today-hero');
   await expect(
     welcome.getByRole('heading', { name: 'Hello, Ada Ionescu.' }),
   ).toBeVisible();

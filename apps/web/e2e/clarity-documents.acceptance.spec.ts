@@ -107,7 +107,7 @@ test('registers a reference, makes it official with its PDF, links a received Co
 
   // Record an external work reference.
   await page
-    .locator('.clarte-screen-head')
+    .locator('.clarity-screen-head')
     .getByRole('button', { name: 'Register a Document' })
     .click();
   const form = page.getByRole('dialog', { name: 'Register a Document' });
@@ -183,7 +183,7 @@ test('registers a reference, makes it official with its PDF, links a received Co
 
   // Record a received Contract PDF linked to its exact Contract version.
   await page
-    .locator('.clarte-screen-head')
+    .locator('.clarity-screen-head')
     .getByRole('button', { name: 'Register a Document' })
     .click();
   await selectOption(form.getByLabel('Document family'), {
@@ -238,7 +238,7 @@ test('registers a reference, makes it official with its PDF, links a received Co
 
   // Remove and open linked Documents through the register's Project panel.
   await page
-    .locator('.clarte-screen-head')
+    .locator('.clarity-screen-head')
     .getByRole('button', { name: 'Documents of a Project' })
     .click();
   const organizer = page.getByRole('dialog', {
