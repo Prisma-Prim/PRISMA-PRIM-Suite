@@ -11,7 +11,10 @@ import type { InterfacePreference } from '../clarity/interface-preference';
 import type { ActorContext } from '../access-types';
 import { useInterfaceLocale } from '../localization/interface-locale';
 import { assertMessageCoverage } from '../localization/messages';
-import { showCaseSection } from './certification-navigation.test-fixture';
+import {
+  caseHeading,
+  showCaseSection,
+} from './certification-navigation.test-fixture';
 import { CertificationWorkspace } from './CertificationWorkspace';
 import { consistencyMessages } from './certification-consistency.copy';
 import {
@@ -80,13 +83,10 @@ function serve(grants: {
 
 async function openSeededCase(reference: string) {
   fireEvent.click(await screen.findByRole('button', { name: reference }));
-  const heading = await screen.findByRole('heading', {
-    // The Clarity interface titles the Case with the standard.
-    name:
-      appInterface === 'clarity'
-        ? 'Certification Case · ISO 22000:2018'
-        : `Certification Case ${reference}`,
-  });
+  const heading = await screen.findByRole(
+    'heading',
+    caseHeading(appInterface, reference),
+  );
   showCaseSection(appInterface, REGION);
   return heading;
 }

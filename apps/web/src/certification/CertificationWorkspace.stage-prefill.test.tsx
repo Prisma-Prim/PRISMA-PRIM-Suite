@@ -8,7 +8,10 @@ import {
 import { selectOption } from '../test/select-option';
 import { appInterfaces, renderInInterface } from '../test/app-interface';
 import type { InterfacePreference } from '../clarity/interface-preference';
-import { caseStage } from './certification-navigation.test-fixture';
+import {
+  caseHeading,
+  caseStage,
+} from './certification-navigation.test-fixture';
 import { CertificationWorkspace } from './CertificationWorkspace';
 import {
   FakeCertificationServer,
@@ -163,9 +166,10 @@ async function prepared(
   fireEvent.click(
     await screen.findByRole('button', { name: 'CERT-STAGE-REUSE' }),
   );
-  await screen.findByRole('heading', {
-    name: 'Certification Case CERT-STAGE-REUSE',
-  });
+  await screen.findByRole(
+    'heading',
+    caseHeading(appInterface, 'CERT-STAGE-REUSE'),
+  );
   const stage = caseStage(
     appInterface,
     mode === 'report' ? 'Stage 2 audit' : 'Stage 1 audit',
