@@ -18,6 +18,7 @@ import { selectOption } from './select-option';
 import { missionApplicabilityMessages } from '../src/project/mission-applicability.copy';
 import { resolveMessage, formatMessage } from '../src/localization/messages';
 import { taskResultMessages } from '../src/project/task-results.copy';
+import { clarityTasksMessages } from '../src/clarity/tasks/clarity-tasks.copy';
 
 const origin = 'http://127.0.0.1:4174/api';
 const ada = {
@@ -498,6 +499,14 @@ for (const mode of missionInterfaces) {
         );
         await page.keyboard.press('Enter');
         await opened;
+        // Clarity shows the Task's fields once its panel's edit form is open.
+        if (mode === 'clarity') {
+          const edit = page.getByRole('button', {
+            name: resolveMessage(clarityTasksMessages, locale, 'editTask'),
+            exact: true,
+          });
+          if (await edit.isVisible()) await edit.click();
+        }
         await expect
           .poll(() =>
             projects
