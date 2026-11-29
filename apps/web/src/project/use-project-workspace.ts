@@ -33,7 +33,7 @@ import type { ProjectNavigationRequest } from './use-project-navigation';
 
 /**
  * The opened Project's views. The current interface offers the first five as
- * its detail tabs; the Clarté mission space also offers the plan, its
+ * its detail tabs; the Clarity mission space also offers the plan, its
  * applicability, current work, review and Contracts as views.
  */
 export type ProjectDetailPanel =
@@ -136,7 +136,7 @@ export type ProjectWorkspaceProps = {
  * The Projects session both interfaces render: the directory and its search,
  * registration drafts and commands, the opened Project and its requested
  * Task, and every lifetime that retires them. The current interface and the
- * Clarté mission space differ only in markup.
+ * Clarity mission space differ only in markup.
  */
 export function useProjectWorkspace(
   {

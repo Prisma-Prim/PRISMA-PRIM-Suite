@@ -32,7 +32,7 @@ export function offerPanelGrantKey(actor: ActorContext): string {
 
 /**
  * The Offer commands of one Opportunity: the cover message preparation, the
- * exact PDF and the Offer panel. The current Request detail and the Clarté
+ * exact PDF and the Offer panel. The current Request detail and the Clarity
  * deal page's Offer stage both render this one owner.
  */
 export function OfferWorkspace({

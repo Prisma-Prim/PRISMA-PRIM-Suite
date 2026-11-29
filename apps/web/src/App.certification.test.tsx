@@ -7,7 +7,7 @@ import {
   within,
 } from './test/render-with-interface-locale';
 import { appInterfaces, renderInInterface } from './test/app-interface';
-import type { InterfacePreference } from './clarte/interface-preference';
+import type { InterfacePreference } from './clarity/interface-preference';
 import { selectOptionByLabel } from './test/select-option';
 import { App } from './App';
 import { deterministicBrowserIdentity } from './access-composition';
@@ -132,9 +132,9 @@ async function openProject() {
   return screen.findByRole('tablist');
 }
 
-/** The Case page title: the Clarté interface names the standard, not the reference. */
+/** The Case page title: the Clarity interface names the standard, not the reference. */
 function caseHeading(appInterface: InterfacePreference, reference: string) {
-  return appInterface === 'clarte'
+  return appInterface === 'clarity'
     ? 'Certification Case · ISO 22000:2018'
     : `Certification Case ${reference}`;
 }
@@ -295,7 +295,7 @@ describe.each(appInterfaces)(
         <App identity={deterministicBrowserIdentity()} />,
       );
       const panel = await openCasePanel(appInterface, reference);
-      if (appInterface === 'clarte')
+      if (appInterface === 'clarity')
         fireEvent.click(panel.getByRole('button', { name: /Stage 2 audit/u }));
       const stage = within(
         await panel.findByRole('region', { name: 'Stage 2 Findings' }),
@@ -356,7 +356,7 @@ describe.each(appInterfaces)(
           .getAllByText('Receiving records lack the required second check.')
           .find((entry) => !entry.closest('details')),
       ).toBeVisible();
-      if (appInterface === 'clarte')
+      if (appInterface === 'clarity')
         fireEvent.click(
           panel.getByRole('button', { name: /Nonconformity follow-up/u }),
         );
@@ -398,7 +398,7 @@ describe.each(appInterfaces)(
       );
       expect(followUp.getByText('Verified effective')).toBeVisible();
       const history = 'History of Finding 1';
-      if (appInterface === 'clarte') {
+      if (appInterface === 'clarity') {
         fireEvent.click(followUp.getByRole('button', { name: history }));
         const drawer = within(
           await screen.findByRole('dialog', { name: history }),
@@ -440,7 +440,7 @@ describe.each(appInterfaces)(
         <App identity={deterministicBrowserIdentity()} />,
       );
       const panel = await openCasePanel(appInterface, reference);
-      if (appInterface === 'clarte')
+      if (appInterface === 'clarity')
         fireEvent.click(panel.getByRole('button', { name: /Stage 2 audit/u }));
       const findings = panel.getByRole('region', { name: 'Stage 2 Findings' });
       clickButton(findings, 'Reclassify Finding 1');
@@ -477,7 +477,7 @@ describe.each(appInterfaces)(
         <App identity={deterministicBrowserIdentity()} />,
       );
       const panel = await openCasePanel(appInterface, reference);
-      if (appInterface === 'clarte')
+      if (appInterface === 'clarity')
         fireEvent.click(
           panel.getByRole('button', { name: 'Document archive' }),
         );
@@ -527,7 +527,7 @@ describe.each(appInterfaces)(
           role: 'agreement',
         },
       });
-      if (appInterface === 'clarte')
+      if (appInterface === 'clarity')
         expect(
           panel.getByRole('region', { name: 'Selected Project PDFs' }),
         ).toBeVisible();
@@ -558,7 +558,7 @@ describe.each(appInterfaces)(
         <App identity={deterministicBrowserIdentity()} />,
       );
       const panel = await openCasePanel(appInterface, reference);
-      if (appInterface === 'clarte')
+      if (appInterface === 'clarity')
         fireEvent.click(
           panel.getByRole('button', { name: 'Document archive' }),
         );
@@ -645,13 +645,13 @@ describe.each(appInterfaces)(
       );
       const panel = await openCasePanel(appInterface, reference);
       const openRegister = (name: string) => {
-        if (appInterface === 'clarte')
+        if (appInterface === 'clarity')
           fireEvent.click(panel.getByRole('button', { name }));
       };
       const exchangesRegion = () =>
         panel.getByRole('region', {
           name:
-            appInterface === 'clarte'
+            appInterface === 'clarity'
               ? 'Exchange register'
               : /Exchanges and deadlines/u,
         });
@@ -723,7 +723,7 @@ describe.each(appInterfaces)(
       expect(panel.getByText('Due date: 2026-10-21')).toBeVisible();
       openRegister('Re-verification Items');
       const items =
-        appInterface === 'clarte'
+        appInterface === 'clarity'
           ? panel.getByRole('region', { name: 'Re-verification Items' })
           : exchangesRegion();
       clickButton(items, 'Add an item to re-verify');
@@ -819,13 +819,13 @@ describe.each(appInterfaces)(
         <App identity={deterministicBrowserIdentity()} />,
       );
       const panel = await openCasePanel(appInterface, reference);
-      if (appInterface === 'clarte')
+      if (appInterface === 'clarity')
         fireEvent.click(
           panel.getByRole('button', { name: 'Exchange register' }),
         );
       const exchanges = panel.getByRole('region', {
         name:
-          appInterface === 'clarte'
+          appInterface === 'clarity'
             ? 'Exchange register'
             : 'Exchanges and deadlines',
       });
@@ -883,7 +883,7 @@ describe.each(appInterfaces)(
         <App identity={deterministicBrowserIdentity()} />,
       );
       const panel = await openCasePanel(appInterface, reference);
-      if (appInterface === 'clarte')
+      if (appInterface === 'clarity')
         fireEvent.click(panel.getByRole('button', { name: /Dossier review/u }));
       const review = panel.getByRole('region', {
         name: 'Dossier review',
@@ -891,14 +891,14 @@ describe.each(appInterfaces)(
       expect(
         within(review).getByText('Complete — no item missing'),
       ).toBeVisible();
-      if (appInterface === 'clarte') {
+      if (appInterface === 'clarity') {
         expect(
           within(review).getByRole('row', {
             name: /Stage 2 audit report Present/u,
           }),
         ).toBeVisible();
       }
-      if (appInterface === 'clarte')
+      if (appInterface === 'clarity')
         fireEvent.click(
           panel.getByRole('button', { name: /^Certificate data/u }),
         );
@@ -931,7 +931,7 @@ describe.each(appInterfaces)(
       );
       expect(within(data).getByText(correctedScope)).toBeVisible();
 
-      if (appInterface === 'clarte')
+      if (appInterface === 'clarity')
         fireEvent.click(
           panel.getByRole('button', { name: /Certification Decision/u }),
         );
@@ -975,12 +975,12 @@ describe.each(appInterfaces)(
   },
 );
 
-describe('Certification Case page in the Clarté interface', () => {
+describe('Certification Case page in the Clarity interface', () => {
   it('opens a Case of the Project on its page with the ordered steps and their status', async () => {
     const server = serve('manager');
     server.seed({ orderReference: 'CERT-0002/01', accepted: true });
     renderInInterface(
-      'clarte',
+      'clarity',
       <App identity={deterministicBrowserIdentity()} />,
     );
     const tabs = await openProject();
@@ -1026,7 +1026,7 @@ describe('Certification Case page in the Clarté interface', () => {
     const server = serve('manager', true);
     server.seed({ orderReference: 'CERT-0003/01', accepted: true });
     renderInInterface(
-      'clarte',
+      'clarity',
       <App identity={deterministicBrowserIdentity()} />,
     );
     const tabs = await openProject();

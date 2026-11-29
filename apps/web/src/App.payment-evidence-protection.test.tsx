@@ -12,7 +12,7 @@ import {
   paymentEvidenceIds as ids,
 } from './payment-evidence/payment-evidence.test-fixture';
 import { appInterfaces, renderInInterface } from './test/app-interface';
-import type { InterfacePreference } from './clarte/interface-preference';
+import type { InterfacePreference } from './clarity/interface-preference';
 import { changeValue } from './test/select-option';
 import {
   act,
@@ -245,7 +245,7 @@ function app(identity: BrowserIdentity) {
 /** Where each interface keeps payment evidence: Documents, or Finance › Payment proofs. */
 const evidenceHash = {
   current: '#documents',
-  clarte: '#payment-proofs',
+  clarity: '#payment-proofs',
 } as const satisfies Record<InterfacePreference, string>;
 async function sourceReady(appInterface: InterfacePreference) {
   if (appInterface === 'current')
@@ -253,7 +253,7 @@ async function sourceReady(appInterface: InterfacePreference) {
   else await screen.findByRole('region', { name: 'Preserved payment proofs' });
 }
 async function openSource(appInterface: InterfacePreference) {
-  if (appInterface === 'clarte') {
+  if (appInterface === 'clarity') {
     await sourceReady(appInterface);
     return;
   }
@@ -262,10 +262,10 @@ async function openSource(appInterface: InterfacePreference) {
   );
   await screen.findByRole('button', { name: 'Other Documents' });
 }
-/** The current interface opens on registration; Clarté opens it from the register action. */
+/** The current interface opens on registration; Clarity opens it from the register action. */
 async function openRegistration(appInterface: InterfacePreference) {
   await openSource(appInterface);
-  if (appInterface === 'clarte')
+  if (appInterface === 'clarity')
     fireEvent.click(
       await screen.findByRole('button', { name: 'Register payment evidence' }),
     );
@@ -278,7 +278,7 @@ async function openEvidence(appInterface: InterfacePreference) {
   );
 }
 /**
- * Where the evidence owner renders: the page, or Clarté's side panel. Clarté
+ * Where the evidence owner renders: the page, or Clarity's side panel. Clarity
  * keeps the unmigrated Documents section mounted while hidden, with its own
  * fields of the same names.
  */

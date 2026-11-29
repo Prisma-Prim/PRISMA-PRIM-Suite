@@ -26,7 +26,7 @@ import {
   exchangeMessages,
   type ExchangeMessageKey,
 } from '../src/certification/certification-exchanges.copy';
-import type { InterfacePreference } from '../src/clarte/interface-preference';
+import type { InterfacePreference } from '../src/clarity/interface-preference';
 import { formatMessage, resolveMessage } from '../src/localization/messages';
 import {
   CERTIFICATE_TEXT,
@@ -40,7 +40,7 @@ import {
   text,
   type Identity,
 } from './certification-journey.acceptance.fixture';
-import { openClarte } from './clarte.fixture';
+import { openClarity } from './clarity.fixture';
 import { selectOption } from './select-option';
 import { expect, test } from './ui-chaos.fixture';
 
@@ -136,8 +136,8 @@ test('runs the fictional Lactis Demo SRL Case from the application to the Certif
   ): Promise<Locator> {
     member = next;
     const company = page.getByLabel('Active Company', { exact: true });
-    if (view === 'clarte') {
-      await openClarte(page, '/#projects');
+    if (view === 'clarity') {
+      await openClarity(page, '/#projects');
       await selectOption(company, { value: journey.companyId });
       await page
         .getByRole('region', { name: 'Projects', exact: true })
@@ -356,7 +356,7 @@ test('runs the fictional Lactis Demo SRL Case from the application to the Certif
 
   const fieldBorders = {
     current: { invalid: 'rgb(167, 51, 73)', valid: 'rgb(217, 209, 237)' },
-    clarte: { invalid: 'rgb(196, 48, 63)', valid: 'rgb(230, 234, 241)' },
+    clarity: { invalid: 'rgb(196, 48, 63)', valid: 'rgb(230, 234, 241)' },
   };
 
   async function expectInvalidBorder(
@@ -367,7 +367,7 @@ test('runs the fictional Lactis Demo SRL Case from the application to the Certif
     await expect(field).toHaveAttribute('aria-invalid', 'true');
     await field.blur();
     await expect(field).toHaveCSS('border-top-color', color);
-    if (view === 'clarte') {
+    if (view === 'clarity') {
       await page.keyboard.press('Tab');
       await field.focus();
       await expect(field).toBeFocused();
@@ -379,7 +379,7 @@ test('runs the fictional Lactis Demo SRL Case from the application to the Certif
   async function checkMissingApplicationFact(view: InterfacePreference) {
     const article = await openCase(manager, view);
     const before = record(await journey.read(manager, journey.base)).revision;
-    if (view === 'clarte')
+    if (view === 'clarity')
       await article
         .getByRole('list', { name: 'Steps', exact: true })
         .getByRole('button')
@@ -410,7 +410,7 @@ test('runs the fictional Lactis Demo SRL Case from the application to the Certif
     await name.scrollIntoViewIfNeeded();
     await page.screenshot({
       path: info.outputPath(
-        `application-refused-field-${view === 'clarte' ? `${width}-clarity` : width}.png`,
+        `application-refused-field-${view === 'clarity' ? `${width}-clarity` : width}.png`,
       ),
     });
     await form
@@ -425,7 +425,7 @@ test('runs the fictional Lactis Demo SRL Case from the application to the Certif
   async function checkFutureExchangeDate(view: InterfacePreference) {
     const article = await openCase(manager, view);
     const before = record(await journey.read(manager, journey.base)).revision;
-    if (view === 'clarte')
+    if (view === 'clarity')
       await article
         .getByRole('list', { name: 'Case registers' })
         .getByRole('button', {
@@ -434,7 +434,7 @@ test('runs the fictional Lactis Demo SRL Case from the application to the Certif
         })
         .click();
     const panel =
-      view === 'clarte'
+      view === 'clarity'
         ? article.getByRole('region', {
             name: exchangeCopy('registerTitle'),
             exact: true,
@@ -474,7 +474,7 @@ test('runs the fictional Lactis Demo SRL Case from the application to the Certif
     await date.scrollIntoViewIfNeeded();
     await page.screenshot({
       path: info.outputPath(
-        `exchange-refused-date-${view === 'clarte' ? `${width}-clarity` : width}.png`,
+        `exchange-refused-date-${view === 'clarity' ? `${width}-clarity` : width}.png`,
       ),
     });
     await form
@@ -486,8 +486,8 @@ test('runs the fictional Lactis Demo SRL Case from the application to the Certif
     );
   }
 
-  for (const view of ['current', 'clarte'] as const) {
-    const screen = view === 'clarte' ? 'Clarity' : 'the current interface';
+  for (const view of ['current', 'clarity'] as const) {
+    const screen = view === 'clarity' ? 'Clarity' : 'the current interface';
     await test.step(`a missing application fact marks only its text input with the error border in ${screen}`, () =>
       checkMissingApplicationFact(view));
     await test.step(`a refused future exchange marks only its date with the error border in ${screen}`, () =>

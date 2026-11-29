@@ -79,9 +79,11 @@ export function ModelContractDetails({
   return (
     <section aria-label={copy('sourceData')} className="model-contract-details">
       {besideDocument && (
-        <div className="clarte-contract-review">
+        <div className="clarity-contract-review">
           <div>{exactDocument}</div>
-          <div className="clarte-contract-review-actions">{besideDocument}</div>
+          <div className="clarity-contract-review-actions">
+            {besideDocument}
+          </div>
         </div>
       )}
       <h5>{copy('sourceData')}</h5>

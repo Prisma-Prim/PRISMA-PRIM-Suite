@@ -1,0 +1,837 @@
+/* Clarity Clients (#1536). Scoped to the frame; light background only. */
+
+.clarity-frame .clarity-clients {
+  display: grid;
+  gap: 16px;
+  outline: none;
+}
+
+.clarity-frame .clarity-clients-directory,
+.clarity-frame .clarity-client-dossier {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+.clarity-frame .clarity-clients-intro {
+  margin: 0;
+  color: var(--clarity-muted);
+}
+
+.clarity-frame .clarity-clients-empty-line {
+  margin: 0;
+  color: var(--clarity-muted);
+}
+
+/* Feedback lines */
+.clarity-frame .clarity-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: var(--clarity-radius-sm);
+  color: var(--clarity-info);
+  background: var(--clarity-info-soft);
+  font-weight: 600;
+}
+
+.clarity-frame .clarity-notice svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+}
+
+.clarity-frame .clarity-notice--pending {
+  color: var(--clarity-ink-soft);
+  background: var(--clarity-surface-sunken);
+}
+
+.clarity-frame .clarity-notice--success {
+  color: var(--clarity-success);
+  background: var(--clarity-success-soft);
+}
+
+.clarity-frame .clarity-notice--danger {
+  color: var(--clarity-danger);
+  background: var(--clarity-danger-soft);
+}
+
+/* Directory toolbar and search */
+.clarity-frame .clarity-clients-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.clarity-frame .clarity-clients-company {
+  margin: 0;
+  color: var(--clarity-ink-soft);
+  font-family: var(--clarity-font-heading);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.clarity-frame .clarity-clients-search {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 10px;
+}
+
+.clarity-frame .clarity-clients-search .clarity-field {
+  min-width: 0;
+}
+
+.clarity-frame .clarity-clients-searchbox {
+  position: relative;
+  display: block;
+}
+
+.clarity-frame .clarity-clients-searchbox svg {
+  position: absolute;
+  top: 50%;
+  left: 14px;
+  width: 17px;
+  height: 17px;
+  color: var(--clarity-muted);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.clarity-frame .clarity-clients-searchbox .clarity-input {
+  width: 100%;
+  min-height: 46px;
+  padding-left: 42px;
+  border-radius: var(--clarity-radius-md);
+  background: var(--clarity-surface);
+}
+
+.clarity-frame .clarity-clients-search-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 2px;
+}
+
+.clarity-frame .clarity-clients-search-actions .clarity-button {
+  min-height: 42px;
+}
+
+/* Client cards */
+.clarity-frame .clarity-clients-list {
+  display: grid;
+  gap: 10px;
+}
+
+.clarity-frame .clarity-clients-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.clarity-frame .clarity-client-card {
+  display: grid;
+  align-content: space-between;
+  gap: 16px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--clarity-line);
+  border-radius: var(--clarity-radius-lg);
+  background: var(--clarity-surface);
+  box-shadow: var(--clarity-shadow);
+}
+
+/* A Company Client's whole card opens its dossier; its button stays for the keyboard. */
+.clarity-frame .clarity-client-card[data-opens] {
+  cursor: pointer;
+  transition: border-color 120ms ease;
+}
+
+.clarity-frame .clarity-client-card[data-opens]:hover {
+  border-color: var(--clarity-accent-line);
+}
+
+.clarity-frame .clarity-clients-heading-count {
+  margin: 0;
+  color: var(--clarity-muted);
+}
+
+.clarity-frame .clarity-client-card-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.clarity-frame .clarity-client-card-name {
+  min-width: 0;
+}
+
+.clarity-frame .clarity-client-card-name h3 {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-family: var(--clarity-font-heading);
+  font-size: 15.5px;
+  font-weight: 700;
+}
+
+.clarity-frame .clarity-client-card-name p {
+  margin: 2px 0 0;
+  overflow: hidden;
+  color: var(--clarity-muted);
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.clarity-frame .clarity-client-card-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.clarity-frame .clarity-clients-count {
+  margin: 0;
+  color: var(--clarity-muted);
+  font-size: 13px;
+}
+
+.clarity-frame .clarity-clients-results {
+  display: grid;
+  gap: 10px;
+}
+
+.clarity-frame .clarity-clients-results > h3 {
+  margin: 0;
+  font-size: 16px;
+}
+
+/* Initials of a Client or a Contact */
+.clarity-frame .clarity-client-initials {
+  display: grid;
+  flex: none;
+  width: 42px;
+  height: 42px;
+  place-items: center;
+  border-radius: var(--clarity-radius-md);
+  color: var(--clarity-accent-ink);
+  /* A Client's mark runs from the accent to a magenta outside the prism
+     sequence, which stays reserved for the deal stages. */
+  background: linear-gradient(135deg, var(--clarity-accent), #c44fc8);
+  font-family: var(--clarity-font-heading);
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.clarity-frame .clarity-client-initials--large {
+  width: 64px;
+  height: 64px;
+  border-radius: var(--clarity-radius-lg);
+  font-size: 22px;
+}
+
+.clarity-frame .clarity-client-initials--small {
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  color: var(--clarity-accent-text);
+  background: var(--clarity-accent-soft);
+  font-size: 12.5px;
+}
+
+/* Possible duplicates, reused from the duplicate review owner */
+.clarity-frame .clarity-clients-duplicates {
+  display: grid;
+  gap: 8px;
+  padding: 18px;
+  border: 1px solid var(--clarity-line);
+  border-radius: var(--clarity-radius-lg);
+  background: var(--clarity-surface);
+}
+
+.clarity-frame .clarity-clients-duplicates h3,
+.clarity-frame .clarity-client-part h3,
+.clarity-frame .clarity-client-part h4 {
+  margin: 0 0 8px;
+  font-family: var(--clarity-font-heading);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.clarity-frame .clarity-clients-duplicates h4,
+.clarity-frame .clarity-client-part h5 {
+  margin: 10px 0 6px;
+  font-size: 14px;
+}
+
+/* Side panel forms */
+.clarity-frame .clarity-clients-form {
+  display: grid;
+  gap: 14px;
+}
+
+.clarity-frame .clarity-clients-form .clarity-input {
+  width: 100%;
+}
+
+.clarity-frame .clarity-clients-form-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.clarity-frame .clarity-clients-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+.clarity-frame .clarity-clients-contacts-editor {
+  display: grid;
+  gap: 10px;
+}
+
+.clarity-frame .clarity-clients-contacts-editor .client-contact-editor-label {
+  margin: 0;
+  color: var(--clarity-ink-soft);
+  font-weight: 700;
+}
+
+.clarity-frame .clarity-clients-contacts-editor .client-contact-editor {
+  display: grid;
+  gap: 10px;
+}
+
+.clarity-frame .clarity-clients-contacts-editor fieldset {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--clarity-line);
+  border-radius: var(--clarity-radius-md);
+  background: var(--clarity-surface);
+}
+
+.clarity-frame .clarity-clients-contacts-editor legend {
+  padding: 0 4px;
+  font-weight: 700;
+}
+
+.clarity-frame .clarity-clients-contacts-editor label {
+  color: var(--clarity-ink-soft);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.clarity-frame .clarity-clients-contacts-editor input:not([type='checkbox']),
+.clarity-frame .clarity-clients-contacts-editor textarea {
+  width: 100%;
+}
+
+.clarity-frame .clarity-clients-stale {
+  display: grid;
+  gap: 8px;
+}
+
+.clarity-frame .clarity-clients-stale > p {
+  margin: 0;
+  color: var(--clarity-muted);
+}
+
+/* Dossier page */
+.clarity-frame .clarity-client-back .clarity-button {
+  padding-left: 4px;
+}
+
+.clarity-frame .clarity-client-head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 18px;
+}
+
+.clarity-frame .clarity-client-identity {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.clarity-frame .clarity-client-eyebrow {
+  margin: 0;
+  color: var(--clarity-muted);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.clarity-frame .clarity-client-identity h2 {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-family: var(--clarity-font-heading);
+  font-size: 28px;
+  font-weight: 800;
+  line-height: 1.15;
+}
+
+.clarity-frame .clarity-client-identity h2:focus {
+  outline: none;
+}
+
+.clarity-frame .clarity-client-identity h2:focus-visible {
+  border-radius: 6px;
+  box-shadow: var(--clarity-focus);
+}
+
+.clarity-frame .clarity-client-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 18px;
+  margin: 0;
+  padding: 0;
+  color: var(--clarity-ink-soft);
+  list-style: none;
+}
+
+.clarity-frame .clarity-client-facts li {
+  overflow-wrap: anywhere;
+}
+
+.clarity-frame .clarity-client-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.clarity-frame .clarity-client-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* Views of the dossier */
+.clarity-frame .clarity-client-views {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--clarity-line);
+  scrollbar-width: thin;
+}
+
+.clarity-frame .clarity-client-views [role='tab'] {
+  flex: none;
+  min-height: var(--clarity-touch-target, 40px);
+  margin-bottom: -1px;
+  padding: 0 14px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  color: var(--clarity-muted);
+  background: none;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.clarity-frame .clarity-client-views [role='tab']:hover {
+  color: var(--clarity-ink);
+}
+
+.clarity-frame .clarity-client-views [role='tab'][aria-selected='true'] {
+  border-bottom-color: var(--clarity-accent);
+  color: var(--clarity-accent-text);
+}
+
+.clarity-frame .clarity-client-views [role='tab']:focus-visible {
+  border-radius: var(--clarity-radius-xs);
+  outline: none;
+  box-shadow: var(--clarity-focus);
+}
+
+.clarity-frame .clarity-client-panel {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  align-items: start;
+  gap: 14px;
+}
+
+.clarity-frame .clarity-client-panel > .clarity-clients-intro,
+.clarity-frame
+  .clarity-client-panel
+  > .clarity-client-part:not(.clarity-client-work) {
+  grid-column: 1 / -1;
+}
+
+.clarity-frame .clarity-client-part[hidden] {
+  display: none;
+}
+
+.clarity-frame .clarity-client-part {
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid var(--clarity-line);
+  border-radius: var(--clarity-radius-lg);
+  background: var(--clarity-surface);
+  box-shadow: var(--clarity-shadow);
+}
+
+.clarity-frame .clarity-client-work {
+  display: grid;
+  gap: 10px;
+  align-content: start;
+}
+
+/* The reused overviews keep their scope notes and controls, quieter here. */
+.clarity-frame .clarity-client-work section > p {
+  color: var(--clarity-muted);
+  font-size: 13px;
+}
+
+.clarity-frame .clarity-client-work section button:not(.clarity-button) {
+  min-height: 32px;
+  padding: 0 10px;
+  font-size: 13px;
+}
+
+.clarity-frame .clarity-client-work-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 4px;
+  border-top: 1px solid var(--clarity-line-soft);
+}
+
+.clarity-frame .clarity-client-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.clarity-frame .clarity-client-section-head h3 {
+  margin-bottom: 2px;
+}
+
+.clarity-frame .clarity-client-record {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 12px 20px;
+  margin: 0;
+}
+
+.clarity-frame .clarity-client-record dt {
+  color: var(--clarity-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.clarity-frame .clarity-client-record dd {
+  margin: 2px 0 0;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+
+.clarity-frame .clarity-client-contacts {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.clarity-frame .clarity-client-contacts > li {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 0;
+  border-top: 1px solid var(--clarity-line-soft);
+}
+
+.clarity-frame .clarity-client-contacts > li:first-child {
+  border-top: 0;
+}
+
+.clarity-frame .clarity-client-contact-lines {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  margin-top: 2px;
+  color: var(--clarity-muted);
+  font-size: 13px;
+}
+
+/* Parts reused from the other owners keep their markup and take the
+   Clarity rhythm here. */
+.clarity-frame .clarity-client-part ul,
+.clarity-frame .clarity-client-part ol {
+  margin: 0;
+  padding-left: 0;
+  list-style: none;
+}
+
+.clarity-frame .clarity-client-part li {
+  padding: 8px 0;
+  border-top: 1px solid var(--clarity-line-soft);
+}
+
+.clarity-frame .clarity-client-part li:first-child {
+  border-top: 0;
+}
+
+.clarity-frame .clarity-client-part dl {
+  margin: 6px 0;
+}
+
+.clarity-frame .clarity-client-part dt {
+  color: var(--clarity-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.clarity-frame .clarity-client-part dd {
+  margin: 0 0 6px;
+}
+
+.clarity-frame .clarity-client-part p {
+  margin: 4px 0;
+}
+
+.clarity-frame .clarity-client-part form,
+.clarity-frame .clarity-client-part fieldset {
+  display: grid;
+  gap: 8px;
+}
+
+.clarity-frame .clarity-client-part fieldset {
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--clarity-line);
+  border-radius: var(--clarity-radius-md);
+}
+
+.clarity-frame .clarity-client-part label {
+  display: grid;
+  gap: 4px;
+  font-weight: 600;
+}
+
+.clarity-frame .clarity-client-part .client-union-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.clarity-frame .clarity-client-part .client-union-actions,
+.clarity-frame .clarity-client-part .client-legal-entities-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.clarity-frame .clarity-client-part .client-legal-entities-heading {
+  justify-content: space-between;
+}
+
+.clarity-frame .clarity-client-part .client-union,
+.clarity-frame .clarity-client-part .client-legal-entities,
+.clarity-frame .clarity-client-part .client-correction-history,
+.clarity-frame .clarity-client-work section {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.clarity-frame .clarity-client-part .client-union-history-dossiers,
+.clarity-frame .clarity-client-part .client-union-dossiers,
+.clarity-frame .clarity-client-part .client-union-field-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 12px;
+}
+
+.clarity-frame .clarity-client-part .client-union-history-source,
+.clarity-frame .clarity-client-part .client-union-dossiers article {
+  padding: 12px;
+  border: 1px solid var(--clarity-line);
+  border-radius: var(--clarity-radius-md);
+  background: var(--clarity-surface-muted);
+}
+
+.clarity-frame .clarity-client-part [role='alert'] {
+  color: var(--clarity-danger);
+  font-weight: 600;
+}
+
+.clarity-frame .clarity-client-part [role='status'] {
+  color: var(--clarity-success);
+  font-weight: 600;
+}
+
+/* Each compared Contact reads top to bottom, its values in two columns. */
+.clarity-frame .clarity-client-part .client-union-contacts li,
+.clarity-frame .clarity-client-part .client-union-history-contacts li {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+}
+
+.clarity-frame .clarity-client-part .client-union-contacts dl,
+.clarity-frame .clarity-client-part .client-union-values {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 6px 16px;
+  width: 100%;
+}
+
+/* The union and reversal forms read top to bottom, their action last. */
+.clarity-frame .clarity-client-part form.client-union-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+}
+
+.clarity-frame .clarity-client-part form.client-union-form > button {
+  justify-self: start;
+}
+
+/* The Contact editor stacks each label above its field. */
+.clarity-frame .clarity-clients-contacts-editor fieldset {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+}
+
+/* The shared editor places help, errors and buttons in a second column. */
+.clarity-frame .clarity-clients-contacts-editor fieldset > * {
+  grid-column: 1 / -1;
+  justify-self: stretch;
+}
+
+.clarity-frame .clarity-clients-contacts-editor fieldset > button {
+  justify-self: start;
+}
+
+.clarity-frame
+  .clarity-clients-contacts-editor
+  fieldset.client-contact-decision-roles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+}
+
+.clarity-frame .clarity-clients-contacts-editor fieldset > label {
+  margin-top: 6px;
+}
+
+.clarity-frame .clarity-clients-contacts-editor textarea {
+  min-height: 42px;
+  resize: vertical;
+  font: inherit;
+}
+
+/* The reused duplicate review sits in the directory card without its own frame. */
+.clarity-frame .clarity-clients-duplicates .client-duplicate-review {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.clarity-frame .clarity-clients .client-directory-feedback {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  color: var(--clarity-muted);
+}
+
+.clarity-frame .clarity-clients .client-directory-feedback svg {
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+}
+
+.clarity-frame .clarity-clients .client-directory-feedback[data-tone='error'] {
+  color: var(--clarity-danger);
+}
+
+.clarity-frame
+  .clarity-clients
+  .client-directory-feedback[data-tone='success'] {
+  color: var(--clarity-success);
+}
+
+@media (max-width: 768px) {
+  .clarity-frame .clarity-clients-search {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .clarity-frame .clarity-clients-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .clarity-frame .clarity-client-head {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+    gap: 12px 14px;
+  }
+
+  .clarity-frame .clarity-client-initials--large {
+    width: 52px;
+    height: 52px;
+    font-size: 18px;
+  }
+
+  .clarity-frame .clarity-client-identity h2 {
+    font-size: 23px;
+  }
+
+  .clarity-frame .clarity-client-head-actions {
+    grid-column: 1 / -1;
+  }
+
+  .clarity-frame .clarity-client-head-actions .clarity-button {
+    flex: 1;
+    justify-content: center;
+  }
+
+  /* The row of views continues to the right: its edge fades and the
+     current view scrolls into sight. */
+  .clarity-frame .clarity-client-views {
+    margin-right: -16px;
+    padding-right: 32px;
+    mask-image: linear-gradient(to right, #000 calc(100% - 48px), transparent);
+  }
+
+  .clarity-frame .clarity-client-panel {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .clarity-frame .clarity-client-part {
+    padding: 14px;
+  }
+
+  .clarity-frame .clarity-clients-form-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

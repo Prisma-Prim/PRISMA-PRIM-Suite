@@ -1,12 +1,12 @@
-import { ClarteClients } from '../clarte/clients/ClarteClients';
-import type { InterfacePreference } from '../clarte/interface-preference';
+import { ClarityClients } from '../clarity/clients/ClarityClients';
+import type { InterfacePreference } from '../clarity/interface-preference';
 import { ClientWorkspace } from '../client/ClientWorkspace';
 import { fireEvent, screen, within } from './render-with-interface-locale';
 
 /**
  * The steps of the Client App tests that differ between the interfaces
  * (#1536). The current interface shows the directory and the selected
- * dossier on one page; Clarté shows one dossier page at a time, with its
+ * dossier on one page; Clarity shows one dossier page at a time, with its
  * parts grouped in views. Everything after these steps is the same.
  */
 export type ClientDossierView =
@@ -18,14 +18,14 @@ export type ClientDossierView =
   | 'Documents'
   | 'History';
 
-/** Clarté names the current interface's home and sections by their screens. */
-const clarteScreenOf: Readonly<Record<string, string>> = {
+/** Clarity names the current interface's home and sections by their screens. */
+const clarityScreenOf: Readonly<Record<string, string>> = {
   Overview: 'Today',
 };
 
 /**
  * Opens a section by its current-interface label: its left menu link, or
- * Clarté's jump list, which reaches every screen whatever entry holds it.
+ * Clarity's jump list, which reaches every screen whatever entry holds it.
  */
 export function goToSection(appInterface: InterfacePreference, label: string) {
   if (appInterface === 'current') {
@@ -38,13 +38,13 @@ export function goToSection(appInterface: InterfacePreference, label: string) {
   fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
   const field = screen.getByRole('combobox', { name: 'Screen name' });
   fireEvent.change(field, {
-    target: { value: clarteScreenOf[label] ?? label },
+    target: { value: clarityScreenOf[label] ?? label },
   });
   fireEvent.keyDown(field, { key: 'Enter' });
 }
 
 /**
- * Shows one view of the open dossier in Clarté, once the dossier is read;
+ * Shows one view of the open dossier in Clarity, once the dossier is read;
  * the current interface shows every part at once.
  */
 export async function showDossierView(
@@ -61,10 +61,10 @@ export async function showDossierView(
 /** The Clients screen each interface renders for the same composition. */
 export const clientScreenOf = {
   current: ClientWorkspace,
-  clarte: ClarteClients,
+  clarity: ClarityClients,
 } as const satisfies Record<InterfacePreference, unknown>;
 
-/** Returns from an open dossier page to the Clarté directory; the current interface shows both. */
+/** Returns from an open dossier page to the Clarity directory; the current interface shows both. */
 export function showClientDirectory(appInterface: InterfacePreference) {
   if (appInterface === 'current') return;
   const back = screen.queryByRole('button', { name: 'Back to Clients' });
@@ -73,7 +73,7 @@ export function showClientDirectory(appInterface: InterfacePreference) {
 
 /**
  * Opens a Client's dossier from its directory card or row, after leaving a
- * dossier page Clarté shows, and returns the dossier region.
+ * dossier page Clarity shows, and returns the dossier region.
  */
 export async function openClientDossierInInterface(
   appInterface: InterfacePreference,

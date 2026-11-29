@@ -15,7 +15,7 @@ import {
 import { deterministicBrowserIdentity } from './access-composition';
 import type { ActorContext } from './access-types';
 import type { ClientRequest } from './commercial-intake/CommercialIntakeWorkspace';
-import type { InterfacePreference } from './clarte/interface-preference';
+import type { InterfacePreference } from './clarity/interface-preference';
 import {
   buildClientRequest,
   requestListItemFor,
@@ -132,7 +132,7 @@ function transport() {
   let detailResponse = () => Promise.resolve(Response.json(detail));
   let listClient:
     { clientDisplayName: string; clientDossierId: string } | undefined;
-  // The deal reads of Clarté state the same Request as the server holds,
+  // The deal reads of Clarity state the same Request as the server holds,
   // with its Client only under the member's current Client read.
   let stored: ClientRequest = detail;
   const dealRequest = (): ClientRequest =>
@@ -247,7 +247,7 @@ function transport() {
     },
   };
 }
-// Each test runs in both interfaces until the Clarté switch-over (#1548).
+// Each test runs in both interfaces until the Clarity switch-over (#1548).
 let shownInterface: InterfacePreference = 'current';
 function navigate(label: string) {
   navigateInInterface(shownInterface, label);
@@ -381,7 +381,7 @@ describe.each(appInterfaces)(
       const current = deferredReply();
       api.detailWith(current.response);
       await refreshAuthority();
-      // The Request detail withdraws its own Client projection; Clarté's
+      // The Request detail withdraws its own Client projection; Clarity's
       // deal header shows what its own fresh deal read returned.
       const request = screen.getByRole('article', { name: detail.subject });
       expect(

@@ -359,8 +359,8 @@ const nativeScrollIntoView = scrollable.scrollIntoView;
 describe.each(appInterfaces)(
   'Operational home through App in the %s interface',
   (appInterface) => {
-    // The home destination: Overview in the current interface, Today in Clarté.
-    const home = appInterface === 'clarte' ? 'Today' : 'Overview';
+    // The home destination: Overview in the current interface, Today in Clarity.
+    const home = appInterface === 'clarity' ? 'Today' : 'Overview';
     let language: string;
     beforeEach(() => {
       localStorage.clear();
@@ -790,7 +790,7 @@ describe.each(appInterfaces)(
       ).toEqual(['?offset=0', '?offset=25', '?offset=0']);
     });
 
-    // Clarté shows the overdue list as its own page, which hides the overview
+    // Clarity shows the overdue list as its own page, which hides the overview
     // queue whose refused refresh this test uses to revalidate the Actor.
     it.runIf(appInterface === 'current')(
       'retires a held overdue page when live actor revalidation removes Task read',
@@ -957,9 +957,9 @@ describe.each(appInterfaces)(
       ]);
       expect(summary()).toHaveTextContent('records you can open in BIC.');
       expect(summary()).not.toHaveTextContent('PRISMA-PRIM');
-      // Clarté shows the attention list under To do, beside the summary.
+      // Clarity shows the attention list under To do, beside the summary.
       expect(
-        appInterface === 'clarte'
+        appInterface === 'clarity'
           ? screen.getByRole('region', { name: 'To do' })
           : summary(),
       ).toHaveTextContent(
@@ -1268,7 +1268,7 @@ describe.each(appInterfaces)(
           appInterface,
           <App identity={deterministicBrowserIdentity()} />,
         );
-        // The greeting is the current heading, or the Clarté screen description.
+        // The greeting is the current heading, or the Clarity screen description.
         await screen.findByText(`Hello, ${attribution.displayName}.`);
         await act(
           async () => await new Promise((resolve) => setTimeout(resolve)),
