@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "runId": "9365ae03-c6be-4bc4-9c83-0fcb9ee33156:a5556c9f4291d9399",
+  "date": "2026-11-29",
+  "runType": "pull-request-proof",
+  "issue": 1661,
+  "pullRequest": "not reported",
+  "harness": "claude-code-local",
+  "figuresSource": "claude-code-transcript",
+  "time": {
+    "start": "2026-11-29T21:00:21.363Z",
+    "end": "2026-11-29T22:05:37.977Z",
+    "durationSeconds": 3917
+  },
+  "tokens": {
+    "input": 234,
+    "output": 39093,
+    "cacheCreation": 153943,
+    "cacheRead": 15403785
+  },
+  "models": [
+    {
+      "model": "claude-sonnet-5-5",
+      "tokens": {
+        "input": 234,
+        "output": 39093,
+        "cacheCreation": 153943,
+        "cacheRead": 15403785
+      },
+      "estimatedPriceUsd": 2.316634
+    }
+  ],
+  "price": {
+    "estimatedUsd": 2.316634,
+    "priceTable": "2026-11-11"
+  },
+  "outcome": {
+    "result": "pass",
+    "findings": {
+      "P0": 0,
+      "P1": 0,
+      "P2": 2,
+      "P3": 0
+    },
+    "notes": "Real-backend Clarity run found the register download label and a narrow overflow; PR number added after it opens."
+  }
+}

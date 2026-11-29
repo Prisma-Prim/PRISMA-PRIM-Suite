@@ -14,6 +14,10 @@ import {
   revokeUpload,
   startNativeVersion,
 } from './dossier-analysis.acceptance-fixture';
+import {
+  openClarityProposal,
+  returnToClarityAnalysis,
+} from './dossier-proposal-review.fixture';
 import { openSelect } from './select-option';
 
 for (const mode of missionInterfaces) {
@@ -21,11 +25,6 @@ for (const mode of missionInterfaces) {
     test('an editor follows an exact native dossier source through analysis and context export', async ({
       page,
     }, info) => {
-      // Clarity reviews proposals in its verification screens (#1661).
-      test.fixme(
-        mode === 'clarity',
-        'The Clarity proposal review steps are converted in #1661.',
-      );
       test.setTimeout(180_000);
       const narrow = info.project.name.endsWith('narrow');
       // Clarity frames a passage in a figure; its button sits beside the quote.
@@ -110,16 +109,24 @@ for (const mode of missionInterfaces) {
         .getByRole('option', { name: /page:1.*RO12345678/ })
         .click();
       await manual.getByRole('button', { name: 'Submit' }).click();
+      const analysis = page.getByRole('region', {
+        name: 'Dossier analysis',
+        exact: true,
+      });
+      if (mode === 'clarity') await openClarityProposal(analysis, 'RO12345678');
       await page.getByLabel('Replacement value').fill('RO12345679');
       await page.getByRole('button', { name: 'Correct', exact: true }).click();
       await expect(
-        page.getByText('RO12345679', { exact: false }),
+        mode === 'clarity'
+          ? analysis.getByRole('button', { name: /RO12345679/ })
+          : page.getByText('RO12345679', { exact: false }),
       ).toBeVisible();
       await expect(
         page
           .getByRole('paragraph')
           .filter({ hasText: 'Review the synthetic tax identifier' }),
       ).toBeVisible();
+      if (mode === 'clarity') await returnToClarityAnalysis(analysis);
       await startNativeVersion(
         page.request,
         fixture.companyId,
@@ -130,9 +137,11 @@ for (const mode of missionInterfaces) {
       await expect(
         page.getByRole('button', { name: 'Open run' }).first().locator('..'),
       ).toContainText('Historical / stale');
+      if (mode === 'clarity') await openClarityProposal(analysis, 'RO12345679');
       await expect(
         page.getByRole('button', { name: 'Correct', exact: true }),
       ).toHaveCount(0);
+      if (mode === 'clarity') await returnToClarityAnalysis(analysis);
       await changeMissionLocale(page, mode, 'en', narrow ? 'ru' : 'ro');
       await expect(
         page
@@ -199,6 +208,7 @@ for (const mode of missionInterfaces) {
       await expect(page.getByRole('button', { name: 'Add PDF' })).toHaveCount(
         0,
       );
+      if (mode === 'clarity') await openClarityProposal(analysis, 'RO12345679');
       await expect(
         page.getByRole('button', { name: 'Correct', exact: true }),
       ).toHaveCount(0);
