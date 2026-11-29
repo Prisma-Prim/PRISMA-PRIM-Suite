@@ -1,13 +1,20 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   fireEvent,
-  render,
   screen,
   waitFor,
   within,
 } from '../test/render-with-interface-locale';
 import { selectOptionByLabel, selectOptionLabels } from '../test/select-option';
 import type { ActorContext } from '../access-types';
+import { appInterfaces, renderInInterface } from '../test/app-interface';
+import type { InterfacePreference } from '../clarity/interface-preference';
+import {
+  caseStage,
+  showCaseSection,
+  caseStepState,
+  clarityNextStep,
+} from './certification-navigation.test-fixture';
 import { CertificationWorkspace } from './CertificationWorkspace';
 import {
   FakeCertificationServer,
@@ -19,6 +26,8 @@ import {
   stagePlan,
   teamMember,
 } from './certification.test-fixture';
+
+let appInterface: InterfacePreference;
 
 const STAGE_1 = 'Stage 1 audit';
 const STAGE_2 = 'Stage 2 audit';
@@ -51,7 +60,8 @@ function renderWorkspace(
   actor: ActorContext,
   callbacks: { onActorRevalidated?: (actor: ActorContext) => void } = {},
 ) {
-  return render(
+  return renderInInterface(
+    appInterface,
     <CertificationWorkspace
       actor={actor}
       identity={certificationIdentity}
@@ -84,6 +94,9 @@ async function openSeededCase(reference: string) {
 }
 
 function region(name: string) {
+  if (name === 'Stage 1 audit' || name === 'Stage 2 audit')
+    return caseStage(appInterface, name);
+  showCaseSection(appInterface, name);
   return screen.getByRole('region', { name });
 }
 
@@ -94,6 +107,7 @@ function definition(container: HTMLElement, term: string) {
 }
 
 function nextStep() {
+  if (appInterface === 'clarity') return clarityNextStep();
   return definition(screen.getByRole('article'), 'Next step');
 }
 
@@ -104,10 +118,7 @@ function timelineTitles() {
 }
 
 function stepState(name: string) {
-  const step = within(screen.getByRole('list', { name: 'Steps' }))
-    .getByText(name)
-    .closest('li');
-  return step?.textContent?.replace(name, '').trim();
+  return caseStepState(appInterface, name);
 }
 
 function form(stage: string, name: string) {
@@ -215,7 +226,10 @@ function planStage1(server: FakeCertificationServer, caseId: string) {
   return plan;
 }
 
-describe('Certification Stage 1 and Stage 2 audits', () => {
+describe.each(appInterfaces)('Certification audit stages (%s)', (mode) => {
+  beforeEach(() => {
+    appInterface = mode;
+  });
   it('plans Stage 1 against the confirmed duration, then corrects the plan with a reason', async () => {
     const { server, actor } = serve({ manager: true });
     const caseId = server.seedApprovedTeam({
@@ -357,7 +371,9 @@ describe('Certification Stage 1 and Stage 2 audits', () => {
     expect(within(region(STAGE_2)).queryByRole('form')).not.toBeInTheDocument();
 
     fireEvent.click(
-      within(planned).getByRole('button', { name: 'Correct the Stage 1 plan' }),
+      within(region(STAGE_1)).getByRole('button', {
+        name: 'Correct the Stage 1 plan',
+      }),
     );
     const correction = form(STAGE_1, 'Correct the Stage 1 plan');
     // The correction starts from the latest plan's exact values.
@@ -526,7 +542,7 @@ describe('Certification Stage 1 and Stage 2 audits', () => {
     expect(within(region(STAGE_2)).getByText(STAGE_2_NOT_READY)).toBeVisible();
 
     fireEvent.click(
-      within(reported).getByRole('button', {
+      within(region(STAGE_1)).getByRole('button', {
         name: 'Correct the Stage 1 report',
       }),
     );
@@ -767,9 +783,12 @@ describe('Certification Stage 1 and Stage 2 audits', () => {
     renderWorkspace(actor);
     await openSeededCase('CERT-STAGE-READ');
     expect(nextStep()).toBe('Team recommendation');
+    showCaseSection(appInterface, 'Team recommendation');
     expect(
       screen.getByText(
-        'Both Stages are reported and no nonconformity holds the Case. The leader of the approved audit team records the team recommendation.',
+        appInterface === 'clarity'
+          ? 'The leader of the approved audit team records the team recommendation while holding Company Certification Auditor.'
+          : 'Both Stages are reported and no nonconformity holds the Case. The leader of the approved audit team records the team recommendation.',
       ),
     ).toBeVisible();
     expect(stepState('Stage 1 audit')).toBe('Ready — report version 1');
@@ -800,14 +819,25 @@ describe('Certification Stage 1 and Stage 2 audits', () => {
       'Stage 2 report — version 1',
     ]);
 
+    for (const [stage, number] of [
+      [STAGE_1, 1],
+      [STAGE_2, 2],
+    ] as const) {
+      const audit = within(region(stage));
+      expect(audit.queryByRole('form')).not.toBeInTheDocument();
+      expect(
+        audit.queryByRole('button', {
+          name: `Correct the Stage ${number} plan`,
+        }),
+      ).not.toBeInTheDocument();
+      expect(
+        audit.queryByRole('button', {
+          name: `Correct the Stage ${number} report`,
+        }),
+      ).not.toBeInTheDocument();
+      expect(audit.queryByText(AWAITING_LEADER)).not.toBeInTheDocument();
+    }
     expect(screen.queryByRole('form')).not.toBeInTheDocument();
-    for (const name of [
-      'Correct the Stage 1 plan',
-      'Correct the Stage 1 report',
-      'Correct the Stage 2 plan',
-      'Correct the Stage 2 report',
-    ])
-      expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
     expect(screen.queryByText(AWAITING_LEADER)).not.toBeInTheDocument();
     expect(server.requests.some((request) => request.method !== 'GET')).toBe(
       false,

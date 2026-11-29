@@ -348,6 +348,9 @@ function CasePage({
         <ArrowLeft aria-hidden="true" />
         {copy('back')}
       </ClarityButton>
+      {!caseView && registry.saved && (
+        <p role="status">{copy('saveConfirmed')}</p>
+      )}
       {detail?.status === 'loading' && (
         <ClarityLoadingState label={copy('caseLoading')} />
       )}
