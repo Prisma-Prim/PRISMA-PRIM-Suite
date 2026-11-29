@@ -184,13 +184,13 @@ jobs:
           key: ${{ steps.postgres_image.outputs.key }}
 
   api:
-    needs: [checks, scope, postgres_image]
+    needs: [scope, postgres_image]
     if: ${{ needs.scope.outputs.docs_only != 'true' && needs.scope.outputs.reuse_api != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
       matrix:
-        part: ['1/3', '2/3', '3/3', serial]
+        part: ['1/5', '2/5', '3/5', '4/5', '5/5', serial]
     env:
       DATABASE_URL: postgresql://prisma_prim:prisma_prim@127.0.0.1:5432/prisma_prim_dev
       TEST_DATABASE_URL: postgresql://prisma_prim:prisma_prim@127.0.0.1:5432/prisma_prim_test
@@ -229,7 +229,7 @@ jobs:
           retention-days: 14
 
   web_unit:
-    needs: [checks, scope]
+    needs: scope
     if: ${{ needs.scope.outputs.docs_only != 'true' && needs.scope.outputs.reuse_all != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -262,7 +262,7 @@ jobs:
           retention-days: 14
 
   browser:
-    needs: [checks, scope]
+    needs: scope
     if: ${{ needs.scope.outputs.docs_only != 'true' && needs.scope.outputs.reuse_all != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -317,16 +317,16 @@ jobs:
           retention-days: 14
 
   acceptance:
-    needs: [checks, scope, postgres_image]
+    needs: [scope, postgres_image]
     if: ${{ needs.scope.outputs.docs_only != 'true' && needs.scope.outputs.reuse_all != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
-      # Shard 1 owns the deliberate evidence probe; a failing shard 2 or 3 must
-      # not cancel it, so acceptance shards always run to completion.
+      # Shard 1 owns the deliberate evidence probe. All acceptance shards
+      # run to completion even if another shard fails.
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4, 5, 6]
     env:
       DATABASE_URL: postgresql://prisma_prim:prisma_prim@127.0.0.1:5432/prisma_prim_dev
       TEST_DATABASE_URL: postgresql://prisma_prim:prisma_prim@127.0.0.1:5432/prisma_prim_test
@@ -345,7 +345,7 @@ jobs:
         id: repository_tests
         env:
           CI_TEST_RESULTS_FILE: ${{ runner.temp }}/ci-test-results/acceptance-${{ matrix.shard }}.json
-        run: pnpm --filter @prisma-prim/web test:browser:acceptance --shard=${{ matrix.shard }}/3
+        run: node scripts/ci-acceptance-shards.mjs ${{ matrix.shard }}/6
 
       - name: Upload acceptance test results
         if: ${{ always() && github.event_name == 'pull_request' }}
@@ -384,7 +384,7 @@ jobs:
           retention-days: 14
 
   build:
-    needs: [checks, scope]
+    needs: scope
     if: ${{ needs.scope.outputs.docs_only != 'true' && needs.scope.outputs.reuse_all != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -402,7 +402,7 @@ jobs:
         run: pnpm build
 
   packaging:
-    needs: [checks, scope, postgres_image]
+    needs: [scope, postgres_image]
     if: ${{ needs.scope.outputs.docs_only != 'true' && needs.scope.outputs.reuse_all != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -478,7 +478,7 @@ jobs:
   # when the scope proved it.
   flaky_guard:
     name: flaky_guard (${{ matrix.label }})
-    needs: [checks, scope, postgres_image]
+    needs: [scope, postgres_image]
     if: ${{ needs.scope.outputs.repeat_tests == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -566,6 +566,10 @@ jobs:
           pattern: ci-test-results-*-${{ github.run_id }}
           path: ci-test-results/
           merge-multiple: true
+
+      - name: Require every acceptance report
+        if: ${{ github.event_name == 'pull_request' && needs.acceptance.result == 'success' }}
+        run: node scripts/ci-acceptance-shards.mjs verify-reports ci-test-results 6
 
       # A deterministic reader of the pull request, its comments and this
       # run's results; it starts no model. It reads the current body and

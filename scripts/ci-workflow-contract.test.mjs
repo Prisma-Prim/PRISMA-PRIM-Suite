@@ -202,7 +202,7 @@ test('application CI uses Ubuntu 24.04 and isolated worktree proof uses native W
 });
 
 // The literal graph is the issue's required coverage, independent of the gate implementation.
-test('independent test families and packaging share only the fast prerequisite and the scope', async () => {
+test('independent test families and packaging start after their real prerequisites', async () => {
   const jobs = jobsIn(await readWorkflow());
   assert.deepEqual(Object.keys(jobs), [
     'checks',
@@ -232,9 +232,9 @@ test('independent test families and packaging share only the fast prerequisite a
     /^ {4}if: \$\{\{ needs\.scope\.outputs\.docs_only != 'true' \}\}$/m,
   );
   for (const job of ['api', 'acceptance', 'packaging'])
-    assert.match(jobs[job], /^ {4}needs: \[checks, scope, postgres_image\]$/m);
+    assert.match(jobs[job], /^ {4}needs: \[scope, postgres_image\]$/m);
   for (const job of ['web_unit', 'browser', 'build'])
-    assert.match(jobs[job], /^ {4}needs: \[checks, scope\]$/m);
+    assert.match(jobs[job], /^ {4}needs: scope$/m);
   // Packaging loads the run's cached image instead of pulling it again.
   assert.match(
     stepBody(jobs.packaging, 'Restore PostgreSQL image'),
@@ -614,7 +614,7 @@ test('every test family, host build and production packaging remains uncondition
     [
       'acceptance',
       'Test acceptance',
-      'pnpm --filter @prisma-prim/web test:browser:acceptance --shard=${{ matrix.shard }}/3',
+      'node scripts/ci-acceptance-shards.mjs ${{ matrix.shard }}/6',
     ],
     ['build', 'Build', 'pnpm build'],
     [
@@ -641,7 +641,7 @@ test('sharded families cover every shard and the complete API suite', async () =
   const jobs = jobsIn(await readWorkflow());
   assert.match(
     jobs.api,
-    /^ {4}strategy:\n {6}matrix:\n {8}part: \['1\/3', '2\/3', '3\/3', serial\]$/m,
+    /^ {4}strategy:\n {6}matrix:\n {8}part: \['1\/5', '2\/5', '3\/5', '4\/5', '5\/5', serial\]$/m,
   );
   const api = stepBody(jobs.api, 'Test API');
   assert.match(api, /API_TEST_PART: \$\{\{ matrix\.part \}\}/);
@@ -672,11 +672,26 @@ test('sharded families cover every shard and the complete API suite', async () =
   // Acceptance shards never cancel each other: shard 1 owns the probe.
   assert.match(
     jobs.acceptance,
-    /^ {4}strategy:\n(?: {6}#[^\n]*\n)* {6}fail-fast: false\n {6}matrix:\n {8}shard: \[1, 2, 3\]$/m,
+    /^ {4}strategy:\n(?: {6}#[^\n]*\n)* {6}fail-fast: false\n {6}matrix:\n {8}shard: \[1, 2, 3, 4, 5, 6\]$/m,
   );
   for (const job of ['api', 'browser'])
     assert.doesNotMatch(jobs[job], /fail-fast: false|max-parallel/);
   assert.doesNotMatch(jobs.acceptance, /max-parallel/);
+  const acceptanceReports = stepBody(
+    jobs.quality,
+    'Require every acceptance report',
+  );
+  assert.ok(
+    acceptanceReports.includes(
+      "github.event_name == 'pull_request' && needs.acceptance.result == 'success'",
+    ),
+  );
+  assert.ok(
+    acceptanceReports.includes(
+      'node scripts/ci-acceptance-shards.mjs verify-reports ci-test-results 6',
+    ),
+  );
+  assert.doesNotMatch(acceptanceReports, /continue-on-error/);
 });
 
 test('database jobs start the cached pinned PostgreSQL and keep matching environment checks', async () => {
@@ -858,7 +873,7 @@ test('the scope job selects the changed test files of a pull request once, for t
 
 test('flaky_guard repeats only the changed tests of a pull request, per family, and blocks the aggregate', async () => {
   const { flaky_guard: guard, quality } = jobsIn(await readWorkflow());
-  assert.match(guard, /^ {4}needs: \[checks, scope, postgres_image\]$/m);
+  assert.match(guard, /^ {4}needs: \[scope, postgres_image\]$/m);
   assert.match(
     guard,
     /^ {4}if: \$\{\{ needs\.scope\.outputs\.repeat_tests == 'true' \}\}$/m,
