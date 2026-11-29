@@ -168,7 +168,18 @@ export class FinanceBrowser {
 
   async chooseCompany(companyId: string, locale: InterfaceLocale = 'en') {
     await this.withCompanyControl(locale, async (control) => {
-      await selectOption(control, { value: companyId });
+      if (this.sidePanels && (await this.panel('payments').isVisible())) {
+        // The Payment panel covers the trigger. The Select popup opens above it.
+        await expect(control).toBeEnabled();
+        await control.press('Enter');
+        await this.page
+          .getByRole('listbox')
+          .getByRole('option')
+          .and(this.page.locator(`[data-value=${JSON.stringify(companyId)}]`))
+          .click();
+      } else {
+        await selectOption(control, { value: companyId });
+      }
     });
   }
 
