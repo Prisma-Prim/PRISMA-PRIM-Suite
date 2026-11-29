@@ -1,3 +1,5 @@
+import type { FinanceBrowser } from './finance-browser.fixture';
+import { bundleLabel } from '../src/access/assignment-bundles';
 import { createHash, randomUUID } from 'node:crypto';
 import { companyGrantsOf } from './public-company-grants.test-support';
 import { readFile, writeFile } from 'node:fs/promises';
@@ -213,37 +215,60 @@ async function paymentNoticePdf(revision: string) {
 export async function administerPaymentRoles(
   page: Page,
   ready: PaymentEvidenceCase,
+  finance: FinanceBrowser,
 ) {
-  await page.goto('/#access');
+  await finance.start('/#access');
   await page.reload();
-  const administration = page.locator('.company-access');
-  await selectOption(administration.getByLabel('Workspace member'), {
-    value: ready.ownerId,
-  });
-  await selectOption(administration.getByLabel('Company', { exact: true }), {
-    value: ready.companyId,
-  });
-  for (const bundle of [
+  const bundles = [
     'payment-reader',
     'payment-recorder',
     'payment-confirmer',
     'payment-reverser',
     'payment-evidence-access',
-  ]) {
-    await selectOption(administration.getByLabel('Access bundle'), {
-      value: bundle,
+  ] as const;
+  if (finance.sidePanels) {
+    const panel = await finance.openMemberRights(
+      paymentIdentities.owner['x-test-display-name'],
+      ready.companyName,
+    );
+    for (const bundle of bundles) {
+      await finance.selectRightsCompany(panel, ready.companyName);
+      const label = bundleLabel(bundle);
+      const right = panel.getByRole('switch', { name: label, exact: true });
+      await expect(right).not.toBeChecked();
+      await right.click();
+      await expect(right).toBeChecked();
+      await expect(
+        panel
+          .getByRole('listitem')
+          .filter({ hasText: label })
+          .getByText('Granted — captured version v1', { exact: true }),
+      ).toBeVisible();
+    }
+  } else {
+    const administration = page.locator('.company-access');
+    await selectOption(administration.getByLabel('Workspace member'), {
+      value: ready.ownerId,
     });
-    await expect(
-      administration.getByText('Not granted', { exact: true }),
-    ).toBeVisible();
-    await administration
-      .getByRole('button', { name: 'Grant access', exact: true })
-      .click();
-    await expect(
-      administration.getByText('Granted — captured version v1', {
-        exact: true,
-      }),
-    ).toBeVisible();
+    await selectOption(administration.getByLabel('Company', { exact: true }), {
+      value: ready.companyId,
+    });
+    for (const bundle of bundles) {
+      await selectOption(administration.getByLabel('Access bundle'), {
+        value: bundle,
+      });
+      await expect(
+        administration.getByText('Not granted', { exact: true }),
+      ).toBeVisible();
+      await administration
+        .getByRole('button', { name: 'Grant access', exact: true })
+        .click();
+      await expect(
+        administration.getByText('Granted — captured version v1', {
+          exact: true,
+        }),
+      ).toBeVisible();
+    }
   }
   const actor = await ready.read('/access/current-actor', ready.companyId);
   const grants: unknown = companyGrantsOf(paymentObject(actor.activeCompany), [
@@ -261,7 +286,31 @@ export async function openPaymentEvidence(
   ready: PaymentEvidenceCase,
   narrow: boolean,
   title?: string,
+  finance?: FinanceBrowser,
 ) {
+  if (finance?.sidePanels) {
+    await page.goto('/');
+    await finance.chooseCompany(ready.companyId);
+    await finance.openView('payment-proofs');
+    if (title)
+      await finance
+        .proofRow(title)
+        .getByRole('button', { name: title, exact: true })
+        .click();
+    else
+      await finance
+        .workspace('payment-proofs')
+        .getByRole('button', {
+          name: 'Register payment evidence',
+          exact: true,
+        })
+        .click();
+    const source = finance
+      .panel('payment-proofs')
+      .locator('.payment-evidence-source');
+    await expect(source).toBeVisible();
+    return source;
+  }
   await page.goto('/');
   if (narrow)
     await page.getByRole('button', { name: 'Open navigation' }).click();

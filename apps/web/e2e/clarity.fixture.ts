@@ -8,13 +8,17 @@ import { resolveMessage } from '../src/localization/messages';
  * with the `interface=clarity` opt-in parameter, which the page stores for
  * every later load in this browser context and removes from the URL.
  */
-export async function openClarity(page: Page, path = '/'): Promise<void> {
+export async function openClarity(
+  page: Page,
+  path = '/',
+  locale: InterfaceLocale = 'en',
+): Promise<void> {
   const url = new URL(path, 'http://application.invalid');
   const separator = url.search ? '&' : '?';
   await page.goto(
     `${url.pathname}${url.search}${separator}interface=clarity${url.hash}`,
   );
-  await expect(clarityJumpField(page)).toBeVisible();
+  await expect(clarityJumpField(page, locale)).toBeVisible();
 }
 
 /** True at the phone layout (768 px and below), where the bottom bar replaces the left menu. */
@@ -23,8 +27,13 @@ export function isPhoneLayout(page: Page): boolean {
 }
 
 /** The jump field on desktop and the search icon on phone: the same control. */
-export function clarityJumpField(page: Page): Locator {
-  return page.getByRole('button', { name: 'Go to a screen' });
+export function clarityJumpField(
+  page: Page,
+  locale: InterfaceLocale = 'en',
+): Locator {
+  return page.getByRole('button', {
+    name: resolveMessage(clarityFrameMessages, locale, 'jumpOpen'),
+  });
 }
 
 /**
