@@ -10,7 +10,7 @@ import {
 } from './render-with-interface-locale';
 import type { InterfacePreference } from '../clarity/interface-preference';
 import { renderInInterface } from './app-interface';
-import { projectDetailSection } from './project-interface';
+import { projectDetailSection, registrationForm } from './project-interface';
 import { changeValue } from './select-option';
 import {
   actor,
@@ -166,21 +166,16 @@ export async function openNextActionApp(
   );
   const projects = await screen.findByRole('region', { name: 'Projects' });
   if (appInterface === 'clarity')
-    fireEvent.click(
-      await within(projects).findByRole('button', {
-        name: 'Preparatory Project',
-      }),
-    );
+    await within(projects).findByRole('button', { name: 'New Project' });
+  const registration = registrationForm(appInterface, projects, 'preparatory');
   fireEvent.change(
-    await within(projects).findByRole('textbox', { name: 'Project title' }),
+    await within(registration).findByRole('textbox', { name: 'Project title' }),
     { target: { value: 'Independent parent Project draft DEMO' } },
   );
   // The Clarity draft stays in the Projects session while its panel is closed.
   if (appInterface === 'clarity')
     fireEvent.click(
-      within(
-        screen.getByRole('dialog', { name: 'New preparatory Project' }),
-      ).getByRole('button', { name: 'Close' }),
+      within(registration).getByRole('button', { name: 'Close' }),
     );
   fireEvent.click(
     await within(projects).findByRole('button', {

@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "runId": "9365ae03-c6be-4bc4-9c83-0fcb9ee33156:ab4a6f764dacfe67b",
+  "date": "2026-11-28",
+  "runType": "pull-request-proof",
+  "issue": 1580,
+  "pullRequest": "not reported",
+  "harness": "claude-code-local",
+  "figuresSource": "claude-code-transcript",
+  "time": {
+    "start": "2026-11-28T23:30:40.740Z",
+    "end": "2026-11-28T23:49:49.267Z",
+    "durationSeconds": 1149
+  },
+  "tokens": {
+    "input": 102,
+    "output": 18077,
+    "cacheCreation": 106789,
+    "cacheRead": 5970595
+  },
+  "models": [
+    {
+      "model": "claude-sonnet-5-5",
+      "tokens": {
+        "input": 102,
+        "output": 18077,
+        "cacheCreation": 106789,
+        "cacheRead": 5970595
+      },
+      "estimatedPriceUsd": 1.045006
+    }
+  ],
+  "price": {
+    "estimatedUsd": 1.045006,
+    "priceTable": "2026-11-11"
+  },
+  "outcome": {
+    "result": "pass",
+    "findings": {
+      "P0": 0,
+      "P1": 0,
+      "P2": 0,
+      "P3": 0
+    },
+    "notes": "Review of a local Codex change for 1580; targeted web tests and Missions journey at 1440 and 390 px"
+  }
+}

@@ -1,12 +1,12 @@
 import * as fc from 'fast-check';
 import { randomUUID } from 'node:crypto';
-import type { Route } from '@playwright/test';
+import type { Locator, Route } from '@playwright/test';
 import type { InterfaceLocale } from '../src/localization/interface-locale';
 import {
   certificationMessages,
   type CertificationMessageKey,
 } from '../src/certification/certification.copy';
-import { formatMessage, resolveMessage } from '../src/localization/messages';
+import { resolveMessage } from '../src/localization/messages';
 import type {
   BrowserAction,
   BrowserSequenceAdapter,
@@ -18,8 +18,13 @@ import {
   type Identity,
 } from './certification-journey.acceptance.fixture';
 import { removeRoute } from './route-removal';
-import { selectOption } from './select-option';
 import { expect, expectApiFailure } from './ui-chaos.fixture';
+import {
+  changeCertificationLocale,
+  openCertificationCase,
+  showCertificationStep,
+  type CertificationInterface,
+} from './certification-navigation.fixture';
 
 type Variant = 'a' | 'b';
 type Sent = { key: string | undefined; body: string | null };
@@ -30,15 +35,19 @@ type Phase =
 const variants = fc.constantFrom<Variant>('a', 'b');
 const apiPattern = '**/api/**';
 
-export const certificationSequenceAdapter: BrowserSequenceAdapter<
-  Variant,
-  Variant
-> = {
-  caseId: 'certification-recommendation',
+type CertificationSequenceAdapter = BrowserSequenceAdapter<Variant, Variant>;
+
+const certificationSequence = {
   initial: variants,
   values: variants,
-  async open({ page, info, trial, initial }) {
-    const narrow = info.project.name.endsWith('narrow');
+  async open(
+    {
+      page,
+      trial,
+      initial,
+    }: Parameters<CertificationSequenceAdapter['open']>[0],
+    interfaceMode: CertificationInterface,
+  ) {
     const source = await prepareCertificationJourney(
       page.request,
       `sequence-${trial}-${randomUUID().slice(0, 8)}`,
@@ -60,15 +69,9 @@ export const certificationSequenceAdapter: BrowserSequenceAdapter<
       key: CertificationMessageKey,
       locale: InterfaceLocale = 'en',
     ) => resolveMessage(certificationMessages, locale, key);
-    const article = () =>
-      page.getByRole('article', {
-        name: formatMessage(message('caseHeading'), {
-          reference: source.orderReference,
-        }),
-        exact: true,
-      });
+    let article: Locator;
     const recommendation = () =>
-      article().getByRole('region', {
+      article.getByRole('region', {
         name: message('recommendationTitle'),
         exact: true,
       });
@@ -92,40 +95,9 @@ export const certificationSequenceAdapter: BrowserSequenceAdapter<
     await page.route(apiPattern, credentials);
     async function openMember(next: Identity) {
       member = next;
-      await page.goto('/');
-      if (narrow)
-        await page.getByRole('button', { name: 'Open navigation' }).click();
-      await selectOption(
-        page.getByRole('combobox', { name: 'Active Company', exact: true }),
-        source.companyId,
-      );
-      if (narrow) {
-        await page.getByRole('button', { name: 'Close navigation' }).click();
-        await page.getByRole('button', { name: 'Open navigation' }).click();
-      }
-      await page
-        .getByRole('navigation', { name: 'Primary navigation' })
-        .getByRole('link', { name: 'Projects', exact: true })
-        .click();
-      const projects = page.locator('.project-workspace');
-      await projects
-        .getByRole('searchbox', { name: 'Find Projects' })
-        .fill(source.projectTitle);
-      await projects
-        .getByRole('list', { name: 'Projects', exact: true })
-        .getByRole('button', {
-          name: `${source.projectTitle} Client: ${source.clientName}`,
-          exact: true,
-        })
-        .click();
-      await projects
-        .getByRole('tab', { name: message('title'), exact: true })
-        .click();
-      await page
-        .getByRole('tabpanel', { name: message('title'), exact: true })
-        .getByRole('button', { name: source.orderReference, exact: true })
-        .click();
-      await expect(article()).toBeVisible();
+      article = await openCertificationCase(page, interfaceMode, source, {
+        section: message('stepRecommendation'),
+      });
     }
     async function inspectReader() {
       await openMember(reader);
@@ -254,9 +226,9 @@ export const certificationSequenceAdapter: BrowserSequenceAdapter<
     }
     async function preserveDraftAcrossLocale() {
       if (phase.kind !== 'draft') throw new Error('Missing literal draft.');
-      await selectOption(page.locator('#interface-locale'), 'fr');
+      await changeCertificationLocale(page, interfaceMode, 'en', 'fr');
       await expect(basisField('fr')).toHaveValue(phase.basis);
-      await selectOption(page.locator('#interface-locale'), 'en');
+      await changeCertificationLocale(page, interfaceMode, 'fr', 'en');
     }
     async function verify() {
       const detail = await source.read(manager, source.base);
@@ -279,7 +251,12 @@ export const certificationSequenceAdapter: BrowserSequenceAdapter<
         await expect(recommendation()).toContainText(recorded.basis);
       if (phase.kind !== 'ready')
         await expect(basisField()).toHaveValue(phase.basis);
-      const decision = article().getByRole('region', {
+      await showCertificationStep(
+        article,
+        interfaceMode,
+        message('stepCertificationDecision'),
+      );
+      const decision = article.getByRole('region', {
         name: message('certificationDecisionTitle'),
         exact: true,
       });
@@ -288,6 +265,11 @@ export const certificationSequenceAdapter: BrowserSequenceAdapter<
         await expect(decision).toContainText(
           message('certificationDecisionIndependence'),
         );
+      await showCertificationStep(
+        article,
+        interfaceMode,
+        message('stepRecommendation'),
+      );
     }
     function actions(value: Variant): BrowserAction[] {
       if (phase.kind === 'uncertain')
@@ -348,3 +330,23 @@ export const certificationSequenceAdapter: BrowserSequenceAdapter<
     };
   },
 };
+
+function certificationAdapter(
+  caseId: string,
+  mode: CertificationInterface,
+): CertificationSequenceAdapter {
+  return {
+    ...certificationSequence,
+    caseId,
+    open: (args) => certificationSequence.open(args, mode),
+  };
+}
+
+export const certificationSequenceAdapter = certificationAdapter(
+  'certification-recommendation',
+  'current',
+);
+export const alternateCertificationSequenceAdapter = certificationAdapter(
+  'certification-recommendation-clarity',
+  'clarity',
+);
