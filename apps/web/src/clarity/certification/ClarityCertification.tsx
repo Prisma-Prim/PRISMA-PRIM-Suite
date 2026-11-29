@@ -2,11 +2,12 @@ import {
   ArrowLeft,
   Check,
   Download,
+  List,
   Plus,
   RefreshCw,
   ShieldCheck,
 } from 'lucide-react';
-import { useEffect, useId, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import {
   invalidField,
   blank,
@@ -27,6 +28,7 @@ import {
   type CertificationWorkspaceProps,
 } from '../../certification/use-certification-registry';
 import type { CertificationCaseView } from '../../certification/certification-command';
+import { dossierAnalysisAuthority } from '../../dossier-analysis/analysis-access';
 import { useInterfaceLocale } from '../../localization/interface-locale';
 import { formatMessage } from '../../localization/messages';
 import { Select } from '../../presentation/Select';
@@ -50,6 +52,7 @@ import {
   type CaseStepId,
   type CaseStepStatus,
 } from './case-steps';
+import { ApplicationPrefillShortcut } from './ClarityApplicationStep';
 import { useClarityCertificationCopy } from './clarity-certification.copy';
 import './clarity-certification.css';
 import './clarity-case-workflow.css';
@@ -78,6 +81,7 @@ export function ClarityCertification(
       ) : (
         <CasePage
           registry={registry}
+          canPrefill={dossierAnalysisAuthority(props.actor)}
           projectTitle={props.projectTitle}
           projectSources={props.projectSources}
         />
@@ -91,9 +95,16 @@ export function ClarityCertification(
   );
 }
 
-function CaseList({ registry }: { registry: CertificationRegistry }) {
+function CaseList({
+  registry,
+  dialog,
+}: {
+  registry: CertificationRegistry;
+  dialog?: { close: () => void };
+}) {
   const { copy, list, busy, authority } = registry;
   const clarity = useClarityCertificationCopy();
+  const { formatDate } = useInterfaceLocale();
   const refresh = (
     <ClarityButton
       variant="secondary"
@@ -105,26 +116,27 @@ function CaseList({ registry }: { registry: CertificationRegistry }) {
       {copy('refresh')}
     </ClarityButton>
   );
-  return (
-    <ClarityCard
-      title={clarity('casesHeading')}
-      actions={
-        <>
-          {refresh}
-          {authority.manage && list.status !== 'denied' && (
-            <ClarityButton
-              variant="primary"
-              size="small"
-              disabled={busy}
-              onClick={registry.startOpening}
-            >
-              <Plus aria-hidden="true" />
-              {copy('openToggle')}
-            </ClarityButton>
-          )}
-        </>
-      }
-    >
+  const actions = (
+    <>
+      {refresh}
+      {authority.manage && list.status !== 'denied' && (
+        <ClarityButton
+          variant="primary"
+          size="small"
+          disabled={busy}
+          onClick={() => {
+            dialog?.close();
+            registry.startOpening();
+          }}
+        >
+          <Plus aria-hidden="true" />
+          {copy('openToggle')}
+        </ClarityButton>
+      )}
+    </>
+  );
+  const rows = (
+    <>
       {list.status === 'loading' && (
         <ClarityLoadingState label={copy('loading')} />
       )}
@@ -151,31 +163,67 @@ function CaseList({ registry }: { registry: CertificationRegistry }) {
                     aria-hidden="true"
                   />
                   <span className="clarity-certification-case-name">
-                    <button
-                      type="button"
-                      className="clarity-certification-case-link"
-                      disabled={busy}
-                      onClick={(event) =>
-                        void registry.openCase(item.id, {
-                          trigger: event.currentTarget,
-                        })
-                      }
-                    >
-                      {item.orderReference}
-                    </button>
-                    <small>{item.clientLegalEntity.legalName}</small>
+                    {item.id === registry.selectedId ? (
+                      <strong>{item.orderReference}</strong>
+                    ) : (
+                      <button
+                        type="button"
+                        className="clarity-certification-case-link"
+                        disabled={busy}
+                        onClick={(event) => {
+                          dialog?.close();
+                          void registry.openCase(item.id, {
+                            trigger: event.currentTarget,
+                          });
+                        }}
+                      >
+                        {item.orderReference}
+                      </button>
+                    )}
+                    <small>
+                      {copy('standardValue')} · {copy('auditTypeValue')}
+                    </small>
+                    <small>
+                      {item.clientLegalEntity.legalName} ·{' '}
+                      {formatMessage(clarity('caseOpeningDate'), {
+                        date: formatDate(item.openedAt),
+                      })}
+                    </small>
                   </span>
                   <span className="clarity-certification-case-next">
                     {copy('nextStep')}: <NextStepLabel step={item.nextStep} />
                   </span>
-                  <ClarityBadge tone={statusTone(item.status)}>
-                    {copy(statusLabel(item.status))}
-                  </ClarityBadge>
+                  <span className="clarity-certification-case-status">
+                    <ClarityBadge tone={statusTone(item.status)}>
+                      {copy(statusLabel(item.status))}
+                    </ClarityBadge>
+                    {item.id === registry.selectedId && (
+                      <ClarityBadge tone="info">
+                        {clarity('currentCase')}
+                      </ClarityBadge>
+                    )}
+                  </span>
                 </li>
               ))}
             </ul>
           </>
         ))}
+    </>
+  );
+  if (dialog)
+    return (
+      <ClaritySidePanel
+        title={clarity('casesHeading')}
+        icon={<ShieldCheck />}
+        onClose={dialog.close}
+        footer={actions}
+      >
+        {rows}
+      </ClaritySidePanel>
+    );
+  return (
+    <ClarityCard title={clarity('casesHeading')} actions={actions}>
+      {rows}
     </ClarityCard>
   );
 }
@@ -301,10 +349,12 @@ function OpenCasePanel({ registry }: { registry: CertificationRegistry }) {
 
 function CasePage({
   registry,
+  canPrefill,
   projectTitle,
   projectSources,
 }: {
   registry: CertificationRegistry;
+  canPrefill: boolean;
   projectTitle: string | undefined;
   projectSources: ReactNode;
 }) {
@@ -312,28 +362,29 @@ function CasePage({
     registry;
   // Held here, so the choice survives the reload that follows each command.
   const [shown, setShown] = useState<Shown | null>(null);
+  const [browsing, setBrowsing] = useState(false);
+  const page = useRef<HTMLElement>(null);
+  const lastOpened = useRef<string | undefined>(undefined);
   const readyCase = caseView?.caseDetail;
   useEffect(() => {
-    if (readyCase === undefined) return;
-    // The Case opens on its current step and then stays where it is put.
-    setShown((held) =>
-      held?.caseId === readyCase.id
-        ? held
-        : {
-            caseId: readyCase.id,
-            target: { kind: 'step', id: landingStep(readyCase) },
-          },
-    );
-    // The list entry that opened the Case is gone: focus its heading instead.
-    if (document.activeElement === document.body) heading.current?.focus();
-    // Once per opened Case: a reload of the same Case keeps the choice.
-  }, [readyCase?.id]);
+    if (readyCase === undefined || lastOpened.current === readyCase.id) return;
+    lastOpened.current = readyCase.id;
+    setShown({
+      caseId: readyCase.id,
+      target: { kind: 'step', id: landingStep(readyCase) },
+    });
+    if (document.activeElement === document.body)
+      heading.current?.focus({ preventScroll: true });
+    if (window.matchMedia?.('(max-width: 768px)').matches)
+      page.current?.scrollIntoView?.({ block: 'start' });
+  }, [readyCase, heading]);
   const reload = () => {
     if (selectedId !== undefined)
       void registry.openCase(selectedId, { reload: true });
   };
   return (
     <article
+      ref={page}
       className="clarity-certification-page"
       aria-labelledby={caseView ? `${prefix}-case-title` : undefined}
       aria-label={caseView ? undefined : copy('title')}
@@ -372,6 +423,8 @@ function CasePage({
         <CaseContent
           registry={registry}
           view={caseView}
+          canPrefill={canPrefill}
+          onBrowse={() => setBrowsing(true)}
           projectTitle={projectTitle}
           projectSources={projectSources}
           onReload={reload}
@@ -385,6 +438,12 @@ function CasePage({
           }
         />
       )}
+      {browsing && (
+        <CaseList
+          registry={registry}
+          dialog={{ close: () => setBrowsing(false) }}
+        />
+      )}
     </article>
   );
 }
@@ -392,6 +451,8 @@ function CasePage({
 function CaseContent({
   registry,
   view,
+  canPrefill,
+  onBrowse,
   projectTitle,
   projectSources,
   onReload,
@@ -400,6 +461,8 @@ function CaseContent({
 }: {
   registry: CertificationRegistry;
   view: CertificationCaseView;
+  canPrefill: boolean;
+  onBrowse: () => void;
   projectTitle: string | undefined;
   projectSources: ReactNode;
   onReload: () => void;
@@ -412,6 +475,7 @@ function CaseContent({
   const consistencyCopy = useConsistencyCopy();
   const { formatDate } = useInterfaceLocale();
   const detail = view.caseDetail;
+  const stepBody = useRef<HTMLDivElement>(null);
   const states = caseStepStates(detail, copy);
   const statuses = caseStepStatuses(detail);
   const position = caseSteps.findIndex((step) =>
@@ -451,14 +515,14 @@ function CaseContent({
       <header className="clarity-certification-head">
         <div className="clarity-certification-head-text">
           <h4 id={`${prefix}-case-title`} ref={heading} tabIndex={-1}>
-            {formatMessage(copy('caseHeading'), {
-              reference: detail.orderReference,
+            {formatMessage(clarity('caseTitle'), {
+              standard: copy('standardValue'),
             })}
           </h4>
           <p>
             {[
+              detail.orderReference,
               detail.clientLegalEntity.legalName,
-              copy('standardValue'),
               copy('auditTypeValue'),
               ...(projectTitle === undefined
                 ? []
@@ -499,7 +563,7 @@ function CaseContent({
                 onClick={download.onDownload}
               >
                 <Download aria-hidden="true" />
-                {copy('registerPdfDownload')}
+                {clarity('registerPdf')}
               </ClarityButton>
               <span
                 id={`${prefix}-clarity-register-help`}
@@ -509,9 +573,19 @@ function CaseContent({
               </span>
             </>
           )}
-          <ClarityButton size="small" disabled={busy} onClick={onReload}>
+          <ClarityButton size="small" disabled={busy} onClick={onBrowse}>
+            <List aria-hidden="true" />
+            {clarity('browseCases')}
+          </ClarityButton>
+          <ClarityButton
+            size="small"
+            disabled={busy}
+            aria-label={copy('reload')}
+            title={copy('reload')}
+            className="clarity-certification-reload"
+            onClick={onReload}
+          >
             <RefreshCw aria-hidden="true" />
-            {copy('reload')}
           </ClarityButton>
         </div>
       </header>
@@ -525,9 +599,11 @@ function CaseContent({
         <p role="alert">{copy('registerPdfUnavailable')}</p>
       )}
       {registry.saved && <p role="status">{copy('saveConfirmed')}</p>}
-      {!authority.manage && (
-        <p className="certification-note">{copy('readOnly')}</p>
-      )}
+      {/* Where a plan exists, the restriction is shown beside the plan instead. */}
+      {!authority.manage &&
+        !(detail.status === 'open' && detail.stage1Plan !== null) && (
+          <p className="certification-note">{copy('readOnly')}</p>
+        )}
       {detail.status === 'rejected' && (
         <p className="certification-blocked">{copy('blockedClosed')}</p>
       )}
@@ -617,10 +693,21 @@ function CaseContent({
         {/* Not a region: the step's own sections are the named regions. */}
         <div className="clarity-certification-step">
           <header className="clarity-certification-step-head">
-            <h5>{title}</h5>
-            {lead !== undefined && <p>{lead}</p>}
+            <div>
+              <h5>{title}</h5>
+              {lead !== undefined && <p>{lead}</p>}
+            </div>
+            {target.kind === 'step' &&
+              target.id === 'application' &&
+              canPrefill &&
+              authority.manage &&
+              detail.status === 'open' &&
+              detail.decision === null && (
+                <ApplicationPrefillShortcut body={stepBody} busy={busy} />
+              )}
           </header>
           <div
+            ref={stepBody}
             className="clarity-certification-step-body"
             data-step={target.id}
           >
