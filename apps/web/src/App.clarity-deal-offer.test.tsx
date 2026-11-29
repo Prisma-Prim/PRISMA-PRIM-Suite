@@ -225,7 +225,7 @@ describe('Costing and Offer stages in the Clarity interface', () => {
     expect(screen.queryByRole('region', { name: 'Costing' })).toBeNull();
     fireEvent.click(decide);
     expect(screen.getByRole('region', { name: 'Costing' })).toBeVisible();
-    // The stage mounts again and opens the latest version first.
+    // The reopened stage reads the version named by Next step.
     estimate = await within(costing).findByRole('region', {
       name: 'Profitability Estimate',
     });
@@ -265,20 +265,50 @@ describe('Costing and Offer stages in the Clarity interface', () => {
     // EX-082: the immutable history opens any version.
     const history = within(estimate).getByRole('list');
     expect(history).toHaveTextContent('Version 1');
+    const exactReads = () =>
+      api.fetch.mock.calls.filter(([input]) =>
+        String(input).includes('/profitability-estimates/versions/'),
+      ).length;
+    const readsBeforeReopening = exactReads();
     fireEvent.click(
       within(history).getByRole('button', { name: 'Open version 1' }),
     );
-    await waitFor(() =>
-      expect(
-        api.fetch.mock.calls.some(([input]) =>
-          String(input).includes('/profitability-estimates/versions/'),
-        ),
-      ).toBe(true),
-    );
+    await waitFor(() => expect(exactReads()).toBe(readsBeforeReopening + 1));
     expect(api.writes).toEqual([
       `POST /api/opportunities/${commercialRequest.initialOpportunity.id}/profitability-estimates`,
       expect.stringMatching(/\/decision$/u),
     ]);
+  });
+
+  it('opens the estimate named by Next step while an earlier version is shown', async () => {
+    const api = serve({ initial: 'awaiting-estimate' });
+    await openDeal();
+    const costing = await openStage('Costing');
+    const estimate = within(costing).getByRole('region', {
+      name: 'Profitability Estimate',
+    });
+    fireEvent.click(
+      await within(estimate).findByRole('button', { name: 'Open version 1' }),
+    );
+    expect(
+      await within(estimate).findByRole('article', { name: 'Version 1' }),
+    ).toBeVisible();
+    const decide = within(
+      screen.getByRole('region', { name: 'Next step' }),
+    ).getByRole('button', { name: 'Decide estimate version 2' });
+
+    fireEvent.click(decide);
+
+    const version = await within(estimate).findByRole('article', {
+      name: 'Version 2',
+    });
+    const decision = within(version).getByRole('region', {
+      name: 'Decision for this version',
+    });
+    expect(
+      within(decision).getByRole('button', { name: 'Approve this version' }),
+    ).toBeEnabled();
+    expect(api.writes).toEqual([]);
   });
 
   it('prepares the illustrative Offer from a snapshot, checks it, approves it beside its exact version and records the simulated transmission and acceptance', async () => {
@@ -490,6 +520,55 @@ describe('Costing and Offer stages in the Clarity interface', () => {
     expect(
       await within(stage).findByText('Historical version · read only'),
     ).toBeVisible();
+    expect(ownerReadsUnhandled(api)).toEqual([]);
+  });
+
+  it('opens the Offer named by Next step while an earlier version is shown', async () => {
+    const api = serve({ initial: 'costed' });
+    await openDeal();
+    const stage = await openStage('Offer');
+    fireEvent.click(
+      await within(stage).findByRole('button', { name: 'Prepare version 1' }),
+    );
+    fireEvent.click(
+      await within(stage).findByRole('button', {
+        name: 'Prepare a new version',
+      }),
+    );
+    changeValue(
+      await within(stage).findByLabelText('Commercial conditions'),
+      'Second warehouse added to the scope',
+    );
+    fireEvent.click(
+      within(stage).getByRole('button', { name: 'Create new version' }),
+    );
+    fireEvent.click(
+      await within(stage).findByRole('button', { name: 'Open version 1' }),
+    );
+    expect(
+      await within(stage).findByText('Historical version · read only'),
+    ).toBeVisible();
+    const decide = await within(
+      screen.getByRole('region', { name: 'Next step' }),
+    ).findByRole('button', { name: 'Decide Offer version 2' });
+    const writes = [...api.writes];
+
+    fireEvent.click(decide);
+
+    await waitFor(() =>
+      expect(
+        within(offerPart('details')).getByText(
+          'Second warehouse added to the scope',
+        ),
+      ).toBeVisible(),
+    );
+    const decision = within(offerPart('commands')).getByRole('region', {
+      name: 'Internal decision',
+    });
+    expect(
+      within(decision).getByRole('button', { name: 'Approve this version' }),
+    ).toBeVisible();
+    expect(api.writes).toEqual(writes);
     expect(ownerReadsUnhandled(api)).toEqual([]);
   });
 

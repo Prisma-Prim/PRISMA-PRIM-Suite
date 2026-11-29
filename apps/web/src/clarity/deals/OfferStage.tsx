@@ -24,8 +24,10 @@ export function OfferStagePanel({ deal, view, context }: DealStagePanelProps) {
   if (view.stage !== 'offer' || view.marker === 'not_available') return null;
   const { actor } = context;
   const requested = context.requestedVersion;
-  const requestedOffer =
-    requested?.version.type === 'offer_version'
+  const decision = context.decisionVersions?.offer;
+  const requestedOffer = decision
+    ? { requestId: decision.requestId, offerVersionId: decision.versionId }
+    : requested?.version.type === 'offer_version'
       ? {
           requestId: requested.requestId,
           offerVersionId: requested.version.offerVersionId,
@@ -47,6 +49,7 @@ export function OfferStagePanel({ deal, view, context }: DealStagePanelProps) {
           clientDisplayName={deal.client?.displayName}
           besideVersion
           onChanged={context.onDealChanged}
+          onProtectedWorkChange={context.onDecisionOpenBlocked}
           onCompanyContextRejected={context.onCompanyContextRejected}
           onActorRevalidated={context.onActorRevalidated}
           onWorkspaceAccessRejected={context.onWorkspaceAccessRejected}

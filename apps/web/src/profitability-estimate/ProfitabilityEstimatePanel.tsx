@@ -35,19 +35,24 @@ type Props = {
   actor: ActorContext;
   identity: BrowserIdentity;
   opportunityId: string;
-  requestedVersionId?: string;
   /** Lays the decision out beside the exact version it decides. */
   besideVersion?: boolean;
-  /** Opens the latest version once the history is read. */
-  openLatest?: boolean;
   /** After a confirmed version or decision. */
   onChanged?: () => void;
   onProtectedWorkChange?: (protectedWork: boolean) => void;
+  onVersionOpenBlocked?: (blocked: boolean) => void;
   onProtectedAccessRejected?: () => void;
   onCompanyContextRejected: (companyContextId: string) => void;
   onActorRevalidated?: (actor: ActorContext) => Promise<void> | void;
   onWorkspaceAccessRejected?: () => Promise<void> | void;
-};
+} & (
+  | {
+      requestedVersionId?: never;
+      /** Opens a version with the full history and editor available. */
+      openVersion?: 'latest' | Readonly<{ versionId: string }>;
+    }
+  | { requestedVersionId: string; openVersion?: never }
+);
 type View =
   | { kind: 'loading' | 'error' | 'denied' }
   | { kind: 'ready'; history: EstimateHistory };
@@ -91,9 +96,10 @@ function ProfitabilityEstimateOwner({
   opportunityId,
   requestedVersionId,
   besideVersion = false,
-  openLatest = false,
+  openVersion,
   onChanged,
   onProtectedWorkChange,
+  onVersionOpenBlocked,
   onProtectedAccessRejected,
   company,
   authority,
@@ -156,13 +162,18 @@ function ProfitabilityEstimateOwner({
   const busy = reading || mutation.kind === 'sending';
   const locked =
     busy || mutation.kind === 'uncertain' || mutation.kind === 'stale';
+  const writeProtected =
+    mutation.kind === 'sending' || mutation.kind === 'uncertain';
   const decisionProtected =
-    (mutation.kind === 'sending' || mutation.kind === 'uncertain') &&
-    mutation.command.kind === 'decision';
+    writeProtected && mutation.command.kind === 'decision';
   useLayoutEffect(() => {
     onProtectedWorkChange?.(decisionProtected);
     return () => onProtectedWorkChange?.(false);
   }, [decisionProtected, onProtectedWorkChange]);
+  useLayoutEffect(() => {
+    onVersionOpenBlocked?.(writeProtected);
+    return () => onVersionOpenBlocked?.(false);
+  }, [writeProtected, onVersionOpenBlocked]);
 
   const request = useCallback(
     async (
@@ -243,9 +254,12 @@ function ProfitabilityEstimateOwner({
         companyId: company.id,
         opportunityId,
       });
-      if (requestedVersionId) {
+      const versionToOpen =
+        requestedVersionId ??
+        (typeof openVersion === 'object' ? openVersion.versionId : undefined);
+      if (versionToOpen) {
         const exact = await request(
-          `${basePath}/versions/${encodeURIComponent(requestedVersionId)}`,
+          `${basePath}/versions/${encodeURIComponent(versionToOpen)}`,
           controller.signal,
         );
         if (
@@ -261,10 +275,10 @@ function ProfitabilityEstimateOwner({
           companyId: company.id,
           opportunityId,
         });
-        if (version.id !== requestedVersionId)
+        if (version.id !== versionToOpen)
           throw new Error('Unexpected exact profitability Version.');
         setSelected(version);
-      } else if (openLatest) setSelected(history.items[0]);
+      } else if (openVersion === 'latest') setSelected(history.items[0]);
       setView({ kind: 'ready', history });
     } catch {
       if (!controller.signal.aborted) setView({ kind: 'error' });
@@ -279,7 +293,7 @@ function ProfitabilityEstimateOwner({
     company.id,
     opportunityId,
     requestedVersionId,
-    openLatest,
+    openVersion,
     reject,
     request,
   ]);

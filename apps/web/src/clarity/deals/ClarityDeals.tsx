@@ -53,8 +53,10 @@ export function ClarityDeals({
   DealStagePanelContext,
   | 'onDealChanged'
   | 'onRequestProtectedChange'
+  | 'onDecisionOpenBlocked'
   | 'requestCommand'
   | 'requestedVersion'
+  | 'decisionVersions'
 > &
   Readonly<{
     /** A new object restricts the loaded rows to one dossier; none clears it. */

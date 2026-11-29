@@ -209,6 +209,7 @@ function installTransport(events: unknown[] = offerEvents): Transport {
         return respond(
           commercialDealFor(requestDetail(), {
             offer: {
+              versionId: offerAt(2).version.id,
               versionNumber: 2,
               decisionState: 'PENDING',
               transmissionState: 'NOT_TRANSMITTED',
@@ -389,6 +390,54 @@ describe.each(appInterfaces)(
       ).toBeVisible();
       expect(transport.offerReads).toEqual(['/versions/version-one']);
     });
+
+    it.runIf(appInterface === 'clarity')(
+      'replaces the Activity Log Offer pin with the version named by Next step',
+      async () => {
+        const transport = installTransport();
+        renderInInterface(
+          appInterface,
+          <App identity={deterministicBrowserIdentity()} />,
+        );
+        fireEvent.click(
+          within(await activityRow('created an illustrative Offer')).getByRole(
+            'button',
+            { name: 'Open Offer Version' },
+          ),
+        );
+        expect(
+          await screen.findByText('Conditions of version 1'),
+        ).toBeVisible();
+        const decide = within(
+          screen.getByRole('region', { name: 'Next step' }),
+        ).getByRole('button', { name: 'Decide Offer version 2' });
+
+        fireEvent.click(decide);
+
+        expect(
+          await screen.findByText('Conditions of version 2'),
+        ).toBeVisible();
+        expect(
+          within(offerRegion()).getByRole('region', {
+            name: 'Internal decision',
+          }),
+        ).toBeVisible();
+        const stages = within(
+          screen.getByRole('list', { name: 'Deal stages' }),
+        );
+        fireEvent.click(stages.getByRole('button', { name: /Request/u }));
+        fireEvent.click(stages.getByRole('button', { name: /Offer/u }));
+        expect(
+          await screen.findByText('Conditions of version 2'),
+        ).toBeVisible();
+        expect(transport.offerReads).toEqual([
+          '/versions/version-one',
+          '/versions/version-two',
+          '/versions/version-two',
+        ]);
+        expect(transport.mutations).toEqual([]);
+      },
+    );
 
     it('shows the existing unavailable state when the exact version is no longer readable', async () => {
       const transport = installTransport();

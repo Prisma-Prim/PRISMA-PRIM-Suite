@@ -20,6 +20,12 @@ import { useDealCopy, type DealMessageKey } from './deals.copy';
 import { CostingStagePanel } from './CostingStage';
 import { OfferStagePanel } from './OfferStage';
 import { AgreementStagePanel } from './AgreementStage';
+import type { PendingDecision } from './pending-decision';
+
+export type DecisionVersionRequest = Readonly<{
+  versionId: string;
+  requestId: number;
+}>;
 
 /**
  * What App composed for the deal page, handed to every stage panel with
@@ -46,6 +52,11 @@ export type DealStagePanelContext = {
   requestCommand?: RequestStagePresentation['command'];
   /** The exact version this page was opened for, if any. */
   requestedVersion?: DealRequestedVersion;
+  /** Exact versions the Next step card asked their stage owners to open. */
+  decisionVersions?: Partial<
+    Record<PendingDecision['stage'], DecisionVersionRequest>
+  >;
+  onDecisionOpenBlocked?: (blocked: boolean) => void;
   requestedAgreement?: LinkedContractTarget;
   /** Protects the shared Contract and Delivery command owner. */
   onAgreementProtectedChange?: (active: boolean) => void;

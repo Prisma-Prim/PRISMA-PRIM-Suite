@@ -39,6 +39,7 @@ import { pendingDecision, type PendingDecision } from './pending-decision';
 import {
   dealStagePanels,
   requestedVersionStages,
+  type DecisionVersionRequest,
   type DealRequestedVersion,
   type DealStagePanelContext,
 } from './stage-panels';
@@ -60,8 +61,10 @@ type PageContext = Omit<
   DealStagePanelContext,
   | 'onDealChanged'
   | 'onRequestProtectedChange'
+  | 'onDecisionOpenBlocked'
   | 'requestCommand'
   | 'requestedVersion'
+  | 'decisionVersions'
 >;
 
 /**
@@ -125,6 +128,10 @@ export function DealPage({
   }, [requestProtected, agreementProtected, onProtectedChange]);
   const [command, setCommand] =
     useState<DealStagePanelContext['requestCommand']>();
+  const [offerDecision, setOfferDecision] = useState<DecisionVersionRequest>();
+  const [estimateDecision, setEstimateDecision] =
+    useState<DecisionVersionRequest>();
+  const [decisionOpenBlocked, setDecisionOpenBlocked] = useState(false);
   const opportunity = useRef(
     target.kind === 'opportunity' ? target.opportunityId : undefined,
   );
@@ -253,10 +260,16 @@ export function DealPage({
     onAgreementProtectedChange: setAgreementProtected,
     requestCommand: command,
     requestedVersion,
+    decisionVersions: { offer: offerDecision, costing: estimateDecision },
+    onDecisionOpenBlocked: setDecisionOpenBlocked,
     requestedAgreement: agreement,
   };
+  const selectStage = (stage: DealStage | undefined) => {
+    setSelected(stage);
+    if (stage !== 'costing') setEstimateDecision(undefined);
+  };
   const openCommand = (kind: 'next-action' | 'outcome') => {
-    setSelected('request');
+    selectStage('request');
     setCommand((previous) => ({
       kind,
       requestId: (previous?.requestId ?? 0) + 1,
@@ -269,7 +282,7 @@ export function DealPage({
       <DealThread
         deal={deal}
         shown={shown}
-        onSelect={(stage) => setSelected(stage)}
+        onSelect={selectStage}
         selectionHeld={agreementProtected}
       />
       <div className="clarity-deal-layout">
@@ -279,8 +292,16 @@ export function DealPage({
             context={context}
             onCommand={openCommand}
             selectionHeld={agreementProtected}
-            onDecide={(stage) => {
-              setSelected(stage);
+            decisionOpenBlocked={decisionOpenBlocked}
+            onDecide={({ stage, versionId }) => {
+              selectStage(stage);
+              const setDecision =
+                stage === 'offer' ? setOfferDecision : setEstimateDecision;
+              setDecision((previous) => ({
+                versionId,
+                requestId:
+                  (previous?.requestId ?? requestedVersion?.requestId ?? 0) + 1,
+              }));
               window.requestAnimationFrame(() =>
                 panel.current?.scrollIntoView?.({ block: 'start' }),
               );
@@ -293,7 +314,7 @@ export function DealPage({
           shown={shown}
           current={current}
           context={panelContext}
-          onReturn={() => setSelected(current)}
+          onReturn={() => selectStage(current)}
           selectionHeld={agreementProtected}
         />
       </div>
@@ -468,13 +489,15 @@ function NextStepCard({
   onCommand,
   onDecide,
   selectionHeld,
+  decisionOpenBlocked,
 }: Readonly<{
   selectionHeld: boolean;
+  decisionOpenBlocked: boolean;
   deal: DealDetail;
   context: PageContext;
   onCommand: (kind: 'next-action' | 'outcome') => void;
   /** Leads to the stage whose exact version awaits the actor's decision. */
-  onDecide: (stage: PendingDecision['stage']) => void;
+  onDecide: (decision: PendingDecision) => void;
 }>) {
   const copy = useDealCopy();
   const stageCopy = useCommercialStageCopy();
@@ -544,8 +567,8 @@ function NextStepCard({
             {decision ? (
               <ClarityButton
                 variant="primary"
-                disabled={selectionHeld}
-                onClick={() => onDecide(decision.stage)}
+                disabled={selectionHeld || decisionOpenBlocked}
+                onClick={() => onDecide(decision)}
               >
                 {formatMessage(
                   stageCopy(

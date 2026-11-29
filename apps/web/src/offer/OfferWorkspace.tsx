@@ -46,6 +46,7 @@ export function OfferWorkspace({
   panelKey,
   besideVersion,
   onChanged,
+  onProtectedWorkChange,
   onCompanyContextRejected,
   onActorRevalidated,
   onWorkspaceAccessRejected,
@@ -63,6 +64,7 @@ export function OfferWorkspace({
   besideVersion?: boolean;
   /** After each confirmed Offer command. */
   onChanged?: () => void;
+  onProtectedWorkChange?: (active: boolean) => void;
   onCompanyContextRejected: (companyContextId: string) => void;
   onActorRevalidated: (actor: ActorContext) => Promise<void> | void;
   onWorkspaceAccessRejected: () => Promise<void> | void;
@@ -142,6 +144,7 @@ export function OfferWorkspace({
         clientDisplayName={clientDisplayName}
         besideVersion={besideVersion}
         onChanged={onChanged}
+        onProtectedWorkChange={onProtectedWorkChange}
         onCompanyContextRejected={onCompanyContextRejected}
         onActorRevalidated={onActorRevalidated}
         onWorkspaceAccessRejected={onWorkspaceAccessRejected}
