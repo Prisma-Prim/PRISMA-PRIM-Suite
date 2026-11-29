@@ -72,6 +72,7 @@ type PageContext = Omit<
  */
 export function DealPage({
   target,
+  sourceSignal,
   requestedVersion,
   agreement,
   companyId,
@@ -83,6 +84,7 @@ export function DealPage({
   onSummary,
 }: Readonly<{
   target: DealTarget;
+  sourceSignal?: AbortSignal;
   /** Opens its owning stage at this exact version. */
   requestedVersion?: DealRequestedVersion;
   /** Opens this linked agreement's current version in the Contract stage. */
@@ -177,6 +179,18 @@ export function DealPage({
       setState({ kind: 'error' });
     }
   }, [target]);
+
+  // Inline navigation belongs to the dossier until its exact deal is read.
+  useLayoutEffect(() => {
+    if (!sourceSignal || state.kind !== 'loading') return;
+    const retire = () => {
+      requests.retire();
+      onBack();
+    };
+    if (sourceSignal.aborted) retire();
+    else sourceSignal.addEventListener('abort', retire, { once: true });
+    return () => sourceSignal.removeEventListener('abort', retire);
+  }, [sourceSignal, state.kind, requests.retire, onBack]);
 
   useEffect(() => {
     void load();

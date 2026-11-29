@@ -1,6 +1,14 @@
+import type { BrowserInterface } from './clarity.fixture';
+import type { Page, TestInfo } from '@playwright/test';
+import { openClientApp } from './client-interface.fixture';
+import {
+  browserInterfaceCases,
+  browserClientDirectory,
+  openBrowserSection,
+  selectBrowserCompany,
+} from './clarity.fixture';
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
-import { selectOption } from './select-option';
 
 const origin = 'http://127.0.0.1:4174/api';
 const owner = {
@@ -26,12 +34,15 @@ function text(value: unknown): string {
   return value;
 }
 
-test('continues a Client mission beyond its first scoped page through its exact Task and independent human review', async ({
-  page,
-}, info) => {
+async function reviewClientMission(
+  { page }: { page: Page },
+  info: TestInfo,
+  mode: BrowserInterface,
+) {
   test.setTimeout(120_000);
   const narrow = info.project.name.endsWith('narrow');
-  const suffix = narrow ? 'Narrow' : 'Desktop';
+  const suffix =
+    (narrow ? 'Narrow' : 'Desktop') + (mode === 'clarity' ? '-Clarity' : '');
   const companyName = `Client missions DEMO ${suffix}`;
   const clientName = `Mission Client DEMO ${suffix}`;
   const projectTitle = `Representative mission DEMO ${suffix}`;
@@ -171,43 +182,25 @@ test('continues a Client mission beyond its first scoped page through its exact 
     companyId,
   );
 
-  async function navigate(label: string) {
-    if (narrow)
-      await page
-        .getByRole('button', { name: 'Open navigation', exact: true })
-        .click();
-    await page
-      .getByRole('navigation', { name: 'Primary navigation' })
-      .getByRole('link', { name: label, exact: true })
-      .click();
-  }
   async function openDossier() {
-    await navigate('Clients');
-    const row = page
-      .locator('.client-directory li')
-      .filter({ has: page.getByText(clientName, { exact: true }) });
+    await openBrowserSection(page, mode, 'Clients');
+    const row = browserClientDirectory(page, mode)
+      .getByRole('listitem')
+      .filter({
+        has: page.getByRole('heading', { name: clientName, exact: true }),
+      });
     await row
       .getByRole('button', { name: 'Open dossier', exact: true })
       .click();
-    const dossier = page.getByRole('region', { name: clientName, exact: true });
+    const dossier = page.getByRole('region', {
+      name: clientName,
+      exact: true,
+    });
     await expect(dossier).toBeVisible();
     return dossier;
   }
-  async function chooseCompany() {
-    if (narrow)
-      await page
-        .getByRole('button', { name: 'Open navigation', exact: true })
-        .click();
-    await selectOption(
-      page.getByLabel('Active Company', { exact: true }),
-      companyId,
-    );
-    if (narrow)
-      await page
-        .getByRole('button', { name: 'Close navigation', exact: true })
-        .click();
-  }
-  await page.goto('/');
+  const chooseCompany = () => selectBrowserCompany(page, mode, companyId);
+  await openClientApp(page, mode, '/');
   await chooseCompany();
   let dossier = await openDossier();
   let missions = dossier.getByRole('region', {
@@ -261,8 +254,13 @@ test('continues a Client mission beyond its first scoped page through its exact 
   await firstTask
     .getByRole('button', { name: `Open Task: ${taskTitle}`, exact: true })
     .click();
-  const projects = page.locator('.project-workspace');
-  const tasks = projects.locator('.project-tasks');
+  const projects = page.locator(
+    mode === 'clarity' ? '#projects' : '.project-workspace',
+  );
+  const tasks =
+    mode === 'clarity'
+      ? projects.getByRole('region', { name: 'Tasks', exact: true })
+      : projects.locator('.project-tasks');
   await expect(
     tasks.getByRole('heading', { name: taskTitle, exact: true }),
   ).toBeFocused();
@@ -273,6 +271,11 @@ test('continues a Client mission beyond its first scoped page through its exact 
   await expect(
     tasks.getByRole('button', { name: 'Save Task', exact: true }),
   ).toHaveCount(0);
+  if (mode === 'clarity') {
+    await projects
+      .getByRole('tab', { name: 'Results review', exact: true })
+      .click();
+  }
   const review = projects.getByRole('region', {
     name: 'Mission result review',
     exact: true,
@@ -357,4 +360,10 @@ test('continues a Client mission beyond its first scoped page through its exact 
   expect(page.url()).not.toContain(clientId);
   expect(page.url()).not.toContain(projectId);
   expect(page.url()).not.toContain(taskId);
-});
+}
+for (const variant of browserInterfaceCases(
+  'continues a Client mission beyond its first scoped page through its exact Task and independent human review',
+  reviewClientMission,
+)) {
+  test(variant.title, variant.run);
+}
