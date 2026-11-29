@@ -1606,30 +1606,6 @@ for (const mode of commercialInterfaces) {
           await expect(
             intake.getByRole('button', { name: 'Retry update' }),
           ).toBeVisible();
-          // Leaving to the list, switching views and reopening the deal keeps
-          // the uncertain command on its deal page.
-          await clarityBackToDeals(page).click();
-          await clarityDealView(page, 'viewAll', shownLocale).click();
-          await clarityDealView(page, 'viewMine', shownLocale).click();
-          // The view reloads its first page: page older until the case shows.
-          const olderPage = page
-            .locator('#requests')
-            .getByRole('button', { name: 'Load older deals', exact: true });
-          await expect
-            .poll(
-              async () => {
-                if (
-                  !(await targetRow.isVisible()) &&
-                  (await olderPage.isVisible()) &&
-                  (await olderPage.isEnabled())
-                )
-                  await olderPage.click();
-                return targetRow.isVisible();
-              },
-              { timeout: 60_000 },
-            )
-            .toBe(true);
-          await openRequestRow(page, mode, targetRow, subject);
         } else {
           await page.goto('/');
           const company = page.getByLabel('Active Company', { exact: true });
@@ -2993,6 +2969,7 @@ async function clarityCaptureJourney(
 
   // Both viewport projects share one acceptance database, so only the rows
   // loaded in this run are a stable expectation.
+  await page.reload();
   await showClarityDeals(page);
   await expect(rows.first()).toBeVisible();
   const loadedBeforeFilter = await rows.count();

@@ -4728,7 +4728,19 @@ async function expectNoHorizontalOverflow(page: Page): Promise<void> {
     documentWidth: document.documentElement.scrollWidth,
     // The widest elements, so a failure names what overflows.
     widest: [...document.querySelectorAll('*')]
-      .filter((element) => element.getBoundingClientRect().right > innerWidth)
+      .filter(
+        (element) =>
+          element.getBoundingClientRect().right > innerWidth &&
+          // Content inside a horizontal scroller does not widen the page.
+          ![...document.querySelectorAll('*')].some(
+            (scroller) =>
+              scroller !== element &&
+              scroller.contains(element) &&
+              /auto|scroll|hidden|clip/u.test(
+                getComputedStyle(scroller).overflowX,
+              ),
+          ),
+      )
       .slice(0, 8)
       .map(
         (element) =>

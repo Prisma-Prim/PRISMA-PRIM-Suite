@@ -3135,7 +3135,9 @@ async function claritySettingsSections(page: Page): Promise<Locator> {
   // navigation, so the first one is the console's own list.
   const sections = page
     .locator(
-      isPhoneLayout(page) ? '.clarity-settings-home' : '.clarity-settings-nav',
+      isPhoneLayout(page)
+        ? '.clarity-settings-home'
+        : '.clarity-settings-nav:visible',
     )
     .first();
   await expect(sections).toBeVisible();
@@ -3185,7 +3187,19 @@ async function expectNoHorizontalOverflow(page: Page): Promise<void> {
     documentWidth: document.documentElement.scrollWidth,
     // The widest elements, so a failure names what overflows.
     widest: [...document.querySelectorAll('*')]
-      .filter((element) => element.getBoundingClientRect().right > innerWidth)
+      .filter(
+        (element) =>
+          element.getBoundingClientRect().right > innerWidth &&
+          // Content inside a horizontal scroller does not widen the page.
+          ![...document.querySelectorAll('*')].some(
+            (scroller) =>
+              scroller !== element &&
+              scroller.contains(element) &&
+              /auto|scroll|hidden|clip/u.test(
+                getComputedStyle(scroller).overflowX,
+              ),
+          ),
+      )
       .slice(0, 8)
       .map(
         (element) =>
@@ -3206,7 +3220,19 @@ async function expectNoFrameHorizontalOverflow(
     documentWidth: document.documentElement.scrollWidth,
     // The widest elements, so a failure names what overflows.
     widest: [...document.querySelectorAll('*')]
-      .filter((element) => element.getBoundingClientRect().right > innerWidth)
+      .filter(
+        (element) =>
+          element.getBoundingClientRect().right > innerWidth &&
+          // Content inside a horizontal scroller does not widen the page.
+          ![...document.querySelectorAll('*')].some(
+            (scroller) =>
+              scroller !== element &&
+              scroller.contains(element) &&
+              /auto|scroll|hidden|clip/u.test(
+                getComputedStyle(scroller).overflowX,
+              ),
+          ),
+      )
       .slice(0, 8)
       .map(
         (element) =>
