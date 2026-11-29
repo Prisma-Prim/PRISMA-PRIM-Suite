@@ -26,6 +26,7 @@ import {
   exchangeMessages,
   type ExchangeMessageKey,
 } from '../src/certification/certification-exchanges.copy';
+import { clarityCertificationMessages } from '../src/clarity/certification/clarity-certification.copy';
 import { verificationMessages } from '../src/clarity/verification/verification.copy';
 import { formatMessage, resolveMessage } from '../src/localization/messages';
 import {
@@ -288,7 +289,14 @@ async function runJourney(
     (interfaceMode === 'clarity'
       ? article
       : region(article, 'registerPdfTitle')
-    ).getByRole('button', { name: copy('registerPdfDownload'), exact: true });
+    ).getByRole('button', {
+      // The aligned Clarity page labels its header button "Register PDF".
+      name:
+        interfaceMode === 'clarity'
+          ? resolveMessage(clarityCertificationMessages, 'en', 'registerPdf')
+          : copy('registerPdfDownload'),
+      exact: true,
+    });
 
   await test.step('the Company administrator sets the fictional procedure deadlines', async () => {
     const article = await openCase(approver, exchangeCopy('registerTitle'));
