@@ -1,10 +1,13 @@
+import { appInterfaces, renderInInterface } from './test/app-interface';
+import { goToSection } from './test/client-interface';
+import { actorNameShown, leaveRequestInInterface } from './test/deal-interface';
+import { dealDetailFor, dealSummaryFor } from './test/deal-responses';
 import { grantOf } from './access/company-grants';
 import { webcrypto } from 'node:crypto';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   act,
   fireEvent,
-  render,
   screen,
   waitFor,
   within,
@@ -222,6 +225,7 @@ function installTransport() {
     actor: ActorContext;
     head: 1 | 2;
     denyHistory: boolean;
+    denyOfferHistory: boolean;
     actorReads: number;
     mutations: typeof mutations;
     pdf: typeof pdf;
@@ -238,6 +242,7 @@ function installTransport() {
     actor: actor(),
     head: 1,
     denyHistory: false,
+    denyOfferHistory: false,
     actorReads: 0,
     mutations,
     pdf,
@@ -308,6 +313,10 @@ function installTransport() {
       });
     if (path.endsWith('/operational-home'))
       return Response.json({ companyId, today: '2026-10-24', summaries: [] });
+    if (path === '/api/deals')
+      return Response.json({ items: [dealSummaryFor(detail)] });
+    if (path === '/api/deals/' + opportunityId)
+      return Response.json(dealDetailFor(detail));
     if (path.endsWith('/commercial-intake/requests'))
       return Response.json({ items: [requestListItemFor(detail)] });
     if (path.endsWith('/commercial-intake/requests/' + detail.id))
@@ -362,6 +371,14 @@ function installTransport() {
     )
       return state.nextOfferRead;
     if (path.includes('/offers/')) {
+      if (
+        path.endsWith('/versions') &&
+        url.searchParams.has('cursor') &&
+        state.denyOfferHistory
+      ) {
+        state.denyOfferHistory = false;
+        return new Response(null, { status: 403 });
+      }
       if (state.denyNextOfferVersion && !path.endsWith('/versions')) {
         state.denyNextOfferVersion = false;
         return new Response(null, { status: 403 });
@@ -378,7 +395,7 @@ function installTransport() {
             supersededByVersionId:
               n === 1 ? '90000000-0000-4000-8000-000000000965' : null,
           })),
-          nextCursor: null,
+          nextCursor: 'older-offer-versions',
         });
       if (path.endsWith('/snapshots'))
         return Response.json({ items: [], nextCursor: null });
@@ -410,6 +427,8 @@ function installTransport() {
   });
   return state;
 }
+let appInterface: (typeof appInterfaces)[number];
+
 function control(kind: 'offer' | 'contract') {
   const element =
     document.querySelector(`.commercial-pdf-action[data-kind="${kind}"]`) ??
@@ -418,157 +437,247 @@ function control(kind: 'offer' | 'contract') {
     throw new Error('Missing selected PDF control: ' + kind);
   return within(element);
 }
-async function open() {
-  render(<App identity={identity} />);
-  const label = await screen.findByText('Exact PDF Request', { exact: true });
-  const button = label.closest('button');
-  if (!button) throw new Error('Missing Request opening action.');
-  fireEvent.click(button);
-  await waitFor(() =>
-    expect(
-      control('offer').getByRole('button', {
-        name: 'Download non-official PDF',
-      }),
-    ).toBeEnabled(),
+async function showStage(kind: 'offer' | 'contract') {
+  if (appInterface === 'current') return;
+  const thread = await screen.findByRole('list', { name: 'Deal stages' });
+  const label = kind === 'offer' ? 'Offer' : 'Contract';
+  fireEvent.click(
+    within(thread).getByRole('button', { name: new RegExp('^' + label, 'u') }),
   );
+  await screen.findByRole('region', { name: label });
+}
+
+async function waitForPdf(kind: 'offer' | 'contract') {
   await waitFor(() =>
     expect(
-      control('contract').getByRole('button', {
+      control(kind).getByRole('button', {
         name: 'Download non-official PDF',
       }),
     ).toBeEnabled(),
   );
 }
+
+async function open(kind: 'offer' | 'contract' = 'offer') {
+  renderInInterface(appInterface, <App identity={identity} />);
+  if (appInterface === 'clarity') {
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: detail.initialOpportunity.title,
+      }),
+    );
+    await showStage(kind);
+    await waitForPdf(kind);
+    return;
+  }
+  const label = await screen.findByText('Exact PDF Request', { exact: true });
+  const button = label.closest('button');
+  if (!button) throw new Error('Missing Request opening action.');
+  fireEvent.click(button);
+  await waitForPdf('offer');
+  await waitForPdf('contract');
+}
+
 async function revalidate(
   state: ReturnType<typeof installTransport>,
   next: ActorContext,
 ) {
   const before = state.actorReads;
   state.actor = next;
-  state.denyHistory = true;
-  fireEvent.click(
-    screen.getByRole('button', {
-      name: 'Contract Version history',
-    }),
-  );
+  const olderOffers =
+    appInterface === 'clarity'
+      ? screen.queryByRole('button', { name: /older.*versions/i })
+      : null;
+  if (olderOffers) {
+    state.denyOfferHistory = true;
+    fireEvent.click(olderOffers);
+  } else {
+    await showStage('contract');
+    state.denyHistory = true;
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Contract Version history' }),
+    );
+  }
   await waitFor(() => expect(state.actorReads).toBeGreaterThan(before));
 }
-beforeEach(() => {
-  localStorage.clear();
-  sessionStorage.clear();
-  window.history.replaceState(null, '', '/#requests');
-  vi.stubGlobal('crypto', webcrypto);
-  vi.stubGlobal('matchMedia', (media: string) => ({
-    media,
-    matches: true,
-    onchange: null,
-    addEventListener() {},
-    removeEventListener() {},
-    addListener() {},
-    removeListener() {},
-    dispatchEvent: () => true,
-  }));
-  scrollable.scrollIntoView = vi.fn();
-  vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:app-965');
-  vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
-});
-afterEach(() => {
-  vi.restoreAllMocks();
-  scrollable.scrollIntoView = nativeScroll;
-  vi.unstubAllGlobals();
-  localStorage.clear();
-  sessionStorage.clear();
-  window.history.replaceState(null, '', '/');
-});
-
-it('keeps the exact PDF across an actual App edit-authority remount while the old Offer owner still resets its uncertain command and rereads', async () => {
-  const state = installTransport(),
-    click = vi
-      .spyOn(HTMLAnchorElement.prototype, 'click')
-      .mockImplementation(() => undefined);
-  await open();
-  fireEvent.click(screen.getByRole('button', { name: 'Run Quality Checks' }));
-  await waitFor(() => expect(state.quality).toHaveLength(1));
-  await act(async () =>
-    state.quality[0].resolve(new Response(null, { status: 503 })),
-  );
-  expect(
-    await screen.findByRole('button', {
-      name: 'Retry the same Quality Checks',
-    }),
-  ).toBeEnabled();
-  fireEvent.click(
-    control('offer').getByRole('button', { name: 'Download non-official PDF' }),
-  );
-  await waitFor(() => expect(state.pdf).toHaveLength(1));
-  // Editing grant removal keeps the owner read; the existing key must still remount the editor.
-  state.head = 2;
-  const reader = withOnlyOfferRead(companyOf(state.actor));
-  await revalidate(state, {
-    ...state.actor,
-    activeCompany: {
-      ...reader,
-
-      grants: withoutCompanyGrants(
-        reader.grants,
-        'company_profitability_contributor',
-      ),
-    },
+describe.each(appInterfaces)('Commercial PDFs in the %s interface', (mode) => {
+  beforeEach(() => {
+    appInterface = mode;
+    localStorage.clear();
+    sessionStorage.clear();
+    window.history.replaceState(null, '', '/#requests');
+    vi.stubGlobal('crypto', webcrypto);
+    vi.stubGlobal('matchMedia', (media: string) => ({
+      media,
+      matches: true,
+      onchange: null,
+      addEventListener() {},
+      removeEventListener() {},
+      addListener() {},
+      removeListener() {},
+      dispatchEvent: () => true,
+    }));
+    scrollable.scrollIntoView = vi.fn();
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:app-965');
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
   });
-  await waitFor(() =>
-    expect(
-      control('offer').getByText(/Selected exact HTML: Offer .*v2/),
-    ).toBeInTheDocument(),
-  );
-  expect(
-    control('offer').getByText(/Exact PDF target: Offer .*v1/),
-  ).toBeInTheDocument();
-  expect(state.pdf[0].signal?.aborted).toBe(false);
-  await act(async () => state.pdf[0].resolve(await pdfReply(target('offer'))));
-  await waitFor(() => expect(click).toHaveBeenCalledTimes(1));
-  expect(
-    screen.queryByRole('button', {
-      name: 'Retry the same Quality Checks',
-    }),
-  ).not.toBeInTheDocument();
-  expect(state.quality).toHaveLength(1);
-  expect(state.mutations).toHaveLength(1);
-});
-it('retires only Offer PDF on explicit history navigation while its sibling Contract PDF completes', async () => {
-  const state = installTransport(),
-    saved: string[] = [];
-  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
-    this: HTMLAnchorElement,
-  ) {
-    saved.push(this.download);
+  afterEach(() => {
+    vi.restoreAllMocks();
+    scrollable.scrollIntoView = nativeScroll;
+    vi.unstubAllGlobals();
+    localStorage.clear();
+    sessionStorage.clear();
+    window.history.replaceState(null, '', '/');
   });
-  await open();
-  for (const kind of ['offer', 'contract'] as const)
-    fireEvent.click(
-      control(kind).getByRole('button', { name: 'Download non-official PDF' }),
-    );
-  await waitFor(() => expect(state.pdf).toHaveLength(2));
-  fireEvent.click(
-    await screen.findByRole('button', { name: 'Open version 2' }),
-  );
-  for (const request of state.pdf)
-    await act(async () =>
-      request.resolve(await pdfReply(target(request.kind))),
-    );
-  await waitFor(() =>
-    expect(saved).toEqual([
-      `contract-${target('contract').reference}-v1-non-official-ro.pdf`,
-    ]),
-  );
-  expect(state.pdf.find((p) => p.kind === 'offer')?.signal?.aborted).toBe(true);
-});
-it.each([200, 403])(
-  'permanently retires a held HTTP %s across consumed-read revoke/regrant in the actual App',
-  async (status) => {
+
+  it('keeps the exact PDF across an actual App edit-authority remount while the old Offer owner still resets its uncertain command and rereads', async () => {
     const state = installTransport(),
       click = vi
         .spyOn(HTMLAnchorElement.prototype, 'click')
         .mockImplementation(() => undefined);
+    await open();
+    fireEvent.click(screen.getByRole('button', { name: 'Run Quality Checks' }));
+    await waitFor(() => expect(state.quality).toHaveLength(1));
+    await act(async () =>
+      state.quality[0].resolve(new Response(null, { status: 503 })),
+    );
+    expect(
+      await screen.findByRole('button', {
+        name: 'Retry the same Quality Checks',
+      }),
+    ).toBeEnabled();
+    fireEvent.click(
+      control('offer').getByRole('button', {
+        name: 'Download non-official PDF',
+      }),
+    );
+    await waitFor(() => expect(state.pdf).toHaveLength(1));
+    // Editing grant removal keeps the owner read; the existing key must still remount the editor.
+    state.head = 2;
+    const reader = withOnlyOfferRead(companyOf(state.actor));
+    await revalidate(state, {
+      ...state.actor,
+      activeCompany: {
+        ...reader,
+
+        grants: withoutCompanyGrants(
+          reader.grants,
+          'company_profitability_contributor',
+        ),
+      },
+    });
+    await waitFor(() =>
+      expect(
+        control('offer').getByText(/Selected exact HTML: Offer .*v2/),
+      ).toBeInTheDocument(),
+    );
+    expect(
+      control('offer').getByText(/Exact PDF target: Offer .*v1/),
+    ).toBeInTheDocument();
+    expect(state.pdf[0].signal?.aborted).toBe(false);
+    await act(async () =>
+      state.pdf[0].resolve(await pdfReply(target('offer'))),
+    );
+    await waitFor(() => expect(click).toHaveBeenCalledTimes(1));
+    expect(
+      screen.queryByRole('button', {
+        name: 'Retry the same Quality Checks',
+      }),
+    ).not.toBeInTheDocument();
+    expect(state.quality).toHaveLength(1);
+    expect(state.mutations).toHaveLength(1);
+  });
+  it('retires only Offer PDF on explicit history navigation while its sibling Contract PDF completes', async () => {
+    const state = installTransport(),
+      saved: string[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      saved.push(this.download);
+    });
+    await open();
+    const order =
+      appInterface === 'clarity'
+        ? (['contract', 'offer'] as const)
+        : (['offer', 'contract'] as const);
+    for (const kind of order) {
+      await showStage(kind);
+      await waitForPdf(kind);
+      fireEvent.click(
+        control(kind).getByRole('button', {
+          name: 'Download non-official PDF',
+        }),
+      );
+    }
+    await waitFor(() => expect(state.pdf).toHaveLength(2));
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Open version 2' }),
+    );
+    for (const request of state.pdf)
+      await act(async () =>
+        request.resolve(await pdfReply(target(request.kind))),
+      );
+    await waitFor(() =>
+      expect(saved).toEqual([
+        `contract-${target('contract').reference}-v1-non-official-ro.pdf`,
+      ]),
+    );
+    expect(state.pdf.find((p) => p.kind === 'offer')?.signal?.aborted).toBe(
+      true,
+    );
+  });
+  it.each([200, 403])(
+    'permanently retires a held HTTP %s across consumed-read revoke/regrant in the actual App',
+    async (status) => {
+      const state = installTransport(),
+        click = vi
+          .spyOn(HTMLAnchorElement.prototype, 'click')
+          .mockImplementation(() => undefined);
+      await open();
+      fireEvent.click(
+        control('offer').getByRole('button', {
+          name: 'Download non-official PDF',
+        }),
+      );
+      await waitFor(() => expect(state.pdf).toHaveLength(1));
+      const original = state.actor;
+      await revalidate(state, {
+        ...original,
+        activeCompany: withoutOfferRead(companyOf(original)),
+      });
+      await waitFor(() =>
+        expect(
+          document.querySelector('.commercial-pdf-action[data-kind="offer"]'),
+        ).toBeNull(),
+      );
+      expect(state.pdf[0].signal?.aborted).toBe(true);
+      await revalidate(state, original);
+      await showStage('offer');
+      await waitFor(() =>
+        expect(
+          control('offer').getByRole('button', {
+            name: 'Download non-official PDF',
+          }),
+        ).toBeEnabled(),
+      );
+      const before = state.actorReads;
+      await act(async () =>
+        state.pdf[0].resolve(
+          status === 200
+            ? await pdfReply(target('offer'))
+            : new Response(null, { status: 403 }),
+        ),
+      );
+      expect(click).not.toHaveBeenCalled();
+      expect(state.actorReads).toBe(before);
+    },
+  );
+
+  it('publishes only displayed absence through an actual reader loading/error, preserving exact failed target and retiring on explicit navigation', async () => {
+    const state = installTransport(),
+      gate = deferred();
+    const click = vi
+      .spyOn(HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(() => undefined);
     await open();
     fireEvent.click(
       control('offer').getByRole('button', {
@@ -576,576 +685,296 @@ it.each([200, 403])(
       }),
     );
     await waitFor(() => expect(state.pdf).toHaveLength(1));
-    const original = state.actor;
+    state.nextOfferRead = gate.promise;
+    state.head = 2;
     await revalidate(state, {
-      ...original,
-      activeCompany: withoutOfferRead(companyOf(original)),
+      ...state.actor,
+      activeCompany: withOnlyOfferRead(companyOf(state.actor)),
     });
     await waitFor(() =>
       expect(
-        document.querySelector('.commercial-pdf-action[data-kind="offer"]'),
-      ).toBeNull(),
-    );
-    expect(state.pdf[0].signal?.aborted).toBe(true);
-    await revalidate(state, original);
-    await waitFor(() =>
-      expect(
-        control('offer').getByRole('button', {
+        control('offer').queryByRole('button', {
           name: 'Download non-official PDF',
         }),
-      ).toBeEnabled(),
+      ).not.toBeInTheDocument(),
     );
-    const before = state.actorReads;
+    expect(
+      control('offer').getByText(/Exact PDF target: Offer .*v1/),
+    ).toBeInTheDocument();
+    expect(state.pdf[0].signal?.aborted).toBe(false);
     await act(async () =>
-      state.pdf[0].resolve(
-        status === 200
-          ? await pdfReply(target('offer'))
-          : new Response(null, { status: 403 }),
-      ),
+      state.pdf[0].resolve(new Response(null, { status: 503 })),
     );
-    expect(click).not.toHaveBeenCalled();
-    expect(state.actorReads).toBe(before);
-  },
-);
-
-it('publishes only displayed absence through an actual reader loading/error, preserving exact failed target and retiring on explicit navigation', async () => {
-  const state = installTransport(),
-    gate = deferred();
-  const click = vi
-    .spyOn(HTMLAnchorElement.prototype, 'click')
-    .mockImplementation(() => undefined);
-  await open();
-  fireEvent.click(
-    control('offer').getByRole('button', { name: 'Download non-official PDF' }),
-  );
-  await waitFor(() => expect(state.pdf).toHaveLength(1));
-  state.nextOfferRead = gate.promise;
-  state.head = 2;
-  await revalidate(state, {
-    ...state.actor,
-    activeCompany: withOnlyOfferRead(companyOf(state.actor)),
-  });
-  await waitFor(() =>
+    expect(
+      await control('offer').findByRole('button', {
+        name: 'Retry non-official PDF',
+      }),
+    ).toBeEnabled();
+    await act(async () => gate.resolve(new Response(null, { status: 500 })));
     expect(
       control('offer').queryByRole('button', {
         name: 'Download non-official PDF',
       }),
-    ).not.toBeInTheDocument(),
-  );
-  expect(
-    control('offer').getByText(/Exact PDF target: Offer .*v1/),
-  ).toBeInTheDocument();
-  expect(state.pdf[0].signal?.aborted).toBe(false);
-  await act(async () =>
-    state.pdf[0].resolve(new Response(null, { status: 503 })),
-  );
-  expect(
-    await control('offer').findByRole('button', {
-      name: 'Retry non-official PDF',
-    }),
-  ).toBeEnabled();
-  await act(async () => gate.resolve(new Response(null, { status: 500 })));
-  expect(
-    control('offer').queryByRole('button', {
-      name: 'Download non-official PDF',
-    }),
-  ).not.toBeInTheDocument();
-  state.nextOfferRead = null;
-  const offerRegion = screen.getByRole('region', {
-    name: 'Illustrative Offer',
-  });
-  fireEvent.click(
-    await within(offerRegion).findByRole('button', {
-      name: 'Retry',
-    }),
-  );
-  await waitFor(() =>
-    expect(
-      control('offer').getByText(/Selected exact HTML: Offer .*v2/),
-    ).toBeInTheDocument(),
-  );
-  expect(
-    control('offer').getByText(/Exact PDF target: Offer .*v1/),
-  ).toBeInTheDocument();
-  const heldControl = document.querySelector(
-    '.commercial-pdf-held[data-kind="offer"]',
-  );
-  if (!(heldControl instanceof HTMLElement))
-    throw new Error('Missing held PDF retry.');
-  fireEvent.click(
-    within(heldControl).getByRole('button', { name: 'Retry non-official PDF' }),
-  );
-  await waitFor(() => expect(state.pdf).toHaveLength(2));
-  expect(state.pdf[1].url).toBe(state.pdf[0].url);
-  fireEvent.click(
-    await within(
-      document.querySelector('.offer-version-history') ?? document.body,
-    ).findByRole('button', { name: 'Open version 1' }),
-  );
-  await act(async () => state.pdf[1].resolve(await pdfReply(target('offer'))));
-  expect(click).not.toHaveBeenCalled();
-});
-it('preserves an actual uncertain quality command body/key while PDF completes, then retries only that command explicitly', async () => {
-  const state = installTransport();
-  const click = vi
-    .spyOn(HTMLAnchorElement.prototype, 'click')
-    .mockImplementation(() => undefined);
-  await open();
-  fireEvent.click(screen.getByRole('button', { name: 'Run Quality Checks' }));
-  await waitFor(() => expect(state.quality).toHaveLength(1));
-  fireEvent.click(
-    control('offer').getByRole('button', { name: 'Download non-official PDF' }),
-  );
-  await waitFor(() => expect(state.pdf).toHaveLength(1));
-  await act(async () =>
-    state.quality[0].resolve(new Response(null, { status: 503 })),
-  );
-  const retry = await screen.findByRole('button', {
-    name: 'Retry the same Quality Checks',
-  });
-  await act(async () => state.pdf[0].resolve(await pdfReply(target('offer'))));
-  await waitFor(() => expect(click).toHaveBeenCalledTimes(1));
-  expect(retry).toBeEnabled();
-  fireEvent.click(retry);
-  await waitFor(() => expect(state.quality).toHaveLength(2));
-  expect(state.quality[1].body).toBe(state.quality[0].body);
-  expect(state.quality[1].key).toBe(state.quality[0].key);
-  expect(state.pdf).toHaveLength(1);
-});
-it('allows the existing shell Access revalidation to complete after the PDF view unmounts', async () => {
-  const state = installTransport(),
-    gate = deferred();
-  await open();
-  fireEvent.click(
-    control('offer').getByRole('button', { name: 'Download non-official PDF' }),
-  );
-  await waitFor(() => expect(state.pdf).toHaveLength(1));
-  const before = state.actorReads;
-  state.nextActorRead = gate.promise;
-  await act(async () =>
-    state.pdf[0].resolve(new Response(null, { status: 403 })),
-  );
-  await waitFor(() => expect(state.actorReads).toBe(before + 1));
-  expect(state.actorSignals.at(-1)).toBeUndefined();
-  fireEvent.click(screen.getByRole('button', { name: 'Back to Requests' }));
-  await act(async () =>
-    gate.resolve(
-      Response.json({ ...state.actor, displayName: 'Revalidated PDF reader' }),
-    ),
-  );
-  expect(
-    (await screen.findAllByText('Revalidated PDF reader', { exact: true }))
-      .length,
-  ).toBeGreaterThan(0);
-});
-
-it('retires a held PDF before the actual Activity exact-Version continuation opens that Version', async () => {
-  const state = installTransport();
-  const click = vi
-    .spyOn(HTMLAnchorElement.prototype, 'click')
-    .mockImplementation(() => undefined);
-  await open();
-  fireEvent.click(
-    control('offer').getByRole('button', { name: 'Download non-official PDF' }),
-  );
-  await waitFor(() => expect(state.pdf).toHaveLength(1));
-  const activityLink = document.querySelector(
-    'nav[aria-label="Primary navigation"] a[href="#activity"]',
-  );
-  if (!(activityLink instanceof HTMLAnchorElement))
-    throw new Error('Missing actual Activity navigation.');
-  fireEvent.click(activityLink);
-  fireEvent.click(
-    await screen.findByRole('button', {
-      name: 'Open Offer Version',
-    }),
-  );
-  await waitFor(() => expect(state.pdf[0].signal?.aborted).toBe(true));
-  await act(async () => state.pdf[0].resolve(await pdfReply(target('offer'))));
-  expect(click).not.toHaveBeenCalled();
-  expect(
-    await control('offer').findByRole('button', {
-      name: 'Download non-official PDF',
-    }),
-  ).toBeEnabled();
-});
-
-it('offers the inline PDF beside exact HTML and keeps its independent fallback available under the unchanged disabled Offer fieldset', async () => {
-  const state = installTransport();
-  await open();
-  const details = document.querySelector('.model-offer-details');
-  if (!(details instanceof HTMLElement))
-    throw new Error('Missing selected model Offer details.');
-  const html = within(details).getByRole('button', {
-    name: 'Download exact Romanian HTML',
-  });
-  expect(
-    within(details).getByRole('button', { name: 'Download non-official PDF' }),
-  ).toBeEnabled();
-  fireEvent.click(
-    screen.getByRole('button', {
-      name: 'Prepare full Offer from approved model',
-    }),
-  );
-  await waitFor(() => expect(html).toBeDisabled());
-  const amount = await screen.findByLabelText(
-    'Declared tax amount (same currency)',
-  );
-  fireEvent.change(screen.getByLabelText('Approved estimate version'), {
-    target: {
-      value: modelOfferFixture().version.priceSource.estimateVersionId,
-    },
-  });
-  for (const [label, value] of [
-    ['Declared tax amount (same currency)', '25.00'],
-    ['Declared tax label', 'Literal tax'],
-    [
-      'Internal declaration basis',
-      'Uncertain model declaration remains literal',
-    ],
-  ])
-    fireEvent.change(screen.getByLabelText(label), { target: { value } });
-  expect(amount).toHaveValue('25.00');
-  fireEvent.click(
-    screen.getByLabelText('Select this model version deliberately'),
-  );
-  fireEvent.click(
-    screen.getByLabelText(
-      'I confirm the approved amount is the net amount for this Offer version.',
-    ),
-  );
-  fireEvent.click(
-    screen.getByRole('button', { name: 'Create non-official Offer' }),
-  );
-  await waitFor(() => expect(state.preparations).toHaveLength(1));
-
-  expect(
-    within(details).getByRole('button', { name: 'Download non-official PDF' }),
-  ).toBeDisabled();
-  const fallback = document.querySelector(
-    '.commercial-pdf-action[data-kind="offer"][data-placement="fallback"]',
-  );
-  if (!(fallback instanceof HTMLElement))
-    throw new Error('Missing independent PDF fallback.');
-  fireEvent.click(
-    within(fallback).getByRole('button', { name: 'Download non-official PDF' }),
-  );
-  await waitFor(() => expect(state.pdf).toHaveLength(1));
-  await act(async () =>
-    state.preparations[0].resolve(new Response(null, { status: 503 })),
-  );
-  const retry = await screen.findByRole('button', {
-    name: 'Retry identical preparation',
-  });
-  const saved = vi
-    .spyOn(HTMLAnchorElement.prototype, 'click')
-    .mockImplementation(() => undefined);
-  await act(async () => state.pdf[0].resolve(await pdfReply(target('offer'))));
-  await waitFor(() => expect(saved).toHaveBeenCalledTimes(1));
-  expect(html).toBeDisabled();
-  expect(screen.getByLabelText('Internal declaration basis')).toHaveValue(
-    'Uncertain model declaration remains literal',
-  );
-  fireEvent.click(retry);
-  await waitFor(() => expect(state.preparations).toHaveLength(2));
-  expect(state.preparations[1].body).toBe(state.preparations[0].body);
-  expect(state.preparations[1].key).toBe(state.preparations[0].key);
-});
-
-it.each([200, 403])(
-  'permanently retires a held EXECUTED Contract PDF after consumed Client loss, absent reader, regrant and late %s',
-  async (status) => {
-    const state = installTransport(),
-      gate = deferred();
-    state.signed = true;
-    const click = vi
-      .spyOn(HTMLAnchorElement.prototype, 'click')
-      .mockImplementation(() => undefined);
-    await open();
+    ).not.toBeInTheDocument();
+    state.nextOfferRead = null;
+    const offerRegion = screen.getByRole('region', {
+      name: 'Illustrative Offer',
+    });
     fireEvent.click(
-      control('contract').getByRole('button', {
-        name: 'Download non-official PDF',
+      await within(offerRegion).findByRole('button', {
+        name: 'Retry',
       }),
     );
-    await waitFor(() => expect(state.pdf).toHaveLength(1));
-    state.nextContractRead = gate.promise;
-    const granted = state.actor;
-    await revalidate(state, {
-      ...granted,
-      workspacePermissions: granted.workspacePermissions.filter(
-        (p) => p !== 'client.manage',
-      ),
-      activeCompany: withoutClientRead(companyOf(granted)),
-    });
-    await waitFor(() => expect(state.pdf[0].signal?.aborted).toBe(true));
-    expect(
-      document.querySelector('.commercial-pdf-held[data-kind="contract"]'),
-    ).toBeNull();
-    await act(async () => gate.resolve(new Response(null, { status: 403 })));
-    // An independent Offer Version read uses the owning shell's real Access revalidation.
-    state.actor = granted;
-    state.denyNextOfferVersion = true;
-    const before = state.actorReads;
-    fireEvent.click(
-      await screen.findByRole('button', { name: 'Open version 2' }),
-    );
-    await waitFor(() => expect(state.actorReads).toBeGreaterThan(before));
     await waitFor(() =>
       expect(
-        control('contract').getByRole('button', {
-          name: 'Download non-official PDF',
-        }),
-      ).toBeEnabled(),
+        control('offer').getByText(/Selected exact HTML: Offer .*v2/),
+      ).toBeInTheDocument(),
     );
-    const revalidated = state.actorReads;
+    expect(
+      control('offer').getByText(/Exact PDF target: Offer .*v1/),
+    ).toBeInTheDocument();
+    const heldControl = document.querySelector(
+      '.commercial-pdf-held[data-kind="offer"]',
+    );
+    if (!(heldControl instanceof HTMLElement))
+      throw new Error('Missing held PDF retry.');
+    fireEvent.click(
+      within(heldControl).getByRole('button', {
+        name: 'Retry non-official PDF',
+      }),
+    );
+    await waitFor(() => expect(state.pdf).toHaveLength(2));
+    expect(state.pdf[1].url).toBe(state.pdf[0].url);
+    fireEvent.click(
+      await within(
+        document.querySelector('.offer-version-history') ?? document.body,
+      ).findByRole('button', { name: 'Open version 1' }),
+    );
     await act(async () =>
-      state.pdf[0].resolve(
-        status === 200
-          ? await pdfReply(target('contract'))
-          : new Response(null, { status: 403 }),
-      ),
+      state.pdf[1].resolve(await pdfReply(target('offer'))),
     );
     expect(click).not.toHaveBeenCalled();
-    expect(state.actorReads).toBe(revalidated);
-    expect(state.pdf[0].signal?.aborted).toBe(true);
-  },
-);
-it.each(['offer', 'contract'] satisfies ('offer' | 'contract')[])(
-  'keeps the unsigned %s PDF independent from unrelated Client authority loss',
-  async (kind) => {
-    const state = installTransport(),
-      click = vi
-        .spyOn(HTMLAnchorElement.prototype, 'click')
-        .mockImplementation(() => undefined);
-    await open();
-    fireEvent.click(
-      control(kind).getByRole('button', { name: 'Download non-official PDF' }),
-    );
-    await waitFor(() => expect(state.pdf).toHaveLength(1));
-    await revalidate(state, {
-      ...state.actor,
-      workspacePermissions: state.actor.workspacePermissions.filter(
-        (p) => p !== 'client.manage',
-      ),
-      activeCompany: withoutClientRead(companyOf(state.actor)),
-    });
-    expect(state.pdf[0].signal?.aborted).toBe(false);
-    await act(async () => state.pdf[0].resolve(await pdfReply(target(kind))));
-    await waitFor(() => expect(click).toHaveBeenCalledTimes(1));
-  },
-);
-it.each(['read', 'manage'])(
-  'keeps an EXECUTED Contract PDF while Client %s remains independently sufficient',
-  async (remaining) => {
-    const state = installTransport(),
-      click = vi
-        .spyOn(HTMLAnchorElement.prototype, 'click')
-        .mockImplementation(() => undefined);
-    state.signed = true;
-    state.actor = {
-      ...state.actor,
-      workspacePermissions: [
-        ...state.actor.workspacePermissions,
-        'client.manage',
-      ],
-    };
-    await open();
-    fireEvent.click(
-      control('contract').getByRole('button', {
-        name: 'Download non-official PDF',
-      }),
-    );
-    await waitFor(() => expect(state.pdf).toHaveLength(1));
-    await revalidate(state, {
-      ...state.actor,
-      workspacePermissions:
-        remaining === 'read'
-          ? state.actor.workspacePermissions.filter(
-              (p) => p !== 'client.manage',
-            )
-          : state.actor.workspacePermissions,
-      activeCompany:
-        remaining === 'manage'
-          ? withoutClientRead(companyOf(state.actor))
-          : {
-              ...companyOf(state.actor),
-              grants: withCompanyGrants(companyOf(state.actor)?.grants, {
-                bundle: 'company_director_client_access',
-                version: 'v1',
-                assignmentId:
-                  grantOf(
-                    { grants: companyOf(state.actor)?.grants },
-                    'company_director_client_access',
-                  )?.assignmentId ?? 'fixture-client-access',
-              }),
-            },
-    });
-    expect(state.pdf[0].signal?.aborted).toBe(false);
-    await act(async () =>
-      state.pdf[0].resolve(await pdfReply(target('contract'))),
-    );
-    await waitFor(() => expect(click).toHaveBeenCalledTimes(1));
-  },
-);
-it('keeps a generated EXECUTED Contract PDF independent of optional signing-Document access', async () => {
-  const state = installTransport(),
-    click = vi
-      .spyOn(HTMLAnchorElement.prototype, 'click')
-      .mockImplementation(() => undefined);
-  state.signed = true;
-  state.actor = {
-    ...state.actor,
-    activeCompany: {
-      ...companyOf(state.actor),
-
-      grants: withCompanyGrants(companyOf(state.actor)?.grants, {
-        bundle: 'company_document_registrar',
-        version: 'v1',
-        assignmentId:
-          grantOf(
-            { grants: companyOf(state.actor)?.grants },
-            'company_document_registrar',
-          )?.assignmentId ?? 'fixture-document-access',
-      }),
-    },
-  };
-  await open();
-  fireEvent.click(
-    control('contract').getByRole('button', {
-      name: 'Download non-official PDF',
-    }),
-  );
-  await waitFor(() => expect(state.pdf).toHaveLength(1));
-  state.documentDenied = true;
-  await revalidate(state, {
-    ...state.actor,
-    activeCompany: {
-      ...companyOf(state.actor),
-      grants: withoutCompanyGrants(
-        companyOf(state.actor)?.grants,
-        'company_document_registrar',
-      ),
-    },
   });
-  expect(state.pdf[0].signal?.aborted).toBe(false);
-  await act(async () =>
-    state.pdf[0].resolve(await pdfReply(target('contract'))),
-  );
-  await waitFor(() => expect(click).toHaveBeenCalledTimes(1));
-});
-it('does not offer a malformed coherent PDF reply from the actual App command', async () => {
-  const state = installTransport(),
-    click = vi
-      .spyOn(HTMLAnchorElement.prototype, 'click')
-      .mockImplementation(() => undefined);
-  await open();
-  fireEvent.click(
-    control('offer').getByRole('button', { name: 'Download non-official PDF' }),
-  );
-  await waitFor(() => expect(state.pdf).toHaveLength(1));
-  await act(async () =>
-    state.pdf[0].resolve(await pdfReply(target('offer'), malformedPdfBytes())),
-  );
-  await waitFor(() =>
-    expect(
-      control('offer').getByRole('button', { name: 'Retry non-official PDF' }),
-    ).toBeEnabled(),
-  );
-  expect(click).not.toHaveBeenCalled();
-  expect(URL.createObjectURL).not.toHaveBeenCalled();
-});
-
-it('clears an EXECUTED Contract failed exact retry after consumed Client loss while its reader disappears', async () => {
-  const state = installTransport(),
-    gate = deferred();
-  state.signed = true;
-  await open();
-  fireEvent.click(
-    control('contract').getByRole('button', {
-      name: 'Download non-official PDF',
-    }),
-  );
-  await waitFor(() => expect(state.pdf).toHaveLength(1));
-  await act(async () =>
-    state.pdf[0].resolve(new Response(null, { status: 503 })),
-  );
-  expect(
-    await control('contract').findByRole('button', {
-      name: 'Retry non-official PDF',
-    }),
-  ).toBeEnabled();
-  state.nextContractRead = gate.promise;
-  await revalidate(state, {
-    ...state.actor,
-    workspacePermissions: state.actor.workspacePermissions.filter(
-      (permission) => permission !== 'client.manage',
-    ),
-    activeCompany: withoutClientRead(companyOf(state.actor)),
-  });
-  await waitFor(() =>
-    expect(
-      document.querySelector('.commercial-pdf-held[data-kind="contract"]'),
-    ).toBeNull(),
-  );
-  await act(async () => gate.resolve(new Response(null, { status: 403 })));
-  expect(state.pdf).toHaveLength(1);
-});
-
-it.each([false, true])(
-  'refuses a ready EXECUTED selection while the local Actor lacks Client access, preserving held unsigned=%s',
-  async (heldUnsigned) => {
-    const state = installTransport(),
-      actorReply = deferred();
-    state.signed = !heldUnsigned;
+  it('preserves an actual uncertain quality command body/key while PDF completes, then retries only that command explicitly', async () => {
+    const state = installTransport();
     const click = vi
       .spyOn(HTMLAnchorElement.prototype, 'click')
       .mockImplementation(() => undefined);
     await open();
-    if (heldUnsigned) {
+    fireEvent.click(screen.getByRole('button', { name: 'Run Quality Checks' }));
+    await waitFor(() => expect(state.quality).toHaveLength(1));
+    fireEvent.click(
+      control('offer').getByRole('button', {
+        name: 'Download non-official PDF',
+      }),
+    );
+    await waitFor(() => expect(state.pdf).toHaveLength(1));
+    await act(async () =>
+      state.quality[0].resolve(new Response(null, { status: 503 })),
+    );
+    const retry = await screen.findByRole('button', {
+      name: 'Retry the same Quality Checks',
+    });
+    await act(async () =>
+      state.pdf[0].resolve(await pdfReply(target('offer'))),
+    );
+    await waitFor(() => expect(click).toHaveBeenCalledTimes(1));
+    expect(retry).toBeEnabled();
+    fireEvent.click(retry);
+    await waitFor(() => expect(state.quality).toHaveLength(2));
+    expect(state.quality[1].body).toBe(state.quality[0].body);
+    expect(state.quality[1].key).toBe(state.quality[0].key);
+    expect(state.pdf).toHaveLength(1);
+  });
+  it('allows the existing shell Access revalidation to complete after the PDF view unmounts', async () => {
+    const state = installTransport(),
+      gate = deferred();
+    await open();
+    fireEvent.click(
+      control('offer').getByRole('button', {
+        name: 'Download non-official PDF',
+      }),
+    );
+    await waitFor(() => expect(state.pdf).toHaveLength(1));
+    const before = state.actorReads;
+    state.nextActorRead = gate.promise;
+    await act(async () =>
+      state.pdf[0].resolve(new Response(null, { status: 403 })),
+    );
+    await waitFor(() => expect(state.actorReads).toBe(before + 1));
+    expect(state.actorSignals.at(-1)).toBeUndefined();
+    leaveRequestInInterface(appInterface);
+    await act(async () =>
+      gate.resolve(
+        Response.json({
+          ...state.actor,
+          displayName: 'Revalidated PDF reader',
+        }),
+      ),
+    );
+    expect(actorNameShown(appInterface, 'Revalidated PDF reader')).toBe(true);
+  });
+
+  it('retires a held PDF before the actual Activity exact-Version continuation opens that Version', async () => {
+    const state = installTransport();
+    const click = vi
+      .spyOn(HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(() => undefined);
+    await open();
+    fireEvent.click(
+      control('offer').getByRole('button', {
+        name: 'Download non-official PDF',
+      }),
+    );
+    await waitFor(() => expect(state.pdf).toHaveLength(1));
+    goToSection(appInterface, 'Activity Log');
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: 'Open Offer Version',
+      }),
+    );
+    await waitFor(() => expect(state.pdf[0].signal?.aborted).toBe(true));
+    await act(async () =>
+      state.pdf[0].resolve(await pdfReply(target('offer'))),
+    );
+    expect(click).not.toHaveBeenCalled();
+    expect(
+      await control('offer').findByRole('button', {
+        name: 'Download non-official PDF',
+      }),
+    ).toBeEnabled();
+  });
+
+  it('offers the inline PDF beside exact HTML and keeps its independent fallback available under the unchanged disabled Offer fieldset', async () => {
+    const state = installTransport();
+    await open();
+    const details = document.querySelector('.model-offer-details');
+    if (!(details instanceof HTMLElement))
+      throw new Error('Missing selected model Offer details.');
+    const html = within(details).getByRole('button', {
+      name: 'Download exact Romanian HTML',
+    });
+    expect(
+      within(details).getByRole('button', {
+        name: 'Download non-official PDF',
+      }),
+    ).toBeEnabled();
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'Prepare full Offer from approved model',
+      }),
+    );
+    await waitFor(() => expect(html).toBeDisabled());
+    const amount = await screen.findByLabelText(
+      'Declared tax amount (same currency)',
+    );
+    fireEvent.change(screen.getByLabelText('Approved estimate version'), {
+      target: {
+        value: modelOfferFixture().version.priceSource.estimateVersionId,
+      },
+    });
+    for (const [label, value] of [
+      ['Declared tax amount (same currency)', '25.00'],
+      ['Declared tax label', 'Literal tax'],
+      [
+        'Internal declaration basis',
+        'Uncertain model declaration remains literal',
+      ],
+    ])
+      fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    expect(amount).toHaveValue('25.00');
+    fireEvent.click(
+      screen.getByLabelText('Select this model version deliberately'),
+    );
+    fireEvent.click(
+      screen.getByLabelText(
+        'I confirm the approved amount is the net amount for this Offer version.',
+      ),
+    );
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Create non-official Offer' }),
+    );
+    await waitFor(() => expect(state.preparations).toHaveLength(1));
+
+    expect(
+      within(details).getByRole('button', {
+        name: 'Download non-official PDF',
+      }),
+    ).toBeDisabled();
+    const fallback = document.querySelector(
+      '.commercial-pdf-action[data-kind="offer"][data-placement="fallback"]',
+    );
+    if (!(fallback instanceof HTMLElement))
+      throw new Error('Missing independent PDF fallback.');
+    fireEvent.click(
+      within(fallback).getByRole('button', {
+        name: 'Download non-official PDF',
+      }),
+    );
+    await waitFor(() => expect(state.pdf).toHaveLength(1));
+    await act(async () =>
+      state.preparations[0].resolve(new Response(null, { status: 503 })),
+    );
+    const retry = await screen.findByRole('button', {
+      name: 'Retry identical preparation',
+    });
+    const saved = vi
+      .spyOn(HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(() => undefined);
+    await act(async () =>
+      state.pdf[0].resolve(await pdfReply(target('offer'))),
+    );
+    await waitFor(() => expect(saved).toHaveBeenCalledTimes(1));
+    expect(html).toBeDisabled();
+    expect(screen.getByLabelText('Internal declaration basis')).toHaveValue(
+      'Uncertain model declaration remains literal',
+    );
+    fireEvent.click(retry);
+    await waitFor(() => expect(state.preparations).toHaveLength(2));
+    expect(state.preparations[1].body).toBe(state.preparations[0].body);
+    expect(state.preparations[1].key).toBe(state.preparations[0].key);
+  });
+
+  it.each([200, 403])(
+    'permanently retires a held EXECUTED Contract PDF after consumed Client loss, absent reader, regrant and late %s',
+    async (status) => {
+      const state = installTransport(),
+        gate = deferred();
+      state.signed = true;
+      const click = vi
+        .spyOn(HTMLAnchorElement.prototype, 'click')
+        .mockImplementation(() => undefined);
+      await open('contract');
       fireEvent.click(
         control('contract').getByRole('button', {
           name: 'Download non-official PDF',
         }),
       );
       await waitFor(() => expect(state.pdf).toHaveLength(1));
-    }
-    const granted = state.actor;
-    const denied: ActorContext = {
-      ...granted,
-      workspacePermissions: granted.workspacePermissions.filter(
-        (permission) => permission !== 'client.manage',
-      ),
-      activeCompany: withoutClientRead(companyOf(granted)),
-    };
-    state.nextActorRead = actorReply.promise;
-    await revalidate(state, denied);
-    // The Actor response was captured before server-side regrant; the new exact reader
-    // legitimately returns ready200 while that older local Actor still lacks Client.
-    state.actor = granted;
-    state.signed = true;
-    state.nextActorRead = null;
-    await act(async () => actorReply.resolve(Response.json(denied)));
-    await waitFor(() =>
-      expect(document.querySelector('.model-contract-panel')).not.toBeNull(),
-    );
-    expect(
-      document.querySelector('.commercial-pdf-action[data-kind="contract"]'),
-    ).toBeNull();
-    if (heldUnsigned) {
-      const held = document.querySelector(
-        '.commercial-pdf-held[data-kind="contract"]',
+      state.nextContractRead = gate.promise;
+      const granted = state.actor;
+      await revalidate(state, {
+        ...granted,
+        workspacePermissions: granted.workspacePermissions.filter(
+          (p) => p !== 'client.manage',
+        ),
+        activeCompany: withoutClientRead(companyOf(granted)),
+      });
+      await waitFor(() => expect(state.pdf[0].signal?.aborted).toBe(true));
+      expect(
+        document.querySelector('.commercial-pdf-held[data-kind="contract"]'),
+      ).toBeNull();
+      await act(async () => gate.resolve(new Response(null, { status: 403 })));
+      // An independent Offer Version read uses the owning shell's real Access revalidation.
+      state.actor = granted;
+      state.denyNextOfferVersion = true;
+      const before = state.actorReads;
+      await showStage('offer');
+      fireEvent.click(
+        await screen.findByRole('button', { name: 'Open version 2' }),
       );
-      if (!(held instanceof HTMLElement))
-        throw new Error('Missing independent held unsigned PDF.');
-      expect(within(held).getByRole('status')).toHaveTextContent(/Preparing/);
-      expect(state.pdf[0].signal?.aborted).toBe(false);
-      await act(async () =>
-        state.pdf[0].resolve(await pdfReply(target('contract'))),
-      );
-      await waitFor(() => expect(click).toHaveBeenCalledTimes(1));
-    } else {
-      expect(state.pdf).toHaveLength(0);
-      await revalidate(state, granted);
+      await waitFor(() => expect(state.actorReads).toBeGreaterThan(before));
+      await showStage('contract');
       await waitFor(() =>
         expect(
           control('contract').getByRole('button', {
@@ -1153,6 +982,271 @@ it.each([false, true])(
           }),
         ).toBeEnabled(),
       );
-    }
-  },
-);
+      const revalidated = state.actorReads;
+      await act(async () =>
+        state.pdf[0].resolve(
+          status === 200
+            ? await pdfReply(target('contract'))
+            : new Response(null, { status: 403 }),
+        ),
+      );
+      expect(click).not.toHaveBeenCalled();
+      expect(state.actorReads).toBe(revalidated);
+      expect(state.pdf[0].signal?.aborted).toBe(true);
+    },
+  );
+  it.each(['offer', 'contract'] satisfies ('offer' | 'contract')[])(
+    'keeps the unsigned %s PDF independent from unrelated Client authority loss',
+    async (kind) => {
+      const state = installTransport(),
+        click = vi
+          .spyOn(HTMLAnchorElement.prototype, 'click')
+          .mockImplementation(() => undefined);
+      await open(kind);
+      fireEvent.click(
+        control(kind).getByRole('button', {
+          name: 'Download non-official PDF',
+        }),
+      );
+      await waitFor(() => expect(state.pdf).toHaveLength(1));
+      await revalidate(state, {
+        ...state.actor,
+        workspacePermissions: state.actor.workspacePermissions.filter(
+          (p) => p !== 'client.manage',
+        ),
+        activeCompany: withoutClientRead(companyOf(state.actor)),
+      });
+      expect(state.pdf[0].signal?.aborted).toBe(false);
+      await act(async () => state.pdf[0].resolve(await pdfReply(target(kind))));
+      await waitFor(() => expect(click).toHaveBeenCalledTimes(1));
+    },
+  );
+  it.each(['read', 'manage'])(
+    'keeps an EXECUTED Contract PDF while Client %s remains independently sufficient',
+    async (remaining) => {
+      const state = installTransport(),
+        click = vi
+          .spyOn(HTMLAnchorElement.prototype, 'click')
+          .mockImplementation(() => undefined);
+      state.signed = true;
+      state.actor = {
+        ...state.actor,
+        workspacePermissions: [
+          ...state.actor.workspacePermissions,
+          'client.manage',
+        ],
+      };
+      await open('contract');
+      fireEvent.click(
+        control('contract').getByRole('button', {
+          name: 'Download non-official PDF',
+        }),
+      );
+      await waitFor(() => expect(state.pdf).toHaveLength(1));
+      await revalidate(state, {
+        ...state.actor,
+        workspacePermissions:
+          remaining === 'read'
+            ? state.actor.workspacePermissions.filter(
+                (p) => p !== 'client.manage',
+              )
+            : state.actor.workspacePermissions,
+        activeCompany:
+          remaining === 'manage'
+            ? withoutClientRead(companyOf(state.actor))
+            : {
+                ...companyOf(state.actor),
+                grants: withCompanyGrants(companyOf(state.actor)?.grants, {
+                  bundle: 'company_director_client_access',
+                  version: 'v1',
+                  assignmentId:
+                    grantOf(
+                      { grants: companyOf(state.actor)?.grants },
+                      'company_director_client_access',
+                    )?.assignmentId ?? 'fixture-client-access',
+                }),
+              },
+      });
+      expect(state.pdf[0].signal?.aborted).toBe(false);
+      await act(async () =>
+        state.pdf[0].resolve(await pdfReply(target('contract'))),
+      );
+      await waitFor(() => expect(click).toHaveBeenCalledTimes(1));
+    },
+  );
+  it('keeps a generated EXECUTED Contract PDF independent of optional signing-Document access', async () => {
+    const state = installTransport(),
+      click = vi
+        .spyOn(HTMLAnchorElement.prototype, 'click')
+        .mockImplementation(() => undefined);
+    state.signed = true;
+    state.actor = {
+      ...state.actor,
+      activeCompany: {
+        ...companyOf(state.actor),
+
+        grants: withCompanyGrants(companyOf(state.actor)?.grants, {
+          bundle: 'company_document_registrar',
+          version: 'v1',
+          assignmentId:
+            grantOf(
+              { grants: companyOf(state.actor)?.grants },
+              'company_document_registrar',
+            )?.assignmentId ?? 'fixture-document-access',
+        }),
+      },
+    };
+    await open('contract');
+    fireEvent.click(
+      control('contract').getByRole('button', {
+        name: 'Download non-official PDF',
+      }),
+    );
+    await waitFor(() => expect(state.pdf).toHaveLength(1));
+    state.documentDenied = true;
+    await revalidate(state, {
+      ...state.actor,
+      activeCompany: {
+        ...companyOf(state.actor),
+        grants: withoutCompanyGrants(
+          companyOf(state.actor)?.grants,
+          'company_document_registrar',
+        ),
+      },
+    });
+    expect(state.pdf[0].signal?.aborted).toBe(false);
+    await act(async () =>
+      state.pdf[0].resolve(await pdfReply(target('contract'))),
+    );
+    await waitFor(() => expect(click).toHaveBeenCalledTimes(1));
+  });
+  it('does not offer a malformed coherent PDF reply from the actual App command', async () => {
+    const state = installTransport(),
+      click = vi
+        .spyOn(HTMLAnchorElement.prototype, 'click')
+        .mockImplementation(() => undefined);
+    await open();
+    fireEvent.click(
+      control('offer').getByRole('button', {
+        name: 'Download non-official PDF',
+      }),
+    );
+    await waitFor(() => expect(state.pdf).toHaveLength(1));
+    await act(async () =>
+      state.pdf[0].resolve(
+        await pdfReply(target('offer'), malformedPdfBytes()),
+      ),
+    );
+    await waitFor(() =>
+      expect(
+        control('offer').getByRole('button', {
+          name: 'Retry non-official PDF',
+        }),
+      ).toBeEnabled(),
+    );
+    expect(click).not.toHaveBeenCalled();
+    expect(URL.createObjectURL).not.toHaveBeenCalled();
+  });
+
+  it('clears an EXECUTED Contract failed exact retry after consumed Client loss while its reader disappears', async () => {
+    const state = installTransport(),
+      gate = deferred();
+    state.signed = true;
+    await open('contract');
+    fireEvent.click(
+      control('contract').getByRole('button', {
+        name: 'Download non-official PDF',
+      }),
+    );
+    await waitFor(() => expect(state.pdf).toHaveLength(1));
+    await act(async () =>
+      state.pdf[0].resolve(new Response(null, { status: 503 })),
+    );
+    expect(
+      await control('contract').findByRole('button', {
+        name: 'Retry non-official PDF',
+      }),
+    ).toBeEnabled();
+    state.nextContractRead = gate.promise;
+    await revalidate(state, {
+      ...state.actor,
+      workspacePermissions: state.actor.workspacePermissions.filter(
+        (permission) => permission !== 'client.manage',
+      ),
+      activeCompany: withoutClientRead(companyOf(state.actor)),
+    });
+    await waitFor(() =>
+      expect(
+        document.querySelector('.commercial-pdf-held[data-kind="contract"]'),
+      ).toBeNull(),
+    );
+    await act(async () => gate.resolve(new Response(null, { status: 403 })));
+    expect(state.pdf).toHaveLength(1);
+  });
+
+  it.each([false, true])(
+    'refuses a ready EXECUTED selection while the local Actor lacks Client access, preserving held unsigned=%s',
+    async (heldUnsigned) => {
+      const state = installTransport(),
+        actorReply = deferred();
+      state.signed = !heldUnsigned;
+      const click = vi
+        .spyOn(HTMLAnchorElement.prototype, 'click')
+        .mockImplementation(() => undefined);
+      await open('contract');
+      if (heldUnsigned) {
+        fireEvent.click(
+          control('contract').getByRole('button', {
+            name: 'Download non-official PDF',
+          }),
+        );
+        await waitFor(() => expect(state.pdf).toHaveLength(1));
+      }
+      const granted = state.actor;
+      const denied: ActorContext = {
+        ...granted,
+        workspacePermissions: granted.workspacePermissions.filter(
+          (permission) => permission !== 'client.manage',
+        ),
+        activeCompany: withoutClientRead(companyOf(granted)),
+      };
+      state.nextActorRead = actorReply.promise;
+      await revalidate(state, denied);
+      // The Actor response was captured before server-side regrant; the new exact reader
+      // legitimately returns ready200 while that older local Actor still lacks Client.
+      state.actor = granted;
+      state.signed = true;
+      state.nextActorRead = null;
+      await act(async () => actorReply.resolve(Response.json(denied)));
+      await waitFor(() =>
+        expect(document.querySelector('.model-contract-panel')).not.toBeNull(),
+      );
+      expect(
+        document.querySelector('.commercial-pdf-action[data-kind="contract"]'),
+      ).toBeNull();
+      if (heldUnsigned) {
+        const held = document.querySelector(
+          '.commercial-pdf-held[data-kind="contract"]',
+        );
+        if (!(held instanceof HTMLElement))
+          throw new Error('Missing independent held unsigned PDF.');
+        expect(within(held).getByRole('status')).toHaveTextContent(/Preparing/);
+        expect(state.pdf[0].signal?.aborted).toBe(false);
+        await act(async () =>
+          state.pdf[0].resolve(await pdfReply(target('contract'))),
+        );
+        await waitFor(() => expect(click).toHaveBeenCalledTimes(1));
+      } else {
+        expect(state.pdf).toHaveLength(0);
+        await revalidate(state, granted);
+        await waitFor(() =>
+          expect(
+            control('contract').getByRole('button', {
+              name: 'Download non-official PDF',
+            }),
+          ).toBeEnabled(),
+        );
+      }
+    },
+  );
+});

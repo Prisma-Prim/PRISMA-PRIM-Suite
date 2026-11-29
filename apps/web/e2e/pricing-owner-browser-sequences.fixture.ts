@@ -1,3 +1,4 @@
+import { type CommercialInterface } from './commercial-browser.fixture';
 import { replaceScopeBeforeFinancialReply } from './financial-held-read.fixture';
 import { publishNativeGrantLoss } from './native-grant-loss.fixture';
 import * as fc from 'fast-check';
@@ -27,10 +28,9 @@ const amounts = {
   '1': { subtotal: '100.01', taxTotal: '20.00', total: '120.01' },
   '3': { subtotal: '300.03', taxTotal: '60.01', total: '360.04' },
 };
-export const pricingOwnerSequenceAdapter: BrowserSequenceAdapter<
-  'empty',
-  Values
-> = {
+export const pricingOwnerSequenceAdapter = (
+  interfaceMode: CommercialInterface,
+): BrowserSequenceAdapter<'empty', Values> => ({
   caseId: 'pricing-snapshot-owner',
   initial: fc.constant('empty'),
   values: fc.record({
@@ -47,6 +47,8 @@ export const pricingOwnerSequenceAdapter: BrowserSequenceAdapter<
       info,
       source.companies,
       source.subject,
+      interfaceMode,
+      'costing',
     );
     const panel = page.locator('.pricing-snapshot-panel:visible');
     const copy = (key: (typeof pricingSnapshotMessages.keys)[number]) =>
@@ -218,7 +220,15 @@ export const pricingOwnerSequenceAdapter: BrowserSequenceAdapter<
     async function stale() {
       await draft('3');
       await browser.navigate('#pricing');
-      const configuration = page.locator('.pricing-configuration:visible');
+      const configuration = page.locator(
+        interfaceMode === 'clarity'
+          ? '#pricing'
+          : '.pricing-configuration:visible',
+      );
+      if (interfaceMode === 'clarity')
+        await configuration
+          .getByRole('button', { name: ruleCopy('publishTitle'), exact: true })
+          .click();
       const label = `Literal native Rule ${rule + 1} Ș Я`;
       await configuration
         .getByLabel(ruleCopy('label'), { exact: true })
@@ -330,7 +340,11 @@ export const pricingOwnerSequenceAdapter: BrowserSequenceAdapter<
               ],
               start: async () => {
                 const reload = page
-                  .locator('.pricing-configuration')
+                  .locator(
+                    interfaceMode === 'clarity'
+                      ? '#pricing'
+                      : '.pricing-configuration',
+                  )
                   .getByRole('button', {
                     name: ruleCopy('reload'),
                     exact: true,
@@ -365,7 +379,7 @@ export const pricingOwnerSequenceAdapter: BrowserSequenceAdapter<
       mode = 'ready';
     }
     try {
-      await page.goto('/#requests');
+      await browser.start();
       await browser.open();
       await expect(
         panel.getByRole('button', { name: copy('calculate'), exact: true }),
@@ -511,4 +525,4 @@ export const pricingOwnerSequenceAdapter: BrowserSequenceAdapter<
       }),
     };
   },
-};
+});

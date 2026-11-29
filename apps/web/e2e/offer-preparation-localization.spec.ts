@@ -1,3 +1,13 @@
+import {
+  commercialInterfaces,
+  openCommercialApp,
+  selectCommercialCompany,
+  openCommercialSection,
+  openCommercialRequest,
+  changeCommercialLocale,
+  type CommercialInterface,
+  mockDealRead,
+} from './commercial-browser.fixture';
 import { createHash } from 'node:crypto';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import {
@@ -148,6 +158,8 @@ function savedVersion(number: 1 | 2): OfferView {
     version: {
       id: `version-${number}`,
       versionNumber: number,
+      createdAt:
+        number === 1 ? '2026-09-28T09:00:00.000Z' : '2026-09-29T09:00:00.000Z',
       predecessorVersionId: number === 1 ? null : 'version-1',
       supersededByVersionId: null,
       supersededAt: null,
@@ -269,6 +281,8 @@ async function installRoutes(page: Page) {
       return route.fulfill({ json: { events: [] } });
     if (path === '/api/clients')
       return route.fulfill({ json: { clients: [], nextCursor: null } });
+    if (path === '/api/deals' || path.startsWith('/api/deals/'))
+      return mockDealRead(route, [savedRequest]);
     if (path === '/api/commercial-intake/requests')
       return route.fulfill({
         json: { items: [requestListItemFor(savedRequest)] },
@@ -357,7 +371,14 @@ async function installRoutes(page: Page) {
   };
 }
 
-async function chooseLanguage(page: Page, current: Locale, next: Locale) {
+async function chooseLanguage(
+  page: Page,
+  mode: CommercialInterface,
+  current: Locale,
+  next: Locale,
+) {
+  if (mode === 'clarity')
+    return changeCommercialLocale(page, mode, current.code, next.code);
   const control = page.getByRole('combobox', {
     name: current.language,
     exact: true,
@@ -405,213 +426,214 @@ async function evidence(
   });
 }
 
-for (const locale of locales) {
-  test(`prepares, recovers and reopens exact Offer Versions in ${locale.code}`, async ({
-    page,
-  }, info) => {
-    test.setTimeout(90_000);
-    const observed = await installRoutes(page);
-    await page.goto('/');
-    if (info.project.name === 'narrow')
-      await page
-        .getByRole('button', { name: 'Open navigation', exact: true })
-        .click();
-    await selectOption(
-      page.getByRole('combobox', { name: 'Active Company', exact: true }),
-      { value: company.id },
-    );
-    await page
-      .getByRole('navigation', { name: 'Primary navigation' })
-      .getByRole('link', { name: 'Client Requests', exact: true })
-      .click();
-    await page
-      .locator('.commercial-intake-workspace')
-      .getByRole('button')
-      .filter({
-        has: page.getByText('Offer {source} / Источник', { exact: true }),
-      })
-      .click();
-    const offer = page.locator('.offer-panel');
-    await expect(
-      offer.getByRole('button', { name: 'Prepare version 1', exact: true }),
-    ).toBeVisible();
-    await selectOption(
-      offer.getByRole('combobox', { name: 'Pricing Snapshot', exact: true }),
-      { value: 'snapshot-two' },
-    );
-    await selectOption(
-      offer.getByRole('combobox', { name: 'Legal recipient', exact: true }),
-      { value: 'entity-654' },
-    );
-    await offer.getByLabel('Validity in days', { exact: true }).fill('45');
-    await offer
-      .getByRole('textbox', { name: 'Scope note', exact: true })
-      .fill(scope);
-    await offer
-      .getByRole('textbox', { name: 'Commercial conditions', exact: true })
-      .fill(conditions);
-    const draftReadCount = observed.reads.length;
-    await chooseLanguage(page, locales[3], locale);
-    await expect(
-      offer.getByRole('heading', { name: locale.title, exact: true }),
-    ).toBeVisible();
-    await expect(
-      offer.getByRole('textbox', { name: locale.scope, exact: true }),
-    ).toHaveValue(scope);
-    await expect(
-      offer.getByRole('textbox', { name: locale.conditions, exact: true }),
-    ).toHaveValue(conditions);
-    await expect(
-      offer.getByRole('combobox', { name: locale.snapshot, exact: true }),
-    ).toHaveAttribute('data-value', 'snapshot-two');
-    await expect(
-      offer.getByRole('combobox', { name: locale.recipient, exact: true }),
-    ).toHaveAttribute('data-value', 'entity-654');
-    expect(observed.reads).toHaveLength(draftReadCount);
-    expect(observed.commands).toHaveLength(0);
-    await evidence(page, info, `${locale.code}-draft`);
-    await offer
-      .getByRole('button', { name: locale.prepare, exact: true })
-      .click();
-    await expect.poll(() => observed.commands.length).toBe(1);
-    const expectedInitial = JSON.stringify({
-      pricingSnapshotId: 'snapshot-two',
-      recipient: { kind: 'ADDITIONAL', legalEntityId: 'entity-654' },
-      validityDays: 45,
-      scopeNote: scope,
-      commercialConditions: conditions,
-    });
-    expect(observed.commands[0]).toMatchObject({
-      body: expectedInitial,
-      companyId: company.id,
-      path: '/api/offers/opportunities/opportunity-1',
-    });
-    expect(observed.commands[0]?.key).toBeTruthy();
-    const alternate = locale.code === 'en' ? locales[0] : locales[3];
-    await chooseLanguage(page, locale, alternate);
-    await expect(
-      offer.getByRole('button', { name: alternate.pending, exact: true }),
-    ).toBeDisabled();
-    await expect(
-      offer.getByRole('textbox', { name: alternate.conditions, exact: true }),
-    ).toHaveValue(conditions);
-    expect(observed.commands).toHaveLength(1);
-    expect(observed.reads).toHaveLength(draftReadCount);
-    observed.release();
-    await expect(offer.getByRole('alert')).toHaveText(alternate.uncertain);
-    await chooseLanguage(page, alternate, locale);
-    await expect(offer.getByRole('alert')).toHaveText(locale.uncertain);
-    await expect(
-      offer.getByRole('textbox', { name: locale.conditions, exact: true }),
-    ).toBeDisabled();
-    expect(observed.reads).toHaveLength(draftReadCount);
-    await evidence(page, info, `${locale.code}-uncertain`);
-    await offer
-      .getByRole('button', { name: locale.retry, exact: true })
-      .click();
-    await expect(
-      offer.getByRole('button', { name: locale.openOne, exact: true }),
-    ).toBeDisabled();
-    await expect(
-      offer.getByText(locale.current, { exact: true }),
-    ).toBeVisible();
-    expect(observed.commands).toHaveLength(2);
-    expect(observed.commands[1]).toEqual(observed.commands[0]);
-    await expect(offer.getByTitle(locale.frame)).toHaveAttribute(
-      'srcdoc',
-      html,
-    );
-    await expect(
-      offer
-        .locator('.offer-representation')
-        .getByText(checksum, { exact: true }),
-    ).toBeVisible();
-    await offer
-      .getByRole('button', { name: locale.newVersion, exact: true })
-      .click();
-    await expect(
-      offer.getByRole('textbox', { name: locale.conditions, exact: true }),
-    ).toHaveValue(conditions);
-    await expect(
-      offer.getByRole('textbox', { name: locale.scope, exact: true }),
-    ).toHaveValue(scope);
-    await expect(
-      offer.getByLabel(locale.validity, { exact: true }),
-    ).toHaveValue('45');
-    await offer
-      .getByRole('textbox', { name: locale.conditions, exact: true })
-      .fill(successorConditions);
-    await offer
-      .getByRole('button', { name: locale.create, exact: true })
-      .click();
-    await expect(
-      offer.getByRole('button', { name: locale.openOne, exact: true }),
-    ).toBeEnabled();
-    await expect(
-      offer.getByRole('button', { name: locale.openTwo, exact: true }),
-    ).toBeDisabled();
-    await expect(
-      offer.getByText(locale.current, { exact: true }),
-    ).toBeVisible();
-    expect(observed.commands).toHaveLength(3);
-    expect(observed.commands[2]).toMatchObject({
-      body: JSON.stringify({
-        expectedOfferRevision: 1,
-        pricingSnapshotId: 'snapshot-two',
-        recipient: { kind: 'ADDITIONAL', legalEntityId: 'entity-654' },
-        validityDays: 45,
-        scopeNote: scope,
-        commercialConditions: successorConditions,
-      }),
-      companyId: company.id,
-      path: '/api/offers/opportunities/opportunity-1/versions',
-    });
-    expect(observed.commands[2]?.key).toBeTruthy();
-    expect(observed.commands[2]?.key).not.toBe(observed.commands[0]?.key);
-    await expect(
-      offer.getByRole('heading', { name: locale.differences, exact: true }),
-    ).toBeVisible();
-    await expect(offer.locator('.offer-version-history')).toContainText(
-      successorConditions.trim(),
-    );
-    await evidence(page, info, `${locale.code}-successor`, locale.frame);
-    await offer
-      .getByRole('button', { name: locale.openOne, exact: true })
-      .click();
-    await expect(
-      offer.getByText(locale.historical, { exact: true }),
-    ).toBeVisible();
-    await expect(
-      offer.getByRole('button', { name: locale.openTwo, exact: true }),
-    ).toBeEnabled();
-    await expect(
-      offer.getByRole('button', { name: locale.openOne, exact: true }),
-    ).toBeDisabled();
-    await expect(
-      offer.getByRole('button', { name: locale.newVersion, exact: true }),
-    ).toHaveCount(0);
-    await expect(offer.getByTitle(locale.frame)).toHaveAttribute(
-      'srcdoc',
-      html,
-    );
-    await expect(offer.locator('.offer-summary')).toContainText(
-      conditions.trim(),
-    );
-    const historicalReadCount = observed.reads.length;
-    await chooseLanguage(page, locale, alternate);
-    await expect(
-      offer.getByText(alternate.historical, { exact: true }),
-    ).toBeVisible();
-    await expect(
-      offer.getByRole('button', { name: alternate.openOne, exact: true }),
-    ).toBeDisabled();
-    await expect(offer.getByTitle(alternate.frame)).toHaveAttribute(
-      'srcdoc',
-      html,
-    );
-    await chooseLanguage(page, alternate, locale);
-    expect(observed.reads).toHaveLength(historicalReadCount);
-    expect(observed.commands).toHaveLength(3);
-    await evidence(page, info, `${locale.code}-historical`, locale.frame);
+for (const mode of commercialInterfaces) {
+  test.describe(mode, () => {
+    for (const locale of locales) {
+      test(`prepares, recovers and reopens exact Offer Versions in ${locale.code}`, async ({
+        page,
+      }, info) => {
+        test.setTimeout(90_000);
+        const observed = await installRoutes(page);
+        await openCommercialApp(page, mode);
+        await selectCommercialCompany(page, mode, company.displayName);
+        await openCommercialSection(page, mode, 'Client Requests', 'requests');
+        await openCommercialRequest(page, mode, {
+          subject: 'Offer {source} / Источник',
+          stage: 'offer',
+        });
+        const offer = page.locator('.offer-panel');
+        await expect(
+          offer.getByRole('button', { name: 'Prepare version 1', exact: true }),
+        ).toBeVisible();
+        await selectOption(
+          offer.getByRole('combobox', {
+            name: 'Pricing Snapshot',
+            exact: true,
+          }),
+          { value: 'snapshot-two' },
+        );
+        await selectOption(
+          offer.getByRole('combobox', { name: 'Legal recipient', exact: true }),
+          { value: 'entity-654' },
+        );
+        await offer.getByLabel('Validity in days', { exact: true }).fill('45');
+        await offer
+          .getByRole('textbox', { name: 'Scope note', exact: true })
+          .fill(scope);
+        await offer
+          .getByRole('textbox', { name: 'Commercial conditions', exact: true })
+          .fill(conditions);
+        const draftReadCount = observed.reads.length;
+        await chooseLanguage(page, mode, locales[3], locale);
+        await expect(
+          offer.getByRole('heading', { name: locale.title, exact: true }),
+        ).toBeVisible();
+        await expect(
+          offer.getByRole('textbox', { name: locale.scope, exact: true }),
+        ).toHaveValue(scope);
+        await expect(
+          offer.getByRole('textbox', { name: locale.conditions, exact: true }),
+        ).toHaveValue(conditions);
+        await expect(
+          offer.getByRole('combobox', { name: locale.snapshot, exact: true }),
+        ).toHaveAttribute('data-value', 'snapshot-two');
+        await expect(
+          offer.getByRole('combobox', { name: locale.recipient, exact: true }),
+        ).toHaveAttribute('data-value', 'entity-654');
+        expect(observed.reads).toHaveLength(draftReadCount);
+        expect(observed.commands).toHaveLength(0);
+        await evidence(page, info, `${locale.code}-draft`);
+        await offer
+          .getByRole('button', { name: locale.prepare, exact: true })
+          .click();
+        await expect.poll(() => observed.commands.length).toBe(1);
+        const expectedInitial = JSON.stringify({
+          pricingSnapshotId: 'snapshot-two',
+          recipient: { kind: 'ADDITIONAL', legalEntityId: 'entity-654' },
+          validityDays: 45,
+          scopeNote: scope,
+          commercialConditions: conditions,
+        });
+        expect(observed.commands[0]).toMatchObject({
+          body: expectedInitial,
+          companyId: company.id,
+          path: '/api/offers/opportunities/opportunity-1',
+        });
+        expect(observed.commands[0]?.key).toBeTruthy();
+        const alternate = locale.code === 'en' ? locales[0] : locales[3];
+        await chooseLanguage(page, mode, locale, alternate);
+        await expect(
+          offer.getByRole('button', { name: alternate.pending, exact: true }),
+        ).toBeDisabled();
+        await expect(
+          offer.getByRole('textbox', {
+            name: alternate.conditions,
+            exact: true,
+          }),
+        ).toHaveValue(conditions);
+        expect(observed.commands).toHaveLength(1);
+        expect(observed.reads).toHaveLength(draftReadCount);
+        observed.release();
+        await expect(offer.getByRole('alert')).toHaveText(alternate.uncertain);
+        await chooseLanguage(page, mode, alternate, locale);
+        await expect(offer.getByRole('alert')).toHaveText(locale.uncertain);
+        await expect(
+          offer.getByRole('textbox', { name: locale.conditions, exact: true }),
+        ).toBeDisabled();
+        expect(observed.reads).toHaveLength(draftReadCount);
+        await evidence(page, info, `${locale.code}-uncertain`);
+        await offer
+          .getByRole('button', { name: locale.retry, exact: true })
+          .click();
+        await expect(
+          offer.getByRole('button', { name: locale.openOne, exact: true }),
+        ).toBeDisabled();
+        await expect(
+          offer.getByText(locale.current, { exact: true }),
+        ).toBeVisible();
+        expect(observed.commands).toHaveLength(2);
+        expect(observed.commands[1]).toEqual(observed.commands[0]);
+        await expect(offer.getByTitle(locale.frame)).toHaveAttribute(
+          'srcdoc',
+          html,
+        );
+        await expect(
+          offer
+            .locator('.offer-representation')
+            .getByText(checksum, { exact: true }),
+        ).toBeVisible();
+        await offer
+          .getByRole('button', { name: locale.newVersion, exact: true })
+          .click();
+        await expect(
+          offer.getByRole('textbox', { name: locale.conditions, exact: true }),
+        ).toHaveValue(conditions);
+        await expect(
+          offer.getByRole('textbox', { name: locale.scope, exact: true }),
+        ).toHaveValue(scope);
+        await expect(
+          offer.getByLabel(locale.validity, { exact: true }),
+        ).toHaveValue('45');
+        await offer
+          .getByRole('textbox', { name: locale.conditions, exact: true })
+          .fill(successorConditions);
+        await offer
+          .getByRole('button', { name: locale.create, exact: true })
+          .click();
+        await expect(
+          offer.getByRole('button', { name: locale.openOne, exact: true }),
+        ).toBeEnabled();
+        await expect(
+          offer.getByRole('button', { name: locale.openTwo, exact: true }),
+        ).toBeDisabled();
+        await expect(
+          offer.getByText(locale.current, { exact: true }),
+        ).toBeVisible();
+        expect(observed.commands).toHaveLength(3);
+        expect(observed.commands[2]).toMatchObject({
+          body: JSON.stringify({
+            expectedOfferRevision: 1,
+            pricingSnapshotId: 'snapshot-two',
+            recipient: { kind: 'ADDITIONAL', legalEntityId: 'entity-654' },
+            validityDays: 45,
+            scopeNote: scope,
+            commercialConditions: successorConditions,
+          }),
+          companyId: company.id,
+          path: '/api/offers/opportunities/opportunity-1/versions',
+        });
+        expect(observed.commands[2]?.key).toBeTruthy();
+        expect(observed.commands[2]?.key).not.toBe(observed.commands[0]?.key);
+        await expect(
+          offer.getByRole('heading', { name: locale.differences, exact: true }),
+        ).toBeVisible();
+        await expect(offer.locator('.offer-version-history')).toContainText(
+          successorConditions.trim(),
+        );
+        await evidence(page, info, `${locale.code}-successor`, locale.frame);
+        await offer
+          .getByRole('button', { name: locale.openOne, exact: true })
+          .click();
+        await expect(
+          offer.getByText(locale.historical, { exact: true }),
+        ).toBeVisible();
+        await expect(
+          offer.getByRole('button', { name: locale.openTwo, exact: true }),
+        ).toBeEnabled();
+        await expect(
+          offer.getByRole('button', { name: locale.openOne, exact: true }),
+        ).toBeDisabled();
+        await expect(
+          offer.getByRole('button', { name: locale.newVersion, exact: true }),
+        ).toHaveCount(0);
+        await expect(offer.getByTitle(locale.frame)).toHaveAttribute(
+          'srcdoc',
+          html,
+        );
+        await expect(
+          offer.locator(
+            mode === 'clarity'
+              ? '.offer-version-details .offer-summary'
+              : '.offer-summary',
+          ),
+        ).toContainText(conditions.trim());
+        const historicalReadCount = observed.reads.length;
+        await chooseLanguage(page, mode, locale, alternate);
+        await expect(
+          offer.getByText(alternate.historical, { exact: true }),
+        ).toBeVisible();
+        await expect(
+          offer.getByRole('button', { name: alternate.openOne, exact: true }),
+        ).toBeDisabled();
+        await expect(offer.getByTitle(alternate.frame)).toHaveAttribute(
+          'srcdoc',
+          html,
+        );
+        await chooseLanguage(page, mode, alternate, locale);
+        expect(observed.reads).toHaveLength(historicalReadCount);
+        expect(observed.commands).toHaveLength(3);
+        await evidence(page, info, `${locale.code}-historical`, locale.frame);
+      });
+    }
   });
 }

@@ -1,3 +1,8 @@
+import {
+  commercialInterfaces,
+  openCommercialApp,
+  selectCommercialCompany,
+} from './commercial-browser.fixture';
 import { readFile, writeFile } from 'node:fs/promises';
 import {
   expect,
@@ -5,7 +10,6 @@ import {
   type APIRequestContext,
   type Page,
 } from '@playwright/test';
-import { selectOption } from './select-option';
 
 // Synthetic data only. Every Offer here is illustrative and provisional.
 const api = 'http://127.0.0.1:4174/api';
@@ -39,194 +43,203 @@ test.afterEach(async () => {
   await writeFile(clockFile(), JSON.stringify(initialOffset));
 });
 
-test('reads Offer events in the commercial Activity Log and opens each exact Offer Version', async ({
-  page,
-  request,
-}, testInfo) => {
-  test.setTimeout(120_000);
-  const narrow = testInfo.project.name.endsWith('narrow');
-  const suffix = narrow ? 'Narrow' : 'Desktop';
-  const companyName = `Offer History Company ${suffix}`;
-  const membership = text(
-    object(
-      await body(
-        await request.get(`${api}/access/current-actor`, { headers: reader }),
-      ),
-    ).workspaceMembershipId,
-  );
-  const companyId = text(
-    object(
-      await command(request, {
-        path: '/companies',
-        data: { displayName: companyName },
-        key: `oa-company-${suffix}`,
-        administrator: true,
-      }),
-    ).id,
-  );
-  for (const route of [
-    'company-context',
-    'company-director-client',
-    'company-commercial-intake',
-    'company-service-catalogue',
-    'company-pricing-configuration',
-    'company-pricing-user',
-    ...OFFER_BUNDLES,
-    'company-commercial-activity-reader',
-  ])
-    await command(request, {
-      path: `/${route}-assignments`,
-      data: { workspaceMembershipId: membership, companyId },
-      key: `oa-grant-${route}-${suffix}`,
-      administrator: true,
+for (const mode of commercialInterfaces) {
+  test.describe(mode, () => {
+    test('reads Offer events in the commercial Activity Log and opens each exact Offer Version', async ({
+      page,
+      request,
+    }, testInfo) => {
+      test.setTimeout(120_000);
+      const narrow = testInfo.project.name.endsWith('narrow');
+      const suffix =
+        (narrow ? 'Narrow' : 'Desktop') + (mode === 'clarity' ? '-C' : '');
+      const companyName = `Offer History Company ${suffix}`;
+      const membership = text(
+        object(
+          await body(
+            await request.get(`${api}/access/current-actor`, {
+              headers: reader,
+            }),
+          ),
+        ).workspaceMembershipId,
+      );
+      const companyId = text(
+        object(
+          await command(request, {
+            path: '/companies',
+            data: { displayName: companyName },
+            key: `oa-company-${suffix}`,
+            administrator: true,
+          }),
+        ).id,
+      );
+      for (const route of [
+        'company-context',
+        'company-director-client',
+        'company-commercial-intake',
+        'company-service-catalogue',
+        'company-pricing-configuration',
+        'company-pricing-user',
+        ...OFFER_BUNDLES,
+        'company-commercial-activity-reader',
+      ])
+        await command(request, {
+          path: `/${route}-assignments`,
+          data: { workspaceMembershipId: membership, companyId },
+          key: `oa-grant-${route}-${suffix}`,
+          administrator: true,
+        });
+      const offer = await performOfferSequence(request, companyId, suffix);
+
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await openCommercialApp(page, mode, '/#activity');
+      await selectCommercialCompany(page, mode, companyName);
+
+      // The authorized reader sees every recorded Offer event of the sequence.
+      const activity = page.locator(
+        mode === 'clarity' ? '#activity' : '.activity-log',
+      );
+      const row = (description: string, target: string) =>
+        activity
+          .locator('.activity-log-list > li')
+          .filter({ hasText: `Ada Ionescu ${description}` })
+          .filter({ hasText: `Target: ${target}` });
+      const reference = `Illustrative Offer ${offer.illustrativeReference}`;
+      // Version 2 now succeeds it, yet the Offer creation still concerns version 1.
+      const createdOffer = row(
+        'created an illustrative Offer',
+        `${reference} · version 1`,
+      );
+      const transmittedV1 = row(
+        'recorded the transmission of an Offer Version',
+        `${reference} · version 1 · Simulated`,
+      );
+      const acceptedV2 = row(
+        'recorded the Client response to an Offer Version (Accepted)',
+        `${reference} · version 2 · Simulated`,
+      );
+      for (const expected of [
+        createdOffer,
+        row('created an Offer Version', `${reference} · version 1`),
+        row('approved an Offer Version', `${reference} · version 1`),
+        transmittedV1,
+        row('created an Offer Version', `${reference} · version 2`),
+        row('approved an Offer Version', `${reference} · version 2`),
+        row(
+          'recorded the transmission of an Offer Version',
+          `${reference} · version 2 · Simulated`,
+        ),
+        acceptedV2,
+      ])
+        await expect(expected).toHaveCount(1);
+      await expect(activity).not.toContainText('Recorded scope note');
+      await expect(activity).not.toContainText('Recorded conditions');
+      await expectNoHorizontalOverflow(page);
+      await page.screenshot({
+        path: testInfo.outputPath(
+          `offer-activity-log-${suffix.toLowerCase()}.png`,
+        ),
+        fullPage: true,
+      });
+
+      // The link opens the Request detail with the superseded version selected.
+      const mutations: string[] = [];
+      page.on('request', (sent) => {
+        const { pathname } = new URL(sent.url());
+        if (pathname.startsWith('/api/') && sent.method() !== 'GET')
+          mutations.push(`${sent.method()} ${pathname}`);
+      });
+      const offerPanel = page.getByRole('region', {
+        name: 'Illustrative Offer',
+        exact: true,
+      });
+      let versionRead = offerRead(page, `/versions/${offer.v1}`);
+      await transmittedV1
+        .getByRole('button', { name: 'Open Offer Version' })
+        .click();
+      expect((await versionRead).status()).toBe(200);
+      if (mode === 'current')
+        await expect(page.locator('#requests')).toBeFocused();
+      else await expect(page.locator('.clarity-deal-head h2')).toBeFocused();
+      await expect(
+        offerPanel.getByText('Historical version · read only'),
+      ).toBeVisible();
+      await expect(
+        offerPanel.getByRole('button', { name: 'Open version 1' }),
+      ).toBeDisabled();
+      await expect(
+        offerPanel.getByRole('button', { name: 'Open version 2' }),
+      ).toBeEnabled();
+      await expectNoHorizontalOverflow(page);
+      await page.screenshot({
+        path: testInfo.outputPath(
+          `offer-activity-superseded-version-${suffix.toLowerCase()}.png`,
+        ),
+        fullPage: true,
+      });
+
+      // The response event opens the accepted current version. Changing only the
+      // fragment keeps the loaded page.
+      await page.goto('/#activity');
+      await expect(acceptedV2).toHaveCount(1);
+      versionRead = offerRead(page, `/versions/${offer.v2}`);
+      await acceptedV2
+        .getByRole('button', { name: 'Open Offer Version' })
+        .click();
+      expect((await versionRead).status()).toBe(200);
+      await expect(offerPanel.getByText('Current version')).toBeVisible();
+      await expect(
+        offerPanel.getByRole('button', { name: 'Open version 2' }),
+      ).toBeDisabled();
+
+      // The Offer creation opens version 1, not the current head.
+      await page.goto('/#activity');
+      await expect(createdOffer).toHaveCount(1);
+      versionRead = offerRead(page, `/versions/${offer.v1}`);
+      await createdOffer
+        .getByRole('button', { name: 'Open Offer Version' })
+        .click();
+      expect((await versionRead).status()).toBe(200);
+      await expect(
+        offerPanel.getByText('Historical version · read only'),
+      ).toBeVisible();
+      await expect(
+        offerPanel.getByRole('button', { name: 'Open version 1' }),
+      ).toBeDisabled();
+      expect(mutations).toEqual([]);
+
+      // A reader without Offer read sees none of these events.
+      for (const route of OFFER_BUNDLES) {
+        const response = await request.delete(
+          `${api}/${route}-assignments/${membership}/${companyId}`,
+          {
+            headers: {
+              ...owner,
+              'idempotency-key': `oa-revoke-${route}-${suffix}`,
+            },
+          },
+        );
+        expect(response.status()).toBe(200);
+      }
+      await page.goto('/#activity');
+      await page.reload();
+      await expect(
+        activity.getByText('Ada Ionescu captured a Client Request'),
+      ).toBeVisible();
+      await expect(activity).not.toContainText('Illustrative Offer');
+      await expect(activity).not.toContainText('Offer Version');
+      await expect(
+        activity.getByRole('button', { name: /Open Offer/u }),
+      ).toHaveCount(0);
+      await page.screenshot({
+        path: testInfo.outputPath(
+          `offer-activity-denied-${suffix.toLowerCase()}.png`,
+        ),
+        fullPage: true,
+      });
     });
-  const offer = await performOfferSequence(request, companyId, suffix);
-
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.goto('/#activity');
-  if (narrow)
-    await page.getByRole('button', { name: 'Open navigation' }).click();
-  await selectOption(page.getByLabel('Active Company', { exact: true }), {
-    label: companyName,
   });
-  if (narrow)
-    await page.getByRole('button', { name: 'Close navigation' }).click();
-
-  // The authorized reader sees every recorded Offer event of the sequence.
-  const activity = page.locator('.activity-log');
-  const row = (description: string, target: string) =>
-    activity
-      .locator('.activity-log-list > li')
-      .filter({ hasText: `Ada Ionescu ${description}` })
-      .filter({ hasText: `Target: ${target}` });
-  const reference = `Illustrative Offer ${offer.illustrativeReference}`;
-  // Version 2 now succeeds it, yet the Offer creation still concerns version 1.
-  const createdOffer = row(
-    'created an illustrative Offer',
-    `${reference} · version 1`,
-  );
-  const transmittedV1 = row(
-    'recorded the transmission of an Offer Version',
-    `${reference} · version 1 · Simulated`,
-  );
-  const acceptedV2 = row(
-    'recorded the Client response to an Offer Version (Accepted)',
-    `${reference} · version 2 · Simulated`,
-  );
-  for (const expected of [
-    createdOffer,
-    row('created an Offer Version', `${reference} · version 1`),
-    row('approved an Offer Version', `${reference} · version 1`),
-    transmittedV1,
-    row('created an Offer Version', `${reference} · version 2`),
-    row('approved an Offer Version', `${reference} · version 2`),
-    row(
-      'recorded the transmission of an Offer Version',
-      `${reference} · version 2 · Simulated`,
-    ),
-    acceptedV2,
-  ])
-    await expect(expected).toHaveCount(1);
-  await expect(activity).not.toContainText('Recorded scope note');
-  await expect(activity).not.toContainText('Recorded conditions');
-  await expectNoHorizontalOverflow(page);
-  await page.screenshot({
-    path: testInfo.outputPath(`offer-activity-log-${suffix.toLowerCase()}.png`),
-    fullPage: true,
-  });
-
-  // The link opens the Request detail with the superseded version selected.
-  const mutations: string[] = [];
-  page.on('request', (sent) => {
-    const { pathname } = new URL(sent.url());
-    if (pathname.startsWith('/api/') && sent.method() !== 'GET')
-      mutations.push(`${sent.method()} ${pathname}`);
-  });
-  const offerPanel = page.getByRole('region', {
-    name: 'Illustrative Offer',
-    exact: true,
-  });
-  let versionRead = offerRead(page, `/versions/${offer.v1}`);
-  await transmittedV1
-    .getByRole('button', { name: 'Open Offer Version' })
-    .click();
-  expect((await versionRead).status()).toBe(200);
-  await expect(page.locator('#requests')).toBeFocused();
-  await expect(
-    offerPanel.getByText('Historical version · read only'),
-  ).toBeVisible();
-  await expect(
-    offerPanel.getByRole('button', { name: 'Open version 1' }),
-  ).toBeDisabled();
-  await expect(
-    offerPanel.getByRole('button', { name: 'Open version 2' }),
-  ).toBeEnabled();
-  await expectNoHorizontalOverflow(page);
-  await page.screenshot({
-    path: testInfo.outputPath(
-      `offer-activity-superseded-version-${suffix.toLowerCase()}.png`,
-    ),
-    fullPage: true,
-  });
-
-  // The response event opens the accepted current version. Changing only the
-  // fragment keeps the loaded page.
-  await page.goto('/#activity');
-  await expect(acceptedV2).toHaveCount(1);
-  versionRead = offerRead(page, `/versions/${offer.v2}`);
-  await acceptedV2.getByRole('button', { name: 'Open Offer Version' }).click();
-  expect((await versionRead).status()).toBe(200);
-  await expect(offerPanel.getByText('Current version')).toBeVisible();
-  await expect(
-    offerPanel.getByRole('button', { name: 'Open version 2' }),
-  ).toBeDisabled();
-
-  // The Offer creation opens version 1, not the current head.
-  await page.goto('/#activity');
-  await expect(createdOffer).toHaveCount(1);
-  versionRead = offerRead(page, `/versions/${offer.v1}`);
-  await createdOffer
-    .getByRole('button', { name: 'Open Offer Version' })
-    .click();
-  expect((await versionRead).status()).toBe(200);
-  await expect(
-    offerPanel.getByText('Historical version · read only'),
-  ).toBeVisible();
-  await expect(
-    offerPanel.getByRole('button', { name: 'Open version 1' }),
-  ).toBeDisabled();
-  expect(mutations).toEqual([]);
-
-  // A reader without Offer read sees none of these events.
-  for (const route of OFFER_BUNDLES) {
-    const response = await request.delete(
-      `${api}/${route}-assignments/${membership}/${companyId}`,
-      {
-        headers: {
-          ...owner,
-          'idempotency-key': `oa-revoke-${route}-${suffix}`,
-        },
-      },
-    );
-    expect(response.status()).toBe(200);
-  }
-  await page.goto('/#activity');
-  await page.reload();
-  await expect(
-    activity.getByText('Ada Ionescu captured a Client Request'),
-  ).toBeVisible();
-  await expect(activity).not.toContainText('Illustrative Offer');
-  await expect(activity).not.toContainText('Offer Version');
-  await expect(
-    activity.getByRole('button', { name: /Open Offer/u }),
-  ).toHaveCount(0);
-  await page.screenshot({
-    path: testInfo.outputPath(
-      `offer-activity-denied-${suffix.toLowerCase()}.png`,
-    ),
-    fullPage: true,
-  });
-});
+}
 
 /** Version 1 approved and transmitted, then a successor approved, transmitted and accepted. */
 async function performOfferSequence(
