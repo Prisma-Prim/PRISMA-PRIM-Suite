@@ -7,7 +7,7 @@ import {
   screen,
   within,
 } from './test/render-with-interface-locale';
-import type { InterfacePreference } from './clarte/interface-preference';
+import type { InterfacePreference } from './clarity/interface-preference';
 import { appInterfaces, renderInInterface } from './test/app-interface';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
@@ -59,7 +59,7 @@ afterEach(() => {
 /** The navigation links that leave and reopen the register in each frame. */
 const registerLinks = {
   current: { away: 'Overview', back: 'Operational risks' },
-  clarte: { away: 'Today', back: 'Improvement' },
+  clarity: { away: 'Today', back: 'Improvement' },
 } as const satisfies Record<
   InterfacePreference,
   Readonly<{ away: string; back: string }>
@@ -338,7 +338,7 @@ describe.each(appInterfaces)(
 );
 
 // Granting the Risk bundles is Company access administration, which the
-// Settings slice (#1546) moves into Clarté.
+// Settings slice (#1546) moves into Clarity.
 describe('Operational Risk access through App', () => {
   it('offers explicit Reader and Recorder grants after Company administration is ready', async () => {
     const requests: { path: string; method: string }[] = [];

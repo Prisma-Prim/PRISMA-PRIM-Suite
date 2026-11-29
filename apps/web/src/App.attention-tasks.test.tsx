@@ -123,7 +123,7 @@ function installServer() {
       }
       // The old ordinary My Tasks destination is a valid supported read too.
       // The first RED must be the missing complete panel, never an HTTP404.
-      // The Clarté Today week reads the first page of the actor's deadlines.
+      // The Clarity Today week reads the first page of the actor's deadlines.
       if (url.pathname === '/api/due-soon-tasks')
         return Response.json({
           companyId: company.id,

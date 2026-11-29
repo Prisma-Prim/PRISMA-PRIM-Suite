@@ -30,7 +30,7 @@ export const BROWSER_SEQUENCE_CASES = [
     fixture: 'operational-risk-browser-sequences.fixture',
     adapter: 'clarityOperationalRiskSequenceAdapter',
     title:
-      'explores generated native Operational Risk action sequences in Clarté',
+      'explores generated native Operational Risk action sequences in Clarity',
   },
   {
     id: 'project-task',

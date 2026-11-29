@@ -128,11 +128,11 @@ afterEach(() => {
   window.history.replaceState(null, '', '/');
 });
 
-// Clarté lists the sections in the Settings console, not the left menu.
+// Clarity lists the sections in the Settings console, not the left menu.
 function sectionNavigation(appInterface: (typeof appInterfaces)[number]) {
   return screen.findByRole('navigation', {
     name:
-      appInterface === 'clarte' ? 'Settings sections' : 'Primary navigation',
+      appInterface === 'clarity' ? 'Settings sections' : 'Primary navigation',
   });
 }
 
@@ -163,7 +163,7 @@ describe.each(appInterfaces)('Pricing in the %s interface', (appInterface) => {
     ).toBeVisible();
     expect(paths).toContain('/api/pricing-configuration/rule-scope');
     // The Tariff panel sits beside the Pricing Rule screen, separate from it;
-    // Clarté shows both as cards of the Pricing section.
+    // Clarity shows both as cards of the Pricing section.
     const tariffs = within(prisme.parentElement ?? document.body).getByRole(
       'region',
       { name: tariffVersionCopy.title },
@@ -191,7 +191,7 @@ describe.each(appInterfaces)('Pricing in the %s interface', (appInterface) => {
     window.history.replaceState(
       null,
       '',
-      appInterface === 'clarte' ? '/#settings' : '/#pricing',
+      appInterface === 'clarity' ? '/#settings' : '/#pricing',
     );
     renderInInterface(
       appInterface,

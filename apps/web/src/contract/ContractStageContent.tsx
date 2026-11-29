@@ -11,7 +11,7 @@ export function ContractStageContent({
   return visible === undefined ? (
     children
   ) : (
-    <div className="clarte-contract-stage-content" hidden={!visible}>
+    <div className="clarity-contract-stage-content" hidden={!visible}>
       {children}
     </div>
   );

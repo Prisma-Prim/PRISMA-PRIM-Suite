@@ -161,7 +161,7 @@ test('registers, reads and server-activates the first Company after an exact unc
 });
 
 // The same denial in both interfaces until the switch-over (#1548).
-for (const appInterface of ['current', 'clarte'] as const)
+for (const appInterface of ['current', 'clarity'] as const)
   test(`server-denied registration reveals no protected Company metadata in the ${appInterface} interface`, async ({
     page,
   }, testInfo) => {
@@ -185,8 +185,8 @@ for (const appInterface of ['current', 'clarte'] as const)
     );
 
     await page.goto(
-      appInterface === 'clarte'
-        ? '/?interface=clarte#companies'
+      appInterface === 'clarity'
+        ? '/?interface=clarity#companies'
         : '/#companies',
     );
     const registration = page.getByRole('region', {

@@ -10,11 +10,11 @@ import {
 } from './invitation-acceptance-intent';
 import { useInvitationAcceptanceCopy } from './invitation-acceptance.copy';
 import { isUuid, selectWorkspace } from './workspace-selection';
-import { useInterfacePreference } from '../clarte/InterfacePreferenceProvider';
+import { useInterfacePreference } from '../clarity/InterfacePreferenceProvider';
 import {
-  ClarteInvitationAcceptance,
-  ClarteInvitationIdentityCheck,
-} from '../clarte/entry/ClarteInvitation';
+  ClarityInvitationAcceptance,
+  ClarityInvitationIdentityCheck,
+} from '../clarity/entry/ClarityInvitation';
 
 type AcceptanceState =
   'ready' | 'loading' | 'error' | 'denied' | 'unauthorized' | 'accepted';
@@ -129,8 +129,8 @@ export function WorkspaceInvitationAcceptance({
   }
 
   if (!identity.loaded)
-    return preference === 'clarte' ? (
-      <ClarteInvitationIdentityCheck />
+    return preference === 'clarity' ? (
+      <ClarityInvitationIdentityCheck />
     ) : (
       <main className="production-access-state">
         <p role="status">{copy.checking}</p>
@@ -139,9 +139,9 @@ export function WorkspaceInvitationAcceptance({
   if (!identity.signedIn || state === 'unauthorized')
     return <>{identity.signedOutView}</>;
   if (state === 'accepted') return <App identity={identity} />;
-  if (preference === 'clarte')
+  if (preference === 'clarity')
     return (
-      <ClarteInvitationAcceptance
+      <ClarityInvitationAcceptance
         step={state}
         onAccept={() => void accept()}
         onUseAnotherAccount={() => void identity.signOut()}

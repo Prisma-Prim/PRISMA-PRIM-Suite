@@ -16,7 +16,7 @@ import {
   companyGrants,
   withoutCompanyGrants,
 } from './access/company-grants.test-fixture';
-import type { InterfacePreference } from './clarte/interface-preference';
+import type { InterfacePreference } from './clarity/interface-preference';
 import { appInterfaces, renderInInterface } from './test/app-interface';
 import { navigateIn } from './test/task-views-interface';
 

@@ -90,13 +90,13 @@ function serve(mode: 'loading' | 'empty' | 'error' | 'denied') {
 
 async function open() {
   renderInInterface(
-    'clarte',
+    'clarity',
     <App identity={deterministicBrowserIdentity()} />,
   );
-  await openContractInInterface('clarte', contractLocaleRequest);
+  await openContractInInterface('clarity', contractLocaleRequest);
 }
 
-describe('Clarté Contract stage read states', () => {
+describe('Clarity Contract stage read states', () => {
   it('keeps the Contract loading state until the owner read completes', async () => {
     const api = serve('loading');
     await open();
