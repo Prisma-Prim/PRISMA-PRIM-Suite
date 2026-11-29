@@ -50,8 +50,8 @@ describe.each(appInterfaces)(
       const navigation = await screen.findByRole('navigation', {
         name: 'Primary navigation',
       });
-      // Clarté lists the view under its Tasks entry.
-      if (appInterface === 'clarte')
+      // Clarity lists the view under its Tasks entry.
+      if (appInterface === 'clarity')
         fireEvent.click(
           within(navigation).getByRole('link', { name: 'Tasks' }),
         );
@@ -65,9 +65,9 @@ describe.each(appInterfaces)(
       await within(panel).findByRole('button', {
         name: 'Internal inventory DEMO',
       });
-      // Clarté creates an internal Task in a side panel.
+      // Clarity creates an internal Task in a side panel.
       let create = panel;
-      if (appInterface === 'clarte') {
+      if (appInterface === 'clarity') {
         fireEvent.click(
           within(panel).getByRole('button', { name: 'Create internal Task' }),
         );

@@ -1,9 +1,9 @@
 import type { ReactNode } from 'react';
-import { InterfacePreferenceProvider } from '../clarte/InterfacePreferenceProvider';
+import { InterfacePreferenceProvider } from '../clarity/InterfacePreferenceProvider';
 import {
   interfacePreferenceStorageKey,
   type InterfacePreference,
-} from '../clarte/interface-preference';
+} from '../clarity/interface-preference';
 import { render, type RenderOptions } from './render-with-interface-locale';
 
 /**
@@ -12,7 +12,7 @@ import { render, type RenderOptions } from './render-with-interface-locale';
  */
 export const appInterfaces = [
   'current',
-  'clarte',
+  'clarity',
 ] as const satisfies readonly InterfacePreference[];
 
 /**
@@ -25,8 +25,8 @@ export function renderInInterface(
   ui: ReactNode,
   options: RenderOptions = {},
 ) {
-  if (appInterface === 'clarte')
-    localStorage.setItem(interfacePreferenceStorageKey, 'clarte');
+  if (appInterface === 'clarity')
+    localStorage.setItem(interfacePreferenceStorageKey, 'clarity');
   else localStorage.removeItem(interfacePreferenceStorageKey);
   const ExistingWrapper = options.wrapper;
   return render(ui, {

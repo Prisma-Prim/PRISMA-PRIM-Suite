@@ -1,0 +1,788 @@
+/* Clarity Documents register, Document panels and Knowledge (#1543). */
+
+.clarity-frame .clarity-documents,
+.clarity-frame .clarity-knowledge {
+  display: grid;
+  gap: 16px;
+}
+
+.clarity-frame .clarity-documents:focus,
+.clarity-frame .clarity-knowledge:focus {
+  outline: none;
+}
+
+.clarity-frame .clarity-documents-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.clarity-frame .clarity-documents-actions,
+.clarity-frame .clarity-document-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* A long action label, such as a source title, wraps instead of widening the page. */
+.clarity-frame .clarity-document-actions > .clarity-button {
+  max-width: 100%;
+  white-space: normal;
+  text-align: left;
+}
+
+.clarity-frame .clarity-documents > *,
+.clarity-frame .clarity-knowledge > * {
+  min-width: 0;
+}
+
+.clarity-frame .clarity-documents-layout {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  align-items: start;
+  gap: 20px;
+}
+
+.clarity-frame .clarity-documents-layout > :only-child {
+  grid-column: 1 / -1;
+}
+
+/* Type facets */
+.clarity-frame .clarity-documents-facets-title {
+  margin: 0 0 8px;
+  padding: 0 10px;
+  color: var(--clarity-muted);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.clarity-frame .clarity-documents-facets ul {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.clarity-frame .clarity-documents-facets button {
+  display: flex;
+  width: 100%;
+  min-height: 36px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: var(--clarity-radius-sm);
+  background: transparent;
+  color: var(--clarity-ink-soft);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.clarity-frame .clarity-documents-facets button:hover {
+  background: var(--clarity-surface-sunken);
+}
+
+.clarity-frame .clarity-documents-facets button[aria-pressed='true'] {
+  background: var(--clarity-accent-soft);
+  color: var(--clarity-accent-text);
+  font-weight: 650;
+}
+
+.clarity-frame .clarity-documents-facets em {
+  color: var(--clarity-muted);
+  font-size: 12.5px;
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Search */
+.clarity-frame .clarity-documents-search,
+.clarity-frame .clarity-knowledge-search {
+  position: relative;
+}
+
+.clarity-frame .clarity-documents-search > svg,
+.clarity-frame .clarity-knowledge-search > svg {
+  position: absolute;
+  z-index: 1;
+  top: 14px;
+  left: 13px;
+  width: 16px;
+  height: 16px;
+  color: var(--clarity-faint);
+  pointer-events: none;
+}
+
+.clarity-frame .clarity-documents-search .clarity-input,
+.clarity-frame .clarity-knowledge-search .clarity-input {
+  width: 100%;
+  padding-left: 38px;
+}
+
+.clarity-frame .clarity-knowledge-search {
+  display: grid;
+  gap: 12px;
+}
+
+.clarity-frame .clarity-knowledge-search textarea {
+  min-height: 44px;
+  resize: vertical;
+}
+
+/* Rows */
+.clarity-frame .clarity-document-rows {
+  display: grid;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.clarity-frame .clarity-document-rows > li,
+.clarity-frame .clarity-knowledge-sources > li {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 8px;
+  border-top: 1px solid var(--clarity-line-soft);
+  border-radius: var(--clarity-radius-sm);
+}
+
+.clarity-frame .clarity-document-rows > li:first-child {
+  border-top-color: transparent;
+}
+
+.clarity-frame .clarity-document-rows > li:hover {
+  background: var(--clarity-surface-muted);
+}
+
+.clarity-frame .clarity-document-icon {
+  display: grid;
+  flex: none;
+  width: 34px;
+  height: 40px;
+  place-items: center;
+  border-radius: var(--clarity-radius-xs);
+  background: var(--clarity-accent-soft);
+  color: var(--clarity-accent-text);
+}
+
+.clarity-frame .clarity-document-icon svg {
+  width: 18px;
+  height: 18px;
+}
+
+.clarity-frame .clarity-document-row-main {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+}
+
+.clarity-frame .clarity-document-open {
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--clarity-ink);
+  font: inherit;
+  font-size: 14.5px;
+  font-weight: 650;
+  line-height: 1.4;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+/* The whole row opens its Document. */
+.clarity-frame .clarity-document-open::after {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--clarity-radius-sm);
+  content: '';
+}
+
+.clarity-frame .clarity-document-open:focus-visible {
+  outline: none;
+}
+
+.clarity-frame .clarity-document-open:focus-visible::after {
+  box-shadow: inset 0 0 0 2px var(--clarity-accent);
+}
+
+.clarity-frame .clarity-document-open:disabled {
+  cursor: progress;
+}
+
+.clarity-frame .clarity-document-row-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 6px;
+  margin: 0;
+  color: var(--clarity-muted);
+  font-size: 12.5px;
+}
+
+.clarity-frame .clarity-document-row-meta > * + *::before {
+  margin-right: 6px;
+  content: '·';
+}
+
+@media (min-width: 769px) {
+  .clarity-frame .clarity-document-open {
+    min-height: 0;
+  }
+
+  .clarity-frame .clarity-document-rows .clarity-document-row-meta {
+    line-height: 1.35;
+  }
+}
+
+.clarity-frame .clarity-documents-note {
+  margin: 0;
+  color: var(--clarity-muted);
+  font-size: 13px;
+}
+
+.clarity-frame .clarity-documents-feedback {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--clarity-radius-sm);
+  background: var(--clarity-surface-sunken);
+  font-size: 13.5px;
+}
+
+.clarity-frame .clarity-documents-feedback[role='alert'] {
+  background: var(--clarity-danger-soft);
+  color: var(--clarity-danger);
+}
+
+/* Side panels */
+.clarity-frame .clarity-document-parts {
+  position: sticky;
+  z-index: 2;
+  top: -18px;
+  display: flex;
+  gap: 4px;
+  margin: -18px -20px 16px;
+  padding: 0 20px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--clarity-line);
+  background: var(--clarity-surface);
+}
+
+.clarity-frame .clarity-document-parts button {
+  flex: none;
+  min-height: 42px;
+  padding: 0 10px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--clarity-muted);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.clarity-frame .clarity-document-parts + *,
+.clarity-frame .clarity-document-version-panel,
+.clarity-frame .clarity-document-corrections {
+  scroll-margin-top: 46px;
+}
+
+.clarity-frame .clarity-document-parts button:hover {
+  border-bottom-color: var(--clarity-accent-line);
+  color: var(--clarity-accent-text);
+}
+
+.clarity-frame .clarity-document-stack {
+  display: grid;
+  gap: 16px;
+}
+
+.clarity-frame .clarity-document-stack textarea.clarity-input {
+  min-height: 88px;
+  resize: vertical;
+}
+
+.clarity-frame .clarity-document-facts {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--clarity-line);
+  border-radius: var(--clarity-radius-md);
+  background: var(--clarity-surface);
+}
+
+.clarity-frame .clarity-document-facts dl,
+.clarity-frame .clarity-document-facts-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 18px;
+  margin: 0;
+}
+
+.clarity-frame .clarity-document-facts dt,
+.clarity-frame .clarity-document-facts-list dt {
+  color: var(--clarity-muted);
+  font-size: 12px;
+}
+
+.clarity-frame .clarity-document-facts dd,
+.clarity-frame .clarity-document-facts-list dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 2px 0 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+/*
+ * The Version, PDF, received relation and correction history panels keep
+ * their own markup inside the Clarity panels; these rules give it the Clarity
+ * surfaces, type and spacing.
+ */
+.clarity-frame .clarity-document-legacy {
+  display: grid;
+  gap: 16px;
+}
+
+.clarity-frame .clarity-document-legacy > section,
+.clarity-frame .clarity-document-legacy > div > section,
+.clarity-frame .clarity-document-version-panel,
+.clarity-frame .clarity-document-legacy .project-documents {
+  padding: 16px;
+  border: 1px solid var(--clarity-line);
+  border-radius: var(--clarity-radius-md);
+  background: var(--clarity-surface);
+}
+
+.clarity-frame .clarity-document-legacy :where(h3, h4) {
+  margin: 0 0 10px;
+  color: var(--clarity-ink);
+  font-family: var(--clarity-font-heading);
+  font-size: 15px;
+}
+
+.clarity-frame .clarity-document-legacy :where(h5) {
+  margin: 0;
+  font-size: 14px;
+}
+
+.clarity-frame .clarity-document-legacy :where(h6) {
+  margin: 4px 0 0;
+  color: var(--clarity-muted);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.clarity-frame .clarity-document-legacy :where(p, dd, li) {
+  font-size: 13.5px;
+}
+
+.clarity-frame .clarity-document-legacy :where(ol, ul) {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.clarity-frame .clarity-document-legacy .working-document-version,
+.clarity-frame .clarity-document-legacy .project-document-list > li {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--clarity-line-soft);
+  border-radius: var(--clarity-radius-sm);
+  background: var(--clarity-surface-muted);
+}
+
+.clarity-frame .clarity-document-legacy .working-document-version--official {
+  border-color: var(--clarity-success-soft);
+  background: var(--clarity-surface);
+  box-shadow: inset 3px 0 0 var(--clarity-success);
+}
+
+.clarity-frame .clarity-document-legacy .working-document-version-actions {
+  align-items: flex-start;
+}
+
+.clarity-frame .clarity-document-legacy .working-document-pdf {
+  flex: 1 1 100%;
+  border-top-color: var(--clarity-line-soft);
+}
+
+.clarity-frame .clarity-document-legacy .working-document-reference-form {
+  flex: 1 1 100%;
+  padding: 12px;
+  border: 1px dashed var(--clarity-line);
+  border-radius: var(--clarity-radius-sm);
+}
+
+.clarity-frame .clarity-document-legacy .working-document-version-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.clarity-frame .clarity-document-legacy .working-document-version-status {
+  min-width: 0;
+  max-width: 100%;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--clarity-surface-sunken);
+  color: var(--clarity-ink-soft);
+  font-size: 12px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.clarity-frame .clarity-document-version-panel {
+  min-width: 0;
+}
+
+.clarity-frame .clarity-document-version-panel > .clarity-button {
+  margin-bottom: 10px;
+  max-width: 100%;
+  white-space: normal;
+}
+
+.clarity-frame
+  .clarity-document-version-panel[data-view='summary']
+  .working-document-version {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  align-items: start;
+}
+
+/* Keep the shared Version and PDF sessions mounted while changing presentation. */
+.clarity-frame
+  .clarity-document-version-panel[data-view='summary']
+  .working-document-version
+  > :not(.working-document-version-heading, .working-document-version-actions),
+.clarity-frame
+  .clarity-document-version-panel[data-view='summary']
+  .working-document-version-actions
+  > :not(.working-document-pdf),
+.clarity-frame
+  .clarity-document-version-panel[data-view='summary']
+  .working-document-pdf
+  > :not(h6, p:first-of-type, p:has(time) + button, [role]),
+.clarity-frame
+  .clarity-document-version-panel[data-view='references']
+  .working-document-version
+  > :not(
+    .working-document-version-heading,
+    .working-document-version-references,
+    .working-document-reference-form
+  ) {
+  display: none;
+}
+
+.clarity-frame
+  .clarity-document-version-panel[data-view='summary']
+  .working-document-pdf {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+}
+
+.clarity-frame
+  .clarity-document-version-panel[data-view='summary']
+  .working-document-pdf
+  button {
+  margin: 0;
+  text-align: left;
+}
+
+.clarity-frame
+  .clarity-document-legacy
+  .working-document-version-references
+  > li {
+  padding: 10px 12px;
+  border: 1px solid var(--clarity-line-soft);
+  border-radius: var(--clarity-radius-sm);
+  background: var(--clarity-surface);
+}
+
+.clarity-frame .working-document-version-references button {
+  justify-self: start;
+}
+
+.clarity-frame
+  .clarity-document-version-panel
+  .working-document-version:not(.working-document-version--draft)
+  .working-document-version-reference-label::after {
+  display: inline-block;
+  margin-inline-start: 8px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--clarity-surface-sunken);
+  color: var(--clarity-ink-soft);
+  font-weight: 650;
+  content: var(--frozen-reference);
+}
+
+.clarity-frame
+  .clarity-document-legacy
+  .working-document-correction-history-list {
+  margin-inline-start: 5px;
+  border-inline-start: 1px solid var(--clarity-line);
+}
+
+.clarity-frame .working-document-correction-history-list > li {
+  position: relative;
+  padding-inline-start: 16px;
+}
+
+.clarity-frame .working-document-correction-history-list > li::before {
+  position: absolute;
+  inset-block-start: 7px;
+  inset-inline-start: -5px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--clarity-accent);
+  content: '';
+}
+
+.clarity-frame
+  .clarity-document-legacy
+  .working-document-version--official
+  .working-document-version-status {
+  background: var(--clarity-success-soft);
+  color: var(--clarity-success);
+}
+
+.clarity-frame .clarity-document-legacy :where(dl) {
+  margin: 0;
+}
+
+.clarity-frame .clarity-document-legacy :where(dt) {
+  color: var(--clarity-muted);
+  font-size: 12px;
+}
+
+.clarity-frame .clarity-document-legacy :where(dd) {
+  margin: 0 0 6px;
+}
+
+.clarity-frame .clarity-document-legacy :where(label) {
+  display: grid;
+  gap: 6px;
+  color: var(--clarity-ink-soft);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.clarity-frame
+  .clarity-document-legacy
+  :where(
+    input:not([type='checkbox'], [type='radio'], [type='file']),
+    textarea
+  ) {
+  width: 100%;
+  min-height: 40px;
+  padding: 9px 12px;
+  border: 1px solid var(--clarity-line);
+  border-radius: var(--clarity-radius-sm);
+  background: var(--clarity-surface);
+  color: var(--clarity-ink);
+  font: inherit;
+}
+
+.clarity-frame .clarity-document-legacy :where(form) {
+  display: grid;
+  gap: 12px;
+}
+
+.clarity-frame .clarity-document-legacy .project-documents :where(button) {
+  width: fit-content;
+  max-width: 100%;
+  justify-self: start;
+}
+
+.clarity-frame .clarity-document-legacy :where(a) {
+  color: var(--clarity-accent-text);
+  font-weight: 600;
+}
+
+.clarity-frame .clarity-document-legacy [role='alert'] {
+  color: var(--clarity-danger);
+}
+
+/* Knowledge */
+.clarity-frame .clarity-knowledge-passages {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.clarity-frame .clarity-knowledge-passages > li {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px solid var(--clarity-warning-soft);
+  border-radius: var(--clarity-radius-md);
+  background: color-mix(
+    in srgb,
+    var(--clarity-warning-soft) 45%,
+    var(--clarity-surface)
+  );
+}
+
+.clarity-frame .clarity-knowledge-passages figure {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+
+.clarity-frame .clarity-knowledge-passages blockquote,
+.clarity-frame .clarity-knowledge-passage {
+  margin: 0;
+  color: var(--clarity-ink);
+  font-size: 14px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.clarity-frame .clarity-knowledge-passages figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  color: var(--clarity-muted);
+  font-size: 12.5px;
+}
+
+.clarity-frame .clarity-knowledge-passages figcaption h3 {
+  margin: 0;
+  color: var(--clarity-ink-soft);
+  font-family: var(--clarity-font-body);
+  font-size: 12.5px;
+  font-weight: 650;
+}
+
+.clarity-frame .clarity-knowledge-citation {
+  display: grid;
+  gap: 14px;
+}
+
+.clarity-frame .clarity-knowledge-citation h2:focus {
+  outline: none;
+}
+
+.clarity-frame .clarity-knowledge-passage {
+  padding: 14px 16px;
+  border-left: 3px solid var(--clarity-warning);
+  border-radius: var(--clarity-radius-sm);
+  background: color-mix(
+    in srgb,
+    var(--clarity-warning-soft) 45%,
+    var(--clarity-surface)
+  );
+}
+
+.clarity-frame .clarity-knowledge-historical {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--clarity-info);
+  font-weight: 600;
+}
+
+.clarity-frame .clarity-knowledge-historical svg {
+  width: 16px;
+  height: 16px;
+}
+
+@media (max-width: 1100px) {
+  .clarity-frame .clarity-documents-layout {
+    grid-template-columns: 180px minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 768px) {
+  .clarity-frame
+    .clarity-document-version-panel[data-view='summary']
+    .working-document-version {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .clarity-frame .clarity-documents-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .clarity-frame .clarity-documents-facets-title {
+    display: none;
+  }
+
+  .clarity-frame .clarity-documents-facets ul {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    padding-bottom: 4px;
+  }
+
+  .clarity-frame .clarity-documents-facets li {
+    flex: none;
+  }
+
+  .clarity-frame .clarity-documents-facets button {
+    min-height: var(--clarity-touch-target);
+    padding: 7px 12px;
+    border: 1px solid var(--clarity-line);
+    border-radius: 999px;
+    background: var(--clarity-surface);
+    white-space: nowrap;
+  }
+
+  .clarity-frame .clarity-documents-actions {
+    width: 100%;
+  }
+
+  .clarity-frame .clarity-documents-toolbar {
+    justify-content: flex-start;
+  }
+
+  .clarity-frame .clarity-document-rows > li {
+    padding: 10px 4px;
+  }
+
+  .clarity-frame .clarity-document-open {
+    min-height: 24px;
+    white-space: normal;
+  }
+
+  .clarity-frame .clarity-document-facts dl,
+  .clarity-frame .clarity-document-facts-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

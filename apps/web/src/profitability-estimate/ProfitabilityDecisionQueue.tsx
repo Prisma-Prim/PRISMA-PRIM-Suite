@@ -38,7 +38,7 @@ type Props = Pick<
 type View =
   | { kind: 'loading' | 'error' | 'denied' }
   | { kind: 'ready'; page: DecisionQueuePage };
-/** The Clarté Today presentation of this same owner (#1532). */
+/** The Clarity Today presentation of this same owner (#1532). */
 type Presentation = (queue: DecisionQueueState<DecisionQueueItem>) => ReactNode;
 
 export function ProfitabilityDecisionQueue({

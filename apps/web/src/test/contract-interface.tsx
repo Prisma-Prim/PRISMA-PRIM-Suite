@@ -1,7 +1,7 @@
-import type { InterfacePreference } from '../clarte/interface-preference';
+import type { InterfacePreference } from '../clarity/interface-preference';
 import { act, fireEvent, screen, within } from './render-with-interface-locale';
 
-/** Contract commands live on the deal's Contract stage in Clarté. */
+/** Contract commands live on the deal's Contract stage in Clarity. */
 export async function openContractInInterface(
   appInterface: InterfacePreference,
   request: { subject: string | null; initialOpportunity: { title: string } },
@@ -18,7 +18,7 @@ export async function openContractInInterface(
   await act(async () => {
     fireEvent.click(row);
   });
-  if (appInterface === 'clarte') {
+  if (appInterface === 'clarity') {
     fireEvent.click(
       within(
         await screen.findByRole('list', { name: 'Deal stages' }),

@@ -64,7 +64,7 @@ async function ideaJourney(
 ) {
   const narrow = testInfo.project.name.endsWith('narrow');
   const suffix = narrow ? 'narrow' : 'desktop';
-  const redesign = browserInterface === 'clarte';
+  const redesign = browserInterface === 'clarity';
   const view = improvementView(page, {
     interface: browserInterface,
     view: 'ideas',
@@ -105,7 +105,7 @@ async function ideaJourney(
     await submit.click();
     await expect(
       recording.locator(
-        redesign ? '#clarte-idea-validation' : '#idea-validation',
+        redesign ? '#clarity-idea-validation' : '#idea-validation',
       ),
     ).toContainText('Enter nonblank text');
     await expect(
@@ -138,14 +138,14 @@ async function ideaJourney(
     const panel = await view.openRecord(title, 'keyboard');
     const article = panel.locator('article');
     const originalDescription = article
-      .locator(redesign ? '.clarte-improvement-lead' : '.ideas-literal')
+      .locator(redesign ? '.clarity-improvement-lead' : '.ideas-literal')
       .first();
     const history = redesign
       ? article.getByRole('region', { name: 'Disposition history' })
       : article.locator('.ideas-history');
     const historyRows = history.getByRole('listitem');
     const reasons = history.locator(
-      redesign ? '.clarte-improvement-literal' : '.ideas-literal',
+      redesign ? '.clarity-improvement-literal' : '.ideas-literal',
     );
     // The new panel includes the original filing as the last history row.
     const filingRows = redesign ? 1 : 0;

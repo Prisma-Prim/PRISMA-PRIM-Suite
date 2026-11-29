@@ -1,14 +1,14 @@
-import type { InterfacePreference } from '../clarte/interface-preference';
+import type { InterfacePreference } from '../clarity/interface-preference';
 import { act, fireEvent, screen, within } from './render-with-interface-locale';
 import { changeValue } from './select-option';
 
 /**
  * The steps of the Request App tests that differ between the interfaces
- * (#1533). The current interface lists sections in its left menu; Clarté
+ * (#1533). The current interface lists sections in its left menu; Clarity
  * lists entries, each section a view of its entry, and opens a Request's
  * detail inside its deal page. Everything after these steps is the same.
  */
-const clarteEntryOf: Readonly<Record<string, string>> = {
+const clarityEntryOf: Readonly<Record<string, string>> = {
   'Client Requests': 'Deals',
   Clients: 'Clients',
   'Team & access': 'Settings',
@@ -26,8 +26,8 @@ export function navigateInInterface(
     fireEvent.click(within(primary).getByRole('link', { name: label }));
     return;
   }
-  const entry = clarteEntryOf[label];
-  if (!entry) throw new Error(`No Clarté entry is known for ${label}.`);
+  const entry = clarityEntryOf[label];
+  if (!entry) throw new Error(`No Clarity entry is known for ${label}.`);
   fireEvent.click(within(primary).getByRole('link', { name: entry }));
   // An entry lists its sections as views, or as Settings lists its own.
   const views =
@@ -43,14 +43,14 @@ export type AccessChange = Readonly<{
   company: Readonly<{ id: string; displayName: string }>;
   /** The bundle's value in the current interface's form, e.g. `director-client`. */
   bundle: string;
-  /** Its label in Clarté's rights panel, e.g. `Company Director Client Access`. */
+  /** Its label in Clarity's rights panel, e.g. `Company Director Client Access`. */
   bundleLabel: string;
 }>;
 
 /**
  * Grants or revokes a Company access bundle and waits for App's refreshed
  * server state: through the current interface's Company access form, or
- * through the member's rights panel of Clarté's Settings console, which it
+ * through the member's rights panel of Clarity's Settings console, which it
  * closes again.
  */
 export async function publishAccessInInterface(
@@ -100,7 +100,7 @@ export async function publishAccessInInterface(
 
 /**
  * Opens a Request detail from the loaded list: its row in the current
- * interface, its deal's row and then its Request stage in Clarté.
+ * interface, its deal's row and then its Request stage in Clarity.
  */
 export async function openRequestInInterface(
   appInterface: InterfacePreference,
@@ -121,7 +121,7 @@ export async function openRequestInInterface(
 
 /**
  * Where an exact Offer Version opens: inside its Request detail in the
- * current interface, on its deal page's Offer stage in Clarté (#1534).
+ * current interface, on its deal page's Offer stage in Clarity (#1534).
  */
 export function offerVersionPlace(
   appInterface: InterfacePreference,
@@ -143,7 +143,7 @@ export function leaveRequestInInterface(appInterface: InterfacePreference) {
 
 /**
  * The signed-in member's name: shown in the current shell, inside the user
- * menu in Clarté, which this opens and closes again.
+ * menu in Clarity, which this opens and closes again.
  */
 export function actorNameShown(
   appInterface: InterfacePreference,

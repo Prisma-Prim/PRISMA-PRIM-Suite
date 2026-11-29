@@ -138,7 +138,7 @@ export function DocumentWorkspace(props: DocumentWorkspaceProps) {
 
 /**
  * The reads, drafts, holds and commands of one Document session. The current
- * interface and the Clarté register render the same session, so each request,
+ * interface and the Clarity register render the same session, so each request,
  * draft and protected command keeps exactly one owner in either interface.
  */
 export function useDocumentSession({
