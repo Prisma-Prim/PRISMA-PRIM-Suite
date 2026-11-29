@@ -177,9 +177,9 @@ export function ContractRepresentationViewer({
   );
   if (!review) return document;
   return (
-    <div className="clarte-contract-review">
+    <div className="clarity-contract-review">
       {document}
-      <div className="clarte-contract-review-actions">
+      <div className="clarity-contract-review-actions">
         {review.checks}
         <fieldset disabled={view.kind !== 'ready'}>{review.decision}</fieldset>
       </div>

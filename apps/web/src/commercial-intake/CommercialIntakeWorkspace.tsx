@@ -173,7 +173,7 @@ type RequestedRequest = {
   requestId: number;
 };
 
-/** How the Clarté deal page embeds one Request's detail. */
+/** How the Clarity deal page embeds one Request's detail. */
 export type RequestStagePresentation = {
   loadingLabel: string;
   /**
@@ -192,7 +192,7 @@ export type RequestStagePresentation = {
 };
 
 /**
- * How the Clarté Today quick action (#1532) embeds the capture: only the
+ * How the Clarity Today quick action (#1532) embeds the capture: only the
  * form, with the same validation, idempotent retry, access recovery and
  * Activity refresh. It reads no list and offers no Sales Stage settings.
  */
@@ -391,7 +391,7 @@ export function CommercialIntakeWorkspace({
   requestedRequest?: RequestedRequest;
   onOpenProject?: (projectId: string) => void;
   /**
-   * The Clarté deal page's Request stage (#1533): only the requested
+   * The Clarity deal page's Request stage (#1533): only the requested
    * Request's detail and its Opportunity commands, with the same transports,
    * drafts, retries and receipts. It reads no list and offers no capture,
    * Sales Stage settings or later-stage panel. Absent, the workspace renders
@@ -399,7 +399,7 @@ export function CommercialIntakeWorkspace({
    */
   requestStage?: RequestStagePresentation;
   /**
-   * The capture alone, for the Clarté Today quick action (#1532). Absent,
+   * The capture alone, for the Clarity Today quick action (#1532). Absent,
    * the workspace renders the current interface's Requests section.
    */
   requestCapture?: RequestCapturePresentation;
@@ -3292,7 +3292,7 @@ function RequestDetail({
   onActorRevalidated,
   onWorkspaceAccessRejected,
 }: {
-  /** The Clarté Request stage: no Back and no later-stage panels. */
+  /** The Clarity Request stage: no Back and no later-stage panels. */
   embedded: boolean;
   actor: ActorContext;
   onOpenProject?: (projectId: string) => void;

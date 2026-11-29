@@ -13,7 +13,7 @@ import type { TaskView } from './project/task-response';
 import { preparatoryLifecycle } from './project/project-lifecycle.test-fixtures';
 import { changeValue } from './test/select-option';
 import { companyGrants } from './access/company-grants.test-fixture';
-import type { InterfacePreference } from './clarte/interface-preference';
+import type { InterfacePreference } from './clarity/interface-preference';
 import { appInterfaces, renderInInterface } from './test/app-interface';
 import { navigateIn } from './test/task-views-interface';
 

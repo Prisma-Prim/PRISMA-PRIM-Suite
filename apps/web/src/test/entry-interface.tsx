@@ -3,7 +3,7 @@ import { expect } from 'vitest';
 import {
   interfacePreferenceStorageKey,
   type InterfacePreference,
-} from '../clarte/interface-preference';
+} from '../clarity/interface-preference';
 
 /**
  * Stores the tester choice as an opt-in does, for tests that render
@@ -13,8 +13,8 @@ import {
 export function storeInterfacePreference(
   appInterface: InterfacePreference,
 ): void {
-  if (appInterface === 'clarte')
-    localStorage.setItem(interfacePreferenceStorageKey, 'clarte');
+  if (appInterface === 'clarity')
+    localStorage.setItem(interfacePreferenceStorageKey, 'clarity');
   else localStorage.removeItem(interfacePreferenceStorageKey);
 }
 
@@ -25,13 +25,13 @@ export type InterfaceLanguageName =
   'Română' | 'Русский' | 'Français' | 'English';
 
 /**
- * Asserts which interface draws an entry screen: Clarté draws a light page
+ * Asserts which interface draws an entry screen: Clarity draws a light page
  * outside the frame that offers the four languages itself; the current
- * interface never mounts Clarté.
+ * interface never mounts Clarity.
  */
 export function expectEntryInterface(appInterface: InterfacePreference): void {
-  if (appInterface === 'clarte') {
-    expect(document.querySelector('main.clarte-page')).not.toBeNull();
+  if (appInterface === 'clarity') {
+    expect(document.querySelector('main.clarity-page')).not.toBeNull();
     expect(
       screen.getByRole('group', { name: languageControlName }),
     ).toBeInTheDocument();
@@ -40,18 +40,18 @@ export function expectEntryInterface(appInterface: InterfacePreference): void {
     ).not.toBeInTheDocument();
     return;
   }
-  expect(document.querySelector('.clarte-frame')).toBeNull();
+  expect(document.querySelector('.clarity-frame')).toBeNull();
 }
 
 /**
  * Chooses the interface language on an entry screen rendered by
- * `ApplicationRoot`: the floating selector, or Clarté's four choices.
+ * `ApplicationRoot`: the floating selector, or Clarity's four choices.
  */
 export function chooseEntryLanguage(
   appInterface: InterfacePreference,
   language: InterfaceLanguageName,
 ): void {
-  if (appInterface === 'clarte') {
+  if (appInterface === 'clarity') {
     fireEvent.click(screen.getByRole('radio', { name: language }));
     return;
   }

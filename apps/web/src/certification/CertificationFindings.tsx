@@ -239,7 +239,7 @@ export function useCertificationFindings({
       return (
         <section
           aria-labelledby={titleId}
-          className={presentation ? 'clarte-case-findings' : undefined}
+          className={presentation ? 'clarity-case-findings' : undefined}
         >
           <h6 id={titleId}>
             {copy(

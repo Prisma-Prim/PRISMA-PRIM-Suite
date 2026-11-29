@@ -1022,7 +1022,7 @@ export function ExchangesRegion(props: ExchangesRegionProps) {
     return (
       <section
         aria-label={headings[props.part]}
-        className="clarte-case-register"
+        className="clarity-case-register"
       >
         {parts[props.part]}
       </section>

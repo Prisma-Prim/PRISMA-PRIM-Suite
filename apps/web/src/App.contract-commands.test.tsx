@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 import { deterministicBrowserIdentity } from './access-composition';
 import { withCompanyGrants } from './access/company-grants.test-fixture';
-import { createContractJourneyApi } from './clarte/deals/contract-journey.test-fixture';
+import { createContractJourneyApi } from './clarity/deals/contract-journey.test-fixture';
 import { appInterfaces, renderInInterface } from './test/app-interface';
 import { openContractInInterface } from './test/contract-interface';
 import {

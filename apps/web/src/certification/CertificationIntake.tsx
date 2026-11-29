@@ -193,7 +193,7 @@ export function useCertificationIntake({
   }
   /**
    * The intake sections: `preparation` is the application, its review and,
-   * once accepted, the duration; the Clarté Case page asks for one at a time.
+   * once accepted, the duration; the Clarity Case page asks for one at a time.
    */
   function render(busy: boolean, section: IntakeSection) {
     if (!view) return null;

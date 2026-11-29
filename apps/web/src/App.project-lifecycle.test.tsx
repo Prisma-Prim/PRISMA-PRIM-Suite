@@ -222,7 +222,7 @@ describe.each(appInterfaces)(
         name: project.title,
       });
       const lifecycle = projectDetailSection(appInterface, detail, 'Lifecycle');
-      // Clarté shows the responsible member in its own panel instead.
+      // Clarity shows the responsible member in its own panel instead.
       if (appInterface === 'current') {
         const responsible = within(detail).getByRole('region', {
           name: 'Responsible member',

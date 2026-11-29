@@ -2,7 +2,7 @@ import { removeRoute } from './route-removal';
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { selectOption } from './select-option';
-import { openClarteEntry } from './clarte.fixture';
+import { openClarityEntry } from './clarity.fixture';
 import {
   changeImprovementLocale,
   improvementInterfaces,
@@ -39,7 +39,7 @@ async function riskJourney(
   browserInterface: ImprovementInterface,
 ) {
   const narrow = testInfo.project.name.endsWith('narrow');
-  const redesign = browserInterface === 'clarte';
+  const redesign = browserInterface === 'clarity';
   const view = improvementView(page, {
     interface: browserInterface,
     view: 'operational-risks',
@@ -311,7 +311,7 @@ async function riskJourney(
   await view.closePanel();
   const openProjects = () =>
     redesign
-      ? openClarteEntry(page, 'Missions and audits')
+      ? openClarityEntry(page, 'Missions and audits')
       : navigate(page, 'Projects', narrow);
   const projects = redesign
     ? page.getByRole('region', { name: 'Projects', exact: true })
@@ -360,12 +360,12 @@ async function riskJourney(
   await expect(projectTitle).toHaveValue('Synthetic independent Project draft');
   await closeProjectDraft();
   if (redesign) {
-    await openClarteEntry(page, 'Tasks');
+    await openClarityEntry(page, 'Tasks');
     await expect(
       page.getByRole('region', { name: 'My Tasks', exact: true }),
     ).toBeVisible();
-    await openClarteEntry(page, 'Clients');
-    await expect(page.locator('.clarte-clients-directory')).toBeVisible();
+    await openClarityEntry(page, 'Clients');
+    await expect(page.locator('.clarity-clients-directory')).toBeVisible();
   } else {
     await navigate(page, 'My Tasks', narrow);
     await expect(page.locator('.my-tasks')).toBeVisible();
@@ -395,10 +395,10 @@ async function journalCorrectionJourney({
   testInfo: TestInfo;
   browserInterface: ImprovementInterface;
 }): Promise<string> {
-  const redesign = browserInterface === 'clarte';
+  const redesign = browserInterface === 'clarity';
   const risks = view.panel;
   const historyRows = history.getByRole('listitem');
-  // The Clarté panel header reloads the Risk read; the journal statement
+  // The Clarity panel header reloads the Risk read; the journal statement
   // region repeats a Reload button after it in the same dialog.
   const reload = (redesign ? risks : view.register)
     .getByRole('button', { name: 'Reload', exact: true })

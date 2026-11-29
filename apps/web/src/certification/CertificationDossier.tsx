@@ -171,7 +171,7 @@ export function useCertificationDossier({
   }
 
   /**
-   * The Dossier Consistency Check, then the exchange register; the Clarté
+   * The Dossier Consistency Check, then the exchange register; the Clarity
    * Case page shows each as its own register.
    */
   function render(

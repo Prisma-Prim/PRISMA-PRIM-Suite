@@ -33,19 +33,19 @@ import { DossierHarnessPanel } from './DossierHarnessPanel';
 import { dossierAnalysisAuthority } from './analysis-access';
 import { DossierIntakePanel } from './DossierIntakePanel';
 import { useIntakeCopy } from './intake-copy';
-import { ClarteAnalysisLayout } from '../clarte/verification/ClarteAnalysisLayout';
+import { ClarityAnalysisLayout } from '../clarity/verification/ClarityAnalysisLayout';
 import {
-  ClarteProposalReview,
+  ClarityProposalReview,
   type ProposalDecision,
-} from '../clarte/verification/ClarteProposalReview';
-import { SourcePassage } from '../clarte/verification/SourcePassage';
-import { ClarteButton } from '../clarte/components/ClarteButton';
-import { ClarteSidePanel } from '../clarte/components/ClarteSidePanel';
+} from '../clarity/verification/ClarityProposalReview';
+import { SourcePassage } from '../clarity/verification/SourcePassage';
+import { ClarityButton } from '../clarity/components/ClarityButton';
+import { ClaritySidePanel } from '../clarity/components/ClaritySidePanel';
 import {
-  ClarteErrorState,
-  ClarteLoadingState,
-} from '../clarte/components/ClarteState';
-import { useVerificationCopy } from '../clarte/verification/verification.copy';
+  ClarityErrorState,
+  ClarityLoadingState,
+} from '../clarity/components/ClarityState';
+import { useVerificationCopy } from '../clarity/verification/verification.copy';
 
 export interface DossierAnalysisProps {
   actor: ActorContext;
@@ -55,7 +55,7 @@ export interface DossierAnalysisProps {
   onActorRevalidated?: (actor: ActorContext) => Promise<void> | void;
   onCompanyContextRejected?: (id: string) => void;
   onWorkspaceAccessRejected?: () => Promise<void> | void;
-  presentation?: 'clarte';
+  presentation?: 'clarity';
   onWriteHold?: (held: boolean) => void;
 }
 type Inventory = ReturnType<typeof inventory>;
@@ -152,7 +152,7 @@ function AnalysisOwner(
 ) {
   const c = useAnalysisCopy();
   const t = useVerificationCopy();
-  const clarte = props.presentation === 'clarte';
+  const clarity = props.presentation === 'clarity';
   const { onWriteHold } = props;
   const intakeCopy = useIntakeCopy();
   const [intake, setIntake] = useState<'unopened' | 'open' | 'closed'>(
@@ -251,7 +251,7 @@ function AnalysisOwner(
     setBusy(false);
     setIntakeBusy(false);
     setDenied(true);
-    if (clarte) {
+    if (clarity) {
       setIntake('unopened');
       setResults(null);
       setProposalFile(null);
@@ -435,7 +435,7 @@ function AnalysisOwner(
         saved = true;
         setPending(commands.slice(index + 1));
       }
-      setMessage(clarte ? t('saved') : c[49]);
+      setMessage(clarity ? t('saved') : c[49]);
     } catch (error) {
       if (!live()) return;
       if (
@@ -448,7 +448,7 @@ function AnalysisOwner(
     } finally {
       if (live() && saved) {
         await refresh();
-        if (live() && selected) await openRun(selected.id, clarte);
+        if (live() && selected) await openRun(selected.id, clarity);
       }
       if (live()) setBusy(false);
     }
@@ -658,7 +658,7 @@ function AnalysisOwner(
     const passage = original?.extraction?.passages.find(
       (p) => p.locator === item.locator && p.sha256 === item.passageSha256,
     );
-    if (clarte && original && passage)
+    if (clarity && original && passage)
       return (
         <SourcePassage
           title={original.fileName}
@@ -700,15 +700,15 @@ function AnalysisOwner(
     );
   const openIntake =
     canIntake &&
-    (clarte ? (
-      <ClarteButton
+    (clarity ? (
+      <ClarityButton
         variant="primary"
         aria-haspopup="dialog"
         disabled={held}
         onClick={() => setIntake('open')}
       >
         {intakeCopy('open')}
-      </ClarteButton>
+      </ClarityButton>
     ) : (
       <button onClick={() => setIntake('open')}>{intakeCopy('open')}</button>
     ));
@@ -720,21 +720,21 @@ function AnalysisOwner(
       scope={props.scope}
       onDenied={deny}
       onImported={refresh}
-      onWriteHold={clarte ? setIntakeBusy : undefined}
+      onWriteHold={clarity ? setIntakeBusy : undefined}
     />
   );
   const retry = <button onClick={() => void refresh()}>{c[4]}</button>;
   const status = (
     <>
       {loading &&
-        (clarte ? (
-          <ClarteLoadingState label={c[47]} />
+        (clarity ? (
+          <ClarityLoadingState label={c[47]} />
         ) : (
           <p role="status">{c[47]}</p>
         ))}
       {error &&
-        (clarte ? (
-          <ClarteErrorState
+        (clarity ? (
+          <ClarityErrorState
             title={denied ? t('denied') : c[3]}
             action={retry}
           />
@@ -747,12 +747,12 @@ function AnalysisOwner(
       {pending.length > 0 && !held && (
         <button onClick={() => void send(pending)}>{c[4]}</button>
       )}
-      {clarte && openingRun && <ClarteLoadingState label={c[47]} />}
+      {clarity && openingRun && <ClarityLoadingState label={c[47]} />}
     </>
   );
   const files = data && (
     <section>
-      <h3>{clarte ? t('sources') : c[6]}</h3>
+      <h3>{clarity ? t('sources') : c[6]}</h3>
       {data.sources.length === 0 ? (
         <p>{c[5]}</p>
       ) : (
@@ -775,12 +775,12 @@ function AnalysisOwner(
             );
             return (
               <li key={s.id}>
-                {clarte ? (
-                  <span className="clarte-source-meta">{meta}</span>
+                {clarity ? (
+                  <span className="clarity-source-meta">{meta}</span>
                 ) : (
                   meta
                 )}
-                {clarte && (
+                {clarity && (
                   <button type="button" onClick={() => openOriginal(s)}>
                     {c[55]}
                   </button>
@@ -905,7 +905,7 @@ function AnalysisOwner(
             <li key={r.id}>
               {r.createdAt} · {r.stale ? c[11] : c[10]}{' '}
               <button
-                disabled={clarte && (held || pending.length > 0)}
+                disabled={clarity && (held || pending.length > 0)}
                 onClick={() => void openRun(r.id)}
               >
                 {c[12]}
@@ -951,7 +951,7 @@ function AnalysisOwner(
           stale={selected.stale}
           scope={props.scope + ':' + selected.id}
           onDenied={deny}
-          onImported={() => openRun(selected.id, clarte)}
+          onImported={() => openRun(selected.id, clarity)}
         />
       )}
       {(selected.coverage.truncatedCandidates ||
@@ -1279,23 +1279,23 @@ function AnalysisOwner(
       </fieldset>
     </>
   );
-  if (clarte) {
+  if (clarity) {
     return (
-      <ClarteAnalysisLayout
+      <ClarityAnalysisLayout
         title={c[0]}
         status={status}
         held={held || pending.length > 0}
         intakeAction={openIntake}
         intake={
           intakePanel && (
-            <ClarteSidePanel
+            <ClaritySidePanel
               title={intakeCopy('open')}
               open={intake === 'open'}
               dismissible={!held}
               onClose={() => setIntake('closed')}
             >
               {intakePanel}
-            </ClarteSidePanel>
+            </ClaritySidePanel>
           )
         }
         files={files}
@@ -1304,7 +1304,7 @@ function AnalysisOwner(
         imports={imports}
         review={
           selected && (
-            <ClarteProposalReview
+            <ClarityProposalReview
               key={selected.id}
               run={selected}
               disabled={held || pending.length > 0 || openingRun || error}

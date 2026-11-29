@@ -1,0 +1,873 @@
+/*
+ * The Clarity Certification Case page (#1538). Every rule is scoped to the
+ * Clarity frame; light background only. The step bodies reuse the
+ * Certification module's sections, which take their Clarity look here.
+ */
+.clarity-frame .clarity-certification {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  color: var(--clarity-ink);
+  overflow-wrap: anywhere;
+}
+
+.clarity-frame .clarity-certification-count {
+  margin: 0 0 6px;
+  color: var(--clarity-muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* The Project's Cases */
+.clarity-frame .clarity-certification-cases > li {
+  flex-wrap: wrap;
+}
+
+.clarity-frame .clarity-certification-case-icon {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--clarity-accent-text);
+}
+
+.clarity-frame .clarity-certification-case-name {
+  display: grid;
+  flex: 1 1 220px;
+  gap: 2px;
+  min-width: 0;
+}
+
+.clarity-frame .clarity-certification-case-name small,
+.clarity-frame .clarity-certification-case-next {
+  color: var(--clarity-muted);
+  font-size: 12.5px;
+}
+
+.clarity-frame .clarity-certification-case-next {
+  flex: 1 1 200px;
+}
+
+.clarity-frame button.clarity-certification-case-link {
+  justify-self: start;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  color: var(--clarity-ink);
+  background: none;
+  font-weight: 700;
+  text-align: start;
+  cursor: pointer;
+}
+
+.clarity-frame button.clarity-certification-case-link:hover:not(:disabled) {
+  color: var(--clarity-accent-text);
+  text-decoration: underline;
+}
+
+.clarity-frame .clarity-certification-open {
+  display: grid;
+  gap: 16px;
+}
+
+/* The Case page */
+.clarity-frame .clarity-certification-page {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  /* The Project page frames its articles; the Case page is not boxed again. */
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+}
+
+.clarity-frame
+  :is(.clarity-certification-page, .clarity-certification > .clarity-card) {
+  scroll-margin-top: 84px;
+}
+
+.clarity-frame .clarity-certification-back {
+  justify-self: start;
+  margin-left: -8px;
+  color: var(--clarity-muted);
+}
+
+.clarity-frame .clarity-certification-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px 20px;
+}
+
+.clarity-frame .clarity-certification-head-text {
+  display: grid;
+  flex: 1 1 420px;
+  gap: 6px;
+  min-width: 0;
+}
+
+.clarity-frame .clarity-certification-head h4 {
+  margin: 0;
+  font-family: var(--clarity-font-heading);
+  font-size: 26px;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+}
+
+.clarity-frame .clarity-certification-head h4:focus {
+  outline: none;
+}
+
+.clarity-frame .clarity-certification-head h4:focus-visible {
+  border-radius: var(--clarity-radius-xs);
+  box-shadow: var(--clarity-focus);
+}
+
+.clarity-frame .clarity-certification-head-text p {
+  margin: 0;
+  color: var(--clarity-muted);
+}
+
+.clarity-frame .clarity-certification-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  font-size: 13px;
+}
+
+.clarity-frame .clarity-certification-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.clarity-frame .clarity-certification-console {
+  display: grid;
+  grid-template-columns: 250px minmax(0, 1fr);
+  gap: 22px;
+  align-items: start;
+}
+
+/* The steps and registers beside the step */
+.clarity-frame .clarity-certification-rail {
+  position: sticky;
+  top: 88px;
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.clarity-frame .clarity-certification-rail-title {
+  margin: 0 10px 2px;
+  color: var(--clarity-faint);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.clarity-frame .clarity-certification-rail-title:not(:first-child) {
+  margin-top: 12px;
+}
+
+.clarity-frame .clarity-certification-steps,
+.clarity-frame .clarity-certification-registers {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.clarity-frame .clarity-certification-rail button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 40px;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: var(--clarity-radius-sm);
+  color: var(--clarity-ink-soft);
+  background: transparent;
+  font-weight: 500;
+  text-align: start;
+  cursor: pointer;
+}
+
+/* Holds each step's hidden status inside the row of chips that scrolls on phone. */
+.clarity-frame .clarity-certification-rail li {
+  position: relative;
+}
+
+.clarity-frame .clarity-certification-rail button:hover {
+  background: var(--clarity-surface-sunken);
+  color: var(--clarity-ink);
+}
+
+.clarity-frame .clarity-certification-rail button[aria-current='true'] {
+  background: var(--clarity-accent-soft);
+  color: var(--clarity-ink);
+}
+
+.clarity-frame .clarity-certification-registers button {
+  font-size: 13.5px;
+}
+
+.clarity-frame .clarity-certification-registers button svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  color: var(--clarity-muted);
+}
+
+.clarity-frame .clarity-certification-registers button[aria-current='true'] {
+  color: var(--clarity-accent-text);
+  font-weight: 600;
+}
+
+.clarity-frame
+  .clarity-certification-registers
+  button[aria-current='true']
+  svg {
+  color: var(--clarity-accent-text);
+}
+
+.clarity-frame .clarity-certification-step-dot {
+  display: grid;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--clarity-muted);
+  background: var(--clarity-surface-sunken);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.clarity-frame .clarity-certification-step-dot svg {
+  width: 13px;
+  height: 13px;
+}
+
+.clarity-frame [data-status='done'] .clarity-certification-step-dot {
+  color: var(--clarity-success);
+  background: var(--clarity-success-soft);
+}
+
+.clarity-frame [data-status='current'] .clarity-certification-step-dot {
+  color: var(--clarity-accent-ink);
+  background: var(--clarity-accent);
+}
+
+.clarity-frame [data-status='notReached'] .clarity-certification-step-dot {
+  color: var(--clarity-faint);
+}
+
+.clarity-frame .clarity-certification-step-text {
+  display: grid;
+  min-width: 0;
+}
+
+.clarity-frame .clarity-certification-step-text b {
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.clarity-frame .clarity-certification-step-text small {
+  color: var(--clarity-muted);
+  font-size: 11.5px;
+  line-height: 1.35;
+}
+
+/* One step or register */
+.clarity-frame .clarity-certification-step {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+
+.clarity-frame .clarity-certification-step-head h5 {
+  margin: 0;
+  font-family: var(--clarity-font-heading);
+  font-size: 20px;
+  letter-spacing: -0.01em;
+}
+
+.clarity-frame .clarity-certification-step-head p {
+  margin: 2px 0 0;
+  color: var(--clarity-muted);
+}
+
+.clarity-frame .clarity-certification-step-body {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+
+.clarity-frame .clarity-certification-step-body[data-step='stage1'],
+.clarity-frame .clarity-certification-step-body[data-step='stage2'] {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  align-items: start;
+}
+
+/* The plan and the report sit side by side: each value under its label. */
+.clarity-frame
+  .clarity-certification-step-body:is(
+    [data-step='stage1'],
+    [data-step='stage2']
+  )
+  .certification-facts {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+}
+
+.clarity-frame
+  .clarity-certification-step-body:is(
+    [data-step='stage1'],
+    [data-step='stage2']
+  )
+  .certification-facts
+  > :is(dt, dd):nth-of-type(n) {
+  grid-column: 1;
+}
+
+.clarity-frame
+  .clarity-certification-step-body:is(
+    [data-step='stage1'],
+    [data-step='stage2']
+  )
+  .certification-facts
+  dd {
+  margin-bottom: 8px;
+}
+
+.clarity-frame
+  .clarity-certification-step-body[data-step]
+  > section:not(:has(> h5)) {
+  grid-column: 1 / -1;
+}
+
+.clarity-frame .clarity-certification-step-body > section,
+.clarity-frame .clarity-certification-card {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  padding: 18px 20px;
+  border: 1px solid var(--clarity-line);
+  border-radius: var(--clarity-radius-lg);
+  background: var(--clarity-surface);
+  box-shadow: var(--clarity-shadow);
+}
+
+/*
+ * A card's title shares its first row with the entry to a new version
+ * (correct, propose a new version), which the section renders last.
+ */
+.clarity-frame .clarity-certification-step-body > section {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+}
+
+.clarity-frame .clarity-certification-step-body > section > * {
+  grid-column: 1 / -1;
+}
+
+.clarity-frame
+  .clarity-certification-step-body
+  > section
+  > :is(h5, h6):first-child {
+  grid-row: 1;
+  grid-column: 1;
+  align-self: center;
+}
+
+.clarity-frame
+  .clarity-certification-step-body
+  > section
+  > button:last-child:not(:first-child) {
+  grid-row: 1;
+  grid-column: 2;
+  justify-self: end;
+}
+
+.clarity-frame
+  .clarity-certification-step-body
+  > section
+  > :is(h5, h6):first-child,
+.clarity-frame .clarity-certification h6 {
+  margin: 0;
+  color: var(--clarity-muted);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.clarity-frame
+  .clarity-certification-step-body
+  > section
+  > :is(h5, h6):first-child {
+  margin-bottom: 4px;
+}
+
+.clarity-frame .clarity-certification h6:not(:first-child) {
+  margin-top: 10px;
+}
+
+.clarity-frame .clarity-certification-step-body p {
+  margin: 0;
+}
+
+/* The Certification module's sections inside a step */
+.clarity-frame .clarity-certification-step section section {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.clarity-frame .clarity-certification .certification-form {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--clarity-line);
+  border-radius: var(--clarity-radius-md);
+  background: var(--clarity-surface-muted);
+}
+
+.clarity-frame .clarity-certification .certification-form h4,
+.clarity-frame .clarity-certification .certification-form h5 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.clarity-frame .clarity-certification label {
+  color: var(--clarity-ink-soft);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.clarity-frame .clarity-certification .certification-field,
+.clarity-frame .clarity-certification .certification-criterion,
+.clarity-frame .clarity-certification .certification-list-entry {
+  display: grid;
+  gap: 6px;
+}
+
+.clarity-frame
+  .clarity-certification
+  input:not([type='checkbox'], [type='radio'], [type='file']),
+.clarity-frame .clarity-certification textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  padding: 9px 12px;
+  border: 1px solid var(--clarity-line);
+  border-radius: var(--clarity-radius-sm);
+  color: var(--clarity-ink);
+  background: var(--clarity-surface);
+  font: inherit;
+  outline: none;
+}
+
+.clarity-frame .clarity-certification textarea {
+  min-height: 5rem;
+  resize: vertical;
+}
+
+.clarity-frame .clarity-certification input:focus-visible,
+.clarity-frame .clarity-certification textarea:focus-visible {
+  border-color: var(--clarity-accent);
+  box-shadow: var(--clarity-focus);
+}
+
+.clarity-frame
+  .clarity-certification
+  :is(input, textarea, button)[aria-invalid='true'],
+.clarity-frame .clarity-certification [aria-invalid='true'] {
+  border-color: var(--clarity-danger);
+}
+
+.clarity-frame
+  .clarity-certification
+  input[type='checkbox'][aria-invalid='true'] {
+  /* The native checkbox paints its own border. The focus outline stays visible. */
+  box-shadow: 0 0 0 1px var(--clarity-danger);
+}
+
+.clarity-frame .clarity-certification fieldset {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--clarity-line);
+  border-radius: var(--clarity-radius-md);
+}
+
+.clarity-frame .clarity-certification legend {
+  padding-inline: 6px;
+  font-weight: 700;
+}
+
+.clarity-frame .clarity-certification fieldset small {
+  display: block;
+  color: var(--clarity-muted);
+}
+
+.clarity-frame .clarity-certification .certification-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  margin-inline-end: 16px;
+  font-weight: 500;
+}
+
+.clarity-frame .clarity-certification .certification-choice input {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--clarity-accent);
+}
+
+.clarity-frame .clarity-certification .certification-subcategories {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 4px;
+}
+
+.clarity-frame .clarity-certification .certification-numbers {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: 12px;
+}
+
+.clarity-frame .clarity-certification .certification-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.clarity-frame .clarity-certification button.certification-primary {
+  border-color: var(--clarity-accent);
+  color: var(--clarity-accent-ink);
+  background: var(--clarity-accent);
+}
+
+.clarity-frame
+  .clarity-certification
+  button.certification-primary:hover:not(:disabled) {
+  background: var(--clarity-accent-strong);
+}
+
+.clarity-frame .clarity-certification button.certification-reject {
+  border-color: var(--clarity-danger-soft);
+  color: var(--clarity-danger);
+}
+
+.clarity-frame .clarity-certification dl {
+  margin: 0;
+}
+
+/* A record reads as pairs, each value under its label, two pairs per row. */
+.clarity-frame .clarity-certification .certification-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-flow: row dense;
+  gap: 4px 24px;
+}
+
+.clarity-frame .clarity-certification .certification-facts > div {
+  display: grid;
+  gap: 2px;
+  align-content: start;
+  margin-bottom: 8px;
+}
+
+.clarity-frame
+  .clarity-certification
+  .certification-facts
+  > :is(dt, dd):nth-of-type(odd) {
+  grid-column: 1;
+}
+
+.clarity-frame
+  .clarity-certification
+  .certification-facts
+  > :is(dt, dd):nth-of-type(even) {
+  grid-column: 2;
+}
+
+.clarity-frame .clarity-certification .certification-facts > dd {
+  margin-bottom: 8px;
+}
+
+.clarity-frame .clarity-certification dt {
+  color: var(--clarity-muted);
+  font-size: 13px;
+}
+
+.clarity-frame .clarity-certification dd {
+  margin: 0;
+  font-weight: 600;
+  white-space: pre-wrap;
+}
+
+.clarity-frame .clarity-certification dd ol,
+.clarity-frame .clarity-certification dd ul {
+  margin: 0;
+  padding-inline-start: 1.1rem;
+}
+
+.clarity-frame .clarity-certification .certification-status,
+.clarity-frame .clarity-certification .certification-verdict {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 0 9px;
+  border-radius: 999px;
+  color: var(--clarity-success);
+  background: var(--clarity-success-soft);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.clarity-frame
+  .clarity-certification
+  :is(
+    .certification-status-rejected,
+    .certification-status-refused,
+    .certification-verdict-critical
+  ) {
+  color: var(--clarity-danger);
+  background: var(--clarity-danger-soft);
+}
+
+.clarity-frame
+  .clarity-certification
+  :is(.certification-status-pending, .certification-verdict-error) {
+  color: var(--clarity-warning);
+  background: var(--clarity-warning-soft);
+}
+
+.clarity-frame .clarity-certification .certification-verdict-to-clarify {
+  color: var(--clarity-info);
+  background: var(--clarity-info-soft);
+}
+
+.clarity-frame .clarity-certification .certification-verdict-neutral {
+  color: var(--clarity-ink-soft);
+  background: var(--clarity-surface-sunken);
+}
+
+.clarity-frame .clarity-certification .certification-attribution,
+.clarity-frame .clarity-certification .certification-hint {
+  color: var(--clarity-muted);
+  font-size: 13px;
+}
+
+.clarity-frame .clarity-certification .certification-note,
+.clarity-frame .clarity-certification .certification-blocked,
+.clarity-frame .clarity-certification [role='alert']:not(.clarity-state),
+.clarity-frame .clarity-certification [role='status']:not(.clarity-state) {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: var(--clarity-radius-sm);
+  color: var(--clarity-ink-soft);
+  background: var(--clarity-info-soft);
+}
+
+.clarity-frame .clarity-certification .certification-blocked {
+  background: var(--clarity-warning-soft);
+}
+
+.clarity-frame .clarity-certification [role='alert']:not(.clarity-state) {
+  color: var(--clarity-danger);
+  background: var(--clarity-danger-soft);
+}
+
+.clarity-frame .clarity-certification [role='status']:not(.clarity-state) {
+  color: var(--clarity-success);
+  background: var(--clarity-success-soft);
+}
+
+.clarity-frame
+  .clarity-certification
+  :is(
+    .certification-timeline,
+    .certification-team,
+    .certification-documents,
+    .certification-findings,
+    .certification-discrepancies,
+    .certification-consistency-counts
+  ) {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.clarity-frame
+  .clarity-certification
+  :is(
+    .certification-timeline,
+    .certification-team,
+    .certification-documents,
+    .certification-findings
+  )
+  > li {
+  display: grid;
+  gap: 6px;
+  padding-block: 12px;
+  border-bottom: 1px solid var(--clarity-line-soft);
+}
+
+.clarity-frame
+  .clarity-certification
+  :is(
+    .certification-timeline,
+    .certification-team,
+    .certification-documents,
+    .certification-findings
+  )
+  > li:last-child {
+  border-bottom: 0;
+}
+
+.clarity-frame .clarity-certification .certification-discrepancies {
+  gap: 10px;
+}
+
+.clarity-frame .clarity-certification .certification-discrepancies > li {
+  padding: 12px 14px;
+  border: 1px solid var(--clarity-line);
+  border-radius: var(--clarity-radius-sm);
+}
+
+.clarity-frame .clarity-certification .certification-consistency-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+
+.clarity-frame
+  .clarity-certification
+  :is(.certification-history, details)
+  summary {
+  color: var(--clarity-accent-text);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.clarity-frame .clarity-certification .certification-history > ol {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.clarity-frame .clarity-certification .certification-history > ol > li {
+  display: grid;
+  gap: 4px;
+  padding-block: 10px;
+  border-bottom: 1px dashed var(--clarity-line);
+}
+
+.clarity-frame .clarity-certification .certification-texts {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.clarity-frame .clarity-certification .certification-texts > li {
+  padding: 8px 12px;
+  border-inline-start: 3px solid var(--clarity-line);
+}
+
+.clarity-frame .clarity-certification .certification-acting {
+  border-color: var(--clarity-accent-line);
+  background: var(--clarity-surface-muted);
+}
+
+.clarity-frame .clarity-certification code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 768px) {
+  .clarity-frame .clarity-certification-head h4 {
+    font-size: 22px;
+  }
+
+  .clarity-frame .clarity-certification-console {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+
+  /* On phone the steps and registers are two rows of chips that scroll. */
+  .clarity-frame .clarity-certification-rail {
+    position: static;
+    gap: 8px;
+  }
+
+  .clarity-frame .clarity-certification-rail-title {
+    display: none;
+  }
+
+  .clarity-frame .clarity-certification-steps,
+  .clarity-frame .clarity-certification-registers {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    padding-bottom: 4px;
+  }
+
+  .clarity-frame .clarity-certification-rail li {
+    flex: none;
+  }
+
+  .clarity-frame .clarity-certification-rail button {
+    width: auto;
+    min-height: var(--clarity-touch-target);
+    padding: 6px 12px 6px 8px;
+    border: 1px solid var(--clarity-line);
+    background: var(--clarity-surface);
+    white-space: nowrap;
+  }
+
+  .clarity-frame .clarity-certification-rail button[aria-current='true'] {
+    border-color: var(--clarity-accent-line);
+  }
+
+  .clarity-frame .clarity-certification-step-text small {
+    display: none;
+  }
+
+  .clarity-frame .clarity-certification .certification-facts {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+
+  .clarity-frame .clarity-certification .certification-facts dd {
+    margin-bottom: 8px;
+  }
+
+  .clarity-frame
+    .clarity-certification
+    .certification-facts
+    > :is(dt, dd):nth-of-type(n) {
+    grid-column: 1;
+  }
+
+  .clarity-frame .clarity-certification-step-body > section,
+  .clarity-frame .clarity-certification-card {
+    padding: 14px;
+  }
+}
