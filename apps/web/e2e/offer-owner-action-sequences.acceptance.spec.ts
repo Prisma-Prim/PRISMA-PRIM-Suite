@@ -16,7 +16,7 @@ for (const interfaceMode of commercialInterfaces) {
         await runBrowserSequences({
           page,
           info,
-          adapter: adapter,
+          adapter: offerOwnerSequenceAdapter(interfaceMode),
         });
       });
     });
