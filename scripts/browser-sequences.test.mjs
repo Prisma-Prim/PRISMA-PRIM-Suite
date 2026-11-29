@@ -30,6 +30,7 @@ test('every generated browser case names its runnable native test and adapter', 
     'certification-recommendation',
     'certification-recommendation-clarity',
     'company-context',
+    'company-context-clarity',
     'contract-signing',
     'document-pdf',
     'document-version',
@@ -45,6 +46,7 @@ test('every generated browser case names its runnable native test and adapter', 
     'project-task',
     'working-evidence',
     'workspace-access',
+    'workspace-access-clarity',
   ]);
   const e2e = new URL('../apps/web/e2e/', import.meta.url);
   for (const {
