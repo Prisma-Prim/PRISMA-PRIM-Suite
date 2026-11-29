@@ -40,6 +40,14 @@ export function documentBrowser(
     },
     async navigate(current: string, entry: string, view?: string) {
       if (clarity) {
+        // The phone bar adds Documents once the Company's rights have loaded;
+        // before that the entry would only be looked for under More.
+        if (isPhoneLayout(page) && entry === 'Documents')
+          await expect(
+            page
+              .getByRole('navigation', { name: 'Quick navigation' })
+              .getByRole('link', { name: entry, exact: true }),
+          ).toBeVisible();
         await openClarityEntry(page, entry);
         if (view)
           await page
