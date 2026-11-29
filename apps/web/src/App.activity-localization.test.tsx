@@ -710,6 +710,43 @@ describe.each(appInterfaces)('Activity localization (%s)', (appInterface) => {
     ).toEqual([]);
   });
 
+  it.runIf(appInterface === 'clarity')(
+    'does not hold an Activity link after Back left a Request draft behind',
+    async () => {
+      installJourney();
+      renderJourney();
+      const openRequest = {
+        name: 'Open Request',
+        description: `Target: Client Request: ${activityLocaleIds.request}`,
+      };
+      fireEvent.click(await screen.findByRole('button', openRequest));
+      fireEvent.click(
+        await screen.findByRole(
+          'button',
+          { name: 'Edit next action' },
+          { timeout: 3000 },
+        ),
+      );
+      changeValue(screen.getByLabelText('Next action'), activityDraft);
+      fireEvent.click(screen.getByRole('button', { name: 'Back to deals' }));
+      await goTo('activity');
+      fireEvent.click(await screen.findByRole('button', openRequest));
+      expect(
+        await screen.findByRole(
+          'button',
+          { name: 'Edit next action' },
+          { timeout: 3000 },
+        ),
+      ).toBeVisible();
+      expect(
+        screen.queryByText(
+          'The requested Client Request opens after the next-action edit is saved or cancelled.',
+          { selector: '[role="status"]' },
+        ),
+      ).toBeNull();
+    },
+  );
+
   it('retires a delayed exact Version on Company change and never revives it after the Company returns', async () => {
     const boundary = installJourney();
     const exact = `${activityContractPath}/versions/${activityLocaleIds.contractVersion}`;

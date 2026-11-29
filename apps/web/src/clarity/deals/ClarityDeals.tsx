@@ -99,7 +99,10 @@ export function ClarityDeals({
   // Only a new restriction closes the page, never over protected work.
   useEffect(() => {
     setRestriction(clientRestriction);
-    if (clientRestriction && !protection.current) setOpened(undefined);
+    if (clientRestriction && !protection.current) {
+      setPageProtection('clear');
+      setOpened(undefined);
+    }
   }, [clientRestriction]);
 
   useEffect(() => {
@@ -156,6 +159,9 @@ export function ClarityDeals({
   const close = () => {
     if (pageProtected) return;
     const target = opened?.target;
+    // The closed page can no longer report: a draft it left behind would
+    // hold every later opening forever.
+    setPageProtection('clear');
     setOpened(undefined);
     if (target?.kind === 'opportunity')
       window.requestAnimationFrame(() =>
