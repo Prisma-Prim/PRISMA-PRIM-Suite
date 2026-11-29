@@ -10,7 +10,10 @@ import { assertMessageCoverage } from '../localization/messages';
 import type { ActorContext } from '../access-types';
 import { appInterfaces, renderInInterface } from '../test/app-interface';
 import type { InterfacePreference } from '../clarity/interface-preference';
-import { showCaseSection } from './certification-navigation.test-fixture';
+import {
+  caseHeading,
+  showCaseSection,
+} from './certification-navigation.test-fixture';
 import { CertificationWorkspace } from './CertificationWorkspace';
 import { certificationMessages } from './certification.copy';
 import {
@@ -118,9 +121,7 @@ async function expectInRegion(name: string, text: string | RegExp) {
 
 async function openSeededCase(reference: string) {
   fireEvent.click(await screen.findByRole('button', { name: reference }));
-  return screen.findByRole('heading', {
-    name: `Certification Case ${reference}`,
-  });
+  return screen.findByRole('heading', caseHeading(appInterface, reference));
 }
 
 function durationRegion() {
@@ -205,9 +206,10 @@ describe.each(appInterfaces)('Certification Case workspace (%s)', (mode) => {
       screen.getByRole('button', { name: 'Open Certification Case' }),
     );
     expect(
-      await screen.findByRole('heading', {
-        name: 'Certification Case CERT-0001/01',
-      }),
+      await screen.findByRole(
+        'heading',
+        caseHeading(appInterface, 'CERT-0001/01'),
+      ),
     ).toBeVisible();
     showCaseSection(appInterface, 'Application review');
     expect(
