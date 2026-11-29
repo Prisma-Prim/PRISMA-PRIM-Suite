@@ -136,7 +136,7 @@ export async function showCopiedMissionPlan(
   });
   const activities =
     appInterface === 'clarity'
-      ? plan.getByRole('button', { name: /^Open linked Task — /u })
+      ? plan.locator('tbody tr')
       : plan.getByRole('listitem');
   return { plan, activities };
 }
