@@ -1,3 +1,4 @@
+import { registrationForm } from './project-interface';
 import {
   bundleLabel,
   type AssignmentBundle,
@@ -99,16 +100,10 @@ export function taskViewLink(
 /** Opens the same preparatory Project form in either interface. */
 export async function projectTitleEditor(appInterface: InterfacePreference) {
   const projects = await screen.findByRole('region', { name: 'Projects' });
-  const title = within(projects).queryByRole('textbox', {
-    name: 'Project title',
-  });
-  if (appInterface === 'clarity' && !title)
-    fireEvent.click(
-      await within(projects).findByRole('button', {
-        name: 'Preparatory Project',
-      }),
-    );
-  return within(projects).findByRole('textbox', { name: 'Project title' });
+  if (appInterface === 'clarity')
+    await within(projects).findByRole('button', { name: 'New Project' });
+  const form = registrationForm(appInterface, projects, 'preparatory');
+  return within(form).findByRole('textbox', { name: 'Project title' });
 }
 
 /** Changes a member's Company grant through Clarity Settings. */
