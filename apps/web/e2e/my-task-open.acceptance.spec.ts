@@ -176,13 +176,13 @@ for (const appInterface of taskInterfaces) {
     }
     await page.screenshot({ path: info.outputPath('exact-assigned-task.png') });
 
-    if (appInterface === 'clarte')
+    if (appInterface === 'clarity')
       await projects
         .getByRole('button', { name: 'Back to Projects', exact: true })
         .click();
     await firstProject.click();
     const restored =
-      appInterface === 'clarte'
+      appInterface === 'clarity'
         ? await openProjectTask(tasks, appInterface, taskTitle)
         : tasks;
     await expectValue(await taskTitleInput(restored, appInterface), draft);

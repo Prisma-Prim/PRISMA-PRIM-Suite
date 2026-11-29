@@ -373,7 +373,7 @@ describe.each(appInterfaces)(
           name: 'Primary navigation',
         });
         if (
-          appInterface === 'clarte' &&
+          appInterface === 'clarity' &&
           within(navigation).queryByRole('link', { name: 'Tasks' })
         )
           fireEvent.click(
@@ -382,7 +382,7 @@ describe.each(appInterfaces)(
             }),
           );
         const taskNavigation =
-          appInterface === 'clarte'
+          appInterface === 'clarity'
             ? screen.queryByRole('navigation', { name: 'Tasks views' })
             : navigation;
         expect(

@@ -1,8 +1,8 @@
 import { expect, type Locator, type Page } from '@playwright/test';
-import { openClarte, openClarteEntry } from './clarte.fixture';
+import { openClarity, openClarityEntry } from './clarity.fixture';
 import { selectOption } from './select-option';
 
-export const taskInterfaces = ['current', 'clarte'] as const;
+export const taskInterfaces = ['current', 'clarity'] as const;
 export type TaskInterface = (typeof taskInterfaces)[number];
 
 const taskViews = [
@@ -18,7 +18,7 @@ export async function openTaskApp(
   appInterface: TaskInterface,
   path = '/',
 ) {
-  if (appInterface === 'clarte') await openClarte(page, path);
+  if (appInterface === 'clarity') await openClarity(page, path);
   else await page.goto(path);
 }
 
@@ -41,13 +41,13 @@ export async function navigateTaskApp(
   narrow: boolean,
   name: string,
 ) {
-  if (appInterface === 'clarte') {
+  if (appInterface === 'clarity') {
     if (taskViews.includes(name)) {
       const views = page.getByRole('navigation', { name: 'Tasks views' });
-      if (!(await views.isVisible())) await openClarteEntry(page, 'Tasks');
+      if (!(await views.isVisible())) await openClarityEntry(page, 'Tasks');
       await views.getByRole('link', { name, exact: true }).click();
     } else {
-      await openClarteEntry(
+      await openClarityEntry(
         page,
         name === 'Projects'
           ? 'Missions and audits'
@@ -71,8 +71,8 @@ export async function changeTaskLanguage(
   narrow: boolean,
   name: string,
 ) {
-  if (appInterface === 'clarte') {
-    const menu = page.locator('button[aria-controls="clarte-user-menu"]');
+  if (appInterface === 'clarity') {
+    const menu = page.locator('button[aria-controls="clarity-user-menu"]');
     if (!(await menu.isVisible()))
       await page
         .getByRole('button', { name: 'User menu', exact: true })
@@ -99,7 +99,7 @@ export function projectTasks(page: Page) {
 }
 
 export function taskDetail(tasks: Locator, appInterface: TaskInterface) {
-  return appInterface === 'clarte' ? tasks.getByRole('dialog') : tasks;
+  return appInterface === 'clarity' ? tasks.getByRole('dialog') : tasks;
 }
 
 export async function showTaskPart(
@@ -108,7 +108,7 @@ export async function showTaskPart(
   name: 'Task' | 'Result' | 'History' | 'Project',
 ) {
   const detail = taskDetail(tasks, appInterface);
-  if (appInterface === 'clarte')
+  if (appInterface === 'clarity')
     await detail.getByRole('tab', { name, exact: true }).click();
   return detail;
 }
@@ -118,7 +118,7 @@ export async function closeTaskPanel(
   appInterface: TaskInterface,
   name = 'Close',
 ) {
-  if (appInterface === 'clarte')
+  if (appInterface === 'clarity')
     await detail.getByRole('button', { name, exact: true }).click();
 }
 
@@ -142,7 +142,7 @@ export async function taskTitleInput(
     name: 'Task title',
     exact: true,
   });
-  if (appInterface === 'clarte') {
+  if (appInterface === 'clarity') {
     await expect(
       detail.getByRole('group', { name: 'Task actions' }),
     ).toBeVisible();
@@ -155,13 +155,13 @@ export async function taskTitleInput(
 }
 
 export function internalTaskPanel(view: Locator, appInterface: TaskInterface) {
-  return appInterface === 'clarte' ? view.getByRole('dialog') : view;
+  return appInterface === 'clarity' ? view.getByRole('dialog') : view;
 }
 
 export function readyTaskApp(page: Page, appInterface: TaskInterface) {
   return expect(
     page.getByRole('heading', {
-      name: appInterface === 'clarte' ? 'Today' : 'Hello, Ada Ionescu.',
+      name: appInterface === 'clarity' ? 'Today' : 'Hello, Ada Ionescu.',
       exact: true,
     }),
   ).toBeVisible();

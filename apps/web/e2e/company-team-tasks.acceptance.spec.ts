@@ -335,7 +335,7 @@ for (const appInterface of taskInterfaces) {
       ).toBeVisible();
       await fit(page);
       await (
-        appInterface === 'clarte' ? tasks : tasks.locator('.task-panel')
+        appInterface === 'clarity' ? tasks : tasks.locator('.task-panel')
       ).screenshot({ path: info.outputPath('team-native-history.png') });
       const returned = page.waitForResponse(
         (r) =>

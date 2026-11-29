@@ -139,7 +139,7 @@ describe.each(appInterfaces)(
       return fields.findByRole('textbox', { name: 'Task title' });
     }
     const createProject =
-      appInterface === 'clarte'
+      appInterface === 'clarity'
         ? 'Create preparatory Project'
         : 'Create Project';
 
@@ -151,7 +151,7 @@ describe.each(appInterfaces)(
       return region;
     }
     async function grant(bundle: AssignmentBundle) {
-      if (appInterface === 'clarte') {
+      if (appInterface === 'clarity') {
         await changeCompanyRight({
           member: 'Ada DEMO',
           company: company.displayName,

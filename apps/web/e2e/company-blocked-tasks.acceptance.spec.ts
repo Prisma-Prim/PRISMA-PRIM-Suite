@@ -341,7 +341,7 @@ for (const appInterface of taskInterfaces) {
         page.getByRole('region', { name: 'Projects', exact: true }),
       ).toBeFocused();
       await (
-        appInterface === 'clarte' ? tasks : tasks.locator('.task-panel')
+        appInterface === 'clarity' ? tasks : tasks.locator('.task-panel')
       ).screenshot({ path: info.outputPath('exact-native-blockage.png') });
       const resumed = page.waitForResponse(
         (response) =>
@@ -394,7 +394,7 @@ for (const appInterface of taskInterfaces) {
           .getByText('After: In progress', { exact: true }),
       ).toBeVisible();
       await (
-        appInterface === 'clarte' ? tasks : tasks.locator('.task-panel')
+        appInterface === 'clarity' ? tasks : tasks.locator('.task-panel')
       ).screenshot({ path: info.outputPath('reloaded-native-history.png') });
       const freshRead = page.waitForResponse(
         (response) =>

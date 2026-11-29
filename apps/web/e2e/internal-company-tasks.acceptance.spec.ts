@@ -150,7 +150,7 @@ for (const appInterface of taskInterfaces) {
           literalDescription =
             'Read <b>literal</b> instructions.\n  Preserve every line.\n' +
             'Unbroken'.repeat(60);
-        if (appInterface === 'clarte')
+        if (appInterface === 'clarity')
           await activate(
             panel.getByRole('button', { name: copy('create'), exact: true }),
           );
@@ -196,7 +196,7 @@ for (const appInterface of taskInterfaces) {
           async (route) => {
             const path = new URL(route.request().url()).pathname;
             const refreshPath =
-              appInterface === 'clarte'
+              appInterface === 'clarity'
                 ? '/api/company-internal-tasks'
                 : '/api/company-internal-tasks/' + taskId;
             if (
@@ -406,7 +406,7 @@ for (const appInterface of taskInterfaces) {
           expect(response.status()).toBe(201);
         }
         const rows =
-          appInterface === 'clarte'
+          appInterface === 'clarity'
             ? panel.getByRole('listitem')
             : panel.locator('.internal-task-list > li');
         await choose(

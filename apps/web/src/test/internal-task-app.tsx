@@ -1,7 +1,7 @@
 import type { AssignmentBundle } from '../access/assignment-bundles';
 import { changeCompanyRight, navigateIn } from './task-views-interface';
 import { renderInInterface } from './app-interface';
-import type { InterfacePreference } from '../clarte/interface-preference';
+import type { InterfacePreference } from '../clarity/interface-preference';
 import { StrictMode } from 'react';
 import { App } from '../App';
 import {
@@ -250,7 +250,7 @@ export async function openInternalTaskCreation(
   view: HTMLElement,
 ) {
   let panel = view;
-  if (appInterface === 'clarte') {
+  if (appInterface === 'clarity') {
     const name = 'Create internal Task';
     if (!within(view).queryByRole('dialog', { name }))
       fireEvent.click(await within(view).findByRole('button', { name }));
@@ -273,7 +273,7 @@ export async function openInternalTaskDetail(
   title: string,
 ) {
   fireEvent.click(await within(view).findByRole('button', { name: title }));
-  return appInterface === 'clarte'
+  return appInterface === 'clarity'
     ? within(view).findByRole('dialog', { name: title })
     : view;
 }
@@ -290,7 +290,7 @@ export async function publishInternalActorIn(
   operation: 'grant' | 'revoke' = 'grant',
   bundle: AssignmentBundle = 'internal-task-manager',
 ) {
-  if (appInterface === 'clarte') {
+  if (appInterface === 'clarity') {
     return changeCompanyRight({
       member: internalTaskActor.displayName,
       company: 'Company DEMO',

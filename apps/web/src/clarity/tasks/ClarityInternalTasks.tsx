@@ -213,7 +213,7 @@ function InternalTaskPanel({
     ? owner.page.tasks.find((item) => item.id === taskId)
     : undefined;
   return (
-    <ClarteSidePanel
+    <ClaritySidePanel
       open={open}
       title={task?.title ?? copy('title')}
       description={copy('help')}
@@ -221,7 +221,7 @@ function InternalTaskPanel({
       dismissible={!held}
       onClose={onClose}
     >
-      <div className="clarte-task-panel clarte-internal-task-panel">
+      <div className="clarity-task-panel clarity-internal-task-panel">
         {open && <Assignees owner={owner} />}
         <InternalTaskDetail
           taskId={taskId}
@@ -238,7 +238,7 @@ function InternalTaskPanel({
           onProtectionChange={setHeld}
         />
       </div>
-    </ClarteSidePanel>
+    </ClaritySidePanel>
   );
 }
 

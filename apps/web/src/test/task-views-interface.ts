@@ -66,7 +66,7 @@ export function navigateIn(appInterface: InterfacePreference, label: string) {
     openTaskView(appInterface, label);
     return;
   }
-  if (appInterface === 'clarte' && label === 'Team & access') {
+  if (appInterface === 'clarity' && label === 'Team & access') {
     if (!screen.queryByRole('navigation', { name: 'Settings sections' }))
       navigateIn(appInterface, 'Settings');
     fireEvent.click(
@@ -102,7 +102,7 @@ export async function projectTitleEditor(appInterface: InterfacePreference) {
   const title = within(projects).queryByRole('textbox', {
     name: 'Project title',
   });
-  if (appInterface === 'clarte' && !title)
+  if (appInterface === 'clarity' && !title)
     fireEvent.click(
       await within(projects).findByRole('button', {
         name: 'Preparatory Project',
@@ -111,7 +111,7 @@ export async function projectTitleEditor(appInterface: InterfacePreference) {
   return within(projects).findByRole('textbox', { name: 'Project title' });
 }
 
-/** Changes a member's Company grant through Clarté Settings. */
+/** Changes a member's Company grant through Clarity Settings. */
 export async function changeCompanyRight({
   member,
   company,
@@ -123,7 +123,7 @@ export async function changeCompanyRight({
   bundle: AssignmentBundle;
   operation: 'grant' | 'revoke';
 }) {
-  navigateIn('clarte', 'Team & access');
+  navigateIn('clarity', 'Team & access');
   const team = await screen.findByRole('region', { name: 'Team & access' });
   const panel = within(team).queryByRole('dialog', {
     name: member,
@@ -150,9 +150,9 @@ export async function changeCompanyRight({
   return rightsPanel;
 }
 
-/** The signed-in Actor name is in the user menu in Clarté. */
+/** The signed-in Actor name is in the user menu in Clarity. */
 export function actorName(appInterface: InterfacePreference, name: string) {
-  if (appInterface === 'clarte') {
+  if (appInterface === 'clarity') {
     const menu = screen.getByRole('button', { name: 'User menu' });
     if (menu.getAttribute('aria-expanded') !== 'true') fireEvent.click(menu);
   }

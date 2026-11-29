@@ -215,7 +215,7 @@ for (const appInterface of taskInterfaces) {
         await documents
           .getByRole('button', { name: title, exact: true })
           .click();
-        if (appInterface === 'clarte')
+        if (appInterface === 'clarity')
           await documents
             .getByRole('button', { name: 'Show version details', exact: true })
             .click();
@@ -540,7 +540,7 @@ for (const appInterface of taskInterfaces) {
         async function missionPart(
           name: 'Current work' | 'Results review' | 'Plan',
         ) {
-          if (appInterface === 'clarte')
+          if (appInterface === 'clarity')
             await projects.getByRole('tab', { name, exact: true }).click();
         }
         await missionPart('Current work');

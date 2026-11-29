@@ -139,7 +139,7 @@ for (const appInterface of taskInterfaces) {
           exact: true,
         }),
         title = `Mission planning DEMO ${suffix}`;
-      if (appInterface === 'clarte')
+      if (appInterface === 'clarity')
         await projects
           .getByRole('button', { name: 'From a template', exact: true })
           .click();
@@ -207,7 +207,7 @@ for (const appInterface of taskInterfaces) {
         if (!member) throw new Error('Expected eligible named member.');
         return text(member.displayLabel);
       }
-      if (appInterface === 'clarte')
+      if (appInterface === 'clarity')
         await projects.getByRole('tab', { name: 'Tasks', exact: true }).click();
       const tasks = projectTasks(page);
 
@@ -222,7 +222,7 @@ for (const appInterface of taskInterfaces) {
       });
       await expect(nativeDraft).toBeEnabled();
       await nativeDraft.fill('Independent manual draft DEMO');
-      if (appInterface === 'clarte') {
+      if (appInterface === 'clarity') {
         await projects.getByRole('tab', { name: 'Plan', exact: true }).click();
         await projects
           .getByRole('button', {
@@ -387,7 +387,7 @@ for (const appInterface of taskInterfaces) {
       await tasks
         .getByRole('button', { name: 'Close grouped planning' })
         .click();
-      if (appInterface === 'clarte')
+      if (appInterface === 'clarity')
         await projects.getByRole('tab', { name: 'Plan', exact: true }).click();
       const plan = projects.getByRole('region', {
         name: 'Plan copied from template',
@@ -397,7 +397,7 @@ for (const appInterface of taskInterfaces) {
         { activity: first, name: labelFor(member), dueDate: '2026-11-02' },
         { activity: second, name: labelFor(ionMember), dueDate: '2026-11-09' },
       ]) {
-        if (appInterface === 'clarte')
+        if (appInterface === 'clarity')
           await projects
             .getByRole('tab', { name: 'Plan', exact: true })
             .click();
@@ -502,7 +502,7 @@ for (const appInterface of taskInterfaces) {
         ),
       ).toBe(true);
       // The production parent still holds an open status when another session closes this Project.
-      if (appInterface === 'clarte')
+      if (appInterface === 'clarity')
         await projects.getByRole('tab', { name: 'Tasks', exact: true }).click();
       await tasks
         .getByRole('button', { name: 'Plan selected Tasks', exact: true })
@@ -561,7 +561,7 @@ for (const appInterface of taskInterfaces) {
         await read(page, `/projects/${projectId}/template`, companyId),
       ).toEqual(source);
       await group.screenshot({ path: info.outputPath('remote-closure.png') });
-      if (appInterface === 'clarte')
+      if (appInterface === 'clarity')
         await projects.getByRole('tab', { name: 'Plan', exact: true }).click();
       await plan.screenshot({ path: info.outputPath('preserved-source.png') });
     });

@@ -377,19 +377,19 @@ for (const appInterface of taskInterfaces) {
       await capture(page, testInfo, 'my-task-open-read-only.png');
 
       // Returning to Atelier's Project by hand finds its Task draft intact.
-      if (appInterface === 'clarte')
+      if (appInterface === 'clarity')
         await workspace
           .getByRole('button', { name: 'Back to Projects', exact: true })
           .click();
       await projectRow(atelier).click();
-      if (appInterface === 'clarte')
+      if (appInterface === 'clarity')
         await openProjectTask(tasks, appInterface, taskTitle);
       await expectValue(await taskTitleInput(detail, appInterface), draft);
       expect(server.taskReads).toEqual([
         atelierTask.id,
         betaTask.id,
         archivedTask.id,
-        ...(appInterface === 'clarte' ? [atelierTask.id] : []),
+        ...(appInterface === 'clarity' ? [atelierTask.id] : []),
       ]);
       expect(server.assignedReads).toBe(listReads);
       expect(server.commands).toEqual([]);

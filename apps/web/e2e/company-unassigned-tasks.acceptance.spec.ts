@@ -245,9 +245,9 @@ for (const appInterface of taskInterfaces) {
       await expectValue(companyControl, companyId);
       await expect(companyControl).toHaveText(companyName);
       await expect(
-        appInterface === 'clarte'
+        appInterface === 'clarity'
           ? page
-              .locator('.clarte-eyebrow')
+              .locator('.clarity-eyebrow')
               .getByText(companyName, { exact: true })
           : page.locator('.prisme-breadcrumb strong'),
       ).toHaveText(companyName);
@@ -439,7 +439,7 @@ for (const appInterface of taskInterfaces) {
       await projects
         .getByRole('button', {
           name:
-            appInterface === 'clarte'
+            appInterface === 'clarity'
               ? new RegExp(targetProjectTitle, 'u')
               : `${targetProjectTitle} Client: ${clientName}`,
           exact: true,
@@ -449,7 +449,7 @@ for (const appInterface of taskInterfaces) {
         (response) =>
           new URL(response.url()).pathname === `/api/tasks/${targetId}`,
       );
-      if (appInterface === 'clarte')
+      if (appInterface === 'clarity')
         await projects.getByRole('tab', { name: 'Tasks', exact: true }).click();
       const reloadedTask = await openProjectTask(
         tasks,
