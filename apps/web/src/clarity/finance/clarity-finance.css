@@ -448,6 +448,14 @@
   gap: 14px;
 }
 
+.clarity-frame
+  .clarity-finance-proof
+  .payment-evidence-registration
+  .payment-evidence-party
+  > p {
+  overflow-wrap: anywhere;
+}
+
 .clarity-frame .clarity-finance .payment-observation-revision-values,
 .clarity-frame .clarity-finance .invoice-record-revision-values {
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
