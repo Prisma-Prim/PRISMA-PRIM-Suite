@@ -64,19 +64,21 @@ export async function openClarityEntry(page: Page, entry: string) {
   const direct = bar.getByRole('link', { name: entry, exact: true });
   // The bar renders its entries and More together: wait for them before
   // deciding where the entry lives.
-  await bar.getByRole('button', { name: 'More' }).waitFor();
-  // The offered entries follow the loaded access, so an entry of the bar can
-  // appear after More: give it a moment before looking in the More panel.
-  await direct.waitFor({ state: 'visible', timeout: 5_000 }).catch(() => {});
+  const more = bar.getByRole('button', { name: 'More' });
+  await more.waitFor();
   if (await direct.isVisible()) {
     await direct.click();
     return;
   }
-  await bar.getByRole('button', { name: 'More' }).click();
-  await page
+  await more.click();
+  const offered = page
     .getByRole('group', { name: 'More screens' })
-    .getByRole('link', { name: entry, exact: true })
-    .click();
+    .getByRole('link', { name: entry, exact: true });
+  // The offered entries follow the loaded access, so an entry of the bar can
+  // appear after More: take whichever place shows it first, never idle.
+  await direct.or(offered).first().waitFor();
+  if (await offered.isVisible()) await offered.click();
+  else await direct.click();
 }
 
 const browserInterfaces = ['current', 'clarity'] as const;
