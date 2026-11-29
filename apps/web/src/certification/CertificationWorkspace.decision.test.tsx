@@ -10,6 +10,8 @@ import type { ActorContext } from '../access-types';
 import { appInterfaces, renderInInterface } from '../test/app-interface';
 import type { InterfacePreference } from '../clarity/interface-preference';
 import {
+  caseHeading,
+  registerPdfDownload,
   showCaseSection,
   caseStepState,
   clarityNextStep,
@@ -108,9 +110,7 @@ function change(element: HTMLElement, value: string) {
 
 async function openSeededCase(reference: string) {
   fireEvent.click(await screen.findByRole('button', { name: reference }));
-  return screen.findByRole('heading', {
-    name: `Certification Case ${reference}`,
-  });
+  return screen.findByRole('heading', caseHeading(appInterface, reference));
 }
 
 function region(name: string) {
@@ -811,9 +811,7 @@ describe.each(appInterfaces)('Certificate decision (%s)', (mode) => {
 
     approvedDraft(server, caseId);
     fireEvent.click(screen.getByRole('button', { name: 'Reload Case' }));
-    await screen.findByRole('heading', {
-      name: 'Certification Case CERT-ISSUE',
-    });
+    await screen.findByRole('heading', caseHeading(appInterface, 'CERT-ISSUE'));
     showCaseSection(appInterface, 'Certificate');
     await screen.findByRole('form', { name: 'Record the issued Certificate' });
 
@@ -1327,9 +1325,10 @@ describe.each(appInterfaces)('Certificate decision (%s)', (mode) => {
       }),
     ).toBeVisible();
     expect(
-      within(region('Dossier register PDF')).getByRole('button', {
-        name: 'Download the dossier register (PDF)',
-      }),
+      within(region('Dossier register PDF')).getByRole(
+        'button',
+        registerPdfDownload(appInterface),
+      ),
     ).toBeVisible();
     expect(
       screen.queryByRole('region', { name: 'Dossier register' }),

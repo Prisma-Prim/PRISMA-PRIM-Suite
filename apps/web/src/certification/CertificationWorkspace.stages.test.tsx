@@ -10,6 +10,7 @@ import type { ActorContext } from '../access-types';
 import { appInterfaces, renderInInterface } from '../test/app-interface';
 import type { InterfacePreference } from '../clarity/interface-preference';
 import {
+  caseHeading,
   caseStage,
   showCaseSection,
   caseStepState,
@@ -88,9 +89,7 @@ function change(element: HTMLElement, value: string) {
 
 async function openSeededCase(reference: string) {
   fireEvent.click(await screen.findByRole('button', { name: reference }));
-  return screen.findByRole('heading', {
-    name: `Certification Case ${reference}`,
-  });
+  return screen.findByRole('heading', caseHeading(appInterface, reference));
 }
 
 function region(name: string) {
@@ -1417,9 +1416,10 @@ describe.each(appInterfaces)('Certification audit stages (%s)', (mode) => {
     ).toBeVisible();
     await waitFor(() => expect(onActorRevalidated).toHaveBeenCalledOnce());
     expect(
-      screen.queryByRole('heading', {
-        name: 'Certification Case CERT-STAGE-DENIED',
-      }),
+      screen.queryByRole(
+        'heading',
+        caseHeading(appInterface, 'CERT-STAGE-DENIED'),
+      ),
     ).not.toBeInTheDocument();
   });
 });
