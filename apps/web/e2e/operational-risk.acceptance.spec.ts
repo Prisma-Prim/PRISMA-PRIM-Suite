@@ -320,10 +320,15 @@ async function riskJourney(
     ? projects.getByRole('dialog', { name: 'New preparatory Project' })
     : projects;
   const openProjectDraft = async () => {
-    if (redesign)
+    if (redesign) {
       await projects
+        .getByRole('button', { name: 'New Project', exact: true })
+        .click();
+      await projects
+        .getByRole('dialog', { name: 'New Project', exact: true })
         .getByRole('button', { name: 'Preparatory Project', exact: true })
         .click();
+    }
   };
   const closeProjectDraft = async () => {
     if (redesign)
