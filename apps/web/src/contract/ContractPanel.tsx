@@ -42,6 +42,7 @@ export function ContractPanel(props: PdfContractPanelProps) {
     props.currentClientId,
     props.opportunityId,
     props.requestedVersion,
+    props.requestedAgreement,
     grantOf(c, 'company_contract_preparer'),
     grantOf(c, 'company_contract_approver'),
     grantOf(c, 'company_contract_early_preparation')?.permissions,
@@ -59,6 +60,7 @@ export function ContractPanel(props: PdfContractPanelProps) {
     c?.id,
     props.opportunityId,
     props.requestedVersion,
+    props.requestedAgreement,
     holdsContractRead(c),
     holds(c, 'company_commercial_intake', 'commercial.opportunity.read'),
     holds(c, 'company_director_client_access', 'client.read') ||
@@ -97,12 +99,19 @@ function ContractJourneyOwner(
     holdsContractRead(company) &&
     holds(company, 'company_commercial_intake', 'commercial.opportunity.read');
   const requested = props.requestedVersion;
+  const linked = props.requestedAgreement;
+  const agreementId =
+    requested && requested.kind !== 'CONTRACT'
+      ? requested.contractId
+      : linked?.kind === 'PRECONTRACT'
+        ? linked.id
+        : undefined;
   const reject = useContractAccessRecovery(props);
   const callbacks = useRef({ reject });
   useLayoutEffect(() => {
     callbacks.current = { reject };
   });
-  const path = `/contracts/opportunities/${encodeURIComponent(props.opportunityId)}${requested && requested.kind !== 'CONTRACT' ? '/agreements/' + encodeURIComponent(requested.contractId) : ''}${requested ? '/versions/' + encodeURIComponent(requested.contractVersionId) : ''}`;
+  const path = `/contracts/opportunities/${encodeURIComponent(props.opportunityId)}${agreementId ? '/agreements/' + encodeURIComponent(agreementId) : ''}${requested ? '/versions/' + encodeURIComponent(requested.contractVersionId) : ''}`;
   const lifetime = useRequestLifetime(
     props.identity,
     JSON.stringify([
@@ -145,9 +154,16 @@ function ContractJourneyOwner(
         if (result.status !== 'ok') throw new Error('Unavailable Contract');
         const body = record(result.value),
           contract = body.contract;
+        if (linked) {
+          const agreement = contract === null ? null : record(contract);
+          if (agreement?.id !== linked.id || agreement.kind !== linked.kind) {
+            setRoute({ kind: 'denied' });
+            return;
+          }
+        }
         if (contract !== null) {
           const mode = record(contract);
-          if (mode.origin === 'COMPANY_MODEL_OFFER') {
+          if (!agreementId && mode.origin === 'COMPANY_MODEL_OFFER') {
             const read = readModelContract(contract);
             if (
               read.companyId !== companyId ||
@@ -165,7 +181,7 @@ function ContractJourneyOwner(
             });
           return;
         }
-        if (holdsOfferRead(company) && !requested) {
+        if (holdsOfferRead(company) && !requested && !agreementId) {
           const source = await api.request(
             `/offers/opportunities/${encodeURIComponent(props.opportunityId)}`,
             { companyContextId: companyId, signal },
@@ -211,7 +227,8 @@ function ContractJourneyOwner(
     reads,
     bootstrapping,
   ]);
-  if (!mayRead) return null;
+  if (!mayRead)
+    return props.dealStage ? <p role="alert">{copy('denied')}</p> : null;
   if (route.kind === 'illustrative')
     return (
       <IllustrativeContractPanel

@@ -6,6 +6,7 @@ import {
   type Page,
 } from '@playwright/test';
 import { selectOption } from './select-option';
+import { openClarity } from './clarity.fixture';
 
 // Synthetic data only. Every Contract here is illustrative and provisional.
 const api = 'http://127.0.0.1:4174/api';
@@ -42,188 +43,213 @@ test.afterEach(async () => {
   await writeFile(clockFile(), JSON.stringify(initialOffset));
 });
 
-test('reads Contract events in the commercial Activity Log and opens each exact Contract Version', async ({
-  page,
-  request,
-}, testInfo) => {
-  test.setTimeout(150_000);
-  const narrow = testInfo.project.name.endsWith('narrow');
-  const suffix = narrow ? 'Narrow' : 'Desktop';
-  const companyName = `Contract History Company ${suffix}`;
-  const membership = text(
-    object(
-      await body(
-        await request.get(`${api}/access/current-actor`, { headers: reader }),
-      ),
-    ).workspaceMembershipId,
+const eventJourney =
+  'reads Contract events in the commercial Activity Log and opens each exact Contract Version';
+
+for (const interfaceName of ['current', 'clarity'] as const)
+  test(
+    interfaceName === 'clarity' ? `${eventJourney} in Clarity` : eventJourney,
+    async ({ page, request }, testInfo) => {
+      test.setTimeout(150_000);
+      const inClarity = interfaceName === 'clarity';
+      const narrow = testInfo.project.name.endsWith('narrow');
+      const width = narrow ? 'Narrow' : 'Desktop';
+      const suffix = inClarity ? `${width}-Clarity` : width;
+      const companyName = `Contract History Company ${suffix}`;
+      const membership = text(
+        object(
+          await body(
+            await request.get(`${api}/access/current-actor`, {
+              headers: reader,
+            }),
+          ),
+        ).workspaceMembershipId,
+      );
+      const companyId = text(
+        object(
+          await command(request, {
+            path: '/companies',
+            data: { displayName: companyName },
+            key: `ca-company-${suffix}`,
+            administrator: true,
+          }),
+        ).id,
+      );
+      for (const route of [
+        'company-context',
+        'company-director-client',
+        'company-commercial-intake',
+        'company-service-catalogue',
+        'company-pricing-configuration',
+        'company-pricing-user',
+        'company-offer-preparer',
+        'company-offer-approver',
+        ...CONTRACT_BUNDLES,
+        'company-project',
+        'company-commercial-activity-reader',
+      ])
+        await command(request, {
+          path: `/${route}-assignments`,
+          data: { workspaceMembershipId: membership, companyId },
+          key: `ca-grant-${route}-${suffix}`,
+          administrator: true,
+        });
+      const contract = await performContractSequence(
+        request,
+        companyId,
+        suffix,
+      );
+
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      if (inClarity) await openClarity(page, '/#activity');
+      else await page.goto('/#activity');
+      if (narrow && !inClarity)
+        await page.getByRole('button', { name: 'Open navigation' }).click();
+      await selectOption(page.getByLabel('Active Company', { exact: true }), {
+        label: companyName,
+      });
+      if (narrow && !inClarity)
+        await page.getByRole('button', { name: 'Close navigation' }).click();
+
+      // The authorized reader sees every recorded Contract event of the sequence.
+      const list = inClarity ? '.clarity-activity-list' : '.activity-log-list';
+      const activity = page.locator(inClarity ? list : '.activity-log');
+      const row = (description: string, target: string) =>
+        page
+          .locator(`${list} > li`)
+          .filter({ hasText: `Ada Ionescu ${description}` })
+          .filter({ hasText: `Target: ${target}` });
+      const reference = `Illustrative Contract ${contract.illustrativeReference}`;
+      // Version 2 now succeeds it, yet the Contract creation still concerns version 1.
+      const createdContract = row(
+        'created an illustrative agreement',
+        `${reference} · version 1`,
+      );
+      const linkedProject = row(
+        'linked a Project to an agreement',
+        `${reference} · version 2 — Created Project: ${contract.projectTitle}`,
+      );
+      for (const expected of [
+        createdContract,
+        row('created an agreement version', `${reference} · version 1`),
+        row('approved an agreement version', `${reference} · version 1`),
+        row('created an agreement version', `${reference} · version 2`),
+        row('approved an agreement version', `${reference} · version 2`),
+        row(
+          'recorded the signature of an agreement version',
+          `${reference} · version 2 · Simulated`,
+        ),
+        linkedProject,
+      ])
+        await expect(expected).toHaveCount(1);
+      await expect(activity).not.toContainText('Revised synthetic condition');
+      await expect(activity).not.toContainText('Synthetic provider');
+      await expectNoHorizontalOverflow(page);
+      await page.screenshot({
+        path: testInfo.outputPath(
+          `contract-activity-log-${suffix.toLowerCase()}.png`,
+        ),
+        fullPage: true,
+      });
+
+      // The creation opens superseded version 1 at its owning screen.
+      const mutations: string[] = [];
+      page.on('request', (sent) => {
+        const { pathname } = new URL(sent.url());
+        if (pathname.startsWith('/api/') && sent.method() !== 'GET')
+          mutations.push(`${sent.method()} ${pathname}`);
+      });
+      const contractPanel = (
+        inClarity ? page.locator('.clarity-stage-panel') : page
+      ).getByRole('region', {
+        name: 'Contract',
+        exact: true,
+      });
+      let versionRead = contractRead(page, `/versions/${contract.v1}`);
+      await createdContract
+        .getByRole('button', { name: 'Open agreement version' })
+        .click();
+      expect((await versionRead).status()).toBe(200);
+      if (inClarity) {
+        await expect(
+          page
+            .locator('.clarity-stage-panel')
+            .getByRole('heading', { name: 'Contract', level: 3 }),
+        ).toBeVisible();
+        await expect(contractPanel.locator('iframe')).toBeVisible();
+      } else {
+        await expect(page.locator('#requests')).toBeFocused();
+      }
+      await expect(
+        contractPanel.getByText(
+          'Historical version — preserved; no further decision or signature.',
+        ),
+      ).toBeVisible();
+      await expect(
+        contractPanel.getByText(
+          `Illustrative reference ${contract.illustrativeReference} · Version 1`,
+          { exact: true },
+        ),
+      ).toBeVisible();
+      await expectNoHorizontalOverflow(page);
+      await page.screenshot({
+        path: testInfo.outputPath(
+          `contract-activity-superseded-version-${suffix.toLowerCase()}.png`,
+        ),
+        fullPage: true,
+      });
+
+      // The Project link opens the executed version it followed.
+      await page.goto('/#activity');
+      await expect(linkedProject).toHaveCount(1);
+      versionRead = contractRead(page, `/versions/${contract.v2}`);
+      await linkedProject
+        .getByRole('button', { name: 'Open agreement version' })
+        .click();
+      expect((await versionRead).status()).toBe(200);
+      await expect(
+        contractPanel.getByText(
+          `Illustrative reference ${contract.illustrativeReference} · Version 2`,
+          { exact: true },
+        ),
+      ).toBeVisible();
+      await expect(
+        contractPanel.getByText(
+          'Historical version — preserved; no further decision or signature.',
+        ),
+      ).toHaveCount(0);
+      expect(mutations).toEqual([]);
+
+      // A Contract reader who cannot read the linked Project loses only the link.
+      await revoke(request, 'company-project', membership, companyId, suffix);
+      await page.goto('/#activity');
+      await page.reload();
+      await expect(createdContract).toHaveCount(1);
+      await expect(
+        activity.getByText('Ada Ionescu linked a Project to an agreement'),
+      ).toHaveCount(0);
+      await expect(activity).not.toContainText(contract.projectTitle);
+
+      // A reader without Contract read sees none of these events.
+      for (const route of CONTRACT_BUNDLES)
+        await revoke(request, route, membership, companyId, suffix);
+      await page.reload();
+      await expect(
+        activity.getByText('Ada Ionescu captured a Client Request'),
+      ).toBeVisible();
+      await expect(activity).not.toContainText('Illustrative Contract');
+      await expect(activity).not.toContainText('agreement');
+      await expect(
+        activity.getByRole('button', { name: 'Open agreement version' }),
+      ).toHaveCount(0);
+      await page.screenshot({
+        path: testInfo.outputPath(
+          `contract-activity-denied-${suffix.toLowerCase()}.png`,
+        ),
+        fullPage: true,
+      });
+    },
   );
-  const companyId = text(
-    object(
-      await command(request, {
-        path: '/companies',
-        data: { displayName: companyName },
-        key: `ca-company-${suffix}`,
-        administrator: true,
-      }),
-    ).id,
-  );
-  for (const route of [
-    'company-context',
-    'company-director-client',
-    'company-commercial-intake',
-    'company-service-catalogue',
-    'company-pricing-configuration',
-    'company-pricing-user',
-    'company-offer-preparer',
-    'company-offer-approver',
-    ...CONTRACT_BUNDLES,
-    'company-project',
-    'company-commercial-activity-reader',
-  ])
-    await command(request, {
-      path: `/${route}-assignments`,
-      data: { workspaceMembershipId: membership, companyId },
-      key: `ca-grant-${route}-${suffix}`,
-      administrator: true,
-    });
-  const contract = await performContractSequence(request, companyId, suffix);
-
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.goto('/#activity');
-  if (narrow)
-    await page.getByRole('button', { name: 'Open navigation' }).click();
-  await selectOption(page.getByLabel('Active Company', { exact: true }), {
-    label: companyName,
-  });
-  if (narrow)
-    await page.getByRole('button', { name: 'Close navigation' }).click();
-
-  // The authorized reader sees every recorded Contract event of the sequence.
-  const activity = page.locator('.activity-log');
-  const row = (description: string, target: string) =>
-    activity
-      .locator('.activity-log-list > li')
-      .filter({ hasText: `Ada Ionescu ${description}` })
-      .filter({ hasText: `Target: ${target}` });
-  const reference = `Illustrative Contract ${contract.illustrativeReference}`;
-  // Version 2 now succeeds it, yet the Contract creation still concerns version 1.
-  const createdContract = row(
-    'created an illustrative agreement',
-    `${reference} · version 1`,
-  );
-  const linkedProject = row(
-    'linked a Project to an agreement',
-    `${reference} · version 2 — Created Project: ${contract.projectTitle}`,
-  );
-  for (const expected of [
-    createdContract,
-    row('created an agreement version', `${reference} · version 1`),
-    row('approved an agreement version', `${reference} · version 1`),
-    row('created an agreement version', `${reference} · version 2`),
-    row('approved an agreement version', `${reference} · version 2`),
-    row(
-      'recorded the signature of an agreement version',
-      `${reference} · version 2 · Simulated`,
-    ),
-    linkedProject,
-  ])
-    await expect(expected).toHaveCount(1);
-  await expect(activity).not.toContainText('Revised synthetic condition');
-  await expect(activity).not.toContainText('Synthetic provider');
-  await expectNoHorizontalOverflow(page);
-  await page.screenshot({
-    path: testInfo.outputPath(
-      `contract-activity-log-${suffix.toLowerCase()}.png`,
-    ),
-    fullPage: true,
-  });
-
-  // The creation opens the Request detail with superseded version 1 selected.
-  const mutations: string[] = [];
-  page.on('request', (sent) => {
-    const { pathname } = new URL(sent.url());
-    if (pathname.startsWith('/api/') && sent.method() !== 'GET')
-      mutations.push(`${sent.method()} ${pathname}`);
-  });
-  const contractPanel = page.getByRole('region', {
-    name: 'Contract',
-    exact: true,
-  });
-  let versionRead = contractRead(page, `/versions/${contract.v1}`);
-  await createdContract
-    .getByRole('button', { name: 'Open agreement version' })
-    .click();
-  expect((await versionRead).status()).toBe(200);
-  await expect(page.locator('#requests')).toBeFocused();
-  await expect(
-    contractPanel.getByText(
-      'Historical version — preserved; no further decision or signature.',
-    ),
-  ).toBeVisible();
-  await expect(
-    contractPanel.getByText(
-      `Illustrative reference ${contract.illustrativeReference} · Version 1`,
-      { exact: true },
-    ),
-  ).toBeVisible();
-  await expectNoHorizontalOverflow(page);
-  await page.screenshot({
-    path: testInfo.outputPath(
-      `contract-activity-superseded-version-${suffix.toLowerCase()}.png`,
-    ),
-    fullPage: true,
-  });
-
-  // The Project link opens the executed version it followed.
-  await page.goto('/#activity');
-  await expect(linkedProject).toHaveCount(1);
-  versionRead = contractRead(page, `/versions/${contract.v2}`);
-  await linkedProject
-    .getByRole('button', { name: 'Open agreement version' })
-    .click();
-  expect((await versionRead).status()).toBe(200);
-  await expect(
-    contractPanel.getByText(
-      `Illustrative reference ${contract.illustrativeReference} · Version 2`,
-      { exact: true },
-    ),
-  ).toBeVisible();
-  await expect(
-    contractPanel.getByText(
-      'Historical version — preserved; no further decision or signature.',
-    ),
-  ).toHaveCount(0);
-  expect(mutations).toEqual([]);
-
-  // A Contract reader who cannot read the linked Project loses only the link.
-  await revoke(request, 'company-project', membership, companyId, suffix);
-  await page.goto('/#activity');
-  await page.reload();
-  await expect(createdContract).toHaveCount(1);
-  await expect(
-    activity.getByText('Ada Ionescu linked a Project to an agreement'),
-  ).toHaveCount(0);
-  await expect(activity).not.toContainText(contract.projectTitle);
-
-  // A reader without Contract read sees none of these events.
-  for (const route of CONTRACT_BUNDLES)
-    await revoke(request, route, membership, companyId, suffix);
-  await page.reload();
-  await expect(
-    activity.getByText('Ada Ionescu captured a Client Request'),
-  ).toBeVisible();
-  await expect(activity).not.toContainText('Illustrative Contract');
-  await expect(activity).not.toContainText('agreement');
-  await expect(
-    activity.getByRole('button', { name: 'Open agreement version' }),
-  ).toHaveCount(0);
-  await page.screenshot({
-    path: testInfo.outputPath(
-      `contract-activity-denied-${suffix.toLowerCase()}.png`,
-    ),
-    fullPage: true,
-  });
-});
 
 /**
  * An accepted Offer, then a Contract whose version 1 is approved and revised,

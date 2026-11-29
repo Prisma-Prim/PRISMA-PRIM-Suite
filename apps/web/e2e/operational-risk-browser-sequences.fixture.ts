@@ -54,7 +54,7 @@ export const operationalRiskSequenceAdapter = riskSequenceAdapter(
 );
 export const clarityOperationalRiskSequenceAdapter = riskSequenceAdapter(
   'operational-risk-clarity',
-  'clarte',
+  'clarity',
 );
 
 function riskSequenceAdapter(
@@ -74,7 +74,7 @@ async function openRiskSequence(
   browserInterface: ImprovementInterface,
 ) {
   const narrow = info.project.name.endsWith('narrow');
-  const redesign = browserInterface === 'clarte';
+  const redesign = browserInterface === 'clarity';
   const membershipId = required('ACCEPTANCE_PRIMARY_MEMBERSHIP_ID');
   const companies = {
     a: {

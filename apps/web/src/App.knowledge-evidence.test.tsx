@@ -68,7 +68,7 @@ describe.each(appInterfaces)(
   'Knowledge evidence in the %s interface',
   (appInterface) => {
     const knowledgeRegion =
-      appInterface === 'clarte' ? 'Knowledge base' : 'Knowledge evidence';
+      appInterface === 'clarity' ? 'Knowledge base' : 'Knowledge evidence';
     for (const mode of ['current', 'historical'] as const)
       it.each([
         {
@@ -270,7 +270,7 @@ describe.each(appInterfaces)(
             within(
               screen.getByRole('navigation', { name: 'Primary navigation' }),
             ).getByRole('link', {
-              name: appInterface === 'clarte' ? 'Today' : 'Overview',
+              name: appInterface === 'clarity' ? 'Today' : 'Overview',
             }),
           );
           await waitFor(() =>

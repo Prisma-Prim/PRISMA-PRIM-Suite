@@ -187,7 +187,7 @@ export function useClientWorkspace({
     dossierOpeningTrigger.current = document.activeElement;
     setSelectedClientId(clientId);
   }
-  /** Leaves the dossier for the directory; only Clarté shows one at a time. */
+  /** Leaves the dossier for the directory; only Clarity shows one at a time. */
   function closeDossier() {
     setConfirmedUnionClientId(undefined);
     dossierOpeningTrigger.current = null;

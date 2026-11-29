@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "runId": "9365ae03-c6be-4bc4-9c83-0fcb9ee33156:a235052e749f68e0e",
+  "date": "2026-11-28",
+  "runType": "pull-request-proof",
+  "issue": 1585,
+  "pullRequest": "not reported",
+  "harness": "claude-code-local",
+  "figuresSource": "claude-code-transcript",
+  "time": {
+    "start": "2026-11-28T19:45:11.653Z",
+    "end": "2026-11-28T19:52:50.206Z",
+    "durationSeconds": 459
+  },
+  "tokens": {
+    "input": 54,
+    "output": 8144,
+    "cacheCreation": 104573,
+    "cacheRead": 3029922
+  },
+  "models": [
+    {
+      "model": "claude-sonnet-5-5",
+      "tokens": {
+        "input": 54,
+        "output": 8144,
+        "cacheCreation": 104573,
+        "cacheRead": 3029922
+      },
+      "estimatedPriceUsd": 0.645973
+    }
+  ],
+  "price": {
+    "estimatedUsd": 0.645973,
+    "priceTable": "2026-11-11"
+  },
+  "outcome": {
+    "result": "pass",
+    "findings": {
+      "P0": 0,
+      "P1": 0,
+      "P2": 0,
+      "P3": 0
+    },
+    "notes": "Review of a Codex-written change before the first CI run; acceptance journey not run locally."
+  }
+}

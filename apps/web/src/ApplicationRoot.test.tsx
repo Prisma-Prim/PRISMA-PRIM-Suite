@@ -132,7 +132,7 @@ describe('ApplicationRoot', () => {
           );
 
           expectWelcomePromise(appInterface, promise);
-          if (appInterface === 'clarte')
+          if (appInterface === 'clarity')
             expect(
               within(screen.getByRole('group', { name: label })).getByRole(
                 'radio',
@@ -509,7 +509,7 @@ function expectWelcomePromise(
   appInterface: (typeof appInterfaces)[number],
   promise: string,
 ): void {
-  if (appInterface === 'clarte') {
+  if (appInterface === 'clarity') {
     const title = screen.getByRole('heading', {
       level: 1,
       name: 'PRISMA-PRIM Suite',

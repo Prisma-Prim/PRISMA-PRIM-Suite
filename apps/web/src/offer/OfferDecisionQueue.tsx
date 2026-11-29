@@ -16,7 +16,7 @@ export function OfferDecisionQueue({
   present,
   ...props
 }: PendingDecisionContext & {
-  /** The Clarté Today presentation of this same owner (#1532). */
+  /** The Clarity Today presentation of this same owner (#1532). */
   present?: (queue: DecisionQueueState<OfferDecisionQueueItem>) => ReactNode;
 }) {
   const copy = useOfferDecisionQueueCopy();

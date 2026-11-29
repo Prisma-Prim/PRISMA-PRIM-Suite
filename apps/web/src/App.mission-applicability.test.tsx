@@ -132,21 +132,21 @@ describe.each(appInterfaces)('Applicability commands in %s', (appInterface) => {
       await within(form).findByRole('textbox', { name: 'Project title' }),
       { target: { value: 'Independent native draft DEMO' } },
     );
-    if (appInterface === 'clarte')
+    if (appInterface === 'clarity')
       fireEvent.click(within(form).getByRole('button', { name: 'Cancel' }));
     fireEvent.click(
       await within(projects).findByRole('button', {
         name: new RegExp(project.title),
       }),
     );
-    if (appInterface === 'clarte')
+    if (appInterface === 'clarity')
       fireEvent.click(
         await within(projects).findByRole('tab', { name: 'Applicability' }),
       );
     const region = await screen.findByRole('region', {
       name: 'Mission activity applicability',
     });
-    if (appInterface === 'clarte') {
+    if (appInterface === 'clarity') {
       const table = await within(region).findByRole('table');
       fireEvent.click(
         within(table).getByRole('button', {

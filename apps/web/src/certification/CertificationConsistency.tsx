@@ -35,14 +35,14 @@ import type {
   DocumentRegister,
 } from './certification-response';
 import type { RegisterDownload } from './CertificationDocumentViews';
-import { ClarteCard } from '../clarte/components/ClarteCard';
-import { ClarteDiscrepancies } from '../clarte/verification/ClarteDiscrepancies';
+import { ClarityCard } from '../clarity/components/ClarityCard';
+import { ClarityDiscrepancies } from '../clarity/verification/ClarityDiscrepancies';
 import {
-  ClarteDiscrepancySources,
+  ClarityDiscrepancySources,
   type ComparedSource,
   type DiscrepancyEvidenceReader,
-} from '../clarte/verification/ClarteDiscrepancySources';
-import { useVerificationCopy } from '../clarte/verification/verification.copy';
+} from '../clarity/verification/ClarityDiscrepancySources';
+import { useVerificationCopy } from '../clarity/verification/verification.copy';
 
 /** One command form of the region: its draft, feedback and description. */
 type FormState<Draft> = {
@@ -377,14 +377,14 @@ export function ConsistencyRegion(props: ConsistencyRegionProps) {
         {props.verification && entry.status === 'open' && (
           <>
             <p>{verificationCopy('question')}</p>
-            <ul className="clarte-discrepancy-values">
+            <ul className="clarity-discrepancy-values">
               {[
                 { letter: 'A', tone: 'first', side: entry.left },
                 { letter: 'B', tone: 'second', side: entry.right },
               ].map(({ letter, tone, side }) => (
                 <li key={letter}>
                   <span
-                    className={`clarte-side-tag clarte-side-tag--${tone}`}
+                    className={`clarity-side-tag clarity-side-tag--${tone}`}
                     aria-hidden="true"
                   >
                     {letter}
@@ -492,15 +492,15 @@ export function ConsistencyRegion(props: ConsistencyRegionProps) {
         aria-labelledby={headingId}
       >
         {props.verification ? (
-          <div className="clarte-discrepancy-sheet">
-            <ClarteDiscrepancySources
+          <div className="clarity-discrepancy-sheet">
+            <ClarityDiscrepancySources
               reader={props.verification.reader}
               sides={[
                 comparedSource(entry.left, entry.origin === 'manual'),
                 comparedSource(entry.right, entry.origin === 'manual'),
               ]}
             />
-            <ClarteCard>{question}</ClarteCard>
+            <ClarityCard>{question}</ClarityCard>
           </div>
         ) : (
           question
@@ -797,7 +797,7 @@ export function ConsistencyRegion(props: ConsistencyRegionProps) {
         consistency.open.length === 0 && <p>{t('noneOpen')}</p>
       )}
       {props.verification ? (
-        <ClarteDiscrepancies
+        <ClarityDiscrepancies
           open={consistency.open}
           resolved={consistency.resolved}
           busy={props.busy}

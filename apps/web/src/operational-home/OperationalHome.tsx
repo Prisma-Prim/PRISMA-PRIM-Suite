@@ -73,7 +73,7 @@ export function OperationalHome(
 
 /**
  * The one owner of the Company summary read, its overdue panel and the
- * selected-Company overdue continuation. The current overview and the Clarté
+ * selected-Company overdue continuation. The current overview and the Clarity
  * Today screen render the same owner, so its read, Refresh/Retry, late-reply
  * suppression and authority revalidation exist once.
  */
