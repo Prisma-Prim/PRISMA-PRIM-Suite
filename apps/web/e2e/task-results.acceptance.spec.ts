@@ -8,7 +8,6 @@ import {
   showTaskPart,
   closeTaskPanel,
   changeTaskLanguage,
-  linkedProjectTask,
   openMissionReviewForm,
   showCopiedMissionPlan,
   showMissionPart,
@@ -693,9 +692,8 @@ for (const appInterface of taskInterfaces) {
         await readiness
           .getByRole('button', { name: 'Open Task — CT_AN03', exact: true })
           .click();
-        const results = linkedProjectTask(projectTasks(page)).locator(
-          '.task-results',
-        );
+        // The results section follows the Task panel as its sibling.
+        const results = projectTasks(page).locator('.task-results');
         await expect(
           results.getByText(declaration, { exact: true }),
         ).toBeVisible();
