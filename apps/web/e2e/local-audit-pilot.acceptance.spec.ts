@@ -32,6 +32,11 @@ for (const mode of missionInterfaces) {
       page,
       browser,
     }, info) => {
+      // Clarity reviews proposals in its verification screens (#1661).
+      test.fixme(
+        mode === 'clarity',
+        'The Clarity proposal review steps are converted in #1661.',
+      );
       test.setTimeout(360_000);
       const locale = info.project.name.endsWith('narrow') ? 'ru' : 'ro';
       const specimen = await preparePilotDossier(

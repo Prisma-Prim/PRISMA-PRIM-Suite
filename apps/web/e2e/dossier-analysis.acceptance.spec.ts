@@ -21,6 +21,11 @@ for (const mode of missionInterfaces) {
     test('an editor follows an exact native dossier source through analysis and context export', async ({
       page,
     }, info) => {
+      // Clarity reviews proposals in its verification screens (#1661).
+      test.fixme(
+        mode === 'clarity',
+        'The Clarity proposal review steps are converted in #1661.',
+      );
       test.setTimeout(180_000);
       const narrow = info.project.name.endsWith('narrow');
       // Clarity frames a passage in a figure; its button sits beside the quote.

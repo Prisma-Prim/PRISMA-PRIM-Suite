@@ -1,6 +1,7 @@
 import {
   type MissionInterface,
   changeMissionLocale,
+  dismissMissionPanel,
   chooseMissionCompany,
   missionInterfaces,
   missionProjectRows,
@@ -533,6 +534,9 @@ for (const mode of missionInterfaces) {
         expect(pdf.status()).toBe(200);
         expect(await pdf.body()).toEqual(bytes);
         await assign('document-content-reader', false);
+        // Clarity shows the Task in a panel over the Applicability view.
+        await dismissMissionPanel(page, mode);
+        await selectMissionView(projects, mode, 'Applicability');
         await panel
           .getByRole('button', { name: copy('reload'), exact: true })
           .click();

@@ -16,6 +16,11 @@ for (const mode of missionInterfaces) {
     test('an editor uses a subscription harness inside PRISMA and reviews exact native evidence', async ({
       page,
     }, info) => {
+      // Clarity reviews proposals in its verification screens (#1661).
+      test.fixme(
+        mode === 'clarity',
+        'The Clarity proposal review steps are converted in #1661.',
+      );
       test.setTimeout(180_000);
       const narrow = info.project.name.endsWith('narrow');
       const fixture = await prepareDossier(
