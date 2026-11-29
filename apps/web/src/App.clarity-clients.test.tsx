@@ -378,7 +378,11 @@ describe('Clarity Client dossier', () => {
       screen.queryByRole('button', { name: 'HACCP training' }),
     ).not.toBeInTheDocument();
     const show = screen.getByRole('button', { name: 'Show all deals' });
+    show.focus();
     fireEvent.click(show);
+    expect(
+      screen.getByRole('searchbox', { name: 'Filter loaded deals' }),
+    ).toHaveFocus();
     await waitFor(() =>
       expect(
         screen.queryByText(`Deals of the Client ${orchardClient.displayName}`),

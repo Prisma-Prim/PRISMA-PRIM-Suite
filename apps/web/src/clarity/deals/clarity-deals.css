@@ -115,7 +115,21 @@
 
 .clarity-frame .clarity-deals-filter input {
   width: 100%;
-  padding-left: 36px;
+  padding-inline: 36px 42px;
+}
+
+.clarity-frame .clarity-deals-filter input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.clarity-frame .clarity-deals-filter .clarity-deals-filter-clear {
+  position: absolute;
+  inset-inline-end: 3px;
+  top: 50%;
+  width: 36px;
+  min-height: 36px;
+  padding: 0;
+  transform: translateY(-50%);
 }
 
 .clarity-frame .clarity-deals-restriction {
@@ -222,6 +236,14 @@
 
 .clarity-frame .clarity-deals-table td {
   padding: 12px;
+}
+
+.clarity-frame .clarity-deals-table .clarity-deal-sales-stage-heading {
+  padding: 0 12px;
+}
+
+.clarity-frame .clarity-deal-sales-stage-cell {
+  overflow-wrap: anywhere;
 }
 
 .clarity-frame .clarity-deals-table tbody tr:hover {
@@ -803,11 +825,16 @@
     white-space: nowrap;
   }
 
+  .clarity-frame .clarity-deals-table .clarity-deal-sales-stage-heading {
+    display: none;
+  }
+
   .clarity-frame .clarity-deals-table tbody tr {
     display: grid;
     grid-template-areas:
       'client stage'
       'title title'
+      'sales-stage sales-stage'
       'action action'
       'owner follow-up'
       'change change';
@@ -843,6 +870,10 @@
     justify-self: end;
   }
 
+  .clarity-frame .clarity-deal-sales-stage-cell {
+    grid-area: sales-stage;
+  }
+
   .clarity-frame .clarity-deal-action-cell {
     grid-area: action;
     color: var(--clarity-accent-text);
@@ -861,6 +892,7 @@
     grid-area: change;
   }
 
+  .clarity-frame .clarity-deal-sales-stage-cell::before,
   .clarity-frame .clarity-deal-action-cell::before,
   .clarity-frame .clarity-deal-owner-cell::before,
   .clarity-frame .clarity-deal-follow-up-cell::before,
