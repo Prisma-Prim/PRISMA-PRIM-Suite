@@ -406,7 +406,9 @@ for (const mode of missionInterfaces) {
           .getByRole('button', { name: copy('recordDecision'), exact: true })
           .click();
         await expect(
-          panel.getByText(copy('EXCLUDED_BY_APPROVER'), { exact: true }),
+          panel
+            .getByText(copy('EXCLUDED_BY_APPROVER'), { exact: true })
+            .first(),
         ).toBeVisible();
         await expect(panel.locator('.applicability-literal a')).toHaveCount(0);
         await expect(
@@ -428,7 +430,7 @@ for (const mode of missionInterfaces) {
           .getByRole('button', { name: copy('recordRestoration'), exact: true })
           .click();
         await expect(
-          panel.getByText(copy('REQUIRED'), { exact: true }),
+          panel.getByText(copy('REQUIRED'), { exact: true }).first(),
         ).toBeVisible();
         await fillProposal('NO_CONTRACTUAL_CHANGE_REPORTED');
         await panel
@@ -457,7 +459,7 @@ for (const mode of missionInterfaces) {
           .poll(async () => object((await read(path)).applicability).revision)
           .toBe(6);
         await expect(
-          panel.getByText(copy('REQUIRED'), { exact: true }),
+          panel.getByText(copy('REQUIRED'), { exact: true }).first(),
         ).toBeVisible();
         await expect(
           panel

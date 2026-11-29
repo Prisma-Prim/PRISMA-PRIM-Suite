@@ -329,7 +329,11 @@ for (const mode of missionInterfaces) {
       await registrationDraft.fill(`Literal registration {draft} ${suffix}`);
       if (mode === 'clarity')
         await registration.getByRole('button', { name: 'Cancel' }).click();
-      await frame({ page, subject: closed });
+      // Clarity hides the checkbox itself; its label is what the page shows.
+      await frame({
+        page,
+        subject: mode === 'current' ? closed : closed.locator('xpath=..'),
+      });
       await page.screenshot({
         path: testInfo.outputPath(`my-projects-all-${suffix}.png`),
       });

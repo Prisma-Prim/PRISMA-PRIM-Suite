@@ -7,6 +7,7 @@ import {
   changeMissionLocale,
 } from './clarity.fixture';
 import { clarityComponentMessages } from '../src/clarity/components/clarity-components.copy';
+import { clarityTasksMessages } from '../src/clarity/tasks/clarity-tasks.copy';
 import { publishNativeGrantLoss } from './native-grant-loss.fixture';
 import * as fc from 'fast-check';
 import { randomUUID } from 'node:crypto';
@@ -247,6 +248,14 @@ function sequenceAdapter(
           )
           .getByRole('button', { name: source.taskTitle, exact: true })
           .click();
+        // Clarity shows a Task's result in the Result part of its panel.
+        if (appInterface === 'clarity')
+          await tasks
+            .getByRole('tab', {
+              name: resolveMessage(clarityTasksMessages, locale, 'resultPart'),
+              exact: true,
+            })
+            .click();
         await expect(
           results.getByRole('heading', { name: copy('title'), exact: true }),
         ).toBeVisible();

@@ -1,4 +1,5 @@
 import {
+  changeMissionLocale,
   chooseMissionCompany,
   missionInterfaces,
   missionProjectRows,
@@ -118,14 +119,12 @@ for (const mode of missionInterfaces) {
         ),
       ).toBeVisible();
       await expect(
-        page
-          .locator('.dossier-analysis')
-          .getByRole('button', { name: 'Confirm', exact: true }),
+        (mode === 'current'
+          ? page.locator('.dossier-analysis')
+          : page.getByRole('tabpanel', { name: 'Dossier analysis' })
+        ).getByRole('button', { name: 'Confirm', exact: true }),
       ).toBeVisible();
-      await selectOption(
-        page.getByRole('combobox', { name: 'Interface language', exact: true }),
-        narrow ? 'ru' : 'ro',
-      );
+      await changeMissionLocale(page, mode, 'en', narrow ? 'ru' : 'ro');
       await expect(
         panel.getByText(
           narrow ? 'Проверка завершена' : 'Verificare finalizată',

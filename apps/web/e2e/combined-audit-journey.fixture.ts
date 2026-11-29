@@ -295,7 +295,7 @@ export async function qualifyCombinedAudit(input: AuditProofInput) {
   ] as const) {
     const download = page.waitForEvent('download');
     await analysis
-      .locator('blockquote')
+      .locator(mode === 'current' ? 'blockquote' : 'figure, blockquote')
       .filter({ hasText: quote })
       .first()
       .getByRole('button', { name: words.original, exact: true })

@@ -79,28 +79,33 @@ for (const mode of missionInterfaces) {
       await config
         .getByRole('button', { name: 'New plan', exact: true })
         .click();
-      await config
+      // Clarity edits a plan in the side panel "New plan" opens.
+      const planForm =
+        mode === 'current'
+          ? config
+          : page.getByRole('dialog', { name: 'New plan', exact: true });
+      await planForm
         .getByRole('textbox', { name: 'Plan name', exact: true })
         .fill(name);
-      await config
+      await planForm
         .getByRole('textbox', { name: 'Activity title', exact: true })
         .fill('Scope DEMO');
-      await config
+      await planForm
         .getByRole('textbox', { name: 'Planned action', exact: true })
         .fill(' Action A\nLiteral 🌍 ');
-      await config
+      await planForm
         .getByRole('textbox', { name: 'Intended result', exact: true })
         .fill(' Expected A ');
-      await config.getByRole('button', { name: 'Add activity' }).click();
-      await config
+      await planForm.getByRole('button', { name: 'Add activity' }).click();
+      await planForm
         .getByRole('textbox', { name: 'Activity title', exact: true })
         .nth(1)
         .fill('Delivery DEMO');
-      await config
+      await planForm
         .getByRole('textbox', { name: 'Planned action', exact: true })
         .nth(1)
         .fill('Action B');
-      await config
+      await planForm
         .getByRole('textbox', { name: 'Intended result', exact: true })
         .nth(1)
         .fill('Expected B');
@@ -109,7 +114,7 @@ for (const mode of missionInterfaces) {
           r.request().method() === 'POST' &&
           new URL(r.url()).pathname === '/api/mission-plans',
       );
-      await config.getByRole('button', { name: 'Publish plan' }).click();
+      await planForm.getByRole('button', { name: 'Publish plan' }).click();
       const first = object(object(await (await saved).json()).version);
       expect(first.versionNumber).toBe(1);
       await expect(config.getByText('Publication confirmed.')).toBeVisible();
@@ -318,20 +323,39 @@ for (const mode of missionInterfaces) {
         await page.keyboard.press('Escape');
         await openConfiguration();
       }
-      await config
-        .getByRole('button', { name: 'Open Version: ' + name, exact: true })
-        .click();
-      await config
-        .getByRole('button', {
-          name: 'Open Version: ' + name + ' · Version 1',
-          exact: true,
-        })
-        .click();
-      await config
-        .getByRole('button', { name: 'Successor Version', exact: true })
-        .click();
-      await config.getByRole('button', { name: 'Move up 2' }).click();
-      await config
+      if (mode === 'current') {
+        await config
+          .getByRole('button', { name: 'Open Version: ' + name, exact: true })
+          .click();
+        await config
+          .getByRole('button', {
+            name: 'Open Version: ' + name + ' · Version 1',
+            exact: true,
+          })
+          .click();
+        await config
+          .getByRole('button', { name: 'Successor Version', exact: true })
+          .click();
+      } else {
+        await config
+          .getByRole('button')
+          .filter({ hasText: name })
+          .first()
+          .click();
+        await page
+          .getByRole('dialog', { name, exact: true })
+          .getByRole('button', { name: 'Successor Version', exact: true })
+          .click();
+      }
+      const successorForm =
+        mode === 'current'
+          ? config
+          : page.getByRole('dialog', {
+              name: 'Successor Version',
+              exact: true,
+            });
+      await successorForm.getByRole('button', { name: 'Move up 2' }).click();
+      await successorForm
         .getByRole('textbox', { name: 'Intended result', exact: true })
         .nth(0)
         .fill('Changed successor result');
@@ -340,7 +364,7 @@ for (const mode of missionInterfaces) {
           r.request().method() === 'POST' &&
           new URL(r.url()).pathname.endsWith('/versions'),
       );
-      await config.getByRole('button', { name: 'Publish plan' }).click();
+      await successorForm.getByRole('button', { name: 'Publish plan' }).click();
       expect(
         object(object(await (await successor).json()).version).versionNumber,
       ).toBe(2);

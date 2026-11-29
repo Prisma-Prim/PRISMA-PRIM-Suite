@@ -23,6 +23,8 @@ for (const mode of missionInterfaces) {
     }, info) => {
       test.setTimeout(180_000);
       const narrow = info.project.name.endsWith('narrow');
+      // Clarity frames a passage in a figure; its button sits beside the quote.
+      const passages = mode === 'current' ? 'blockquote' : 'figure, blockquote';
       const fixture = await prepareDossier(
         page.request,
         narrow ? 'Narrow' : 'Desktop',
@@ -72,7 +74,7 @@ for (const mode of missionInterfaces) {
       expect((await currentSearch).status()).toBe(200);
       await expect(page.getByText(/Tax ID: RO12345678/).first()).toBeVisible();
       const originalButton = page
-        .locator('blockquote')
+        .locator(passages)
         .filter({ hasText: 'RO12345678' })
         .first()
         .getByRole('button', { name: 'Open original', exact: true });
@@ -83,7 +85,7 @@ for (const mode of missionInterfaces) {
       if (!originalPath) throw new Error('Missing original download');
       expect(await readFile(originalPath)).toEqual(fixture.bytes);
       const docxPassage = page
-        .locator('blockquote')
+        .locator(passages)
         .filter({ hasText: 'RO87654321' })
         .first();
       await expect(docxPassage).toBeVisible();
@@ -175,7 +177,7 @@ for (const mode of missionInterfaces) {
         'true',
       );
       const readerPassage = page
-        .locator('blockquote')
+        .locator(passages)
         .filter({ hasText: 'RO12345678' })
         .first();
       await expect(readerPassage).toBeVisible();
