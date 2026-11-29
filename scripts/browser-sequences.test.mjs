@@ -28,6 +28,7 @@ function callsTo(root, name) {
 test('every generated browser case names its runnable native test and adapter', async () => {
   assert.deepEqual(BROWSER_SEQUENCE_CASES.map(({ id }) => id).sort(), [
     'certification-recommendation',
+    'certification-recommendation-clarity',
     'company-context',
     'contract-signing',
     'document-pdf',

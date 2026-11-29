@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "runId": "9365ae03-c6be-4bc4-9c83-0fcb9ee33156:a55b524160f2a3934",
+  "date": "2026-11-28",
+  "runType": "pull-request-proof",
+  "issue": 1567,
+  "pullRequest": 1612,
+  "harness": "claude-code-local",
+  "figuresSource": "claude-code-transcript",
+  "time": {
+    "start": "2026-11-28T21:06:39.548Z",
+    "end": "2026-11-28T21:11:44.903Z",
+    "durationSeconds": 305
+  },
+  "tokens": {
+    "input": 88,
+    "output": 17672,
+    "cacheCreation": 108403,
+    "cacheRead": 5251465
+  },
+  "models": [
+    {
+      "model": "claude-sonnet-5-5",
+      "tokens": {
+        "input": 88,
+        "output": 17672,
+        "cacheCreation": 108403,
+        "cacheRead": 5251465
+      },
+      "estimatedPriceUsd": 0.97305
+    }
+  ],
+  "price": {
+    "estimatedUsd": 0.97305,
+    "priceTable": "2026-11-11"
+  },
+  "outcome": {
+    "result": "pass",
+    "findings": {
+      "P0": 0,
+      "P1": 0,
+      "P2": 2,
+      "P3": 0
+    },
+    "notes": "Reviewed a local Codex change: restored the reload check of the current interface and fixed the journey map check."
+  }
+}
