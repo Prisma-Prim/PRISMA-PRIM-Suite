@@ -55,19 +55,25 @@ export function clarityJumpField(
  * Opens a Clarity entry from the left menu on desktop, or from the bottom bar
  * and its More panel on phone.
  */
-export async function openClarityEntry(page: Page, entry: string) {
+export async function openClarityEntry(
+  page: Page,
+  entry: string,
+  locale: InterfaceLocale = 'en',
+) {
+  const text = (key: (typeof clarityFrameMessages.keys)[number]) =>
+    resolveMessage(clarityFrameMessages, locale, key);
   if (!isPhoneLayout(page)) {
     await page
-      .getByRole('navigation', { name: 'Primary navigation' })
+      .getByRole('navigation', { name: text('primaryNavigation') })
       .getByRole('link', { name: entry, exact: true })
       .click();
     return;
   }
-  const bar = page.getByRole('navigation', { name: 'Quick navigation' });
+  const bar = page.getByRole('navigation', { name: text('phoneNavigation') });
   const direct = bar.getByRole('link', { name: entry, exact: true });
   // The bar renders its entries and More together: wait for them before
   // deciding where the entry lives.
-  const more = bar.getByRole('button', { name: 'More' });
+  const more = bar.getByRole('button', { name: text('more'), exact: true });
   await more.waitFor();
   if (await direct.isVisible()) {
     await direct.click();
@@ -75,7 +81,7 @@ export async function openClarityEntry(page: Page, entry: string) {
   }
   await more.click();
   const offered = page
-    .getByRole('group', { name: 'More screens' })
+    .getByRole('group', { name: text('moreTitle') })
     .getByRole('link', { name: entry, exact: true });
   // The offered entries follow the loaded access, so an entry of the bar can
   // appear after More: take whichever place shows it first, never idle.
