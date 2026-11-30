@@ -30,7 +30,9 @@ test('every generated browser case names its runnable native test and adapter', 
     'certification-recommendation',
     'certification-recommendation-clarity',
     'company-context',
+    'company-context-clarity',
     'contract-signing',
+    'contract-signing-clarity',
     'document-pdf',
     'document-version',
     'invoice-record',
@@ -45,6 +47,7 @@ test('every generated browser case names its runnable native test and adapter', 
     'project-task',
     'working-evidence',
     'workspace-access',
+    'workspace-access-clarity',
   ]);
   const e2e = new URL('../apps/web/e2e/', import.meta.url);
   for (const {
@@ -369,35 +372,40 @@ test('refuses empty successful generated proof and malformed coverage or replay 
 });
 
 test('validates each native Contract replay against its own journey', () => {
-  for (const width of ['desktop', 'narrow']) {
-    const selection = `contract-signing@${width}~6~0:2`;
-    const environment = { UI_CHAOS_SEED: '57', UI_SEQUENCE_REPLAY: selection };
-    assert.deepEqual(
-      readBrowserSequenceOptions({
-        journey: 'contract-action-sequences',
-        environment,
-      }).replay,
-      { caseId: 'contract-signing', width, path: '0:2' },
-    );
-    for (const journey of [
-      'financial-action-sequences',
-      'access-action-sequences',
-      'document-action-sequences',
-    ])
-      assert.throws(
-        () => readBrowserSequenceOptions({ journey, environment }),
-        /Unknown sequence case/u,
+  for (const caseId of ['contract-signing', 'contract-signing-clarity']) {
+    for (const width of ['desktop', 'narrow']) {
+      const selection = `${caseId}@${width}~6~0:2`;
+      const environment = {
+        UI_CHAOS_SEED: '57',
+        UI_SEQUENCE_REPLAY: selection,
+      };
+      assert.deepEqual(
+        readBrowserSequenceOptions({
+          journey: 'contract-action-sequences',
+          environment,
+        }).replay,
+        { caseId, width, path: '0:2' },
       );
-    assert.equal(
-      browserSequenceReplayCommand({
-        caseId: 'contract-signing',
-        width,
-        seed: 57,
-        steps: 6,
-        path: '0:2',
-      }),
-      `UI_SEQUENCE_REPLAY='${selection}' pnpm verify:journey contract-action-sequences --chaos 57`,
-    );
+      for (const journey of [
+        'financial-action-sequences',
+        'access-action-sequences',
+        'document-action-sequences',
+      ])
+        assert.throws(
+          () => readBrowserSequenceOptions({ journey, environment }),
+          /Unknown sequence case/u,
+        );
+      assert.equal(
+        browserSequenceReplayCommand({
+          caseId,
+          width,
+          seed: 57,
+          steps: 6,
+          path: '0:2',
+        }),
+        `UI_SEQUENCE_REPLAY='${selection}' pnpm verify:journey contract-action-sequences --chaos 57`,
+      );
+    }
   }
 });
 

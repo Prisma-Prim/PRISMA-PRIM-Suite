@@ -26,6 +26,8 @@ import {
   exchangeMessages,
   type ExchangeMessageKey,
 } from '../src/certification/certification-exchanges.copy';
+import { clarityCertificationMessages } from '../src/clarity/certification/clarity-certification.copy';
+import { verificationMessages } from '../src/clarity/verification/verification.copy';
 import { formatMessage, resolveMessage } from '../src/localization/messages';
 import {
   CERTIFICATE_TEXT,
@@ -107,11 +109,7 @@ test.afterEach(async () => {
   restoreClock = undefined;
 });
 
-// The Clarity variant is deferred to #1615: it fails at the R04 Discrepancy
-// for a reason not yet known. Restore every interface there.
-for (const { mode, suffix } of certificationInterfaces.filter(
-  ({ mode }) => mode === 'current',
-)) {
+for (const { mode, suffix } of certificationInterfaces) {
   test(`runs the fictional Lactis Demo SRL Case from the application to the Certificate and downloads its dossier register${suffix}`, ({
     page,
   }, info) => runJourney(page, info, mode));
@@ -148,13 +146,9 @@ async function runJourney(
 
   const show = (article: Locator, label: string) =>
     showCertificationStep(article, interfaceMode, label);
-  async function openCase(
-    next: Identity,
-    label: string,
-    view: CertificationInterface = interfaceMode,
-  ): Promise<Locator> {
+  async function openCase(next: Identity, label: string): Promise<Locator> {
     member = next;
-    return openCertificationCase(page, view, journey, {
+    return openCertificationCase(page, interfaceMode, journey, {
       section: label,
     });
   }
@@ -175,6 +169,15 @@ async function runJourney(
    */
   function discrepancy(article: Locator, heading: string) {
     return consistency(article).getByRole('listitem', { name: heading });
+  }
+  async function nextDiscrepancy(article: Locator) {
+    if (interfaceMode === 'clarity')
+      await consistency(article)
+        .getByRole('button', {
+          name: resolveMessage(verificationMessages, 'en', 'next'),
+          exact: true,
+        })
+        .click();
   }
   function ruleHeading(rule: 'R01' | 'R04' | 'R16') {
     return `${rule} — ${consistencyCopy(
@@ -286,7 +289,14 @@ async function runJourney(
     (interfaceMode === 'clarity'
       ? article
       : region(article, 'registerPdfTitle')
-    ).getByRole('button', { name: copy('registerPdfDownload'), exact: true });
+    ).getByRole('button', {
+      // The aligned Clarity page labels its header button "Register PDF".
+      name:
+        interfaceMode === 'clarity'
+          ? resolveMessage(clarityCertificationMessages, 'en', 'registerPdf')
+          : copy('registerPdfDownload'),
+      exact: true,
+    });
 
   await test.step('the Company administrator sets the fictional procedure deadlines', async () => {
     const article = await openCase(approver, exchangeCopy('registerTitle'));
@@ -352,15 +362,12 @@ async function runJourney(
     clarity: { invalid: 'rgb(196, 48, 63)', valid: 'rgb(230, 234, 241)' },
   };
 
-  async function expectInvalidBorder(
-    field: Locator,
-    view: CertificationInterface,
-  ) {
-    const color = fieldBorders[view].invalid;
+  async function expectInvalidBorder(field: Locator) {
+    const color = fieldBorders[interfaceMode].invalid;
     await expect(field).toHaveAttribute('aria-invalid', 'true');
     await field.blur();
     await expect(field).toHaveCSS('border-top-color', color);
-    if (view === 'clarity') {
+    if (interfaceMode === 'clarity') {
       await page.keyboard.press('Tab');
       await field.focus();
       await expect(field).toBeFocused();
@@ -369,8 +376,8 @@ async function runJourney(
     }
   }
 
-  async function checkMissingApplicationFact(view: CertificationInterface) {
-    const article = await openCase(manager, copy('stepApplication'), view);
+  async function checkMissingApplicationFact() {
+    const article = await openCase(manager, copy('stepApplication'));
     const before = record(await journey.read(manager, journey.base)).revision;
     await article
       .getByRole('button', { name: copy('correctApplication'), exact: true })
@@ -388,15 +395,13 @@ async function runJourney(
       .getByRole('button', { name: copy('saveCorrection'), exact: true })
       .click();
     await expect(form.locator('[aria-invalid="true"]')).toHaveCount(1);
-    await expectInvalidBorder(name, view);
+    await expectInvalidBorder(name);
     await expect(
       form.getByLabel(copy('declaredAddress'), { exact: true }),
-    ).toHaveCSS('border-top-color', fieldBorders[view].valid);
+    ).toHaveCSS('border-top-color', fieldBorders[interfaceMode].valid);
     await name.scrollIntoViewIfNeeded();
     await page.screenshot({
-      path: info.outputPath(
-        `application-refused-field-${view === 'clarity' ? `${width}-clarity` : width}.png`,
-      ),
+      path: info.outputPath(`application-refused-field-${width}.png`),
     });
     await form
       .getByRole('button', { name: copy('cancel'), exact: true })
@@ -407,21 +412,10 @@ async function runJourney(
     );
   }
 
-  async function checkFutureExchangeDate(view: CertificationInterface) {
-    const article = await openCase(
-      manager,
-      exchangeCopy('registerTitle'),
-      view,
-    );
+  async function checkFutureExchangeDate() {
+    const article = await openCase(manager, exchangeCopy('registerTitle'));
     const before = record(await journey.read(manager, journey.base)).revision;
-    const panel =
-      view === 'clarity'
-        ? article.getByRole('region', {
-            name: exchangeCopy('registerTitle'),
-            exact: true,
-          })
-        : exchanges(article);
-    const form = await fillExchange(panel, {
+    const form = await fillExchange(exchanges(article), {
       direction: 'directionSent',
       kind: 'kindStagePlan',
       document: 'Stage 1 audit plan',
@@ -445,18 +439,16 @@ async function runJourney(
     );
     const date = form.getByLabel(exchangeCopy('formDate'), { exact: true });
     await expect(form.locator('[aria-invalid="true"]')).toHaveCount(1);
-    await expectInvalidBorder(date, view);
+    await expectInvalidBorder(date);
     await expect(
       form.getByLabel(exchangeCopy('formCounterpartName'), { exact: true }),
-    ).toHaveCSS('border-top-color', fieldBorders[view].valid);
+    ).toHaveCSS('border-top-color', fieldBorders[interfaceMode].valid);
     await expect(
       form.getByLabel(exchangeCopy('formNote'), { exact: true }),
-    ).toHaveCSS('border-top-color', fieldBorders[view].valid);
+    ).toHaveCSS('border-top-color', fieldBorders[interfaceMode].valid);
     await date.scrollIntoViewIfNeeded();
     await page.screenshot({
-      path: info.outputPath(
-        `exchange-refused-date-${view === 'clarity' ? `${width}-clarity` : width}.png`,
-      ),
+      path: info.outputPath(`exchange-refused-date-${width}.png`),
     });
     await form
       .getByRole('button', { name: exchangeCopy('cancel'), exact: true })
@@ -467,15 +459,16 @@ async function runJourney(
     );
   }
 
-  // The Clarity journey variant is deferred (#1615), so the current-interface
-  // run still checks both interfaces here.
-  for (const view of ['current', 'clarity'] as const) {
-    const screen = view === 'clarity' ? 'Clarity' : 'the current interface';
-    await test.step(`a missing application fact marks only its text input with the error border in ${screen}`, () =>
-      checkMissingApplicationFact(view));
-    await test.step(`a refused future exchange marks only its date with the error border in ${screen}`, () =>
-      checkFutureExchangeDate(view));
-  }
+  const screen =
+    interfaceMode === 'clarity' ? 'Clarity' : 'the current interface';
+  await test.step(
+    `a missing application fact marks only its text input with the error border in ${screen}`,
+    checkMissingApplicationFact,
+  );
+  await test.step(
+    `a refused future exchange marks only its date with the error border in ${screen}`,
+    checkFutureExchangeDate,
+  );
 
   await test.step('the programme manager records the questionnaire received by e-mail and the Stage plans sent, met and met late', async () => {
     await journey.attach('questionnaire', 'Fictional questionnaire');
@@ -603,13 +596,14 @@ async function runJourney(
     );
     await expect(r01).toContainText(consistencyCopy('blocksDecision'));
     await expect(r01).toContainText(consistencyCopy('verdictError'));
-    // R04 is open too: 2 auditor-days over one calendar day, one auditor.
-    await expect(discrepancy(article, ruleHeading('R04'))).toContainText(
-      consistencyCopy('neverBlocks'),
-    );
     await consistency(article).screenshot({
       path: info.outputPath(`dossier-consistency-open-${width}.png`),
     });
+    // R04 is open too: 2 auditor-days over one calendar day, one auditor.
+    await nextDiscrepancy(article);
+    await expect(discrepancy(article, ruleHeading('R04'))).toContainText(
+      consistencyCopy('neverBlocks'),
+    );
     expect(record(await journey.read(manager, journey.base))).toMatchObject({
       consistency: { counts: { critical: 0, error: 1, toClarify: 1 } },
     });
@@ -623,6 +617,8 @@ async function runJourney(
         'Fictional single site; the change of band is absorbed by the plan.',
     });
     await reload(article);
+    // Clarity shows the still-open R04 first, then the corrected R01.
+    await nextDiscrepancy(article);
     await expect(discrepancy(article, ruleHeading('R01'))).toContainText(
       formatMessage(consistencyCopy('sourceStep'), {
         step: consistencyCopy('stepDuration'),
@@ -1183,7 +1179,18 @@ async function runJourney(
   await test.step('a reader consults the open Case without any command', async () => {
     const article = await openCase(reader, copy('stepCertificate'));
     readerCase = article;
-    await expect(article.getByText(copy('readOnly'))).toBeVisible();
+    if (interfaceMode === 'clarity') {
+      // Where a Stage plan exists, Clarity states the restriction beside it.
+      await show(article, copy('stepStage1'));
+      await expect(
+        article.getByText(
+          resolveMessage(clarityCertificationMessages, 'en', 'planRestriction'),
+          { exact: true },
+        ),
+      ).toBeVisible();
+    } else {
+      await expect(article.getByText(copy('readOnly'))).toBeVisible();
+    }
     async function expectReadOnly() {
       await expect(article.getByRole('form')).toHaveCount(0);
       await expect(article.getByRole('button', { name: COMMAND })).toHaveCount(

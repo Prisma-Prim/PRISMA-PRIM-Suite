@@ -1,3 +1,4 @@
+import { dealDetailFor, dealSummaryFor } from './deal-responses';
 import type { ActorContext } from '../access-types';
 import { companyGrants } from '../access/company-grants.test-fixture';
 import type { ActivityLogEvent } from '../production-shell/company-context-transitions';
@@ -1670,6 +1671,15 @@ export function readActivityJourneyFixture({
             ]
           : [],
     };
+  if (path === '/api/deals')
+    return {
+      items:
+        companyId === activityLocaleIds.company
+          ? [dealSummaryFor(saved ? activitySavedRequest() : activityRequest)]
+          : [],
+    };
+  if (path === `/api/deals/${activityLocaleIds.opportunity}`)
+    return dealDetailFor(saved ? activitySavedRequest() : activityRequest);
   if (path === activityDetailPath)
     return saved ? activitySavedRequest() : activityRequest;
   if (path === activityOfferPath) return { offer: activityOfferAt(2) };
@@ -1716,6 +1726,25 @@ export function readActivityJourneyFixture({
     return { contract: activityContractAt(1) };
   if (path === `${activityContractPath}/versions/contract-successor-703`)
     return { contract: activityContractAt(2) };
+  if (
+    path ===
+    `${activityContractPath}/versions/${activityLocaleIds.contractVersion}/representation`
+  )
+    return {
+      contractId: activityLocaleIds.contract,
+      contractVersionId: activityLocaleIds.contractVersion,
+      templateCode: 'CONTRACT_ILLUSTRATIVE',
+      templateVersion: 1,
+      html: '<p>Historical agreement representation</p>',
+      sha256: 'a'.repeat(64),
+      clauseVersions: [
+        'CL_SUBJECT',
+        'CL_PRICE',
+        'CL_TERM',
+        'CL_CONDITIONS',
+        'CL_GENERAL',
+      ].map((code) => ({ code, version: 1 })),
+    };
   if (path.startsWith(activityContractPath) && path.endsWith('/quality-checks'))
     return { items: [], nextCursor: null };
   throw new Error('Unexpected Activity journey GET: ' + path);

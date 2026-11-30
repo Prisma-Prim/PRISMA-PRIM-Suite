@@ -1,7 +1,15 @@
+import type { BrowserInterface } from './clarity.fixture';
+import type { Page, TestInfo } from '@playwright/test';
+import { openClientApp } from './client-interface.fixture';
+import {
+  browserInterfaceCases,
+  browserClientDirectory,
+  browserClientDossier,
+  openBrowserSection,
+  selectBrowserCompany,
+} from './clarity.fixture';
 import { randomUUID } from 'node:crypto';
-import { expect, test, type Page, type TestInfo } from '@playwright/test';
-import { openClarity, openClarityEntry } from './clarity.fixture';
-import { selectOption } from './select-option';
+import { expect, test } from '@playwright/test';
 
 const origin = 'http://127.0.0.1:4174/api';
 const owner = {
@@ -27,26 +35,15 @@ function text(value: unknown): string {
   return value;
 }
 
-const journey =
-  'continues an older Client affair from the inline dossier through exact independently authorized economics';
-for (const interfaceName of ['current', 'clarity'] as const) {
-  test(
-    interfaceName === 'clarity' ? `${journey} [Clarity]` : journey,
-    async ({ page }, testInfo) => {
-      await continueClientDeal(page, testInfo, interfaceName);
-    },
-  );
-}
-
 async function continueClientDeal(
-  page: Page,
+  { page }: { page: Page },
   testInfo: TestInfo,
-  interfaceName: 'current' | 'clarity',
+  mode: BrowserInterface,
 ) {
   test.setTimeout(120_000);
-  const inClarity = interfaceName === 'clarity';
   const narrow = testInfo.project.name.endsWith('narrow');
-  const suffix = `${narrow ? 'Narrow' : 'Desktop'}${inClarity ? '-Clarity' : ''}`;
+  const suffix =
+    (narrow ? 'Narrow' : 'Desktop') + (mode === 'clarity' ? '-Clarity' : '');
   const companyName = `Client commercial DEMO ${suffix}`;
   const clientName = `Client dossier DEMO ${suffix}`;
   const subject = `Oldest Client affair DEMO ${suffix} — synthetic consulting preparation`;
@@ -163,31 +160,15 @@ async function continueClientDeal(
   expect(ordinary.status()).toBe(200);
   expect(JSON.stringify(await ordinary.json())).not.toContain(requestId);
 
-  if (inClarity) await openClarity(page);
-  else await page.goto('/');
-  if (narrow && !inClarity)
-    await page.getByRole('button', { name: 'Open navigation' }).click();
-  await selectOption(page.getByLabel('Active Company', { exact: true }), {
-    label: companyName,
-  });
-  if (narrow && !inClarity)
-    await page.getByRole('button', { name: 'Close navigation' }).click();
-  const directory = page.locator(
-    inClarity ? '.clarity-clients-directory' : '.client-directory',
-  );
+  await openClientApp(page, mode, '/');
+  await selectBrowserCompany(page, mode, { label: companyName });
   async function openDossier() {
-    if (inClarity) await openClarityEntry(page, 'Clients');
-    else {
-      if (narrow)
-        await page.getByRole('button', { name: 'Open navigation' }).click();
-      await page
-        .getByRole('navigation', { name: 'Primary navigation' })
-        .getByRole('link', { name: 'Clients', exact: true })
-        .click();
-    }
-    await directory
+    await openBrowserSection(page, mode, 'Clients');
+    await browserClientDirectory(page, mode)
       .getByRole('listitem')
-      .filter({ has: page.getByText(clientName, { exact: true }) })
+      .filter({
+        has: page.getByRole('heading', { name: clientName, exact: true }),
+      })
       .getByRole('button', { name: 'Open dossier', exact: true })
       .click();
     return page.getByRole('region', {
@@ -262,25 +243,28 @@ async function continueClientDeal(
   await openExact.focus();
   await openExact.press('Enter');
   const intake = page.locator(
-    inClarity ? '#requests' : '.commercial-intake-workspace',
+    mode === 'clarity' ? '#requests' : '.commercial-intake-workspace',
   );
   const stage = (label: 'Request' | 'Costing') =>
     intake
       .getByRole('list', { name: 'Deal stages' })
       .getByRole('button', { name: new RegExp(label, 'u') });
-  const title = intake.locator(
-    inClarity ? '.clarity-deal-head h2' : '#commercial-intake-detail-title',
-  );
+
+  const title =
+    mode === 'clarity'
+      ? intake.locator('.clarity-deal-head h2')
+      : intake.locator('#commercial-intake-detail-title');
   const original = intake.getByText(`Synthetic original source: ${subject}`, {
     exact: true,
   });
-  if (!inClarity) await expect(original).toBeVisible();
+  // Clarity opens the deal at the stage that owns the requested Estimate.
+  if (mode === 'current') await expect(original).toBeVisible();
   await expect(title).toBeFocused();
   await page.evaluate(() => {
     window.dispatchEvent(new Event('test-release-section-frames'));
   });
   await expect(title).toBeFocused();
-  if (inClarity) {
+  if (mode === 'clarity') {
     await stage('Request').click();
     await expect(original).toBeVisible();
     await stage('Costing').click();
@@ -289,7 +273,7 @@ async function continueClientDeal(
     name: 'Profitability Estimate',
     exact: true,
   });
-  if (!inClarity)
+  if (mode === 'current')
     await economics
       .getByRole('button', { name: 'Open version 1', exact: true })
       .click();
@@ -321,11 +305,14 @@ async function continueClientDeal(
   await commercial
     .getByRole('button', { name: `Open Request: ${subject}`, exact: true })
     .click();
-  if (inClarity) await stage('Request').click();
+  if (mode === 'clarity') await stage('Request').click();
   await expect(original).toBeVisible();
-  if (inClarity) await stage('Costing').click();
+  if (mode === 'clarity') await stage('Costing').click();
   await expect(
-    intake.getByRole('region', { name: 'Profitability Estimate', exact: true }),
+    intake.getByRole('region', {
+      name: 'Profitability Estimate',
+      exact: true,
+    }),
   ).toHaveCount(0);
   await revoke('company-commercial-intake');
   await page.reload();
@@ -334,13 +321,20 @@ async function continueClientDeal(
     page.getByRole('region', { name: 'Commercial affairs', exact: true }),
   ).toHaveCount(0);
   await expect(
-    page
-      .locator(inClarity ? '.clarity-client-dossier' : '.client-dossier-detail')
-      .getByRole('heading', { name: clientName, exact: true }),
+    browserClientDossier(page, mode).getByRole('heading', {
+      name: clientName,
+      exact: true,
+    }),
   ).toBeVisible();
   const deniedAffairs = await page.request.get(
     `${origin}/commercial-intake/requests?clientDossierId=${clientId}`,
     { headers: { ...reader, 'x-company-context-id': companyId } },
   );
   expect(deniedAffairs.status()).toBe(403);
+}
+for (const variant of browserInterfaceCases(
+  'continues an older Client affair from the inline dossier through exact independently authorized economics',
+  continueClientDeal,
+)) {
+  test(variant.title, variant.run);
 }

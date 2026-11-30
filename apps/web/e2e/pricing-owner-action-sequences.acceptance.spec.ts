@@ -1,3 +1,4 @@
+import type { Page, TestInfo } from '@playwright/test';
 import { test } from './ui-chaos.fixture';
 import { runBrowserSequences } from './browser-sequences.fixture';
 import { pricingOwnerSequenceAdapter } from './pricing-owner-browser-sequences.fixture';
@@ -17,12 +18,26 @@ test.describe('generated pricing owners', () => {
 test('preserves literal pricing history, exact retry and stale native intentions through Company replacement', async ({
   page,
 }, info) => {
+  await verifyPricingOwnerSequence(page, info, 'current');
+});
+test('preserves literal pricing history, exact retry and stale native intentions through Company replacement in Clarity', async ({
+  page,
+}, info) => {
+  await verifyPricingOwnerSequence(page, info, 'clarity');
+});
+
+async function verifyPricingOwnerSequence(
+  page: Page,
+  info: TestInfo,
+  appInterface: 'current' | 'clarity',
+) {
   test.setTimeout(150_000);
   const world = await pricingOwnerSequenceAdapter.open({
     page,
     info,
     trial: 0,
     initial: 'empty',
+    appInterface,
   });
   async function run(label: string, quantity: '1' | '3' = '3') {
     const action = world
@@ -60,4 +75,4 @@ test('preserves literal pricing history, exact retry and stale native intentions
   } finally {
     await world.dispose();
   }
-});
+}

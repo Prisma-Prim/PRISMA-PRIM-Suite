@@ -173,9 +173,13 @@ type RequestedRequest = {
   requestId: number;
 };
 
+export type RequestStageProtection = 'clear' | 'draft' | 'pending';
+
 /** How the Clarity deal page embeds one Request's detail. */
 export type RequestStagePresentation = {
   loadingLabel: string;
+  /** The Deal page is holding an outside request to open another version. */
+  openingHeld?: boolean;
   /**
    * A new object opens the named Opportunity editor once the detail is shown
    * and no other edit is open; `requestId` numbers each request.
@@ -184,11 +188,10 @@ export type RequestStagePresentation = {
   /** After a confirmed change of the Request, its Opportunity or follow-up. */
   onChanged: () => void;
   /**
-   * While true, a command is pending or uncertain, or the follow-up panel
-   * owns protected work: leaving the Request would discard its retry, as the
-   * workspace's own Back button would.
+   * Outside openings wait for the editor to close. Back still follows the
+   * Request workspace's pending-command rule.
    */
-  onProtectedChange: (active: boolean) => void;
+  onProtectedChange: (protection: RequestStageProtection) => void;
 };
 
 /**
@@ -1385,11 +1388,15 @@ export function CommercialIntakeWorkspace({
     stageChanged.current = requestStage?.onChanged;
     stageProtected.current = requestStage?.onProtectedChange;
   });
-  // The same condition that disables the workspace's own Back button.
-  const leavingDiscardsWork = pending || followUpProtected;
+  const stageProtection: RequestStageProtection =
+    pending || followUpProtected
+      ? 'pending'
+      : protectedWork !== undefined
+        ? 'draft'
+        : 'clear';
   useEffect(() => {
-    stageProtected.current?.(leavingDiscardsWork);
-  }, [leavingDiscardsWork]);
+    stageProtected.current?.(stageProtection);
+  }, [stageProtection]);
   const followUpWasProtected = useRef(false);
   useEffect(() => {
     if (followUpWasProtected.current && !followUpProtected)
@@ -2575,7 +2582,7 @@ export function CommercialIntakeWorkspace({
     </p>
   ) : null;
   const heldRequest =
-    requestToOpen && protectedWork ? (
+    (requestToOpen || requestStage?.openingHeld) && protectedWork ? (
       <p role="status" className="commercial-intake-held-request">
         {protectedWork === 'capture'
           ? copy.requestedAfterCapture
