@@ -197,11 +197,13 @@ describe.each(appInterfaces)(
         '?beforeRevision=30',
         '?beforeRevision=5',
       ]);
-      expect(
-        within(inspection).getByRole('heading', {
-          name: 'Referenced applicability fact',
-        }),
-      ).toHaveFocus();
+      await waitFor(() =>
+        expect(
+          within(inspection).getByRole('heading', {
+            name: 'Referenced applicability fact',
+          }),
+        ).toHaveFocus(),
+      );
     });
 
     it.each([200, 403])(

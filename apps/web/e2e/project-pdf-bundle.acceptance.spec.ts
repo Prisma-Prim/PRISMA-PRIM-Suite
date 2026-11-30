@@ -1,4 +1,5 @@
 import {
+  chooseMissionCompany,
   missionInterfaces,
   missionProjectRows,
   missionProjects,
@@ -10,7 +11,6 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { unzipSync, strFromU8 } from 'fflate';
 import { expect, test } from '@playwright/test';
-import { selectOption } from './select-option';
 const origin = 'http://127.0.0.1:4174';
 const ada = {
   'x-test-external-provider': 'local-demo',
@@ -161,11 +161,7 @@ for (const mode of missionInterfaces) {
           await read(`/projects/${projectId}/documents`),
         ];
         await openMissionInterface(page, mode);
-        if (narrow)
-          await page.getByRole('button', { name: 'Open navigation' }).click();
-        await selectOption(page.getByLabel('Active Company', { exact: true }), {
-          label: 'PRISMA-PRIM',
-        });
+        await chooseMissionCompany(page, mode, companyId);
         await openMissionSection(page, mode, 'Projects');
         const projects = missionProjects(page, mode);
         await projects

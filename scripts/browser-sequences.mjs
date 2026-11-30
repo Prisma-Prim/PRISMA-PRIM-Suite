@@ -128,19 +128,27 @@ export const BROWSER_SEQUENCE_CASES = [
     title: 'explores generated native Contract signing action sequences',
   },
   {
+    id: 'contract-signing-clarity',
+    journey: 'contract-action-sequences',
+    fixture: 'contract-browser-sequences.fixture',
+    adapter: 'clarityContractSigningSequenceAdapter',
+    title:
+      'explores generated native Contract signing action sequences [Clarity]',
+  },
+  {
     id: 'mission-task-result',
     journey: 'mission-result-action-sequences',
     fixture: 'mission-result-browser-sequences.fixture',
-    adapter: 'clarityMissionResultSequenceAdapter',
-    title:
-      'explores generated native mission Task-result action sequences [Clarity]',
+    adapter: 'missionResultSequenceAdapter',
+    title: 'explores generated native mission Task-result action sequences',
   },
   {
     id: 'mission-task-result-clarity',
     journey: 'mission-result-action-sequences',
     fixture: 'mission-result-browser-sequences.fixture',
-    adapter: 'missionResultSequenceAdapter',
-    title: 'explores generated native mission Task-result action sequences',
+    adapter: 'clarityMissionResultSequenceAdapter',
+    title:
+      'explores generated native mission Task-result action sequences [Clarity]',
   },
   {
     id: 'offer-version-owner',

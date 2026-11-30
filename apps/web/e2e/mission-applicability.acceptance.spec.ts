@@ -1,7 +1,6 @@
 import {
   type MissionInterface,
   changeMissionLocale,
-  dismissMissionPanel,
   chooseMissionCompany,
   missionInterfaces,
   missionProjectRows,
@@ -18,7 +17,7 @@ import { selectOption } from './select-option';
 import { missionApplicabilityMessages } from '../src/project/mission-applicability.copy';
 import { resolveMessage, formatMessage } from '../src/localization/messages';
 import { taskResultMessages } from '../src/project/task-results.copy';
-import { clarityTasksMessages } from '../src/clarity/tasks/clarity-tasks.copy';
+import { clarityMissionsMessages } from '../src/clarity/missions/clarity-missions.copy';
 
 const origin = 'http://127.0.0.1:4174/api';
 const ada = {
@@ -63,7 +62,6 @@ async function openProject(
     .getByRole('button', { name: new RegExp(title, 'u') })
     .click();
   await selectMissionView(projects, mode, 'Applicability');
-  return projects;
 }
 
 for (const mode of missionInterfaces) {
@@ -227,9 +225,10 @@ for (const mode of missionInterfaces) {
           review: await read(`/projects/${projectId}/mission-result-reviews`),
           lifecycle: await read(`/projects/${projectId}/lifecycle`),
         };
-        const projects = await openProject(page, companyId, title, mode);
+        await openProject(page, companyId, title, mode);
         // The locale changes the actual mounted production interface.
         await changeMissionLocale(page, mode, 'en', locale);
+        const projects = missionProjects(page, mode, locale);
         const panel = page.getByRole('region', {
           name: copy('title'),
           exact: true,
@@ -499,14 +498,6 @@ for (const mode of missionInterfaces) {
         );
         await page.keyboard.press('Enter');
         await opened;
-        // Clarity shows the Task's fields once its panel's edit form is open.
-        if (mode === 'clarity') {
-          const edit = page.getByRole('button', {
-            name: resolveMessage(clarityTasksMessages, locale, 'editTask'),
-            exact: true,
-          });
-          if (await edit.isVisible()) await edit.click();
-        }
         await expect
           .poll(() =>
             projects
@@ -543,9 +534,17 @@ for (const mode of missionInterfaces) {
         expect(pdf.status()).toBe(200);
         expect(await pdf.body()).toEqual(bytes);
         await assign('document-content-reader', false);
-        // Clarity shows the Task in a panel over the Applicability view.
-        await dismissMissionPanel(page, mode);
-        await selectMissionView(projects, mode, 'Applicability');
+        if (mode === 'clarity')
+          await projects
+            .getByRole('tab', {
+              name: resolveMessage(
+                clarityMissionsMessages,
+                locale,
+                'tabApplicability',
+              ),
+              exact: true,
+            })
+            .click();
         await panel
           .getByRole('button', { name: copy('reload'), exact: true })
           .click();

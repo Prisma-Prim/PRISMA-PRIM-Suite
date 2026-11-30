@@ -7,6 +7,7 @@ import {
   openMissionDetailSection,
   openMissionInterface,
   openMissionSection,
+  selectMissionView,
 } from './clarity.fixture';
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
@@ -146,28 +147,34 @@ for (const mode of missionInterfaces) {
             .getByRole('button', { name: 'Open Client Projects', exact: true })
             .click();
         }
-        const projects = missionProjects(page, mode),
-          search = projects.getByRole('searchbox', { name: 'Find Projects' });
+        const englishProjects = missionProjects(page, mode),
+          search = englishProjects.getByRole('searchbox', {
+            name: 'Find Projects',
+          });
         // The Client restriction is presented with the section (#1158).
         await expect(search).toHaveValue(clientName);
         await search.fill(title);
-        await missionProjectRows(projects, mode)
+        await missionProjectRows(englishProjects, mode)
           .getByRole('button', { name: new RegExp(title, 'u') })
           .click();
+        await selectMissionView(englishProjects, mode, 'Tasks');
         await changeMissionLocale(page, mode, 'en', locale);
+        const projects = missionProjects(page, mode, locale);
         const taskTitle = projects.getByRole('textbox', {
             name: taskCopy('titleLabel'),
             exact: true,
           }),
           independentTaskTitle = 'Independent native Task DEMO ' + suffix;
         await taskTitle.fill(independentTaskTitle);
-        const panel = await openMissionDetailSection(
+        const openNextAction = () =>
+          openMissionDetailSection(
             projects.getByRole('article', { name: title, exact: true }),
             mode,
             'next-action',
             copy('title'),
             locale,
-          ),
+          );
+        const panel = await openNextAction(),
           input = panel.getByRole('textbox', {
             name: copy('label'),
             exact: true,
@@ -418,6 +425,7 @@ for (const mode of missionInterfaces) {
           },
         );
         expect(closure.status()).toBe(200);
+        if (mode === 'clarity') await openNextAction();
         await panel
           .getByRole('button', { name: copy('refresh'), exact: true })
           .click();

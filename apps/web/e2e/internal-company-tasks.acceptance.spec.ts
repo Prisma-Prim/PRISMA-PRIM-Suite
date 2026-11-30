@@ -71,18 +71,10 @@ async function activate(control: Locator) {
 }
 for (const appInterface of taskInterfaces) {
   test.describe(appInterface, () => {
-    // Clarity runs once: the four languages take 4 of the longest cases per
-    // width, and the acceptance shards have a 45-minute limit.
-    for (const locale of appInterface === 'clarity'
-      ? (['en'] as const)
-      : (['en', 'ro', 'fr', 'ru'] as const))
+    for (const locale of ['en', 'ro', 'fr', 'ru'] as const)
       test(`operates Company-only work, exact recovery and history by keyboard in ${locale}`, async ({
         page,
       }, info) => {
-        test.skip(
-          appInterface === 'clarity',
-          'Clarity Internal Tasks navigation in this journey is tracked in #1621.',
-        );
         test.setTimeout(120000);
         const narrow = info.project.name.endsWith('narrow'),
           suffix = `${appInterface}-${locale}-${narrow ? 'narrow' : 'desktop'}`,
@@ -175,7 +167,6 @@ for (const appInterface of taskInterfaces) {
         let taskId = '',
           loseFirst = true,
           failRefresh = false;
-        await closeTaskPanel(creation, appInterface, closeLabels[locale]);
         await page.route('**/api/company-internal-tasks?**', async (route) => {
           if (failRefresh && route.request().method() === 'GET')
             return route.fulfill({
@@ -237,6 +228,7 @@ for (const appInterface of taskInterfaces) {
         await expect(
           creation.getByText(copy('confirmed'), { exact: true }),
         ).toBeVisible();
+        await closeTaskPanel(creation, appInterface, closeLabels[locale]);
         await expect(
           panel.getByText(copy('unavailable'), { exact: true }),
         ).toBeVisible();

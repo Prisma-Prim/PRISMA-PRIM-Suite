@@ -1,6 +1,7 @@
 import type { InterfaceLocale } from '../src/localization/interface-locale';
 import {
   changeMissionLocale,
+  dismissMissionPanel,
   missionProjectRows,
   openMissionDetailSection,
   openMissionSection,
@@ -11,7 +12,10 @@ import {
   missionProjects,
   expectMissionGreeting,
   openMissionInterface,
+  selectMissionView,
 } from './clarity.fixture';
+import { resolveMessage } from '../src/localization/messages';
+import { projectTaskMessages } from '../src/project/task.copy';
 import { randomUUID } from 'node:crypto';
 import {
   expect,
@@ -306,7 +310,10 @@ for (const mode of missionInterfaces) {
       await expectMissionGreeting(page, mode, 'Ada Ionescu');
       await chooseMissionCompany(page, mode, companyId);
       await openMissionSection(page, mode, 'Projects');
-      const projects = missionProjects(page, mode);
+      const projects =
+        mode === 'clarity'
+          ? page.locator('.clarity-missions')
+          : missionProjects(page, mode);
       const directory = missionProjectRows(projects, mode);
       const ownRow = directory.getByRole('button', {
         name: `${ownTitle} Client: ${clientTitle}`,
@@ -485,19 +492,28 @@ for (const mode of missionInterfaces) {
         exact: true,
       });
       await expect(detail).toBeVisible();
+      await selectMissionView(detail, mode, 'Tasks');
       const tasks = projects.locator(
         mode === 'current'
           ? '#project-tasks-panel > div:not([hidden]) .project-tasks'
-          : '#project-tasks-panel .project-tasks',
+          : '#project-tasks-panel div:not([hidden]) > .project-tasks',
       );
-      const taskDraft = tasks
-        .locator('form')
-        .first()
-        .getByRole('textbox', { includeHidden: true })
-        .first();
-      await expect(taskDraft).toHaveAccessibleName('Task title');
-      await expect(taskDraft).toBeVisible();
-      await taskDraft.fill(`Keep Task {draft} ${suffix}`);
+      const taskDraft = (locale: InterfaceLocale = 'en') =>
+        mode === 'clarity'
+          ? tasks.getByLabel(
+              resolveMessage(projectTaskMessages, locale, 'titleLabel'),
+              {
+                exact: true,
+              },
+            )
+          : tasks
+              .locator('form')
+              .first()
+              .getByRole('textbox', { includeHidden: true })
+              .first();
+      await expect(taskDraft()).toHaveAccessibleName('Task title');
+      await expect(taskDraft()).toBeVisible();
+      await taskDraft().fill(`Keep Task {draft} ${suffix}`);
       await projects
         .getByRole('tab', { name: 'Working Documents', exact: true })
         .click();
@@ -518,7 +534,9 @@ for (const mode of missionInterfaces) {
         ).toBeVisible();
       } else {
         await expect(
-          detail.getByText(responsibleLabel, { exact: true }),
+          detail
+            .getByRole('strong')
+            .and(detail.getByText(responsibleLabel, { exact: true })),
         ).toBeVisible();
       }
       await frame({ page, subject: documentSearch });
@@ -532,7 +550,7 @@ for (const mode of missionInterfaces) {
         await selectView('mine_open');
         await expect(directory.getByRole('button')).toHaveCount(1);
       }
-      await expect(taskDraft).toHaveValue(`Keep Task {draft} ${suffix}`);
+      await expect(taskDraft()).toHaveValue(`Keep Task {draft} ${suffix}`);
       await expect(documentSearch).toHaveValue(
         `Keep Document {filter} ${suffix}`,
       );
@@ -552,7 +570,9 @@ for (const mode of missionInterfaces) {
         await changeMissionLocale(page, mode, previousLocale, locale);
         previousLocale = locale;
         if (mode === 'current') await expect(view).toHaveText(caption);
-        await expect(taskDraft).toHaveValue(`Keep Task {draft} ${suffix}`);
+        await expect(taskDraft(locale)).toHaveValue(
+          `Keep Task {draft} ${suffix}`,
+        );
         await expect(documentSearch).toHaveValue(
           `Keep Document {filter} ${suffix}`,
         );
@@ -588,9 +608,9 @@ for (const mode of missionInterfaces) {
         .getByRole('button', { name: 'Clear responsible member', exact: true })
         .click();
       expect((await changed).status()).toBe(200);
-      if (mode === 'clarity') await page.keyboard.press('Escape');
+      await dismissMissionPanel(page, mode);
       await expect(detail).toBeVisible();
-      await expect(taskDraft).toHaveValue(`Keep Task {draft} ${suffix}`);
+      await expect(taskDraft()).toHaveValue(`Keep Task {draft} ${suffix}`);
       await expect(documentSearch).toHaveValue(
         `Keep Document {filter} ${suffix}`,
       );

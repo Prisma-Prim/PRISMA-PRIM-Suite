@@ -98,11 +98,20 @@ for (const mode of missionInterfaces) {
       }
       async function showVersionDetails(documents: Locator) {
         if (mode === 'clarity') {
-          const details = documents.getByRole('button', {
+          const detail = documents.getByRole('dialog', {
+            name: title,
+            exact: true,
+          });
+          const show = detail.getByRole('button', {
             name: 'Show version details',
             exact: true,
           });
-          for (const button of await details.all()) await button.click();
+          const hide = detail.getByRole('button', {
+            name: 'Hide version details',
+            exact: true,
+          });
+          await expect(show.or(hide)).toBeVisible();
+          if (await show.isVisible()) await show.click();
         }
       }
       async function openRegistration(documents: Locator) {

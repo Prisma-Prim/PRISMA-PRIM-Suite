@@ -1,6 +1,8 @@
 import {
   chooseMissionCompany,
+  dismissMissionPanel,
   missionProjectRows,
+  openMissionDetailSection,
   openMissionInterface,
   showMissionList,
   type MissionInterface,
@@ -188,13 +190,17 @@ function sequenceAdapter(
         if ((await close.isVisible()) !== open)
           await page.locator('.production-menu-button').click();
       }
+      async function closeTaskPanel() {
+        if (appInterface !== 'clarity') return;
+        const close = tasks.getByRole('dialog').getByRole('button', {
+          name: resolveMessage(clarityComponentMessages, locale, 'close'),
+          exact: true,
+        });
+        if (await close.isVisible()) await close.click();
+      }
       async function company(value: 'a' | 'b') {
         if (appInterface === 'clarity') {
-          const close = tasks.getByRole('dialog').getByRole('button', {
-            name: resolveMessage(clarityComponentMessages, locale, 'close'),
-            exact: true,
-          });
-          if (await close.isVisible()) await close.click();
+          await closeTaskPanel();
           await chooseMissionCompany(
             page,
             appInterface,
@@ -239,14 +245,15 @@ function sequenceAdapter(
         ).toBeVisible();
         mode = { kind: 'project-open' };
       }
-      async function selectResultTask() {
+      async function showTaskResult(title: string) {
+        await closeTaskPanel();
         await tasks
           .locator(
             appInterface === 'current'
               ? '.task-list'
               : '.clarity-mission-task-rows',
           )
-          .getByRole('button', { name: source.taskTitle, exact: true })
+          .getByRole('button', { name: title, exact: true })
           .click();
         // Clarity shows a Task's result in the Result part of its panel.
         if (appInterface === 'clarity')
@@ -256,6 +263,9 @@ function sequenceAdapter(
               exact: true,
             })
             .click();
+      }
+      async function selectResultTask() {
+        await showTaskResult(source.taskTitle);
         await expect(
           results.getByRole('heading', { name: copy('title'), exact: true }),
         ).toBeVisible();
@@ -524,13 +534,27 @@ function sequenceAdapter(
         finish: () => Promise<void>;
       };
       let retirement: Retirement | undefined;
+      async function openNextAction() {
+        const label = resolveMessage(
+          projectNextActionMessages,
+          locale,
+          'title',
+        );
+        if (appInterface === 'current')
+          return projects.getByRole('region', { name: label, exact: true });
+        await closeTaskPanel();
+        return openMissionDetailSection(
+          projects.getByRole('article', { name: source.title, exact: true }),
+          appInterface,
+          'next-action',
+          label,
+          locale,
+        );
+      }
       async function publishRevokedResultAuthority() {
+        const nextPanel = await openNextAction();
         await source.revoke('company-task-result-recorder', 'a');
         await source.revoke('company-project-next-action-coordinator', 'a');
-        const nextPanel = projects.getByRole('region', {
-          name: resolveMessage(projectNextActionMessages, locale, 'title'),
-          exact: true,
-        });
         await publishNativeGrantLoss({
           page,
           path: `/projects/${source.projectId}/next-action`,
@@ -554,6 +578,10 @@ function sequenceAdapter(
             await nextPanel.locator('button[type="submit"]').click();
           },
         });
+        if (appInterface === 'clarity') {
+          await dismissMissionPanel(page, appInterface);
+          await showTaskResult(source.taskTitle);
+        }
         await expect(
           results.getByRole('button', {
             name: copy(declarations.length ? 'correct' : 'record'),
@@ -675,14 +703,7 @@ function sequenceAdapter(
         }
         if (current.phase === 'replace') {
           if (current.replacement === 'task') {
-            await tasks
-              .locator(
-                appInterface === 'current'
-                  ? '.task-list'
-                  : '.clarity-mission-task-rows',
-              )
-              .getByRole('button', { name: source.otherTaskTitle, exact: true })
-              .click();
+            await showTaskResult(source.otherTaskTitle);
             await expect(
               results.getByText(copy('empty'), { exact: true }),
             ).toBeVisible();
@@ -852,15 +873,7 @@ function sequenceAdapter(
       async function independentWrite() {
         if (mode.kind !== 'draft')
           throw new Error('Missing independent result write draft');
-        const label = resolveMessage(
-          projectNextActionMessages,
-          locale,
-          'title',
-        );
-        const panel = projects.getByRole('region', {
-          name: label,
-          exact: true,
-        });
+        const panel = await openNextAction();
         let release: (() => void) | undefined;
         let observed: (() => void) | undefined;
         const captured = new Promise<void>((resolve) => {
@@ -899,17 +912,26 @@ function sequenceAdapter(
             })
             .click();
           await captured;
+          if (appInterface === 'clarity') {
+            await dismissMissionPanel(page, appInterface);
+            await showTaskResult(source.taskTitle);
+          }
           await save('none');
         } finally {
           release?.();
           await removeRoute(page, pattern, hold);
         }
+        if (appInterface === 'clarity') await openNextAction();
         await expect(
           panel.getByRole('button', {
             name: resolveMessage(projectNextActionMessages, locale, 'refresh'),
             exact: true,
           }),
         ).toBeEnabled();
+        if (appInterface === 'clarity') {
+          await dismissMissionPanel(page, appInterface);
+          await selectResultTask();
+        }
       }
       try {
         await installNativeReadHolds(page);

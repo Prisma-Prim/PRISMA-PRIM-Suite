@@ -1,3 +1,7 @@
+import {
+  selectContractLanguage,
+  type ContractInterface,
+} from './contract-navigation.fixture';
 import { expect, type Page } from '@playwright/test';
 import {
   interfaceLocales,
@@ -10,7 +14,9 @@ export async function chooseContractLocale(
   page: Page,
   current: InterfaceLocale,
   target: InterfaceLocale,
+  mode: ContractInterface = 'current',
 ) {
+  if (mode === 'clarity') return selectContractLanguage(page, mode, target);
   const label = (locale: InterfaceLocale) =>
     resolveMessage(interfaceLocaleMessages, locale, 'label');
   const picker = page.getByRole('combobox', {
