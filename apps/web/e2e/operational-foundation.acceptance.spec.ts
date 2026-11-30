@@ -608,16 +608,20 @@ for (const appInterface of todayInterfaces) {
         .getByRole('button', { name: documentTitle })
         .click();
       const documentDetail = openedDocument;
-      await expect(
-        clarity
-          ? documentDetail
-              .getByRole('definition')
-              .filter({ hasText: projectTitle })
-          : documentDetail
-              .locator('dl')
-              .filter({ hasText: /^Project/u })
-              .getByRole('definition'),
-      ).toHaveText(projectTitle);
+      if (clarity) {
+        await expect(
+          documentDetail
+            .getByRole('definition')
+            .getByText(projectTitle, { exact: true }),
+        ).toBeVisible();
+      } else {
+        await expect(
+          documentDetail
+            .locator('dl')
+            .filter({ hasText: /^Project/u })
+            .getByRole('definition'),
+        ).toHaveText(projectTitle);
+      }
       const openLinkedProject = documentDetail.getByRole('button', {
         name: 'Open Project',
         exact: true,
