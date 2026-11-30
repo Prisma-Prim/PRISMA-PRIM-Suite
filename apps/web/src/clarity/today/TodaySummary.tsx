@@ -90,6 +90,10 @@ export function TodaySummary({
             <li key={summary.kind}>
               <Counter
                 summary={summary}
+                definition={copy.summaries[summary.kind].definition({
+                  company: company.displayName,
+                  today: formatDate(load.view.today),
+                })}
                 onOpen={onOpen}
                 counterRef={
                   summary.kind === 'overdue_tasks' ? overdueCard : undefined
@@ -105,10 +109,12 @@ export function TodaySummary({
 
 function Counter({
   summary,
+  definition,
   onOpen,
   counterRef,
 }: Readonly<{
   summary: CompanySummary;
+  definition: string;
   onOpen: (kind: CompanySummaryKind) => void;
   counterRef: RefObject<HTMLButtonElement | null> | undefined;
 }>) {
@@ -116,6 +122,7 @@ function Counter({
   const { formatNumber } = useInterfaceLocale();
   const entry = copy.summaries[summary.kind];
   const count = formatNumber(summary.count);
+  const definitionId = useId();
   return (
     <button
       ref={counterRef}
@@ -126,10 +133,14 @@ function Counter({
         count,
         destination: entry.destination,
       })}
+      aria-describedby={definitionId}
       onClick={() => onOpen(summary.kind)}
     >
       <span>{entry.label}</span>
       <strong>{count}</strong>
+      <span id={definitionId} className="clarity-visually-hidden">
+        {definition}
+      </span>
     </button>
   );
 }

@@ -842,6 +842,10 @@
 }
 
 @media (max-width: 768px) {
+  .clarity-frame .clarity-tasks-pagination {
+    flex-wrap: wrap;
+  }
+
   .clarity-frame .clarity-tasks-toolbar-actions {
     width: 100%;
   }

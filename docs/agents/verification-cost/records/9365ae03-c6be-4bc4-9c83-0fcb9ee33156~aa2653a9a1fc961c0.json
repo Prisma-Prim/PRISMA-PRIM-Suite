@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "runId": "9365ae03-c6be-4bc4-9c83-0fcb9ee33156:aa2653a9a1fc961c0",
+  "date": "2026-11-29",
+  "runType": "pull-request-proof",
+  "issue": 1632,
+  "pullRequest": "not reported",
+  "harness": "claude-code-local",
+  "figuresSource": "claude-code-transcript",
+  "time": {
+    "start": "2026-11-29T13:10:43.543Z",
+    "end": "2026-11-29T14:30:16.143Z",
+    "durationSeconds": 4773
+  },
+  "tokens": {
+    "input": 128,
+    "output": 11756,
+    "cacheCreation": 299529,
+    "cacheRead": 5083694
+  },
+  "models": [
+    {
+      "model": "claude-sonnet-5-5",
+      "tokens": {
+        "input": 128,
+        "output": 11756,
+        "cacheCreation": 299529,
+        "cacheRead": 5083694
+      },
+      "estimatedPriceUsd": 1.375008
+    }
+  ],
+  "price": {
+    "estimatedUsd": 1.375008,
+    "priceTable": "2026-11-11"
+  },
+  "outcome": {
+    "result": "pass",
+    "findings": {
+      "P0": 0,
+      "P1": 0,
+      "P2": 0,
+      "P3": 0
+    },
+    "notes": "Review and proof of a Codex-written Task view wrap fix; typecheck, lint, 12 layout tests (red-green shown) passed."
+  }
+}

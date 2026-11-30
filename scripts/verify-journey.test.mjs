@@ -860,7 +860,12 @@ test('retains measured coverage from every real generated adapter and viewport',
 });
 
 test('Access proof requires its own generated case on both screens, independently of financial proof', async (t) => {
-  const reports = ['workspace-access', 'company-context'].flatMap((caseId) =>
+  const reports = [
+    'workspace-access',
+    'company-context',
+    'workspace-access-clarity',
+    'company-context-clarity',
+  ].flatMap((caseId) =>
     ['desktop', 'narrow'].map((width) => ({
       schema: 'prisma-prim-browser-sequences/v1',
       caseId,
@@ -896,8 +901,12 @@ test('Access proof requires its own generated case on both screens, independentl
       .map((entry) => entry.caseId + '@' + entry.width)
       .sort(),
     [
+      'company-context-clarity@desktop',
+      'company-context-clarity@narrow',
       'company-context@desktop',
       'company-context@narrow',
+      'workspace-access-clarity@desktop',
+      'workspace-access-clarity@narrow',
       'workspace-access@desktop',
       'workspace-access@narrow',
     ],
@@ -1038,20 +1047,23 @@ test('Document proof requires every implemented native case and screen independe
 });
 
 test('Contract proof requires its own generated case on both screens and preserves an isolated exact replay', async (t) => {
-  const reports = ['desktop', 'narrow'].map((width) => ({
-    schema: 'prisma-prim-browser-sequences/v1',
-    caseId: 'contract-signing',
-    journey: 'contract-action-sequences',
-    width,
-    seed: 57,
-    steps: 6,
-    status: 'passed',
-    runs: 2,
-    shrinks: 0,
-    durationMilliseconds: 1200,
-    path: null,
-    coverage: { 'retry-exact-contract-command-with-double-admission': 1 },
-  }));
+  const reports = ['contract-signing', 'contract-signing-clarity'].flatMap(
+    (caseId) =>
+      ['desktop', 'narrow'].map((width) => ({
+        schema: 'prisma-prim-browser-sequences/v1',
+        caseId,
+        journey: 'contract-action-sequences',
+        width,
+        seed: 57,
+        steps: 6,
+        status: 'passed',
+        runs: 2,
+        shrinks: 0,
+        durationMilliseconds: 1200,
+        path: null,
+        coverage: { 'retry-exact-contract-command-with-double-admission': 1 },
+      })),
+  );
   const run = (sequenceReports) =>
     runFixture(t, {
       journey: 'contract-action-sequences',
@@ -1059,7 +1071,7 @@ test('Contract proof requires its own generated case on both screens and preserv
         runs: [
           {
             exitCode: 0,
-            report: playwrightReport({ expected: 4 }),
+            report: playwrightReport({ expected: 8 }),
             sequenceReports,
           },
         ],
@@ -1071,9 +1083,18 @@ test('Contract proof requires its own generated case on both screens and preserv
     complete.summary.runs[0].sequences
       .map((entry) => entry.caseId + '@' + entry.width)
       .sort(),
-    ['contract-signing@desktop', 'contract-signing@narrow'],
+    [
+      'contract-signing-clarity@desktop',
+      'contract-signing-clarity@narrow',
+      'contract-signing@desktop',
+      'contract-signing@narrow',
+    ],
   );
-  for (const missing of [[], reports.slice(0, 1)]) {
+  for (const missing of [
+    [],
+    reports.slice(0, 1),
+    reports.filter((entry) => entry.caseId === 'contract-signing'),
+  ]) {
     const partial = await run(missing);
     assert.equal(partial.summary.status, 'error');
     assert.match(partial.summary.message, /Missing generated browser proof/u);
@@ -1098,7 +1119,10 @@ test('Contract proof requires its own generated case on both screens and preserv
         {
           exitCode: 0,
           report: playwrightReport({ expected: 1 }),
-          sequenceReports: reports.filter((entry) => entry.width === 'narrow'),
+          sequenceReports: reports.filter(
+            (entry) =>
+              entry.caseId === 'contract-signing' && entry.width === 'narrow',
+          ),
         },
       ],
     },

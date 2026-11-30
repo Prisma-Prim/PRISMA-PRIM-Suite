@@ -1,3 +1,9 @@
+import { clientInterfaces, openClientApp } from './client-interface.fixture';
+import {
+  browserClientDirectory,
+  openBrowserSection,
+  type BrowserInterface,
+} from './clarity.fixture';
 import { selectOption } from './select-option';
 import { actorWithComparableCompanyGrants } from '../src/test/equivalent-actor';
 import { test } from './client-registration-diagnostics';
@@ -7,180 +13,196 @@ import {
 } from './hold-client-registration';
 import { expect, type Locator, type Page } from '@playwright/test';
 
-test('keeps a Client registration across an equivalent Company refresh through the real API and PostgreSQL', async ({
-  page,
-  clientDiagnostics,
-}, testInfo) => {
-  test.setTimeout(120_000);
-  const narrow = testInfo.project.name.endsWith('narrow');
-  const suffix = narrow ? 'Narrow' : 'Desktop';
-  const settledName = `Refresh-settled Client ${suffix}`;
-  const retriedName = `Refresh-retried Client ${suffix}`;
-  const created = 'Client created and linked to the active Company.';
-  const commands: { key: string | undefined; body: string | null }[] = [];
-  page.on('request', (request) => {
-    if (
-      request.method() === 'POST' &&
-      new URL(request.url()).pathname === '/api/clients'
-    )
-      commands.push({
-        key: request.headers()['idempotency-key'],
-        body: request.postData(),
+for (const mode of clientInterfaces)
+  test(
+    'keeps a Client registration across an equivalent Company refresh through the real API and PostgreSQL' +
+      (mode === 'clarity' ? ' [Clarity]' : ''),
+    async ({ page, clientDiagnostics }, testInfo) => {
+      test.setTimeout(120_000);
+      const narrow = testInfo.project.name.endsWith('narrow');
+      const suffix =
+        (narrow ? 'Narrow' : 'Desktop') +
+        (mode === 'clarity' ? ' Clarity' : '');
+      const settledName = `Refresh-settled Client ${suffix}`;
+      const retriedName = `Refresh-retried Client ${suffix}`;
+      const created = 'Client created and linked to the active Company.';
+      const commands: { key: string | undefined; body: string | null }[] = [];
+      page.on('request', (request) => {
+        if (
+          request.method() === 'POST' &&
+          new URL(request.url()).pathname === '/api/clients'
+        )
+          commands.push({
+            key: request.headers()['idempotency-key'],
+            body: request.postData(),
+          });
       });
-  });
 
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  const expectedCompanyId = process.env.ACCEPTANCE_PRIMARY_COMPANY_ID;
-  if (!expectedCompanyId)
-    throw new Error('Missing the primary acceptance Company.');
-  const initialActor = page.waitForResponse(
-    (response) =>
-      new URL(response.url()).pathname === '/api/access/current-actor' &&
-      response.request().method() === 'GET' &&
-      response.request().headers()['x-company-context-id'] ===
-        expectedCompanyId,
-  );
-  await page.goto('/');
-  const company = page.getByLabel('Active Company', { exact: true });
-  if (narrow)
-    await page.getByRole('button', { name: 'Open navigation' }).click();
-  // A previous test may leave another readable Company after failing. Select
-  // this journey's Company before waiting for its Company-scoped actor.
-  await selectOption(company, { label: 'PRISMA-PRIM' });
-  await expect(company).toHaveText('PRISMA-PRIM');
-  if (narrow)
-    await page.getByRole('button', { name: 'Close navigation' }).click();
-  const initialActorResponse = await initialActor;
-  expect(initialActorResponse.status()).toBe(200);
-  const expectedActor: unknown = await initialActorResponse.json();
-  const companyId = initialActorResponse.request().headers()[
-    'x-company-context-id'
-  ];
-  if (!companyId)
-    throw new Error('Expected the initial active Company context.');
-  await expect(
-    page.getByRole('heading', { name: 'Hello, Ada Ionescu.' }),
-  ).toBeVisible();
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      const expectedCompanyId = process.env.ACCEPTANCE_PRIMARY_COMPANY_ID;
+      if (!expectedCompanyId)
+        throw new Error('Missing the primary acceptance Company.');
+      const initialActor = page.waitForResponse(
+        (response) =>
+          new URL(response.url()).pathname === '/api/access/current-actor' &&
+          response.request().method() === 'GET' &&
+          response.request().headers()['x-company-context-id'] ===
+            expectedCompanyId,
+      );
+      await openClientApp(page, mode, '/');
+      const company = page.getByLabel('Active Company', { exact: true });
+      if (narrow && mode === 'current')
+        await page.getByRole('button', { name: 'Open navigation' }).click();
+      // A previous test may leave another readable Company after failing. Select
+      // this journey's Company before waiting for its Company-scoped actor.
+      await selectOption(company, { label: 'PRISMA-PRIM' });
+      await expect(company).toHaveText('PRISMA-PRIM');
+      if (narrow && mode === 'current')
+        await page.getByRole('button', { name: 'Close navigation' }).click();
+      const initialActorResponse = await initialActor;
+      expect(initialActorResponse.status()).toBe(200);
+      const expectedActor: unknown = await initialActorResponse.json();
+      const companyId = initialActorResponse.request().headers()[
+        'x-company-context-id'
+      ];
+      if (!companyId)
+        throw new Error('Expected the initial active Company context.');
+      if (mode === 'current')
+        await expect(
+          page.getByRole('heading', { name: 'Hello, Ada Ionescu.' }),
+        ).toBeVisible();
+      else
+        await expect(
+          page.getByRole('heading', { name: 'Today', exact: true }),
+        ).toBeVisible();
 
-  const navigation = page.getByRole('navigation', {
-    name: 'Primary navigation',
-  });
-  const clients = page.locator('.client-workspace');
-  await expect(company).toHaveText('PRISMA-PRIM');
-  await navigate(page, navigation, 'Clients', narrow);
-  await clients
-    .getByRole('button', { name: 'New Client', exact: true })
-    .click();
+      const clients = browserClientDirectory(page, mode);
+      await expect(company).toHaveText('PRISMA-PRIM');
+      await openBrowserSection(page, mode, 'Clients');
+      const openRegistration = () =>
+        clients
+          .getByRole('button', { name: 'New Client', exact: true })
+          .click();
+      await openRegistration();
 
-  const settled = await holdNextClientRegistration(
-    page,
-    'deliver',
-    clientDiagnostics,
-  );
-  await clients.getByLabel('Client display name').fill(settledName);
-  await clients
-    .getByRole('button', { name: 'Create Client', exact: true })
-    .click();
-  const settledReceipt = await settled.committed;
-  expect(settledReceipt.status).toBe(201);
-  await refreshActiveCompany({
-    page,
-    company,
-    clients,
-    narrow,
-    companyId,
-    expectedActor,
-  });
-  await expect(
-    clients.getByRole('button', { name: 'Creating…' }),
-  ).toBeDisabled();
-  await expect(clients.getByLabel('Client display name')).toHaveValue(
-    settledName,
-  );
-  settled.release();
-  await expect(clients.getByText(created)).toBeVisible();
-  await expect(
-    clients.getByRole('heading', { name: settledName, exact: true }),
-  ).toHaveCount(1);
-  expect(commands).toHaveLength(1);
+      const settled = await holdNextClientRegistration(
+        page,
+        'deliver',
+        clientDiagnostics,
+      );
+      await clients.getByLabel('Client display name').fill(settledName);
+      await clients
+        .getByRole('button', { name: 'Create Client', exact: true })
+        .click();
+      const settledReceipt = await settled.committed;
+      expect(settledReceipt.status).toBe(201);
+      await refreshActiveCompany({
+        page,
+        company,
+        clients,
+        narrow,
+        mode,
+        companyId,
+        expectedActor,
+      });
+      await expect(
+        clients.getByRole('button', { name: 'Creating…' }),
+      ).toBeDisabled();
+      await expect(clients.getByLabel('Client display name')).toHaveValue(
+        settledName,
+      );
+      settled.release();
+      await expect(clients.getByText(created)).toBeVisible();
+      await expect(
+        clients.getByRole('heading', { name: settledName, exact: true }),
+      ).toHaveCount(1);
+      expect(commands).toHaveLength(1);
 
-  const lost = await holdNextClientRegistration(
-    page,
-    'lose',
-    clientDiagnostics,
-  );
-  await clients.getByLabel('Client display name').fill(retriedName);
-  await clients
-    .getByRole('button', { name: 'Create Client', exact: true })
-    .click();
-  const committedReceipt = await lost.committed;
-  expect(committedReceipt.status).toBe(201);
-  await refreshActiveCompany({
-    page,
-    company,
-    clients,
-    narrow,
-    companyId,
-    expectedActor,
-  });
-  await expect(
-    clients.getByRole('button', { name: 'Creating…' }),
-  ).toBeDisabled();
-  await expect(clients.getByLabel('Client display name')).toHaveValue(
-    retriedName,
-  );
-  lost.release();
-  await expect(
-    clients.getByText(
-      'The Client creation could not be confirmed. Retry the same details safely.',
-    ),
-  ).toBeVisible();
-  const replay = page.waitForResponse(
-    (response) =>
-      response.request().method() === 'POST' &&
-      new URL(response.url()).pathname === '/api/clients',
-  );
-  await clients
-    .getByRole('button', { name: 'Create Client', exact: true })
-    .click();
-  expect(await receipt(await replay)).toEqual(committedReceipt);
-  await expect(clients.getByText(created)).toBeVisible();
-  await expect(
-    clients.getByRole('heading', { name: retriedName, exact: true }),
-  ).toHaveCount(1);
-  expect(commands).toHaveLength(3);
-  expect(commands[1]?.key).toEqual(expect.any(String));
-  expect(commands[2]).toEqual(commands[1]);
-  await page.screenshot({
-    path: testInfo.outputPath(
-      `client-registration-refresh-${narrow ? 'narrow' : 'desktop'}.png`,
-    ),
-    fullPage: true,
-  });
+      if (mode === 'clarity') await openRegistration();
+      const lost = await holdNextClientRegistration(
+        page,
+        'lose',
+        clientDiagnostics,
+      );
+      await clients.getByLabel('Client display name').fill(retriedName);
+      await clients
+        .getByRole('button', { name: 'Create Client', exact: true })
+        .click();
+      const committedReceipt = await lost.committed;
+      expect(committedReceipt.status).toBe(201);
+      await refreshActiveCompany({
+        page,
+        company,
+        clients,
+        narrow,
+        mode,
+        companyId,
+        expectedActor,
+      });
+      await expect(
+        clients.getByRole('button', { name: 'Creating…' }),
+      ).toBeDisabled();
+      await expect(clients.getByLabel('Client display name')).toHaveValue(
+        retriedName,
+      );
+      lost.release();
+      await expect(
+        clients.getByText(
+          'The Client creation could not be confirmed. Retry the same details safely.',
+        ),
+      ).toBeVisible();
+      const replay = page.waitForResponse(
+        (response) =>
+          response.request().method() === 'POST' &&
+          new URL(response.url()).pathname === '/api/clients',
+      );
+      await clients
+        .getByRole('button', { name: 'Create Client', exact: true })
+        .click();
+      expect(await receipt(await replay)).toEqual(committedReceipt);
+      await expect(clients.getByText(created)).toBeVisible();
+      await expect(
+        clients.getByRole('heading', { name: retriedName, exact: true }),
+      ).toHaveCount(1);
+      expect(commands).toHaveLength(3);
+      expect(commands[1]?.key).toEqual(expect.any(String));
+      expect(commands[2]).toEqual(commands[1]);
+      await page.screenshot({
+        path: testInfo.outputPath(
+          `client-registration-refresh-${narrow ? 'narrow' : 'desktop'}.png`,
+        ),
+        fullPage: true,
+      });
 
-  await page.goto('/#activity');
-  const activityResponse = page.waitForResponse(
-    (response) =>
-      new URL(response.url()).pathname === '/api/activity-log' &&
-      response.request().method() === 'GET',
+      await page.goto('/#activity');
+      const activityResponse = page.waitForResponse(
+        (response) =>
+          new URL(response.url()).pathname === '/api/activity-log' &&
+          response.request().method() === 'GET',
+      );
+      await page.reload();
+      const registrations = clientCreations(
+        await (await activityResponse).json(),
+      );
+      expect(
+        registrations.filter(({ displayName }) => displayName === settledName),
+      ).toEqual([
+        { clientAccountId: settledReceipt.id, displayName: settledName },
+      ]);
+      expect(
+        registrations.filter(({ displayName }) => displayName === retriedName),
+      ).toEqual([
+        { clientAccountId: committedReceipt.id, displayName: retriedName },
+      ]);
+    },
   );
-  await page.reload();
-  const registrations = clientCreations(await (await activityResponse).json());
-  expect(
-    registrations.filter(({ displayName }) => displayName === settledName),
-  ).toEqual([{ clientAccountId: settledReceipt.id, displayName: settledName }]);
-  expect(
-    registrations.filter(({ displayName }) => displayName === retriedName),
-  ).toEqual([
-    { clientAccountId: committedReceipt.id, displayName: retriedName },
-  ]);
-});
 
 async function refreshActiveCompany({
   page,
   company,
   clients,
   narrow,
+  mode,
   companyId,
   expectedActor,
 }: {
@@ -188,17 +210,22 @@ async function refreshActiveCompany({
   company: Locator;
   clients: Locator;
   narrow: boolean;
+  mode: BrowserInterface;
   companyId: string;
   expectedActor: unknown;
 }): Promise<void> {
-  if (narrow)
+  if (mode === 'clarity')
+    await clients
+      .getByRole('button', { name: 'Close registration', exact: true })
+      .click();
+  if (narrow && mode === 'current')
     await page.getByRole('button', { name: 'Open navigation' }).click();
   await expect(company).toHaveText('PRISMA-PRIM');
   // Re-selecting the committed value is a no-op; it must not refresh Access.
   await selectOption(company, { label: 'PRISMA-PRIM' });
   await expect(company).toBeEnabled();
   await expect(company).toHaveText('PRISMA-PRIM');
-  if (narrow)
+  if (narrow && mode === 'current')
     await page.getByRole('button', { name: 'Close navigation' }).click();
 
   // Inject only the search refusal. The existing public recovery path performs
@@ -252,6 +279,10 @@ async function refreshActiveCompany({
   await clients
     .getByRole('button', { name: 'Back to Company Clients', exact: true })
     .click();
+  if (mode === 'clarity')
+    await clients
+      .getByRole('button', { name: 'New Client', exact: true })
+      .click();
 }
 
 function clientCreations(
@@ -289,15 +320,4 @@ function clientCreations(
       },
     ];
   });
-}
-
-async function navigate(
-  page: Page,
-  navigation: Locator,
-  label: string,
-  narrow: boolean,
-): Promise<void> {
-  if (narrow)
-    await page.getByRole('button', { name: 'Open navigation' }).click();
-  await navigation.getByRole('link', { name: label, exact: true }).click();
 }
