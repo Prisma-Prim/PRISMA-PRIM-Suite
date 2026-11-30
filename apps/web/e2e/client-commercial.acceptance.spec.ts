@@ -42,11 +42,6 @@ async function continueClientDeal(
 ) {
   test.setTimeout(120_000);
   const narrow = testInfo.project.name.endsWith('narrow');
-  // The Clarity dossier overflows horizontally at 390 px: follow-up #1646.
-  test.fixme(
-    narrow && mode === 'clarity',
-    'Clarity Client dossier overflows at 390 px (#1646)',
-  );
   const suffix =
     (narrow ? 'Narrow' : 'Desktop') + (mode === 'clarity' ? '-Clarity' : '');
   const companyName = `Client commercial DEMO ${suffix}`;

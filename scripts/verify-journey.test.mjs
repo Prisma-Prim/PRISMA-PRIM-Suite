@@ -963,6 +963,9 @@ test('Document proof requires every implemented native case and screen independe
     'document-version',
     'document-pdf',
     'payment-evidence',
+    'document-version-clarity',
+    'document-pdf-clarity',
+    'payment-evidence-clarity',
   ].flatMap((caseId) =>
     ['desktop', 'narrow'].map((width) => ({
       schema: 'prisma-prim-browser-sequences/v1',
@@ -999,10 +1002,16 @@ test('Document proof requires every implemented native case and screen independe
       .map((entry) => entry.caseId + '@' + entry.width)
       .sort(),
     [
+      'document-pdf-clarity@desktop',
+      'document-pdf-clarity@narrow',
       'document-pdf@desktop',
       'document-pdf@narrow',
+      'document-version-clarity@desktop',
+      'document-version-clarity@narrow',
       'document-version@desktop',
       'document-version@narrow',
+      'payment-evidence-clarity@desktop',
+      'payment-evidence-clarity@narrow',
       'payment-evidence@desktop',
       'payment-evidence@narrow',
     ],
