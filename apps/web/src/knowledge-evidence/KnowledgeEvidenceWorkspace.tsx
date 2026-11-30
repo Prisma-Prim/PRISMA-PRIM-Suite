@@ -82,7 +82,8 @@ export function knowledgeEvidenceKey(
  */
 export function useKnowledgeEvidence(props: KnowledgeEvidenceOwnerProps) {
   const [query, setQuery] = useState(''),
-    [view, setView] = useState<View>({ kind: 'loading' });
+    [view, setView] = useState<View>({ kind: 'loading' }),
+    [headingFocus, requestHeadingFocus] = useState(0);
   const recovery = useAccessRecovery({ ...props, authority: props.authority });
   const ownerScope = String(
     useRequestLifetime(
@@ -218,9 +219,8 @@ export function useKnowledgeEvidence(props: KnowledgeEvidenceOwnerProps) {
       const citation = await readPassage(value, mode, target);
       if (!owner.live()) return;
       setView({ kind: 'citation', citation, mode, pdf: 'idle' });
-      queueMicrotask(() => {
-        if (owner.live()) heading.current?.focus();
-      });
+      // Focus after the commit: the citation heading is mounted by this view.
+      requestHeadingFocus((count) => count + 1);
     } catch {
       if (owner.live()) setView({ kind: 'failure', reason: 'malformed' });
     }
@@ -301,6 +301,9 @@ export function useKnowledgeEvidence(props: KnowledgeEvidenceOwnerProps) {
         );
     }
   }
+  useEffect(() => {
+    if (headingFocus > 0) heading.current?.focus();
+  }, [headingFocus]);
   useEffect(() => {
     void list();
     return retire;

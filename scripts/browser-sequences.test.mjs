@@ -34,13 +34,16 @@ test('every generated browser case names its runnable native test and adapter', 
     'contract-signing',
     'contract-signing-clarity',
     'document-pdf',
+    'document-pdf-clarity',
     'document-version',
+    'document-version-clarity',
     'invoice-record',
     'mission-task-result',
     'offer-version-owner',
     'operational-risk',
     'operational-risk-clarity',
     'payment-evidence',
+    'payment-evidence-clarity',
     'payment-observation',
     'pricing-snapshot-owner',
     'profitability-version-owner',
@@ -219,9 +222,12 @@ test('validates each Document replay only against its own journey', () => {
   );
   for (const selection of [
     'document-version@desktop~10~0:1',
+    'document-version-clarity@desktop~10~0:1',
     'document-pdf@narrow~10~0:1',
+    'document-pdf-clarity@narrow~10~0:1',
     'payment-evidence@desktop~10~0:1',
     'payment-evidence@narrow~10~0:1',
+    'payment-evidence-clarity@narrow~10~0:1',
   ]) {
     const command = (journey) =>
       spawnSync(process.execPath, [script, 'validate-replay', journey], {
