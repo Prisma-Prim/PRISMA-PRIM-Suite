@@ -1,3 +1,9 @@
+import {
+  contractInterfaces,
+  dealRoute,
+  openAgreement,
+  openInInterface,
+} from './contract-navigation.fixture';
 import { contractQualityLocales } from '../src/test/contract-quality-localization-fixture';
 import { expect, test } from '@playwright/test';
 import type { ActorContext } from '../src/access-types';
@@ -140,241 +146,246 @@ function contract(id: string, decision: unknown, latest: unknown) {
     },
   };
 }
-for (const locale of interfaceLocales)
-  test(`approver-only approval retry and rejection remain readable in ${locale}`, async ({
-    page,
-  }, testInfo) => {
-    const qualityLocale = contractQualityLocales.find(
-      (item) => item.code === locale,
-    );
-    if (!qualityLocale)
-      throw new Error('Missing independent Quality locale expectation');
-    await page.addInitScript(
-      (value) =>
-        window.localStorage.setItem('prisma-prim.interface-locale', value),
-      locale,
-    );
-    const copy = (key: (typeof contractDecisionMessages.keys)[number]) =>
-      resolveMessage(contractDecisionMessages, locale, key);
-    const decisions = new Map<string, unknown>();
-    const latest = new Map<string, unknown>();
-    const attempts: Array<{ body: string | null; key: string | undefined }> =
-      [];
-    let referenceDenied = false;
-    await page.route('**/api/**', async (route) => {
-      const sent = route.request(),
-        path = new URL(sent.url()).pathname;
-      if (path.endsWith('/access/current-actor'))
-        return route.fulfill({ json: actor });
-      if (sent.method() === 'GET' && path === '/api/contract-decision-queue')
-        return route.fulfill({ json: { items: [] } });
-      if (path.endsWith('/companies'))
-        return route.fulfill({ json: [company] });
-      if (path.endsWith('/commercial-intake/requests'))
-        return route.fulfill({
-          json: {
-            items: ['approve', 'reject'].map((id) =>
-              requestListItemFor(detail(id)),
-            ),
-          },
-        });
-      if (path.includes('/commercial-intake/requests/request-'))
-        return route.fulfill({
-          json: detail(path.endsWith('approve') ? 'approve' : 'reject'),
-        });
-      if (path.includes('/contracts/opportunities/')) {
-        const id = path.includes('/opportunities/approve')
-          ? 'approve'
-          : 'reject';
-        if (path.endsWith('/representation'))
+for (const { mode, suffix } of contractInterfaces) {
+  for (const locale of interfaceLocales)
+    test(`approver-only approval retry and rejection remain readable in ${locale}${suffix}`, async ({
+      page,
+    }, testInfo) => {
+      const qualityLocale = contractQualityLocales.find(
+        (item) => item.code === locale,
+      );
+      if (!qualityLocale)
+        throw new Error('Missing independent Quality locale expectation');
+      await page.addInitScript(
+        (value) =>
+          window.localStorage.setItem('prisma-prim.interface-locale', value),
+        locale,
+      );
+      const copy = (key: (typeof contractDecisionMessages.keys)[number]) =>
+        resolveMessage(contractDecisionMessages, locale, key);
+      const decisions = new Map<string, unknown>();
+      const latest = new Map<string, unknown>();
+      const attempts: Array<{ body: string | null; key: string | undefined }> =
+        [];
+      let referenceDenied = false;
+      await page.route('**/api/**', async (route) => {
+        const sent = route.request(),
+          path = new URL(sent.url()).pathname;
+        const deal = dealRoute(path, route, [
+          detail('approve'),
+          detail('reject'),
+        ]);
+        if (deal) return deal;
+        if (path.endsWith('/access/current-actor'))
+          return route.fulfill({ json: actor });
+        if (sent.method() === 'GET' && path === '/api/contract-decision-queue')
+          return route.fulfill({ json: { items: [] } });
+        if (path.endsWith('/companies'))
+          return route.fulfill({ json: [company] });
+        if (path.endsWith('/commercial-intake/requests'))
           return route.fulfill({
             json: {
-              contractId: 'contract-' + id,
-              contractVersionId: 'version-' + id,
-              templateCode: 'CONTRACT_ILLUSTRATIVE',
-              templateVersion: 1,
-              clauseVersions: [
-                { code: 'CL_SUBJECT', version: 1 },
-                { code: 'CL_PRICE', version: 1 },
-                { code: 'CL_TERM', version: 1 },
-                { code: 'CL_CONDITIONS', version: 1 },
-                { code: 'CL_GENERAL', version: 1 },
-              ],
-              html: '<!doctype html><html lang="en"><body><p>Illustrative only — not approved for real use; not a signed agreement.</p><p>Synthetic immutable Contract</p></body></html>',
-              sha256: '1'.repeat(64),
+              items: ['approve', 'reject'].map((id) =>
+                requestListItemFor(detail(id)),
+              ),
             },
           });
-        if (path.endsWith('/quality-checks')) {
-          latest.set(id, run(id, id === 'reject'));
+        if (path.includes('/commercial-intake/requests/request-'))
           return route.fulfill({
-            status: sent.method() === 'POST' ? 201 : 200,
-            json:
-              sent.method() === 'POST'
-                ? latest.get(id)
-                : { items: [latest.get(id)], nextCursor: null },
+            json: detail(path.endsWith('approve') ? 'approve' : 'reject'),
+          });
+        if (path.includes('/contracts/opportunities/')) {
+          const id = path.includes('/opportunities/approve')
+            ? 'approve'
+            : 'reject';
+          if (path.endsWith('/representation'))
+            return route.fulfill({
+              json: {
+                contractId: 'contract-' + id,
+                contractVersionId: 'version-' + id,
+                templateCode: 'CONTRACT_ILLUSTRATIVE',
+                templateVersion: 1,
+                clauseVersions: [
+                  { code: 'CL_SUBJECT', version: 1 },
+                  { code: 'CL_PRICE', version: 1 },
+                  { code: 'CL_TERM', version: 1 },
+                  { code: 'CL_CONDITIONS', version: 1 },
+                  { code: 'CL_GENERAL', version: 1 },
+                ],
+                html: '<!doctype html><html lang="en"><body><p>Illustrative only — not approved for real use; not a signed agreement.</p><p>Synthetic immutable Contract</p></body></html>',
+                sha256: '1'.repeat(64),
+              },
+            });
+          if (path.endsWith('/quality-checks')) {
+            latest.set(id, run(id, id === 'reject'));
+            return route.fulfill({
+              status: sent.method() === 'POST' ? 201 : 200,
+              json:
+                sent.method() === 'POST'
+                  ? latest.get(id)
+                  : { items: [latest.get(id)], nextCursor: null },
+            });
+          }
+          if (
+            sent.method() === 'POST' &&
+            (path.endsWith('/approve') || path.endsWith('/reject'))
+          ) {
+            const value: unknown = sent.postDataJSON();
+            if (
+              typeof value !== 'object' ||
+              value === null ||
+              Array.isArray(value)
+            )
+              throw new Error('Malformed decision request');
+            const input = Object.fromEntries(Object.entries(value));
+            expect(input.expectedContractRevision).toBe(1);
+            if (path.endsWith('/approve')) {
+              if (
+                JSON.stringify(input.acknowledgedWarningCodes) !==
+                JSON.stringify(['ADDED_CONDITIONS_CONFIRMED'])
+              )
+                return route.fulfill({
+                  status: 409,
+                  json: { code: 'QUALITY_CHECK_WARNINGS_UNACKNOWLEDGED' },
+                });
+              attempts.push({
+                body: sent.postData(),
+                key: sent.headers()['idempotency-key'],
+              });
+              decisions.set(id, {
+                id: 'decision-' + id,
+                contractVersionId: 'version-' + id,
+                revision: 2,
+                actorWorkspaceMembershipId: 'member-one',
+                decidedAt: '2026-10-07T09:00:00.000Z',
+                kind: 'APPROVE',
+                qualityRun: run(id),
+                acknowledgedWarningCodes: ['ADDED_CONDITIONS_CONFIRMED'],
+                representationChecksum: '1'.repeat(64),
+              });
+              latest.set(id, run(id));
+              if (attempts.length === 1) return route.abort('failed');
+            } else
+              decisions.set(id, {
+                id: 'decision-' + id,
+                contractVersionId: 'version-' + id,
+                revision: 2,
+                actorWorkspaceMembershipId: 'member-one',
+                decidedAt: '2026-10-07T09:00:00.000Z',
+                kind: 'REJECT',
+                reason: input.reason,
+              });
+            return route.fulfill({ status: 201, json: decisions.get(id) });
+          }
+          return route.fulfill({
+            json: {
+              contract: contract(
+                id,
+                decisions.get(id) ?? null,
+                latest.get(id) ?? null,
+              ),
+            },
           });
         }
         if (
-          sent.method() === 'POST' &&
-          (path.endsWith('/approve') || path.endsWith('/reject'))
+          path.includes('/offers/') ||
+          path.includes('/clients/') ||
+          path.includes('/pricing/')
         ) {
-          const value: unknown = sent.postDataJSON();
-          if (
-            typeof value !== 'object' ||
-            value === null ||
-            Array.isArray(value)
-          )
-            throw new Error('Malformed decision request');
-          const input = Object.fromEntries(Object.entries(value));
-          expect(input.expectedContractRevision).toBe(1);
-          if (path.endsWith('/approve')) {
-            if (
-              JSON.stringify(input.acknowledgedWarningCodes) !==
-              JSON.stringify(['ADDED_CONDITIONS_CONFIRMED'])
-            )
-              return route.fulfill({
-                status: 409,
-                json: { code: 'QUALITY_CHECK_WARNINGS_UNACKNOWLEDGED' },
-              });
-            attempts.push({
-              body: sent.postData(),
-              key: sent.headers()['idempotency-key'],
-            });
-            decisions.set(id, {
-              id: 'decision-' + id,
-              contractVersionId: 'version-' + id,
-              revision: 2,
-              actorWorkspaceMembershipId: 'member-one',
-              decidedAt: '2026-10-07T09:00:00.000Z',
-              kind: 'APPROVE',
-              qualityRun: run(id),
-              acknowledgedWarningCodes: ['ADDED_CONDITIONS_CONFIRMED'],
-              representationChecksum: '1'.repeat(64),
-            });
-            latest.set(id, run(id));
-            if (attempts.length === 1) return route.abort('failed');
-          } else
-            decisions.set(id, {
-              id: 'decision-' + id,
-              contractVersionId: 'version-' + id,
-              revision: 2,
-              actorWorkspaceMembershipId: 'member-one',
-              decidedAt: '2026-10-07T09:00:00.000Z',
-              kind: 'REJECT',
-              reason: input.reason,
-            });
-          return route.fulfill({ status: 201, json: decisions.get(id) });
+          referenceDenied = true;
+          return route.fulfill({ status: 403, json: { message: 'Forbidden' } });
         }
-        return route.fulfill({
-          json: {
-            contract: contract(
-              id,
-              decisions.get(id) ?? null,
-              latest.get(id) ?? null,
-            ),
+        return route.fulfill({ json: { items: [], nextCursor: null } });
+      });
+      async function open(id: string) {
+        await openInInterface(page, mode, '/#requests', locale);
+        await page.reload();
+        const request = detail(id);
+        await openAgreement(
+          page,
+          mode,
+          {
+            subject: 'Synthetic ' + id + ' Request',
+            title: request.initialOpportunity.title,
           },
-        });
+          locale,
+        );
       }
-      if (
-        path.includes('/offers/') ||
-        path.includes('/clients/') ||
-        path.includes('/pricing/')
-      ) {
-        referenceDenied = true;
-        return route.fulfill({ status: 403, json: { message: 'Forbidden' } });
-      }
-      return route.fulfill({ json: { items: [], nextCursor: null } });
-    });
-    async function open(id: string) {
-      await page.goto('/#requests');
-      await page.reload();
-      await page
-        .getByRole('button')
-        .filter({
-          has: page.getByText('Synthetic ' + id + ' Request', { exact: true }),
-        })
+      await open('approve');
+      let decision = page.getByRole('region', {
+        name: copy('title'),
+        exact: true,
+      });
+      await decision
+        .getByRole('button', { name: copy('approve'), exact: true })
         .click();
-    }
-    await open('approve');
-    let decision = page.getByRole('region', {
-      name: copy('title'),
-      exact: true,
+      await expect(decision.getByRole('alert')).toHaveText(copy('warnings'));
+      await page
+        .getByRole('button', { name: qualityLocale.run, exact: true })
+        .click();
+      await decision.getByRole('checkbox').check();
+      const approve = decision.getByRole('button', {
+        name: copy('approve'),
+        exact: true,
+      });
+      await approve.focus();
+      await page.keyboard.press('Enter');
+      const retry = decision.getByRole('button', {
+        name: copy('retry'),
+        exact: true,
+      });
+      await expect(retry).toBeVisible();
+      await retry.focus();
+      await page.keyboard.press('Enter');
+      await expect(
+        decision.getByText(copy('approved'), { exact: true }),
+      ).toBeVisible();
+      expect(attempts[1]).toEqual(attempts[0]);
+      await page.screenshot({
+        fullPage: true,
+        path: testInfo.outputPath(
+          `contract-approved-${locale}-${testInfo.project.name}.png`,
+        ),
+      });
+      await open('approve');
+      decision = page.getByRole('region', { name: copy('title'), exact: true });
+      await expect(
+        decision.getByText('1'.repeat(64), { exact: true }),
+      ).toBeVisible();
+      await expect(
+        decision.getByRole('button', { name: copy('approve') }),
+      ).toHaveCount(0);
+      await open('reject');
+      decision = page.getByRole('region', { name: copy('title'), exact: true });
+      await page
+        .getByRole('button', { name: qualityLocale.run, exact: true })
+        .click();
+      await expect(
+        page.getByText(qualityLocale.errors, { exact: true }),
+      ).toBeVisible();
+      await decision
+        .getByRole('textbox', { name: copy('reason'), exact: true })
+        .fill('Synthetic rejection reason');
+      await decision
+        .getByRole('button', { name: copy('reject'), exact: true })
+        .click();
+      await expect(
+        decision.getByText('Synthetic rejection reason', { exact: true }),
+      ).toBeVisible();
+      await expect(
+        decision.getByText(copy('rejected'), { exact: true }),
+      ).toBeVisible();
+      await page.screenshot({
+        fullPage: true,
+        path: testInfo.outputPath(
+          `contract-rejected-${locale}-${testInfo.project.name}.png`,
+        ),
+      });
+      expect(referenceDenied).toBe(false);
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= window.innerWidth,
+        ),
+      ).toBe(true);
     });
-    await decision
-      .getByRole('button', { name: copy('approve'), exact: true })
-      .click();
-    await expect(decision.getByRole('alert')).toHaveText(copy('warnings'));
-    await page
-      .getByRole('button', { name: qualityLocale.run, exact: true })
-      .click();
-    await decision.getByRole('checkbox').check();
-    const approve = decision.getByRole('button', {
-      name: copy('approve'),
-      exact: true,
-    });
-    await approve.focus();
-    await page.keyboard.press('Enter');
-    const retry = decision.getByRole('button', {
-      name: copy('retry'),
-      exact: true,
-    });
-    await expect(retry).toBeVisible();
-    await retry.focus();
-    await page.keyboard.press('Enter');
-    await expect(
-      decision.getByText(copy('approved'), { exact: true }),
-    ).toBeVisible();
-    expect(attempts[1]).toEqual(attempts[0]);
-    await page.screenshot({
-      fullPage: true,
-      path: testInfo.outputPath(
-        `contract-approved-${locale}-${testInfo.project.name}.png`,
-      ),
-    });
-    await page.reload();
-    await page
-      .getByRole('button')
-      .filter({
-        has: page.getByText('Synthetic approve Request', { exact: true }),
-      })
-      .click();
-    decision = page.getByRole('region', { name: copy('title'), exact: true });
-    await expect(
-      decision.getByText('1'.repeat(64), { exact: true }),
-    ).toBeVisible();
-    await expect(
-      decision.getByRole('button', { name: copy('approve') }),
-    ).toHaveCount(0);
-    await open('reject');
-    decision = page.getByRole('region', { name: copy('title'), exact: true });
-    await page
-      .getByRole('button', { name: qualityLocale.run, exact: true })
-      .click();
-    await expect(
-      page.getByText(qualityLocale.errors, { exact: true }),
-    ).toBeVisible();
-    await decision
-      .getByRole('textbox', { name: copy('reason'), exact: true })
-      .fill('Synthetic rejection reason');
-    await decision
-      .getByRole('button', { name: copy('reject'), exact: true })
-      .click();
-    await expect(
-      decision.getByText('Synthetic rejection reason', { exact: true }),
-    ).toBeVisible();
-    await expect(
-      decision.getByText(copy('rejected'), { exact: true }),
-    ).toBeVisible();
-    await page.screenshot({
-      fullPage: true,
-      path: testInfo.outputPath(
-        `contract-rejected-${locale}-${testInfo.project.name}.png`,
-      ),
-    });
-    expect(referenceDenied).toBe(false);
-    expect(
-      await page.evaluate(
-        () => document.documentElement.scrollWidth <= window.innerWidth,
-      ),
-    ).toBe(true);
-  });
+}
