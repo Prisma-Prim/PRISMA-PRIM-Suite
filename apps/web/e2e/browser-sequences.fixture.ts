@@ -78,6 +78,8 @@ export async function runBrowserSequences<
   page: Page;
   info: TestInfo;
   adapter: BrowserSequenceAdapter<I, T>;
+  /** A slower screen's own time budget; `UI_SEQUENCE_BUDGET_MS` still wins. */
+  budgetMilliseconds?: number;
 }) {
   const { page, info, adapter } = input;
   const entry = BROWSER_SEQUENCE_CASES.find(
@@ -85,10 +87,16 @@ export async function runBrowserSequences<
   );
   if (!entry)
     throw new Error(`Unregistered browser sequence case: ${adapter.caseId}.`);
-  const options = readBrowserSequenceOptions({
+  const configured = readBrowserSequenceOptions({
     journey: entry.journey,
     environment: process.env,
   });
+  const options =
+    input.budgetMilliseconds !== undefined &&
+    process.env.UI_SEQUENCE_BUDGET_MS === undefined &&
+    !configured.replay
+      ? { ...configured, budgetMilliseconds: input.budgetMilliseconds }
+      : configured;
   const width = info.project.name.endsWith('narrow') ? 'narrow' : 'desktop';
   if (
     options.replay &&

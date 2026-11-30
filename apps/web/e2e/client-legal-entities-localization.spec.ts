@@ -1,4 +1,13 @@
-import { expect, test, type Page } from '@playwright/test';
+import type { TestInfo } from '@playwright/test';
+import { test } from '@playwright/test';
+import { showClientDossierView } from './client-interface.fixture';
+import {
+  browserInterfaceCases,
+  changeBrowserLocale,
+  openClientLegalEntities,
+  type BrowserInterface,
+} from './clarity.fixture';
+import { expect, type Page } from '@playwright/test';
 import { installDossierFixture, openDossier } from './prisme-dossier.fixture';
 
 const locales = [
@@ -86,7 +95,9 @@ const locales = [
 async function chooseLocale(
   page: Page,
   code: (typeof locales)[number]['code'],
+  mode: BrowserInterface,
 ) {
+  if (mode === 'clarity') return changeBrowserLocale(page, code);
   const control = page.locator('#interface-locale');
   await control.focus();
   await page.keyboard.press('Space');
@@ -103,9 +114,11 @@ async function chooseLocale(
 }
 
 for (const locale of locales) {
-  test(`keeps legal-entity drafts, exact retry and explicit stale recovery in ${locale.code}`, async ({
-    page,
-  }, testInfo) => {
+  async function correctLegalEntitiesInLocale(
+    { page }: { page: Page },
+    testInfo: TestInfo,
+    mode: BrowserInterface,
+  ) {
     const state = await installDossierFixture(page);
     const longName = 'Organizație — Юридическое лицо {legalName} '.repeat(4);
     state.legalEntities = [
@@ -148,16 +161,20 @@ for (const locale of locales) {
       },
     );
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await openDossier(page);
+    await openDossier(page, mode);
+    await showClientDossierView(page, mode, 'Legal entities and branches');
     await expect(page.getByText(longName, { exact: true })).toBeVisible();
     const beforeLocale = allRequests;
-    await chooseLocale(page, locale.code);
+    await chooseLocale(page, locale.code, mode);
     expect(allRequests).toBe(beforeLocale);
     const section = page.getByRole('region', {
       name: locale.title,
       exact: true,
     });
-    const add = section.getByRole('button', { name: locale.add, exact: true });
+    const add = section.getByRole('button', {
+      name: locale.add,
+      exact: true,
+    });
     await add.focus();
     await page.keyboard.press('Enter');
     const form = section.getByRole('form', {
@@ -178,7 +195,7 @@ for (const locale of locales) {
     const originalName = await name.elementHandle();
     if (!originalName) throw new Error('Expected the mounted legal-name field');
     const readsBeforeDraftLocale = allRequests;
-    await chooseLocale(page, locale.code === 'fr' ? 'ru' : 'fr');
+    await chooseLocale(page, locale.code === 'fr' ? 'ru' : 'fr', mode);
     const translatedName = page
       .getByRole('form')
       .filter({ has: page.locator('.client-legal-entity-actions') })
@@ -195,12 +212,12 @@ for (const locale of locales) {
       page.locator('.client-legal-entity-form textarea'),
     ).toHaveValue(literalAddress);
     expect(allRequests).toBe(readsBeforeDraftLocale);
-    await chooseLocale(page, locale.code);
+    await chooseLocale(page, locale.code, mode);
     await form.getByRole('button', { name: locale.save, exact: true }).click();
     await expect(form.getByRole('alert')).toContainText(locale.uncertain);
     const beforeRetryLocale = allRequests;
-    await chooseLocale(page, locale.code === 'fr' ? 'ru' : 'fr');
-    await chooseLocale(page, locale.code);
+    await chooseLocale(page, locale.code === 'fr' ? 'ru' : 'fr', mode);
+    await chooseLocale(page, locale.code, mode);
     expect(allRequests).toBe(beforeRetryLocale);
     await form.getByRole('button', { name: locale.save, exact: true }).focus();
     await page.keyboard.press('Enter');
@@ -241,8 +258,8 @@ for (const locale of locales) {
     expect(commands).toHaveLength(2);
     await correction.getByLabel(locale.tax, { exact: true }).fill('   ');
     const beforeCorrectLocale = allRequests;
-    await chooseLocale(page, locale.code === 'fr' ? 'ru' : 'fr');
-    await chooseLocale(page, locale.code);
+    await chooseLocale(page, locale.code === 'fr' ? 'ru' : 'fr', mode);
+    await chooseLocale(page, locale.code, mode);
     expect(allRequests).toBe(beforeCorrectLocale);
     await expect(
       correction.getByLabel(locale.tax, { exact: true }),
@@ -294,8 +311,8 @@ for (const locale of locales) {
       body: '{"expectedClientVersion":3,"changes":{"legalAddress":"Stale {черновик}\\nEtaj 4"}}',
     });
     const beforeStaleLocale = allRequests;
-    await chooseLocale(page, locale.code === 'fr' ? 'ru' : 'fr');
-    await chooseLocale(page, locale.code);
+    await chooseLocale(page, locale.code === 'fr' ? 'ru' : 'fr', mode);
+    await chooseLocale(page, locale.code, mode);
     expect(allRequests).toBe(beforeStaleLocale);
     await expect(
       staleForm.getByLabel(locale.address, { exact: true }),
@@ -328,10 +345,13 @@ for (const locale of locales) {
     });
     await page.reload();
     await page
-      .locator('.client-directory-rows')
+      .locator(
+        mode === 'clarity' ? '.clarity-clients-grid' : '.client-directory-rows',
+      )
       .getByRole('button')
       .first()
       .click();
+    await openClientLegalEntities(page, mode, locale.code);
     const reopened = page.getByRole('region', {
       name: locale.title,
       exact: true,
@@ -375,5 +395,11 @@ for (const locale of locales) {
       path: testInfo.outputPath(`legal-entities-${locale.code}-reloaded.png`),
       fullPage: true,
     });
-  });
+  }
+  for (const variant of browserInterfaceCases(
+    `keeps legal-entity drafts, exact retry and explicit stale recovery in ${locale.code}`,
+    correctLegalEntitiesInLocale,
+  )) {
+    test(variant.title, variant.run);
+  }
 }

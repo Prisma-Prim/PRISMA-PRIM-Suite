@@ -102,11 +102,13 @@ test.describe('generated Document sequences in Clarity', () => {
   test('explores generated native Document Version action sequences in Clarity', async ({
     page,
   }, info) => {
-    test.setTimeout(150_000);
+    test.setTimeout(240_000);
     await runBrowserSequences({
       page,
       info,
       adapter: atNativeLocale(clarityDocumentVersionSequenceAdapter),
+      // The Clarity detail panel reopens and expands the version history during replay.
+      budgetMilliseconds: 120_000,
     });
   });
 

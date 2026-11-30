@@ -1,12 +1,16 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
 import {
   createClarityTasksApi,
+  tasksActor,
+  tasksCompany,
   tasksDay,
   tasksProjects,
   tasksResultReference,
   tasksTitles,
 } from '../src/clarity/tasks/clarity-tasks.test-fixture';
 import { isPhoneLayout, openClarity } from './clarity.fixture';
+import { selectOption } from './select-option';
+import { navigateTaskApp } from './task-interface';
 
 /** Every API request is answered by the shared fictional Tasks API. */
 async function serveTasks(page: Page) {
@@ -31,6 +35,49 @@ async function serveTasks(page: Page) {
   });
   return api;
 }
+
+test('opens Internal Tasks from the Tasks entry after switching to a Company with only internal Task rights', async ({
+  page,
+}) => {
+  await serveTasks(page);
+  const company = {
+    id: '00000000-0000-4000-8000-000000016210',
+    displayName: 'Fictional Internal Work Office',
+  };
+  await page.route('**/api/companies', (route) =>
+    route.fulfill({ json: [tasksCompany, company] }),
+  );
+  await page.route('**/api/access/current-actor', (route) => {
+    if (route.request().headers()['x-company-context-id'] !== company.id)
+      return route.fallback();
+    const actor = tasksActor();
+    return route.fulfill({
+      json: {
+        ...actor,
+        activeCompany: {
+          ...company,
+          grants: actor.activeCompany?.grants?.filter(
+            (grant) => grant.bundle === 'company_internal_task_manager',
+          ),
+        },
+      },
+    });
+  });
+  await openClarity(page);
+  const activeCompany = page.getByRole('combobox', {
+    name: 'Active Company',
+    exact: true,
+  });
+  await selectOption(activeCompany, company.id);
+  await expect(activeCompany).toHaveAttribute('data-value', company.id);
+  await navigateTaskApp(page, 'clarity', isPhoneLayout(page), 'Internal Tasks');
+  await expect(
+    page.getByRole('region', { name: 'Internal Tasks', exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('navigation', { name: 'Tasks views' }),
+  ).toHaveCount(0);
+});
 
 async function screenshot(page: Page, name: string) {
   const width = isPhoneLayout(page) ? '390' : '1440';

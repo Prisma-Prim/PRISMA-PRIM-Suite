@@ -1,5 +1,6 @@
 import { Plus, Search } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { ClientUnionPanel } from '../../client/ClientUnionPanel';
 import { ClientDuplicateReviewPanel } from '../../client/ClientDuplicateReviewPanel';
 import { useClientDirectoryCopy } from '../../client/client-directory.copy';
 import { useClientRegistrationCopy } from '../../client/client-registration.copy';
@@ -250,6 +251,30 @@ function ClientDirectoryScreen({
             onClientsChanged={() => owner.reloadClients(company.id)}
           />
         </div>
+      )}
+      {access.canReadClientDossiers && (
+        <ClientUnionPanel
+          key={JSON.stringify([
+            props.actor.workspaceMembershipId,
+            company.id,
+            owner.clientAuthority,
+          ])}
+          clientId={undefined}
+          companyContextId={company.id}
+          identity={props.identity}
+          captureRecovery={owner.captureRecovery}
+          canResolve={access.canResolveDuplicateClients}
+          onConfirmed={owner.union.confirm}
+          onCompanyContextRejected={props.onCompanyContextRejected}
+          onActorRevalidated={props.onActorRevalidated ?? (() => undefined)}
+          onWorkspaceAccessRejected={
+            props.onWorkspaceAccessRejected ?? (() => undefined)
+          }
+          onOpenCanonical={(clientId) =>
+            void owner.union.showOutcome(company.id, clientId)
+          }
+          onChanged={(clientId) => owner.union.changed(company.id, clientId)}
+        />
       )}
       {access.canCreateClients && registrationOpen && (
         <ClarityClientRegistration

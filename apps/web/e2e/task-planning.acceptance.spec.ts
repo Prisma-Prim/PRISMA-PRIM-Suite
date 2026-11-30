@@ -5,6 +5,9 @@ import {
   taskMenu,
   projectTasks,
   readyTaskApp,
+  linkedProjectTask,
+  showCopiedMissionPlan,
+  showMissionPart,
 } from './task-interface';
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
@@ -78,10 +81,6 @@ for (const appInterface of taskInterfaces) {
     test('plans selected mission Tasks by keyboard, recovers a lost committed response and retains native work and the thirteen-activity source', async ({
       page,
     }, info) => {
-      test.skip(
-        appInterface === 'clarity',
-        'Clarity Plan tab steps of this journey are tracked in #1621.',
-      );
       test.setTimeout(120000);
       const narrow = info.project.name.endsWith('narrow'),
         suffix = `${appInterface}-${narrow ? 'Narrow' : 'Desktop'}`;
@@ -132,10 +131,12 @@ for (const appInterface of taskInterfaces) {
       await openTaskApp(page, appInterface);
       await readyTaskApp(page, appInterface);
       await taskMenu(page, appInterface, narrow, true);
-      await selectOption(
-        page.getByRole('combobox', { name: 'Active Company', exact: true }),
-        companyId,
-      );
+      const companyPicker = page.getByRole('combobox', {
+        name: 'Active Company',
+        exact: true,
+      });
+      await selectOption(companyPicker, companyId);
+      await expect(companyPicker).toHaveAttribute('data-value', companyId);
       await taskMenu(page, appInterface, narrow, false);
       await navigateTaskApp(page, appInterface, narrow, 'Projects');
       const projects = page.getByRole('region', {
@@ -143,19 +144,29 @@ for (const appInterface of taskInterfaces) {
           exact: true,
         }),
         title = `Mission planning DEMO ${suffix}`;
-      if (appInterface === 'clarity')
+      let form = projects;
+      if (appInterface === 'clarity') {
         await projects
+          .getByRole('button', { name: 'New Project', exact: true })
+          .click();
+        await projects
+          .getByRole('dialog', { name: 'New Project', exact: true })
           .getByRole('button', { name: 'From a template', exact: true })
           .click();
-      await projects
+        form = projects.getByRole('dialog', {
+          name: 'Create a Project from a template',
+          exact: true,
+        });
+      }
+      await form
         .getByRole('textbox', { name: 'Project title', exact: true })
         .fill(title);
       await selectOption(
-        projects.getByRole('combobox', { name: 'Client', exact: true }),
+        form.getByRole('combobox', { name: 'Client', exact: true }),
         clientId,
       );
       await selectOption(
-        projects.getByRole('combobox', {
+        form.getByRole('combobox', {
           name: 'Project template',
           exact: true,
         }),
@@ -166,7 +177,7 @@ for (const appInterface of taskInterfaces) {
           r.request().method() === 'POST' &&
           new URL(r.url()).pathname === '/api/projects/from-template',
       );
-      await projects
+      await form
         .getByRole('button', {
           name: 'Create Project from template',
           exact: true,
@@ -211,24 +222,24 @@ for (const appInterface of taskInterfaces) {
         if (!member) throw new Error('Expected eligible named member.');
         return text(member.displayLabel);
       }
-      if (appInterface === 'clarity')
-        await projects.getByRole('tab', { name: 'Tasks', exact: true }).click();
+      await showMissionPart(projects, appInterface, 'Tasks');
       const tasks = projectTasks(page);
+      const detail = linkedProjectTask(tasks);
 
       await expect(
         tasks
           .getByRole('navigation', { name: 'Tasks', exact: true })
           .getByRole('listitem'),
       ).toHaveCount(13);
-      const nativeDraft = tasks.getByRole('textbox', {
+      const nativeDraft = detail.getByRole('textbox', {
         name: 'Task title',
         exact: true,
       });
       await expect(nativeDraft).toBeEnabled();
       await nativeDraft.fill('Independent manual draft DEMO');
       if (appInterface === 'clarity') {
-        await projects.getByRole('tab', { name: 'Plan', exact: true }).click();
-        await projects
+        const { plan } = await showCopiedMissionPlan(projects, appInterface);
+        await plan
           .getByRole('button', {
             name: `Open linked Task — ${text(untouched.key)}`,
             exact: true,
@@ -240,10 +251,10 @@ for (const appInterface of taskInterfaces) {
           .getByRole('button', { name: text(untouched.title), exact: true })
           .click();
       }
-      await tasks
+      await detail
         .getByRole('button', { name: 'Mark blocked', exact: true })
         .click();
-      const independentReason = tasks.getByRole('textbox', {
+      const independentReason = detail.getByRole('textbox', {
         name: 'Blockage reason',
         exact: true,
       });
@@ -359,10 +370,10 @@ for (const appInterface of taskInterfaces) {
       await expect(independentReason).toHaveValue(
         'Independent blockage explanation DEMO',
       );
-      await tasks
-        .locator('.task-panel')
-        .screenshot({ path: info.outputPath('preserved-reason-draft.png') });
-      await tasks
+      await detail.screenshot({
+        path: info.outputPath('preserved-reason-draft.png'),
+      });
+      await detail
         .getByRole('button', { name: 'Keep current state', exact: true })
         .click();
       await tasks
@@ -391,20 +402,11 @@ for (const appInterface of taskInterfaces) {
       await tasks
         .getByRole('button', { name: 'Close grouped planning' })
         .click();
-      if (appInterface === 'clarity')
-        await projects.getByRole('tab', { name: 'Plan', exact: true }).click();
-      const plan = projects.getByRole('region', {
-        name: 'Plan copied from template',
-        exact: true,
-      });
       for (const entry of [
         { activity: first, name: labelFor(member), dueDate: '2026-11-02' },
         { activity: second, name: labelFor(ionMember), dueDate: '2026-11-09' },
       ]) {
-        if (appInterface === 'clarity')
-          await projects
-            .getByRole('tab', { name: 'Plan', exact: true })
-            .click();
+        const { plan } = await showCopiedMissionPlan(projects, appInterface);
         const taskId = text(entry.activity.taskId);
         const ready = page.waitForResponse(
           (r) =>
@@ -419,7 +421,7 @@ for (const appInterface of taskInterfaces) {
           .click();
         expect((await ready).status()).toBe(200);
         await expect(
-          tasks
+          detail
             .locator('.task-facts > div')
             .filter({
               has: page.getByText('Responsible member', {
@@ -428,9 +430,9 @@ for (const appInterface of taskInterfaces) {
             })
             .locator('dd'),
         ).toHaveText(entry.name);
-        await expect(tasks.getByLabel('Due date', { exact: true })).toHaveValue(
-          entry.dueDate,
-        );
+        await expect(
+          detail.getByLabel('Due date', { exact: true }),
+        ).toHaveValue(entry.dueDate);
         const history = records(
           (await read(page, `/tasks/${taskId}/history`, companyId)).events,
         );
@@ -440,8 +442,10 @@ for (const appInterface of taskInterfaces) {
           actor: { workspaceMembershipId: member },
           metadata: { version: 2 },
         });
-        await expect(tasks.locator('.task-history')).toBeVisible();
-        await tasks.locator('.task-panel').screenshot({
+        await expect(
+          detail.getByRole('region', { name: 'Task history' }),
+        ).toBeVisible();
+        await detail.screenshot({
           path: info.outputPath(
             `${taskId === firstId ? 'first' : 'second'}-native-task.png`,
           ),
@@ -484,16 +488,16 @@ for (const appInterface of taskInterfaces) {
       });
       await page.reload();
       await taskMenu(page, appInterface, narrow, true);
-      await selectOption(
-        page.getByRole('combobox', { name: 'Active Company', exact: true }),
-        companyId,
-      );
+      await selectOption(companyPicker, companyId);
+      await expect(companyPicker).toHaveAttribute('data-value', companyId);
       await taskMenu(page, appInterface, narrow, false);
       await navigateTaskApp(page, appInterface, narrow, 'Projects');
       await projects.getByRole('button').filter({ hasText: title }).click();
-      if (appInterface === 'clarity')
-        await projects.getByRole('tab', { name: 'Plan', exact: true }).click();
-      await expect(plan.getByRole('listitem')).toHaveCount(13);
+      const { activities: copiedActivities } = await showCopiedMissionPlan(
+        projects,
+        appInterface,
+      );
+      await expect(copiedActivities).toHaveCount(13);
       expect(
         await read(page, `/projects/${projectId}/template`, companyId),
       ).toEqual(source);
@@ -508,8 +512,7 @@ for (const appInterface of taskInterfaces) {
         ),
       ).toBe(true);
       // The production parent still holds an open status when another session closes this Project.
-      if (appInterface === 'clarity')
-        await projects.getByRole('tab', { name: 'Tasks', exact: true }).click();
+      await showMissionPart(projects, appInterface, 'Tasks');
       await tasks
         .getByRole('button', { name: 'Plan selected Tasks', exact: true })
         .click();
@@ -567,8 +570,7 @@ for (const appInterface of taskInterfaces) {
         await read(page, `/projects/${projectId}/template`, companyId),
       ).toEqual(source);
       await group.screenshot({ path: info.outputPath('remote-closure.png') });
-      if (appInterface === 'clarity')
-        await projects.getByRole('tab', { name: 'Plan', exact: true }).click();
+      const { plan } = await showCopiedMissionPlan(projects, appInterface);
       await plan.screenshot({ path: info.outputPath('preserved-source.png') });
     });
   });
