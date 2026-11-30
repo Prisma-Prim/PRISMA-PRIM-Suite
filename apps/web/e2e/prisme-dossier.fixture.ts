@@ -1,3 +1,5 @@
+import { type BrowserInterface } from './clarity.fixture';
+import { openClientApp } from './client-interface.fixture';
 import { withCompanyGrants } from '../src/access/company-grants.test-fixture';
 import { expect, type Page, type Route, type TestInfo } from '@playwright/test';
 import type { ActorContext } from '../src/access-types';
@@ -71,7 +73,7 @@ export async function installDossierFixture(page: Page) {
     activeCompany: {
       ...dossierCompany,
 
-      grants: withCompanyGrants(dossierCompany?.grants, {
+      grants: withCompanyGrants([], {
         bundle: 'company_director_client_access',
         version: 'v1',
         assignmentId: 'director-233',
@@ -247,8 +249,11 @@ function serveLegalEntities(
   });
 }
 
-export async function openDossier(page: Page) {
-  await page.goto('/#clients');
+export async function openDossier(
+  page: Page,
+  mode: BrowserInterface = 'current',
+) {
+  await openClientApp(page, mode);
   await page.getByRole('button', { name: 'Open dossier', exact: true }).click();
   await expect(page.getByText('Version 1', { exact: true })).toBeVisible();
 }

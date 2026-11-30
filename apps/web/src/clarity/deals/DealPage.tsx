@@ -1,3 +1,4 @@
+import type { RequestStageProtection } from '../../commercial-intake/CommercialIntakeWorkspace';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
 import {
   useCallback,
@@ -72,17 +73,20 @@ type PageContext = Omit<
  */
 export function DealPage({
   target,
+  sourceSignal,
   requestedVersion,
   agreement,
   companyId,
   context,
   readAuthority,
   leaveHeld,
+  openingHeld,
   onBack,
   onProtectedChange,
   onSummary,
 }: Readonly<{
   target: DealTarget;
+  sourceSignal?: AbortSignal;
   /** Opens its owning stage at this exact version. */
   requestedVersion?: DealRequestedVersion;
   /** Opens this linked agreement's current version in the Contract stage. */
@@ -97,8 +101,9 @@ export function DealPage({
   readAuthority: string;
   /** The Request stage protects pending or uncertain work: Back waits. */
   leaveHeld: boolean;
+  openingHeld: boolean;
   onBack: () => void;
-  onProtectedChange: (active: boolean) => void;
+  onProtectedChange: (protection: RequestStageProtection) => void;
   onSummary: (update: DealUpdate) => void;
 }>) {
   const copy = useDealCopy();
@@ -118,11 +123,12 @@ export function DealPage({
       : requestedVersion &&
         requestedVersionStages[requestedVersion.version.type],
   );
-  const [requestProtected, setRequestProtected] = useState(false);
+  const [requestProtection, setRequestProtection] =
+    useState<RequestStageProtection>('clear');
   const [agreementProtected, setAgreementProtected] = useState(false);
   useEffect(() => {
-    onProtectedChange(requestProtected || agreementProtected);
-  }, [requestProtected, agreementProtected, onProtectedChange]);
+    onProtectedChange(agreementProtected ? 'pending' : requestProtection);
+  }, [requestProtection, agreementProtected, onProtectedChange]);
   const [command, setCommand] =
     useState<DealStagePanelContext['requestCommand']>();
   const opportunity = useRef(
@@ -177,6 +183,18 @@ export function DealPage({
       setState({ kind: 'error' });
     }
   }, [target]);
+
+  // Inline navigation belongs to the dossier until its exact deal is read.
+  useLayoutEffect(() => {
+    if (!sourceSignal || state.kind !== 'loading') return;
+    const retire = () => {
+      requests.retire();
+      onBack();
+    };
+    if (sourceSignal.aborted) retire();
+    else sourceSignal.addEventListener('abort', retire, { once: true });
+    return () => sourceSignal.removeEventListener('abort', retire);
+  }, [sourceSignal, state.kind, requests.retire, onBack]);
 
   useEffect(() => {
     void load();
@@ -253,9 +271,10 @@ export function DealPage({
   const panelContext: DealStagePanelContext = {
     ...context,
     onDealChanged,
-    onRequestProtectedChange: setRequestProtected,
+    onRequestProtectedChange: setRequestProtection,
     onAgreementProtectedChange: setAgreementProtected,
     requestCommand: command,
+    openingHeld,
     requestedVersion,
     requestedAgreement: agreement,
   };

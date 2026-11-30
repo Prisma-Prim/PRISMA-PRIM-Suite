@@ -7,6 +7,10 @@ import {
   openProjectTask,
   showTaskPart,
   closeTaskPanel,
+  changeTaskLanguage,
+  openMissionReviewForm,
+  showCopiedMissionPlan,
+  showMissionPart,
 } from './task-interface';
 import { removeRoute } from './route-removal';
 import { randomUUID } from 'node:crypto';
@@ -378,17 +382,16 @@ for (const appInterface of taskInterfaces) {
     test('inspects mission readiness without accepting work and preserves independent evidence access', async ({
       page,
     }, info) => {
-      // Clarity keeps the review activities and form in a panel: issue #1621.
-      test.skip(
-        appInterface === 'clarity',
-        'Results review steps for Clarity are tracked in #1621.',
-      );
       test.setTimeout(120_000);
       const narrow = info.project.name.endsWith('narrow');
       const companyId = text(process.env.ACCEPTANCE_PRIMARY_COMPANY_ID),
         membershipId = text(process.env.ACCEPTANCE_PRIMARY_MEMBERSHIP_ID);
       const headers = { ...ada, 'x-company-context-id': companyId },
         title = `Mission readiness DEMO ${appInterface} ${narrow ? 'narrow' : 'desktop'}`;
+      const companyPicker = page.getByRole('combobox', {
+        name: 'Active Company',
+        exact: true,
+      });
       // Global setup owns the Project Document Organizer grant.
       const bundles = [
         'mission-result-reviewer',
@@ -427,10 +430,8 @@ for (const appInterface of taskInterfaces) {
       async function openProject() {
         await openTaskApp(page, appInterface);
         await taskMenu(page, appInterface, narrow, true);
-        await selectOption(
-          page.getByLabel('Active Company', { exact: true }),
-          companyId,
-        );
+        await selectOption(companyPicker, companyId);
+        await expect(companyPicker).toHaveAttribute('data-value', companyId);
         await taskMenu(page, appInterface, narrow, false);
         await navigateTaskApp(page, appInterface, narrow, 'Projects');
         // Located by id: the region's accessible name changes with the
@@ -542,13 +543,7 @@ for (const appInterface of taskInterfaces) {
           reason: 'Cancellation is not fulfillment DEMO',
         });
         const projects = await openProject();
-        async function missionPart(
-          name: 'Current work' | 'Results review' | 'Plan',
-        ) {
-          if (appInterface === 'clarity')
-            await projects.getByRole('tab', { name, exact: true }).click();
-        }
-        await missionPart('Current work');
+        await showMissionPart(projects, appInterface, 'Current work');
         let readiness = projects.getByRole('region', {
           name: 'Mission readiness',
           exact: true,
@@ -577,34 +572,38 @@ for (const appInterface of taskInterfaces) {
             { exact: true },
           ),
         ).toBeVisible();
-        await missionPart('Results review');
+        await showMissionPart(projects, appInterface, 'Results review');
         const reviewRegion = projects.locator('.mission-result-review');
         await expect(reviewRegion).toHaveAccessibleName(
           'Mission result review',
         );
-        await expect(reviewRegion.getByRole('checkbox')).toHaveCount(13);
-        await reviewRegion
+        const reviewForm = await openMissionReviewForm(
+          reviewRegion,
+          appInterface,
+        );
+        await expect(reviewForm.getByRole('checkbox')).toHaveCount(13);
+        await reviewForm
           .getByRole('checkbox', {
             name: 'Select activity — CT_AN01',
             exact: true,
           })
           .check();
-        await reviewRegion
+        await reviewForm
           .getByRole('checkbox', {
             name: 'Select activity — CT_AN03',
             exact: true,
           })
           .check();
-        await reviewRegion
+        await reviewForm
           .getByRole('textbox', {
             name: 'Literal external reference — CT_AN01',
             exact: true,
           })
           .fill('Physical register {literal} DEMO887');
-        await reviewRegion
+        await reviewForm
           .getByRole('combobox', { name: 'Review outcome', exact: true })
           .selectOption('ACCEPTED_BY_REVIEWER');
-        await reviewRegion
+        await reviewForm
           .getByRole('textbox', { name: 'Shared review basis', exact: true })
           .fill(
             'Reviewed literal criteria and exact declared evidence DEMO887',
@@ -626,11 +625,11 @@ for (const appInterface of taskInterfaces) {
             await route.abort('failed');
           } else await route.continue();
         });
-        await reviewRegion
+        await reviewForm
           .getByRole('button', { name: 'Record human review', exact: true })
           .click();
         await expect(
-          reviewRegion.getByRole('button', {
+          reviewForm.getByRole('button', {
             name: 'Retry identical review',
             exact: true,
           }),
@@ -645,23 +644,30 @@ for (const appInterface of taskInterfaces) {
             presentationRequests.push(request.url());
         };
         page.on('request', countPresentation);
-        for (const locale of ['ro', 'ru', 'fr', 'en']) {
-          await selectOption(page.locator('#interface-locale'), locale);
-          await expect(reviewRegion.locator('textarea')).toHaveValue(
+        for (const [locale, label] of Object.entries({
+          ro: 'Română',
+          ru: 'Русский',
+          fr: 'Français',
+          en: 'English',
+        })) {
+          await changeTaskLanguage(page, appInterface, narrow, label);
+          await expect(page.locator('html')).toHaveAttribute('lang', locale);
+          await expect(reviewForm.locator('textarea')).toHaveValue(
             'Reviewed literal criteria and exact declared evidence DEMO887',
           );
           await expect(
-            reviewRegion.locator('input:not([type="checkbox"])'),
+            reviewForm.locator('input:not([type="checkbox"])'),
           ).toHaveValue('Physical register {literal} DEMO887');
         }
         expect(presentationRequests).toEqual([]);
         page.off('request', countPresentation);
-        await reviewRegion
+        await reviewForm
           .getByRole('button', { name: 'Retry identical review', exact: true })
           .click();
         await expect(
-          reviewRegion.getByText('Review confirmed.', { exact: true }),
+          reviewForm.getByText('Review confirmed.', { exact: true }),
         ).toBeVisible();
+        await closeTaskPanel(reviewForm, appInterface);
         expect(sent).toHaveLength(2);
         expect(sent[1]).toEqual(sent[0]);
         await removeRoute(page, reviewPattern);
@@ -682,9 +688,11 @@ for (const appInterface of taskInterfaces) {
         await reviewRegion.screenshot({
           path: info.outputPath('mission-human-review.png'),
         });
+        await showMissionPart(projects, appInterface, 'Current work');
         await readiness
           .getByRole('button', { name: 'Open Task — CT_AN03', exact: true })
           .click();
+        // The results section follows the Task panel as its sibling.
         const results = projectTasks(page).locator('.task-results');
         await expect(
           results.getByText(declaration, { exact: true }),
@@ -694,7 +702,7 @@ for (const appInterface of taskInterfaces) {
           results.getByRole('button', { name: /Download exact PDF/u }),
           pdf,
         );
-        await missionPart('Results review');
+        await showMissionPart(projects, appInterface, 'Results review');
         await post(`/tasks/${first}/reopen`, { expectedVersion: 2 });
         await reviewRegion
           .getByRole('button', { name: 'Reload review', exact: true })
@@ -704,7 +712,7 @@ for (const appInterface of taskInterfaces) {
             exact: true,
           }),
         ).toHaveCount(1);
-        await missionPart('Current work');
+        await showMissionPart(projects, appInterface, 'Current work');
         await readiness
           .getByRole('button', {
             name: 'Reload mission readiness',
@@ -756,15 +764,15 @@ for (const appInterface of taskInterfaces) {
         // is reopened under newly observed evidence denial before releasing old data.
         try {
           await taskMenu(page, appInterface, narrow, true);
-          await selectOption(
-            page.getByLabel('Active Company', { exact: true }),
-            text(process.env.ACCEPTANCE_OTHER_COMPANY_ID),
+          const otherCompany = text(process.env.ACCEPTANCE_OTHER_COMPANY_ID);
+          await selectOption(companyPicker, otherCompany);
+          await expect(companyPicker).toHaveAttribute(
+            'data-value',
+            otherCompany,
           );
           await expect(readiness).toHaveCount(0);
-          await selectOption(
-            page.getByLabel('Active Company', { exact: true }),
-            companyId,
-          );
+          await selectOption(companyPicker, companyId);
+          await expect(companyPicker).toHaveAttribute('data-value', companyId);
           await taskMenu(page, appInterface, narrow, false);
           await navigateTaskApp(page, appInterface, narrow, 'Projects');
           await projects
@@ -773,7 +781,7 @@ for (const appInterface of taskInterfaces) {
           await projects
             .getByRole('button', { name: new RegExp(title, 'u') })
             .click();
-          await missionPart('Current work');
+          await showMissionPart(projects, appInterface, 'Current work');
           await expect(
             readiness.getByText('Task done; evidence unavailable', {
               exact: true,
@@ -798,15 +806,11 @@ for (const appInterface of taskInterfaces) {
         await expect(
           readiness.getByText(title + ' PDF', { exact: false }),
         ).toHaveCount(0);
-        await missionPart('Plan');
-        await expect(
-          projects
-            .getByRole('region', {
-              name: 'Plan copied from template',
-              exact: true,
-            })
-            .getByRole('listitem'),
-        ).toHaveCount(13);
+        const { activities } = await showCopiedMissionPlan(
+          projects,
+          appInterface,
+        );
+        await expect(activities).toHaveCount(13);
       } finally {
         expect(
           (

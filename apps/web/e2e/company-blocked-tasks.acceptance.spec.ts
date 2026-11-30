@@ -5,7 +5,7 @@ import {
   taskMenu,
   changeTaskLanguage,
   projectTasks,
-  taskDetail,
+  linkedProjectTask,
   readyTaskApp,
 } from './task-interface';
 import { randomUUID } from 'node:crypto';
@@ -87,10 +87,6 @@ for (const appInterface of taskInterfaces) {
     test('discovers a later-page undated native blockage, resumes the exact Task and reloads history without changing other blockers', async ({
       page,
     }, info) => {
-      test.skip(
-        appInterface === 'clarity',
-        'Clarity Task detail facts of this journey are tracked in #1621.',
-      );
       test.setTimeout(120_000);
       const narrow = info.project.name.endsWith('narrow'),
         suffix = `${appInterface}-${narrow ? 'Narrow' : 'Desktop'}`;
@@ -332,11 +328,12 @@ for (const appInterface of taskInterfaces) {
       expect((await exactProject).status()).toBe(200);
       expect((await exactTask).status()).toBe(200);
       const tasks = projectTasks(page);
+      const detail = linkedProjectTask(tasks);
       await expect(
-        tasks.getByRole('heading', { name: taskTitle, exact: true }),
+        detail.getByRole('heading', { name: taskTitle, exact: true }),
       ).toBeVisible();
       await expect(
-        taskDetail(tasks, appInterface)
+        detail
           .locator('.task-facts--declaration')
           .getByText(reason, { exact: true }),
       ).toBeVisible();
@@ -345,15 +342,15 @@ for (const appInterface of taskInterfaces) {
       await expect(
         page.getByRole('region', { name: 'Projects', exact: true }),
       ).toBeFocused();
-      await (
-        appInterface === 'clarity' ? tasks : tasks.locator('.task-panel')
-      ).screenshot({ path: info.outputPath('exact-native-blockage.png') });
+      await detail.screenshot({
+        path: info.outputPath('exact-native-blockage.png'),
+      });
       const resumed = page.waitForResponse(
         (response) =>
           response.request().method() === 'POST' &&
           new URL(response.url()).pathname === `/api/tasks/${targetId}/status`,
       );
-      const resume = tasks.getByRole('button', {
+      const resume = detail.getByRole('button', {
         name: 'Mark in progress',
         exact: true,
       });
@@ -369,7 +366,7 @@ for (const appInterface of taskInterfaces) {
         assignee: target.assignee,
       });
       expect(record(resumedValue)).not.toHaveProperty('blockage');
-      await expect(tasks.locator('p.task-status')).toHaveText('In progress');
+      await expect(detail.locator('p.task-status')).toHaveText('In progress');
       await expect(
         tasks.getByRole('button', { name: 'Reload Task', exact: true }),
       ).toBeEnabled();
@@ -383,7 +380,7 @@ for (const appInterface of taskInterfaces) {
         .click();
       expect((await reloaded).status()).toBe(200);
       await expect(
-        tasks.getByRole('textbox', { name: 'Task title', exact: true }),
+        detail.getByRole('textbox', { name: 'Task title', exact: true }),
       ).toBeEnabled();
       const history = records(
         (await read(page, `/tasks/${targetId}/history`, companyId)).events,
@@ -394,13 +391,13 @@ for (const appInterface of taskInterfaces) {
         metadata: { version: 3, before: 'blocked', after: 'in_progress' },
       });
       await expect(
-        tasks
+        detail
           .getByRole('region', { name: 'Task history' })
           .getByText('After: In progress', { exact: true }),
       ).toBeVisible();
-      await (
-        appInterface === 'clarity' ? tasks : tasks.locator('.task-panel')
-      ).screenshot({ path: info.outputPath('reloaded-native-history.png') });
+      await detail.screenshot({
+        path: info.outputPath('reloaded-native-history.png'),
+      });
       const freshRead = page.waitForResponse(
         (response) =>
           new URL(response.url()).pathname === '/api/blocked-tasks' &&

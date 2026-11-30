@@ -75,6 +75,22 @@ export const BROWSER_SEQUENCE_CASES = [
     adapter: 'companyContextSequenceAdapter',
     title: 'explores generated native Company context action sequences',
   },
+
+  {
+    id: 'workspace-access-clarity',
+    journey: 'access-action-sequences',
+    fixture: 'access-browser-sequences.fixture',
+    adapter: 'clarityAccessSequenceAdapter',
+    title:
+      'explores generated native Clarity Workspace Access action sequences',
+  },
+  {
+    id: 'company-context-clarity',
+    journey: 'access-action-sequences',
+    fixture: 'access-browser-sequences.fixture',
+    adapter: 'clarityCompanyContextSequenceAdapter',
+    title: 'explores generated native Clarity Company context action sequences',
+  },
   {
     id: 'document-version',
     journey: 'document-action-sequences',
@@ -102,6 +118,14 @@ export const BROWSER_SEQUENCE_CASES = [
     fixture: 'contract-browser-sequences.fixture',
     adapter: 'contractSigningSequenceAdapter',
     title: 'explores generated native Contract signing action sequences',
+  },
+  {
+    id: 'contract-signing-clarity',
+    journey: 'contract-action-sequences',
+    fixture: 'contract-browser-sequences.fixture',
+    adapter: 'clarityContractSigningSequenceAdapter',
+    title:
+      'explores generated native Contract signing action sequences [Clarity]',
   },
   {
     id: 'mission-task-result',

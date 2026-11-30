@@ -4295,8 +4295,8 @@ async function openSection(
 /**
  * Reloads from PostgreSQL and reopens the journey Request detail. Clarity
  * opens the deal at `stage`, by default the stage owning the awaited reads:
- * it mounts the Costing and agreement owners only with their stage, and the
- * Request and Offer owners with the deal page.
+ * it mounts the Costing, Offer and agreement owners with their stages. When
+ * the Offer must be read before another stage, wait for that read in Offer.
  */
 async function reopenRequest(
   journey: Journey,
@@ -4322,11 +4322,12 @@ async function reopenRequest(
         : pricingSnapshots
           ? 'costing'
           : 'request');
-  const agreementShown = shown === 'contract' || shown === 'delivery';
+  const readStage = mode === 'clarity' && record === 'offer' ? 'offer' : shown;
+  const agreementShown = readStage === 'contract' || readStage === 'delivery';
   const mounted = {
     offer: true,
     contract: mode === 'current' || agreementShown,
-    pricing: mode === 'current' || shown === 'costing',
+    pricing: mode === 'current' || readStage === 'costing',
   };
   await openSection(journey, 'Client Requests');
   await actAndRead({
@@ -4364,7 +4365,7 @@ async function reopenRequest(
           .filter({ hasText: subject })
           .locator('.clarity-row-link')
           .click();
-        await showStage(journey, shown);
+        await showStage(journey, readStage);
         return;
       }
       await page
@@ -4374,6 +4375,7 @@ async function reopenRequest(
         .click();
     },
   });
+  if (readStage !== shown) await showStage(journey, shown);
   // A Clarity deal shows the Request detail in its Request stage only.
   if (mode === 'clarity' && shown !== 'request') return;
   await expect(

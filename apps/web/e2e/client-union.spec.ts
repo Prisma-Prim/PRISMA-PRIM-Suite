@@ -1,15 +1,25 @@
+import type { BrowserInterface } from './clarity.fixture';
+import type { Page, TestInfo } from '@playwright/test';
+import { test } from '@playwright/test';
+import {
+  openClientApp,
+  showClientDossierView,
+} from './client-interface.fixture';
+import { browserInterfaceCases } from './clarity.fixture';
 import { companyGrants } from '../src/access/company-grants.test-fixture';
 import { selectOption } from './select-option';
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 import type { ActorContext } from '../src/access-types';
 import {
   actorContextFixture,
   operationalHomeFixture,
 } from './actor-context.fixture';
 
-test('compares existing Clients, confirms their union and reverses it', async ({
-  page,
-}, testInfo) => {
+async function confirmAndReverseClientUnion(
+  { page }: { page: Page },
+  testInfo: TestInfo,
+  mode: BrowserInterface,
+) {
   const firstId = '00000000-0000-4000-8000-000000002181';
   const secondId = '00000000-0000-4000-8000-000000002182';
   const companyA = {
@@ -182,8 +192,9 @@ test('compares existing Clients, confirms their union and reverses it', async ({
     return route.fulfill({ status: 404 });
   });
 
-  await page.goto('/#clients');
+  await openClientApp(page, mode);
   await page.getByRole('button', { name: 'Open dossier', exact: true }).click();
+  await showClientDossierView(page, mode, 'History');
   const union = page.getByRole('region', { name: 'Governed Client union' });
   await union
     .getByRole('button', { name: 'Review existing duplicates' })
@@ -243,6 +254,7 @@ test('compares existing Clients, confirms their union and reverses it', async ({
   await union
     .getByRole('button', { name: 'Open canonical Client dossier' })
     .click();
+  await showClientDossierView(page, mode, 'History');
   await expect(
     union.getByRole('button', { name: 'Review existing duplicates' }),
   ).toBeVisible();
@@ -272,4 +284,10 @@ test('compares existing Clients, confirms their union and reverses it', async ({
     ),
     fullPage: true,
   });
-});
+}
+for (const variant of browserInterfaceCases(
+  'compares existing Clients, confirms their union and reverses it',
+  confirmAndReverseClientUnion,
+)) {
+  test(variant.title, variant.run);
+}

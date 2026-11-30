@@ -1,3 +1,10 @@
+import type { InterfaceLocale } from '../src/localization/interface-locale';
+import { interfacePreferences } from '../src/clarity/interface-preference';
+import {
+  chooseBrowserLocale,
+  openClarityDestination,
+  useBrowserInterface,
+} from './access-interface.fixture';
 import {
   expect,
   test,
@@ -148,125 +155,327 @@ async function installJourneyRoutes(
   };
 }
 
-test('defaults to Romanian and switches all four languages during entry and access', async ({
-  page,
-}, testInfo) => {
-  const journey = await installJourneyRoutes(page, {
-    holdActor: true,
-    created: false,
-  });
+const noActiveCompany = {
+  ro: 'Alegeți o Companie activă pentru a vedea deciziile și Sarcinile ei.',
+  ru: 'Выберите активную Компанию, чтобы увидеть её решения и задачи.',
+  fr: 'Choisissez une Entreprise active pour voir ses décisions et ses Tâches.',
+  en: 'Choose an active Company to see its decisions and Tasks.',
+} satisfies Record<InterfaceLocale, string>;
 
-  await page.goto('/');
-  await page.evaluate((key) => {
-    localStorage.removeItem(key);
-    sessionStorage.setItem('deterministic-auth-state', 'signed-out');
-  }, localeKey);
-  await page.reload();
-  let currentLocale: LocaleProof = locales[0];
-  for (const locale of locales) {
-    if (locale !== currentLocale)
-      await chooseLocale(page, currentLocale.languageLabel, locale.code);
-    await expect(page.locator('html')).toHaveAttribute('lang', locale.code);
-    const publicTitle = page.getByRole('heading', { name: locale.publicTitle });
-    await expect(publicTitle).toBeVisible();
-    await page.evaluate(async () => {
-      await document.fonts.ready;
-    });
-    await expect
-      .poll(() =>
-        publicTitle.evaluate(
-          (element) => element.scrollWidth - element.clientWidth,
-        ),
-      )
-      .toBeLessThanOrEqual(1);
-    await page.screenshot({
-      path: testInfo.outputPath(
-        `locale-${locale.code}-entry-${testInfo.project.name}.png`,
-      ),
-      fullPage: true,
-    });
-    currentLocale = locale;
-  }
-  await chooseLocale(page, currentLocale.languageLabel, 'ro');
-  currentLocale = locales[0];
-
-  await page.evaluate(() =>
-    sessionStorage.setItem('deterministic-auth-state', 'signed-in'),
-  );
-  await page.reload();
-  await journey.expectActorPending();
-  for (const locale of locales) {
-    if (locale !== currentLocale)
-      await chooseLocale(page, currentLocale.languageLabel, locale.code);
-    await expect(page.getByRole('status')).toHaveText(locale.access);
-    await page.screenshot({
-      path: testInfo.outputPath(
-        `locale-${locale.code}-access-${testInfo.project.name}.png`,
-      ),
-      fullPage: true,
-    });
-    currentLocale = locale;
-  }
-  await chooseLocale(page, currentLocale.languageLabel, 'ro');
-  await journey.releaseActor();
-  await expect(
-    page.getByRole('heading', { name: 'Bună, Ada Ionescu.' }),
-  ).toBeVisible();
-  expect(journey.commands).toHaveLength(0);
-});
-
-// Capture each localized surface independently so screenshot and navigation work
-// cannot consume the uncertain-command recovery test's unchanged time budget.
-for (const locale of locales) {
-  test(`shows ${locale.code} Home and Companies while preserving the registration draft`, async ({
-    page,
-  }, testInfo) => {
-    const { commands } = await installJourneyRoutes(page, {
-      holdActor: false,
-      created: false,
-    });
-    await page.goto('/app');
-    await expect(
-      page.getByRole('heading', { name: 'Bună, Ada Ionescu.' }),
-    ).toBeVisible();
-    await openCompanies(page, testInfo.project.name, 'Companii');
-    const draft = page.locator('#company-display-name');
-    await draft.fill('  Societate Test  ');
-    if (locale.code !== 'ro')
-      await chooseLocale(page, locales[0].languageLabel, locale.code);
-    await proveAuthenticatedJourney(
-      page,
-      testInfo.project.name,
-      locale,
-      draft,
-      testInfo,
+for (const appInterface of interfacePreferences) {
+  test.describe(appInterface, () => {
+    test.beforeEach(async ({ page }) =>
+      useBrowserInterface(page, appInterface),
     );
-    expect(commands).toHaveLength(0);
-  });
-}
+    test('defaults to Romanian and switches all four languages during entry and access', async ({
+      page,
+    }, testInfo) => {
+      const journey = await installJourneyRoutes(page, {
+        holdActor: true,
+        created: false,
+      });
 
-test('preserves Company drafts across all four languages and retries the identical command', async ({
-  page,
-}, testInfo) => {
-  const { commands } = await installJourneyRoutes(page, {
-    holdActor: false,
-    created: false,
-  });
-  await page.goto('/app');
-  await expect(
-    page.getByRole('heading', { name: 'Bună, Ada Ionescu.' }),
-  ).toBeVisible();
-  let currentLocale: LocaleProof = locales[0];
+      await page.goto('/');
+      await page.evaluate((key) => {
+        localStorage.removeItem(key);
+        sessionStorage.setItem('deterministic-auth-state', 'signed-out');
+      }, localeKey);
+      await page.reload();
+      let currentLocale: LocaleProof = locales[0];
+      for (const locale of locales) {
+        if (locale !== currentLocale)
+          await chooseLocale(page, currentLocale.languageLabel, locale.code);
+        await expect(page.locator('html')).toHaveAttribute('lang', locale.code);
+        const publicTitle =
+          appInterface === 'clarity'
+            ? page.getByText(locale.publicTitle, { exact: true })
+            : page.getByRole('heading', { name: locale.publicTitle });
+        await expect(publicTitle).toBeVisible();
+        await page.evaluate(async () => {
+          await document.fonts.ready;
+        });
+        await expect
+          .poll(() =>
+            publicTitle.evaluate(
+              (element) => element.scrollWidth - element.clientWidth,
+            ),
+          )
+          .toBeLessThanOrEqual(1);
+        await page.screenshot({
+          path: testInfo.outputPath(
+            `locale-${locale.code}-entry-${testInfo.project.name}.png`,
+          ),
+          fullPage: true,
+        });
+        currentLocale = locale;
+      }
+      await chooseLocale(page, currentLocale.languageLabel, 'ro');
+      currentLocale = locales[0];
 
-  await openCompanies(page, testInfo.project.name, 'Companii');
-  const draft = page.locator('#company-display-name');
-  await draft.fill('  Societate Test  ');
+      await page.evaluate(() =>
+        sessionStorage.setItem('deterministic-auth-state', 'signed-in'),
+      );
+      await page.reload();
+      await journey.expectActorPending();
+      for (const locale of locales) {
+        if (locale !== currentLocale)
+          await chooseLocale(page, currentLocale.languageLabel, locale.code);
+        await expect(page.getByRole('status')).toHaveText(locale.access);
+        await page.screenshot({
+          path: testInfo.outputPath(
+            `locale-${locale.code}-access-${testInfo.project.name}.png`,
+          ),
+          fullPage: true,
+        });
+        currentLocale = locale;
+      }
+      await chooseLocale(page, currentLocale.languageLabel, 'ro');
+      await journey.releaseActor();
+      await expect(greeting(page, locales[0])).toBeVisible();
+      expect(journey.commands).toHaveLength(0);
+    });
 
-  for (const locale of locales) {
-    await test.step(`Preserve the unsaved draft in ${locale.code}`, async () => {
-      if (locale !== currentLocale)
-        await chooseLocale(page, currentLocale.languageLabel, locale.code);
+    // Capture each localized surface independently so screenshot and navigation work
+    // cannot consume the uncertain-command recovery test's unchanged time budget.
+    for (const locale of locales) {
+      test(`shows ${locale.code} Home and Companies while preserving the registration draft`, async ({
+        page,
+      }, testInfo) => {
+        const { commands } = await installJourneyRoutes(page, {
+          holdActor: false,
+          created: false,
+        });
+        await page.goto('/app');
+        await expect(greeting(page, locales[0])).toBeVisible();
+        await openCompanies(page, testInfo.project.name, locales[0]);
+        const draft =
+          appInterface === 'clarity'
+            ? page.locator('#companies input')
+            : page.locator('#company-display-name');
+        await draft.fill('  Societate Test  ');
+        if (locale.code !== 'ro')
+          await chooseLocale(page, locales[0].languageLabel, locale.code);
+        await proveAuthenticatedJourney(
+          page,
+          testInfo.project.name,
+          locale,
+          draft,
+          testInfo,
+        );
+        expect(commands).toHaveLength(0);
+      });
+    }
+
+    test('preserves Company drafts across all four languages and retries the identical command', async ({
+      page,
+    }, testInfo) => {
+      const { commands } = await installJourneyRoutes(page, {
+        holdActor: false,
+        created: false,
+      });
+      await page.goto('/app');
+      await expect(greeting(page, locales[0])).toBeVisible();
+      let currentLocale: LocaleProof = locales[0];
+
+      await openCompanies(page, testInfo.project.name, locales[0]);
+      const draft =
+        appInterface === 'clarity'
+          ? page.locator('#companies input')
+          : page.locator('#company-display-name');
+      await draft.fill('  Societate Test  ');
+
+      for (const locale of locales) {
+        await test.step(`Preserve the unsaved draft in ${locale.code}`, async () => {
+          if (locale !== currentLocale)
+            await chooseLocale(page, currentLocale.languageLabel, locale.code);
+          await expect(page.locator('html')).toHaveAttribute(
+            'lang',
+            locale.code,
+          );
+          await expect(
+            page.getByRole('region', { name: locale.registration }),
+          ).toBeVisible();
+          await expect(page.getByLabel(locale.displayName)).toHaveValue(
+            '  Societate Test  ',
+          );
+          await expect(draft).toHaveValue('  Societate Test  ');
+          expect(commands).toHaveLength(0);
+        });
+        currentLocale = locale;
+      }
+      await test.step('Receive an uncertain registration result in English', async () => {
+        const englishRegistration = page.getByRole('region', {
+          name: 'Provider Company',
+        });
+        await englishRegistration
+          .getByRole('button', { name: 'Register Company' })
+          .click();
+        await expect(englishRegistration.getByRole('alert')).toContainText(
+          'retried safely',
+        );
+        expect(commands).toHaveLength(1);
+        await page.screenshot({
+          path: testInfo.outputPath(
+            `locale-en-retry-${testInfo.project.name}.png`,
+          ),
+          fullPage: true,
+        });
+      });
+
+      await test.step('Switch to Romanian and replay the identical command', async () => {
+        await chooseLocale(page, 'Interface language', 'ro');
+        await expect(page.locator('html')).toHaveAttribute('lang', 'ro');
+        await expect(draft).toHaveValue('  Societate Test  ');
+        await expect(
+          page
+            .getByRole('region', { name: 'Companie furnizoare' })
+            .getByRole('alert'),
+        ).toHaveText(
+          'Nu am putut înregistra Compania. Solicitarea poate fi reîncercată în siguranță.',
+        );
+        expect(commands).toHaveLength(1);
+        await page
+          .getByRole('region', { name: 'Companie furnizoare' })
+          .getByRole('button', { name: 'Înregistrați Compania' })
+          .click();
+        await expect(
+          page.getByRole('heading', { name: company.displayName }),
+        ).toBeVisible();
+        expect(commands).toHaveLength(2);
+        expect(commands[0]).toEqual(commands[1]);
+        expect(commands[0]?.body).toBe(
+          JSON.stringify({ displayName: company.displayName }),
+        );
+        expect(commands[0]?.idempotencyKey).not.toBe('');
+        await page.screenshot({
+          path: testInfo.outputPath(
+            `locale-ro-registered-${testInfo.project.name}.png`,
+          ),
+          fullPage: true,
+        });
+      });
+    });
+
+    for (const locale of locales) {
+      test(`retains ${locale.code} and the selected Company after reload without issuing a command`, async ({
+        page,
+      }, testInfo) => {
+        const { commands } = await installJourneyRoutes(page, {
+          holdActor: false,
+          created: true,
+        });
+        await page.goto('/app');
+        await expect(greeting(page, locales[0])).toBeVisible();
+        await openCompanies(page, testInfo.project.name, locales[0]);
+        await openNavigation(page, testInfo.project.name);
+        await selectOption(
+          page.getByRole('combobox', { name: 'Companie activă', exact: true }),
+          company.id,
+        );
+        await expect(
+          page.getByRole('combobox', { name: 'Companie activă', exact: true }),
+        ).toHaveAttribute('data-value', company.id);
+        await closeNavigation(page, testInfo.project.name);
+        await chooseLocale(page, locales[0].languageLabel, locale.code);
+        await page.reload();
+        // Reload preserves the Companies route; Home requires its own navigation.
+        await expect(page).toHaveURL(/#companies$/u);
+        await expect(page.locator('html')).toHaveAttribute('lang', locale.code);
+        await expect(
+          page.getByRole('heading', { name: locale.companies, exact: true }),
+        ).toBeVisible();
+        await expect(
+          page.getByRole('region', { name: locale.registration }),
+        ).toBeVisible();
+        await openNavigation(page, testInfo.project.name);
+        await expect(
+          page.getByRole('region', { name: locale.companyContext }),
+        ).toBeVisible();
+        await expect(
+          page.getByRole('combobox', {
+            name: locale.activeCompany,
+            exact: true,
+          }),
+        ).toHaveAttribute('data-value', company.id);
+        await openHome(page, locale);
+        await expect(greeting(page, locale)).toBeVisible();
+        await expect(
+          page
+            .getByRole('banner')
+            .getByText(company.displayName, { exact: true }),
+        ).toBeVisible();
+        await expectNoHorizontalOverflow(page);
+        await page.screenshot({
+          path: testInfo.outputPath(
+            `locale-${locale.code}-reload-${testInfo.project.name}.png`,
+          ),
+          fullPage: true,
+        });
+        await openCompanies(page, testInfo.project.name, locale);
+        expect(commands).toHaveLength(0);
+      });
+    }
+
+    async function chooseLocale(
+      page: Page,
+      label: string,
+      locale: InterfaceLocale,
+    ) {
+      if (appInterface === 'clarity')
+        await chooseBrowserLocale(page, appInterface, locale);
+      else
+        await selectOption(page.getByRole('combobox', { name: label }), locale);
+    }
+
+    function greeting(page: Page, locale: LocaleProof) {
+      return appInterface === 'clarity'
+        ? page.getByText(
+            locale.code === 'ro' ? 'Bună ziua, Ada Ionescu.' : locale.greeting,
+            { exact: true },
+          )
+        : page.getByRole('heading', { name: locale.greeting });
+    }
+
+    async function openHome(page: Page, locale: LocaleProof) {
+      if (appInterface === 'clarity')
+        await openClarityDestination(page, locale.code, 'overview');
+      else
+        await page
+          .getByRole('navigation', { name: locale.navigation })
+          .getByRole('link', { name: locale.overview, exact: true })
+          .click();
+    }
+
+    async function proveAuthenticatedJourney(
+      page: Page,
+      project: string,
+      locale: LocaleProof,
+      draft: ReturnType<Page['locator']>,
+      testInfo: TestInfo,
+    ) {
       await expect(page.locator('html')).toHaveAttribute('lang', locale.code);
+      await openNavigation(page, project);
+      await openHome(page, locale);
+      await expect(greeting(page, locale)).toBeVisible();
+      if (appInterface === 'clarity')
+        await expect(
+          page.getByText(noActiveCompany[locale.code], { exact: true }),
+        ).toBeVisible();
+      else
+        await expect(
+          page.getByRole('heading', { name: locale.hero }),
+        ).toBeVisible();
+      await page.screenshot({
+        path: testInfo.outputPath(`locale-${locale.code}-home-${project}.png`),
+        fullPage: true,
+      });
+
+      // The narrow menu owns the Company context and closes on navigation.
+      await openNavigation(page, project);
+      await expect(
+        page.getByRole('region', { name: locale.companyContext }),
+      ).toBeVisible();
+      await openCompanies(page, project, locale);
       await expect(
         page.getByRole('region', { name: locale.registration }),
       ).toBeVisible();
@@ -274,197 +483,53 @@ test('preserves Company drafts across all four languages and retries the identic
         '  Societate Test  ',
       );
       await expect(draft).toHaveValue('  Societate Test  ');
-      expect(commands).toHaveLength(0);
-    });
-    currentLocale = locale;
-  }
-  await test.step('Receive an uncertain registration result in English', async () => {
-    const englishRegistration = page.getByRole('region', {
-      name: 'Provider Company',
-    });
-    await englishRegistration
-      .getByRole('button', { name: 'Register Company' })
-      .click();
-    await expect(englishRegistration.getByRole('alert')).toContainText(
-      'retried safely',
-    );
-    expect(commands).toHaveLength(1);
-    await page.screenshot({
-      path: testInfo.outputPath(`locale-en-retry-${testInfo.project.name}.png`),
-      fullPage: true,
-    });
+      await page.screenshot({
+        path: testInfo.outputPath(
+          `locale-${locale.code}-company-${project}.png`,
+        ),
+        fullPage: true,
+      });
+    }
+
+    async function openCompanies(
+      page: Page,
+      project: string,
+      locale: LocaleProof,
+    ) {
+      if (appInterface === 'clarity') {
+        await openClarityDestination(page, locale.code, 'companies');
+        return;
+      }
+      await openNavigation(page, project);
+      await page
+        .getByRole('navigation')
+        .getByRole('link', { name: locale.companies, exact: true })
+        .click();
+    }
+
+    async function openNavigation(page: Page, project: string) {
+      if (appInterface === 'clarity' || project !== 'narrow') return;
+      const open = page.getByRole('button', {
+        name: /Deschideți navigarea|Открыть навигацию|Ouvrir la navigation|Open navigation/u,
+      });
+      if (await open.isVisible()) await open.click();
+    }
+
+    async function expectNoHorizontalOverflow(page: Page) {
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= window.innerWidth,
+        ),
+      ).toBe(true);
+    }
+
+    async function closeNavigation(page: Page, project: string) {
+      if (appInterface === 'clarity' || project !== 'narrow') return;
+      await page
+        .getByRole('button', {
+          name: /Închideți navigarea|Закрыть навигацию|Fermer la navigation|Close navigation/u,
+        })
+        .click();
+    }
   });
-
-  await test.step('Switch to Romanian and replay the identical command', async () => {
-    await chooseLocale(page, 'Interface language', 'ro');
-    await expect(page.locator('html')).toHaveAttribute('lang', 'ro');
-    await expect(draft).toHaveValue('  Societate Test  ');
-    await expect(
-      page
-        .getByRole('region', { name: 'Companie furnizoare' })
-        .getByRole('alert'),
-    ).toHaveText(
-      'Nu am putut înregistra Compania. Solicitarea poate fi reîncercată în siguranță.',
-    );
-    expect(commands).toHaveLength(1);
-    await page
-      .getByRole('region', { name: 'Companie furnizoare' })
-      .getByRole('button', { name: 'Înregistrați Compania' })
-      .click();
-    await expect(
-      page.getByRole('heading', { name: company.displayName }),
-    ).toBeVisible();
-    expect(commands).toHaveLength(2);
-    expect(commands[0]).toEqual(commands[1]);
-    expect(commands[0]?.body).toBe(
-      JSON.stringify({ displayName: company.displayName }),
-    );
-    expect(commands[0]?.idempotencyKey).not.toBe('');
-    await page.screenshot({
-      path: testInfo.outputPath(
-        `locale-ro-registered-${testInfo.project.name}.png`,
-      ),
-      fullPage: true,
-    });
-  });
-});
-
-for (const locale of locales) {
-  test(`retains ${locale.code} and the selected Company after reload without issuing a command`, async ({
-    page,
-  }, testInfo) => {
-    const { commands } = await installJourneyRoutes(page, {
-      holdActor: false,
-      created: true,
-    });
-    await page.goto('/app');
-    await expect(
-      page.getByRole('heading', { name: 'Bună, Ada Ionescu.' }),
-    ).toBeVisible();
-    await openCompanies(page, testInfo.project.name, 'Companii');
-    await openNavigation(page, testInfo.project.name);
-    await selectOption(
-      page.getByRole('combobox', { name: 'Companie activă', exact: true }),
-      company.id,
-    );
-    await expect(
-      page.getByRole('combobox', { name: 'Companie activă', exact: true }),
-    ).toHaveAttribute('data-value', company.id);
-    await closeNavigation(page, testInfo.project.name);
-    await chooseLocale(page, locales[0].languageLabel, locale.code);
-    await page.reload();
-    // Reload preserves the Companies route; Home requires its own navigation.
-    await expect(page).toHaveURL(/#companies$/u);
-    await expect(page.locator('html')).toHaveAttribute('lang', locale.code);
-    await expect(
-      page.getByRole('heading', { name: locale.companies, exact: true }),
-    ).toBeVisible();
-    await expect(
-      page.getByRole('region', { name: locale.registration }),
-    ).toBeVisible();
-    await openNavigation(page, testInfo.project.name);
-    await expect(
-      page.getByRole('region', { name: locale.companyContext }),
-    ).toBeVisible();
-    await expect(
-      page.getByRole('combobox', { name: locale.activeCompany, exact: true }),
-    ).toHaveAttribute('data-value', company.id);
-    await page
-      .getByRole('navigation', { name: locale.navigation })
-      .getByRole('link', { name: locale.overview, exact: true })
-      .click();
-    await expect(
-      page.getByRole('heading', { name: locale.greeting }),
-    ).toBeVisible();
-    await expect(
-      page.getByRole('banner').getByText(company.displayName, { exact: true }),
-    ).toBeVisible();
-    await expectNoHorizontalOverflow(page);
-    await page.screenshot({
-      path: testInfo.outputPath(
-        `locale-${locale.code}-reload-${testInfo.project.name}.png`,
-      ),
-      fullPage: true,
-    });
-    await openCompanies(page, testInfo.project.name, locale.companies);
-    expect(commands).toHaveLength(0);
-  });
-}
-
-async function chooseLocale(page: Page, label: string, locale: string) {
-  await selectOption(page.getByRole('combobox', { name: label }), locale);
-}
-
-async function proveAuthenticatedJourney(
-  page: Page,
-  project: string,
-  locale: LocaleProof,
-  draft: ReturnType<Page['locator']>,
-  testInfo: TestInfo,
-) {
-  await expect(page.locator('html')).toHaveAttribute('lang', locale.code);
-  await openNavigation(page, project);
-  await page
-    .getByRole('navigation', { name: locale.navigation })
-    .getByRole('link', { name: locale.overview, exact: true })
-    .click();
-  await expect(
-    page.getByRole('heading', { name: locale.greeting }),
-  ).toBeVisible();
-  await expect(page.getByRole('heading', { name: locale.hero })).toBeVisible();
-  await page.screenshot({
-    path: testInfo.outputPath(`locale-${locale.code}-home-${project}.png`),
-    fullPage: true,
-  });
-
-  // The narrow menu owns the Company context and closes on navigation.
-  await openNavigation(page, project);
-  await expect(
-    page.getByRole('region', { name: locale.companyContext }),
-  ).toBeVisible();
-  await openCompanies(page, project, locale.companies);
-  await expect(
-    page.getByRole('region', { name: locale.registration }),
-  ).toBeVisible();
-  await expect(page.getByLabel(locale.displayName)).toHaveValue(
-    '  Societate Test  ',
-  );
-  await expect(draft).toHaveValue('  Societate Test  ');
-  await page.screenshot({
-    path: testInfo.outputPath(`locale-${locale.code}-company-${project}.png`),
-    fullPage: true,
-  });
-}
-
-async function openCompanies(page: Page, project: string, label: string) {
-  await openNavigation(page, project);
-  await page
-    .getByRole('navigation')
-    .getByRole('link', { name: label, exact: true })
-    .click();
-}
-
-async function openNavigation(page: Page, project: string) {
-  if (project !== 'narrow') return;
-  const open = page.getByRole('button', {
-    name: /Deschideți navigarea|Открыть навигацию|Ouvrir la navigation|Open navigation/u,
-  });
-  if (await open.isVisible()) await open.click();
-}
-
-async function expectNoHorizontalOverflow(page: Page) {
-  expect(
-    await page.evaluate(
-      () => document.documentElement.scrollWidth <= window.innerWidth,
-    ),
-  ).toBe(true);
-}
-
-async function closeNavigation(page: Page, project: string) {
-  if (project !== 'narrow') return;
-  await page
-    .getByRole('button', {
-      name: /Închideți navigarea|Закрыть навигацию|Fermer la navigation|Close navigation/u,
-    })
-    .click();
 }

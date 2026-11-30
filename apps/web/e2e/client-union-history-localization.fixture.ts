@@ -52,7 +52,7 @@ export async function installHistoryLocalizationFixture({
       activeCompany: {
         ...historyCompanies[0],
 
-        grants: withCompanyGrants(historyCompanies[0]?.grants, {
+        grants: withCompanyGrants([], {
           bundle: 'company_director_client_access',
           version: 'v2',
           assignmentId: 'resolver-assignment-712',
