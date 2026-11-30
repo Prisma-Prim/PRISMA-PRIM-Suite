@@ -25,6 +25,7 @@ import './clarity-deals.css';
 
 type OpenedDeal = {
   target: DealTarget;
+  sourceSignal?: AbortSignal;
   /** The exact version its owning stage opens. */
   requestedVersion?: DealRequestedVersion;
   agreement?: LinkedContractTarget;
@@ -121,6 +122,7 @@ export function ClarityDeals({
         clientRequestId: requestedRequest.clientRequestId,
       },
       agreement: requestedRequest.agreement,
+      sourceSignal: requestedRequest.sourceSignal,
       ...(version
         ? {
             requestedVersion: {
@@ -135,6 +137,7 @@ export function ClarityDeals({
   useEffect(() => {
     if (!held || pageProtection !== 'clear') return;
     setHeld(undefined);
+    if (held.sourceSignal?.aborted) return;
     setOpened((current) => ({
       ...held,
       opening: (current?.opening ?? 0) + 1,
@@ -196,6 +199,7 @@ export function ClarityDeals({
           <DealPage
             key={opened.opening}
             target={opened.target}
+            sourceSignal={opened.sourceSignal}
             requestedVersion={opened.requestedVersion}
             agreement={opened.agreement}
             companyId={company.id}
