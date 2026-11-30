@@ -192,6 +192,17 @@ for (const appInterface of todayInterfaces) {
           .getByRole('region', { name: 'Task history' })
           .getByText('Critical → Important'),
       ).toBeVisible();
+      if (clarity) {
+        // The due date chip keeps its whole date on one line, also at 390 px.
+        const dueLines = await tasks
+          .locator('.clarity-task-due time')
+          .evaluate((time) => {
+            const range = document.createRange();
+            range.selectNodeContents(time);
+            return range.getClientRects().length;
+          });
+        expect(dueLines).toBe(1);
+      }
       // Leave the Task, so only My Tasks' Open selects it again.
       await tasks
         .getByRole('button', { name: 'New Task', exact: true })
