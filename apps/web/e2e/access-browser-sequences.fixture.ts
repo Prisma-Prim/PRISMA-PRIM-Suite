@@ -17,6 +17,7 @@ import type {
 } from './browser-sequences.fixture';
 import { expect, expectApiFailure } from './ui-chaos.fixture';
 import { removeRoute } from './route-removal';
+import { expectClarityActiveCompany } from './active-company.fixture';
 import { expectValue, selectOption } from './select-option';
 import { replaceCompanyBeforeActivityReply } from './access-held-activity.fixture';
 import {
@@ -764,13 +765,15 @@ function createAccessSequenceAdapter(
           expect(accessObject(actor.activeCompany).id).toBe(
             ready.companies[activeCompany].id,
           );
-          await expect(
-            page.locator(
-              clarity
-                ? '.clarity-eyebrow span:last-child'
-                : '.prisme-breadcrumb strong',
-            ),
-          ).toHaveText(ready.companies[activeCompany].name);
+          if (clarity)
+            await expectClarityActiveCompany(page, {
+              locale,
+              company: ready.companies[activeCompany],
+            });
+          else
+            await expect(page.locator('.prisme-breadcrumb strong')).toHaveText(
+              ready.companies[activeCompany].name,
+            );
         },
         async settle() {
           await page.waitForLoadState('networkidle');

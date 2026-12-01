@@ -244,13 +244,11 @@ for (const appInterface of taskInterfaces) {
       await expect(companyControl).toBeEnabled();
       await expectValue(companyControl, companyId);
       await expect(companyControl).toHaveText(companyName);
-      await expect(
-        appInterface === 'clarity'
-          ? page
-              .locator('.clarity-eyebrow')
-              .getByText(companyName, { exact: true })
-          : page.locator('.prisme-breadcrumb strong'),
-      ).toHaveText(companyName);
+      // Clarity names the active Company only in the selector checked above.
+      if (appInterface === 'current')
+        await expect(page.locator('.prisme-breadcrumb strong')).toHaveText(
+          companyName,
+        );
       await taskMenu(page, appInterface, narrow, false);
       const firstRead = page.waitForResponse(
         (response) =>
