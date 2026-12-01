@@ -143,26 +143,28 @@ function ClarityDocumentSession(props: DocumentWorkspaceProps) {
             {clarity.registerAction}
           </ClarityButton>
         )}
-        {canOrganizeByProject && state.status === 'ready' && (
-          <ClarityButton
-            disabled={rowsBusy}
-            onClick={() => setOrganizing(true)}
-          >
-            <FolderKanban aria-hidden="true" />
-            {clarity.projectsAction}
-          </ClarityButton>
-        )}
       </ClarityPageActions>
-      {onSelectPaymentEvidence && (
-        <div className="clarity-documents-toolbar">
-          <ClarityButton
-            disabled={hostProtected}
-            onClick={() => onSelectPaymentEvidence()}
-          >
-            {paymentCopy('title')}
-          </ClarityButton>
+      <div className="clarity-documents-toolbar">
+        <div className="clarity-documents-actions">
+          {onSelectPaymentEvidence && (
+            <ClarityButton
+              disabled={hostProtected}
+              onClick={() => onSelectPaymentEvidence()}
+            >
+              {paymentCopy('title')}
+            </ClarityButton>
+          )}
+          {canOrganizeByProject && state.status === 'ready' && (
+            <ClarityButton
+              disabled={rowsBusy}
+              onClick={() => setOrganizing(true)}
+            >
+              <FolderKanban aria-hidden="true" />
+              {clarity.projectsAction}
+            </ClarityButton>
+          )}
         </div>
-      )}
+      </div>
       {state.status === 'loading' && (
         <ClarityLoadingState label={copy.loading} />
       )}

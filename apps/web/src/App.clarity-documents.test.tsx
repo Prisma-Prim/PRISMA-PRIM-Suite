@@ -561,7 +561,7 @@ describe('Clarity Documents register', () => {
     const { api } = serve();
     openDocuments();
     fireEvent.click(
-      await within(await headerLoaded()).findByRole('button', {
+      await within(await registerLoaded()).findByRole('button', {
         name: 'Documents of a Project',
       }),
     );

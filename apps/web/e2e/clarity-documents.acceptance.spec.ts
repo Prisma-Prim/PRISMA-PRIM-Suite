@@ -237,8 +237,7 @@ test('registers a reference, makes it official with its PDF, links a received Co
   await report.getByRole('button', { name: 'Close' }).click();
 
   // Remove and open linked Documents through the register's Project panel.
-  await page
-    .locator('.clarity-screen-head')
+  await register
     .getByRole('button', { name: 'Documents of a Project' })
     .click();
   const organizer = page.getByRole('dialog', {
