@@ -1,3 +1,12 @@
+import { clarityComponentMessages } from '../src/clarity/components/clarity-components.copy';
+import { openClarityEntry } from './clarity.fixture';
+import { clarityFrameMessages } from '../src/clarity/clarity-frame.copy';
+import { resolveMessage } from '../src/localization/messages';
+import {
+  changeDocumentLocale,
+  documentBrowser,
+  documentInterfaces,
+} from './document-browser.fixture';
 import { selectOption } from './select-option';
 import {
   expect,
@@ -69,14 +78,14 @@ const workingDocument = {
 async function installProjectDocumentsFixture(page: Page) {
   const state: {
     permissions: Parameters<typeof projectDocumentGrants>[0];
-    document: WorkingDocument;
+    document: typeof workingDocument;
     linked: boolean;
     mutable: boolean;
     revision: number;
     reads: number;
     requests: string[];
     /** Other readable Documents, listed before the linkable one. */
-    others: WorkingDocument[];
+    others: (typeof workingDocument)[];
     detailReads: string[];
     commands: {
       url: string;
@@ -312,7 +321,7 @@ const locales = [
     navigation: 'Primary navigation',
     openNavigation: 'Open navigation',
   },
-];
+] as const;
 
 async function capture(
   page: Page,
@@ -330,244 +339,288 @@ async function capture(
   await page.screenshot({ path: testInfo.outputPath(name), fullPage: true });
 }
 
-for (const locale of locales) {
-  test(`localizes the complete Project association journey in ${locale.code} without changing query or retry identity`, async ({
-    page,
-  }, testInfo) => {
-    const state = await installProjectDocumentsFixture(page);
-    const homonym = {
-      ...workingDocument,
-      id: 'document-homonym-692',
-      purpose: 'A different interview to exclude',
-    } satisfies WorkingDocument;
-    state.others = [homonym];
-    state.write = (route) => {
-      const attempt = state.commands.length;
-      const action = attempt <= 2 ? 'link' : 'unlink';
-      expect(route.request().postDataJSON()).toEqual({
-        projectId: project.id,
-        action,
-        expectedRevision: action === 'link' ? 0 : 1,
-      });
-      state.linked = action === 'link';
-      state.revision = state.linked ? 1 : 2;
-      if (attempt === 1) return route.fulfill({ status: 500 });
-      return route.fulfill({
-        json: {
-          documentId: workingDocument.id,
+for (const browserInterface of documentInterfaces) {
+  test.describe(browserInterface, () => {
+    for (const locale of locales) {
+      test(`localizes the complete Project association journey in ${locale.code} without changing query or retry identity`, async ({
+        page,
+      }, testInfo) => {
+        const state = await installProjectDocumentsFixture(page);
+        const homonym = {
+          ...workingDocument,
+          id: 'document-homonym-692',
+          purpose: 'A different interview to exclude',
+        } satisfies WorkingDocument;
+        state.others = [homonym];
+        state.write = (route) => {
+          const attempt = state.commands.length;
+          const action = attempt <= 2 ? 'link' : 'unlink';
+          expect(route.request().postDataJSON()).toEqual({
+            projectId: project.id,
+            action,
+            expectedRevision: action === 'link' ? 0 : 1,
+          });
+          state.linked = action === 'link';
+          state.revision = state.linked ? 1 : 2;
+          if (attempt === 1) return route.fulfill({ status: 500 });
+          return route.fulfill({
+            json: {
+              documentId: workingDocument.id,
+              projectId: project.id,
+              action,
+              revision: state.revision,
+            },
+          });
+        };
+        const browser = documentBrowser(page, browserInterface);
+        await browser.start('/#projects');
+        await browser.selectCompany(company.id);
+        await page
+          .getByRole('button', {
+            name: `${project.title} Client: ${project.clientDisplayName}`,
+            exact: true,
+          })
+          .click();
+        await expect(
+          page.getByRole('heading', { name: project.title, exact: true }),
+        ).toBeVisible();
+        await page
+          .getByRole('tab', { name: 'Working Documents', exact: true })
+          .click();
+        const owner = page.locator('.project-documents');
+        await expect(
+          owner.getByText('No working Documents attached.', { exact: true }),
+        ).toBeVisible();
+        await owner
+          .getByRole('button', { name: 'Attach working Document', exact: true })
+          .click();
+        const input = owner.getByRole('searchbox', {
+          name: 'Search eligible working Documents',
+          exact: true,
+        });
+        await input.fill('  INTERVIU вторичный  ');
+        const originalInput = await input.elementHandle();
+        if (!originalInput)
+          throw new Error('The rendered selector must own its input');
+        await expect(
+          owner.getByText(homonym.purpose, { exact: true }),
+        ).toHaveCount(0);
+        await expect(
+          owner.getByText(workingDocument.purpose, { exact: true }),
+        ).toBeVisible();
+        const beforeLocale = state.requests.length;
+        if (browser.clarity)
+          await changeDocumentLocale(page, browserInterface, locale.code);
+        else
+          await selectOption(
+            page.getByLabel('Interface language', { exact: true }),
+            {
+              label: locale.name,
+            },
+          );
+        await expect(page.locator('html')).toHaveAttribute('lang', locale.code);
+        await expect(
+          page.getByRole('tab', { name: locale.title, exact: true }),
+        ).toHaveAttribute('aria-selected', 'true');
+        const localizedInput = owner.getByRole('searchbox', {
+          name: locale.search,
+          exact: true,
+        });
+        expect(
+          await localizedInput.evaluate(
+            (node, original) => node === original,
+            originalInput,
+          ),
+        ).toBe(true);
+        await expect(localizedInput).toHaveValue('  INTERVIU вторичный  ');
+        expect(state.requests).toHaveLength(beforeLocale);
+        await capture(
+          page,
+          testInfo,
+          `project-documents-${locale.code}-query.png`,
+          owner,
+        );
+        const attach = owner.getByRole('button', {
+          name: `${locale.attach} ${workingDocument.title}`,
+          exact: true,
+        });
+        await attach.focus();
+        await page.keyboard.press('Enter');
+        await expect(
+          owner.getByRole('button', { name: locale.retry, exact: true }),
+        ).toBeVisible();
+        expect(state.commands).toHaveLength(1);
+        const alternate = locale.code === 'en' ? locales[2] : locales[3];
+        if (!alternate)
+          throw new Error('The alternate locale must be specified');
+        const beforeSwitch = state.requests.length;
+        if (browser.clarity)
+          await changeDocumentLocale(page, browserInterface, alternate.code);
+        else
+          await selectOption(page.getByLabel(locale.label, { exact: true }), {
+            label: alternate.name,
+          });
+        await expect(
+          owner.getByRole('button', { name: alternate.retry, exact: true }),
+        ).toBeVisible();
+        const unchangedInput = owner.getByRole('searchbox', {
+          name: alternate.search,
+          exact: true,
+        });
+        expect(
+          await unchangedInput.evaluate(
+            (node, original) => node === original,
+            originalInput,
+          ),
+        ).toBe(true);
+        await expect(unchangedInput).toHaveValue('  INTERVIU вторичный  ');
+        expect(state.requests).toHaveLength(beforeSwitch);
+        await expect(
+          owner.getByRole('button', {
+            name: `${alternate.attach} ${workingDocument.title}`,
+            exact: true,
+          }),
+        ).toBeDisabled();
+        await capture(
+          page,
+          testInfo,
+          `project-documents-${locale.code}-uncertain.png`,
+          owner,
+        );
+        await owner
+          .getByRole('button', { name: alternate.retry, exact: true })
+          .click();
+        await expect(
+          owner.getByRole('link', { name: alternate.open, exact: true }),
+        ).toBeVisible();
+        await expect(
+          owner.getByText(alternate.confirmed, { exact: true }),
+        ).toBeVisible();
+        expect(state.commands).toHaveLength(2);
+        expect(state.commands[1]).toEqual(state.commands[0]);
+        expect(state.commands[0]).toMatchObject({
+          company: company.id,
+          body: { projectId: project.id, action: 'link', expectedRevision: 0 },
+        });
+        expect(state.commands[0]?.key).toBeTruthy();
+        if (browser.clarity)
+          await changeDocumentLocale(page, browserInterface, locale.code);
+        else
+          await selectOption(
+            page.getByLabel(alternate.label, { exact: true }),
+            {
+              label: locale.name,
+            },
+          );
+        const reference = owner.getByRole('link', {
+          name: locale.open,
+          exact: true,
+        });
+        await expect(reference).toHaveAttribute(
+          'href',
+          workingDocument.version.representation.url,
+        );
+        await expect(reference).toHaveAttribute('target', '_blank');
+        await expect(reference).toHaveAttribute('rel', 'noopener noreferrer');
+        await expect(
+          owner.getByText(locale.confirmed, { exact: true }),
+        ).toBeVisible();
+        await capture(
+          page,
+          testInfo,
+          `project-documents-${locale.code}-confirmed.png`,
+          owner,
+        );
+        // The existing destination owns a fresh read; equal titles never choose an id.
+        const open = owner.getByRole('button', {
+          name: locale.openDocument,
+          exact: true,
+        });
+        await open.focus();
+        await page.keyboard.press('Enter');
+        const detail = browser.detail;
+        await expect(
+          browser.clarity
+            ? detail.getByRole('button', {
+                name: resolveMessage(
+                  clarityComponentMessages,
+                  locale.code,
+                  'close',
+                ),
+                exact: true,
+              })
+            : page.locator('#documents'),
+        ).toBeFocused();
+        await expect(
+          detail.getByText(workingDocument.purpose, { exact: true }),
+        ).toBeVisible();
+        await expect(
+          detail.getByText(homonym.purpose, { exact: true }),
+        ).toHaveCount(0);
+        expect(state.detailReads).toEqual([workingDocument.id]);
+        expect(page.url()).not.toContain(workingDocument.id);
+        expect(
+          JSON.stringify(await page.evaluate(() => history.state)),
+        ).not.toContain(workingDocument.id);
+        if (browser.clarity) {
+          await detail
+            .getByRole('button', {
+              name: resolveMessage(
+                clarityComponentMessages,
+                locale.code,
+                'close',
+              ),
+              exact: true,
+            })
+            .click();
+          await openClarityEntry(
+            page,
+            resolveMessage(clarityFrameMessages, locale.code, 'entryMissions'),
+            locale.code,
+          );
+        } else {
+          if (testInfo.project.name === 'narrow')
+            await page
+              .getByRole('button', { name: locale.openNavigation, exact: true })
+              .click();
+          await page
+            .getByRole('navigation', { name: locale.navigation, exact: true })
+            .getByRole('link', { name: locale.projects, exact: true })
+            .click();
+        }
+        await expect(
+          page.getByRole('tab', { name: locale.title, exact: true }),
+        ).toHaveAttribute('aria-selected', 'true');
+        await expect(
+          owner.getByRole('heading', {
+            name: workingDocument.title,
+            exact: true,
+          }),
+        ).toBeVisible();
+        await owner
+          .getByRole('button', {
+            name: `${locale.remove} ${workingDocument.title}`,
+            exact: true,
+          })
+          .click();
+        await expect(
+          owner.getByText(locale.empty, { exact: true }),
+        ).toBeVisible();
+        expect(state.commands).toHaveLength(3);
+        expect(state.commands[2]?.body).toEqual({
           projectId: project.id,
-          action,
-          revision: state.revision,
-        },
+          action: 'unlink',
+          expectedRevision: 1,
+        });
+        expect(state.commands[2]?.key).not.toEqual(state.commands[0]?.key);
+        await capture(
+          page,
+          testInfo,
+          `project-documents-${locale.code}-removed.png`,
+          owner,
+        );
+        await originalInput.dispose();
       });
-    };
-    await page.goto('/#projects');
-    if (testInfo.project.name === 'narrow')
-      await page
-        .getByRole('button', { name: 'Open navigation', exact: true })
-        .click();
-    await selectOption(
-      page.getByLabel('Active Company', { exact: true }),
-      company.id,
-    );
-    if (testInfo.project.name === 'narrow')
-      await page
-        .getByRole('button', { name: 'Close navigation', exact: true })
-        .click();
-    await page
-      .getByRole('button', {
-        name: `${project.title} Client: ${project.clientDisplayName}`,
-        exact: true,
-      })
-      .click();
-    await expect(
-      page.getByRole('heading', { name: project.title, exact: true }),
-    ).toBeVisible();
-    await page
-      .getByRole('tab', { name: 'Working Documents', exact: true })
-      .click();
-    const owner = page.locator('.project-documents');
-    await expect(
-      owner.getByText('No working Documents attached.', { exact: true }),
-    ).toBeVisible();
-    await owner
-      .getByRole('button', { name: 'Attach working Document', exact: true })
-      .click();
-    const input = owner.getByRole('searchbox', {
-      name: 'Search eligible working Documents',
-      exact: true,
-    });
-    await input.fill('  INTERVIU вторичный  ');
-    const originalInput = await input.elementHandle();
-    if (!originalInput)
-      throw new Error('The rendered selector must own its input');
-    await expect(owner.getByText(homonym.purpose, { exact: true })).toHaveCount(
-      0,
-    );
-    await expect(
-      owner.getByText(workingDocument.purpose, { exact: true }),
-    ).toBeVisible();
-    const beforeLocale = state.requests.length;
-    await selectOption(page.getByLabel('Interface language', { exact: true }), {
-      label: locale.name,
-    });
-    await expect(page.locator('html')).toHaveAttribute('lang', locale.code);
-    await expect(
-      page.getByRole('tab', { name: locale.title, exact: true }),
-    ).toHaveAttribute('aria-selected', 'true');
-    const localizedInput = owner.getByRole('searchbox', {
-      name: locale.search,
-      exact: true,
-    });
-    expect(
-      await localizedInput.evaluate(
-        (node, original) => node === original,
-        originalInput,
-      ),
-    ).toBe(true);
-    await expect(localizedInput).toHaveValue('  INTERVIU вторичный  ');
-    expect(state.requests).toHaveLength(beforeLocale);
-    await capture(
-      page,
-      testInfo,
-      `project-documents-${locale.code}-query.png`,
-      owner,
-    );
-    const attach = owner.getByRole('button', {
-      name: `${locale.attach} ${workingDocument.title}`,
-      exact: true,
-    });
-    await attach.focus();
-    await page.keyboard.press('Enter');
-    await expect(
-      owner.getByRole('button', { name: locale.retry, exact: true }),
-    ).toBeVisible();
-    expect(state.commands).toHaveLength(1);
-    const alternate = locale.code === 'en' ? locales[2] : locales[3];
-    if (!alternate) throw new Error('The alternate locale must be specified');
-    const beforeSwitch = state.requests.length;
-    await selectOption(page.getByLabel(locale.label, { exact: true }), {
-      label: alternate.name,
-    });
-    await expect(
-      owner.getByRole('button', { name: alternate.retry, exact: true }),
-    ).toBeVisible();
-    const unchangedInput = owner.getByRole('searchbox', {
-      name: alternate.search,
-      exact: true,
-    });
-    expect(
-      await unchangedInput.evaluate(
-        (node, original) => node === original,
-        originalInput,
-      ),
-    ).toBe(true);
-    await expect(unchangedInput).toHaveValue('  INTERVIU вторичный  ');
-    expect(state.requests).toHaveLength(beforeSwitch);
-    await expect(
-      owner.getByRole('button', {
-        name: `${alternate.attach} ${workingDocument.title}`,
-        exact: true,
-      }),
-    ).toBeDisabled();
-    await capture(
-      page,
-      testInfo,
-      `project-documents-${locale.code}-uncertain.png`,
-      owner,
-    );
-    await owner
-      .getByRole('button', { name: alternate.retry, exact: true })
-      .click();
-    await expect(
-      owner.getByRole('link', { name: alternate.open, exact: true }),
-    ).toBeVisible();
-    await expect(
-      owner.getByText(alternate.confirmed, { exact: true }),
-    ).toBeVisible();
-    expect(state.commands).toHaveLength(2);
-    expect(state.commands[1]).toEqual(state.commands[0]);
-    expect(state.commands[0]).toMatchObject({
-      company: company.id,
-      body: { projectId: project.id, action: 'link', expectedRevision: 0 },
-    });
-    expect(state.commands[0]?.key).toBeTruthy();
-    await selectOption(page.getByLabel(alternate.label, { exact: true }), {
-      label: locale.name,
-    });
-    const reference = owner.getByRole('link', {
-      name: locale.open,
-      exact: true,
-    });
-    await expect(reference).toHaveAttribute(
-      'href',
-      workingDocument.version.representation.url,
-    );
-    await expect(reference).toHaveAttribute('target', '_blank');
-    await expect(reference).toHaveAttribute('rel', 'noopener noreferrer');
-    await expect(
-      owner.getByText(locale.confirmed, { exact: true }),
-    ).toBeVisible();
-    await capture(
-      page,
-      testInfo,
-      `project-documents-${locale.code}-confirmed.png`,
-      owner,
-    );
-    // The existing destination owns a fresh read; equal titles never choose an id.
-    const open = owner.getByRole('button', {
-      name: locale.openDocument,
-      exact: true,
-    });
-    await open.focus();
-    await page.keyboard.press('Enter');
-    await expect(page.locator('#documents')).toBeFocused();
-    const detail = page.locator('.working-documents').getByRole('article');
-    await expect(
-      detail.getByText(workingDocument.purpose, { exact: true }),
-    ).toBeVisible();
-    await expect(
-      detail.getByText(homonym.purpose, { exact: true }),
-    ).toHaveCount(0);
-    expect(state.detailReads).toEqual([workingDocument.id]);
-    expect(page.url()).not.toContain(workingDocument.id);
-    expect(
-      JSON.stringify(await page.evaluate(() => history.state)),
-    ).not.toContain(workingDocument.id);
-    if (testInfo.project.name === 'narrow')
-      await page
-        .getByRole('button', { name: locale.openNavigation, exact: true })
-        .click();
-    await page
-      .getByRole('navigation', { name: locale.navigation, exact: true })
-      .getByRole('link', { name: locale.projects, exact: true })
-      .click();
-    await expect(
-      page.getByRole('tab', { name: locale.title, exact: true }),
-    ).toHaveAttribute('aria-selected', 'true');
-    await expect(
-      owner.getByRole('heading', { name: workingDocument.title, exact: true }),
-    ).toBeVisible();
-    await owner
-      .getByRole('button', {
-        name: `${locale.remove} ${workingDocument.title}`,
-        exact: true,
-      })
-      .click();
-    await expect(owner.getByText(locale.empty, { exact: true })).toBeVisible();
-    expect(state.commands).toHaveLength(3);
-    expect(state.commands[2]?.body).toEqual({
-      projectId: project.id,
-      action: 'unlink',
-      expectedRevision: 1,
-    });
-    expect(state.commands[2]?.key).not.toEqual(state.commands[0]?.key);
-    await capture(
-      page,
-      testInfo,
-      `project-documents-${locale.code}-removed.png`,
-      owner,
-    );
-    await originalInput.dispose();
+    }
   });
 }

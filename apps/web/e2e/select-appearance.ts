@@ -1,7 +1,10 @@
 import { expect, test, type Locator } from '@playwright/test';
 
 /** Checks the real field in its feature layout, including inherited action CSS. */
-export async function expectSelectAppearance(select: Locator): Promise<void> {
+export async function expectSelectAppearance(
+  select: Locator,
+  outlineWidth = '3px',
+): Promise<void> {
   const trigger = select.and(select.page().getByRole('combobox'));
   await expect(trigger).toBeVisible();
   await expect(trigger).toBeEnabled();
@@ -49,7 +52,7 @@ export async function expectSelectAppearance(select: Locator): Promise<void> {
   await trigger.press('ArrowLeft');
   await expect(trigger).toBeFocused();
   await expect(trigger).toHaveCSS('outline-style', 'solid');
-  await expect(trigger).toHaveCSS('outline-width', '3px');
+  await expect(trigger).toHaveCSS('outline-width', outlineWidth);
   await expect(trigger).toHaveCSS('outline-offset', '2px');
   const id = (await trigger.getAttribute('id'))?.replace(/[^a-z0-9-]/giu, '-');
   if (!id) throw new Error('Expected a labelled Select with an id');

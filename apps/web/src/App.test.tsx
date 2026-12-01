@@ -4,7 +4,6 @@ import { baseActor } from './production-shell/production-shell-context.test-fixt
 import {
   act,
   fireEvent,
-  render,
   screen,
   waitFor,
 } from './test/render-with-interface-locale';
@@ -17,8 +16,11 @@ import { companyContextAccessCopy } from './access/company-context-access.copy';
 import { clientLegalEntitiesCopy } from './client/client-legal-entities.copy';
 import { workspaceMembershipSuspensionCopy } from './access/workspace-membership-suspension.copy';
 import { InterfaceLocaleProvider } from './localization/interface-locale';
+import { InterfacePreferenceProvider } from './clarity/InterfacePreferenceProvider';
+import { interfacePreferenceStorageKey } from './clarity/interface-preference';
+import { storeInterfacePreference } from './test/entry-interface';
 
-describe('App', () => {
+describe.each(appInterfaces)('App (%s)', (appInterface) => {
   beforeEach(() => {
     window.history.replaceState(null, '', '/');
     vi.stubGlobal(
@@ -85,15 +87,21 @@ describe('App', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+    localStorage.clear();
     vi.unstubAllEnvs();
     window.history.replaceState(null, '', '/');
   });
 
   it('renders the production application shell', async () => {
-    render(<App identity={deterministicBrowserIdentity()} />);
+    renderInInterface(
+      appInterface,
+      <App identity={deterministicBrowserIdentity()} />,
+    );
 
     expect(
-      await screen.findByRole('heading', { name: 'Hello, Ada Ionescu.' }),
+      await (appInterface === 'clarity'
+        ? screen.findByText('Hello, Ada Ionescu.')
+        : screen.findByRole('heading', { name: 'Hello, Ada Ionescu.' })),
     ).toBeInTheDocument();
     expect(
       screen.getByRole('navigation', { name: 'Primary navigation' }),
@@ -140,10 +148,15 @@ describe('App', () => {
     );
 
     window.history.replaceState(null, '', '/#clients');
-    render(<App identity={deterministicBrowserIdentity()} />);
+    renderInInterface(
+      appInterface,
+      <App identity={deterministicBrowserIdentity()} />,
+    );
 
     expect(
-      await screen.findByRole('region', { name: 'Clients' }),
+      await screen.findByRole('region', {
+        name: appInterface === 'clarity' ? 'Clients in PRISMA-PRIM' : 'Clients',
+      }),
     ).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Clients' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'New Client' }));
@@ -154,7 +167,13 @@ describe('App', () => {
 
   it('renders the shell when Company preference storage is unavailable', async () => {
     const identity = deterministicBrowserIdentity();
-    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+    storeInterfacePreference(appInterface);
+    const getItem = Storage.prototype.getItem;
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(function (
+      this: Storage,
+      key,
+    ) {
+      if (key === interfacePreferenceStorageKey) return getItem.call(this, key);
       throw new DOMException('blocked', 'SecurityError');
     });
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
@@ -163,7 +182,9 @@ describe('App', () => {
 
     renderWithoutLocale(
       <InterfaceLocaleProvider>
-        <App identity={identity} />
+        <InterfacePreferenceProvider>
+          <App identity={identity} />
+        </InterfacePreferenceProvider>
       </InterfaceLocaleProvider>,
     );
 
@@ -173,86 +194,78 @@ describe('App', () => {
     ).toBeInTheDocument();
   });
 
-  it.each(appInterfaces)(
-    'shows the current Workspace Activity Log in canonical language in the %s interface',
-    async (appInterface) => {
-      window.history.replaceState(null, '', '/#activity');
-      renderInInterface(
-        appInterface,
-        <App identity={deterministicBrowserIdentity()} />,
-      );
+  it('shows the current Workspace Activity Log in canonical language', async () => {
+    window.history.replaceState(null, '', '/#activity');
+    renderInInterface(
+      appInterface,
+      <App identity={deterministicBrowserIdentity()} />,
+    );
 
-      expect(
-        await screen.findByRole('heading', { name: 'Activity Log', level: 2 }),
-      ).toBeInTheDocument();
-      expect(
-        screen.getByText('Ada Ionescu was provisioned'),
-      ).toBeInTheDocument();
-      expect(screen.getByText('Target: Ada Ionescu')).toBeInTheDocument();
-      expect(document.querySelector('time')).toHaveAttribute(
-        'datetime',
-        '2026-08-15T09:00:00.000Z',
-      );
-    },
-  );
+    expect(
+      await screen.findByRole('heading', { name: 'Activity Log', level: 2 }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Ada Ionescu was provisioned')).toBeInTheDocument();
+    expect(screen.getByText('Target: Ada Ionescu')).toBeInTheDocument();
+    expect(document.querySelector('time')).toHaveAttribute(
+      'datetime',
+      '2026-08-15T09:00:00.000Z',
+    );
+  });
 
-  it.each(appInterfaces)(
-    'renders a canonical Company registration Activity Log event in the %s interface',
-    async (appInterface) => {
-      vi.mocked(fetch).mockImplementation((input: RequestInfo | URL) =>
-        Promise.resolve(
-          new Response(
-            JSON.stringify(
-              input.toString().endsWith('/companies')
-                ? []
-                : input.toString().endsWith('/activity-log')
-                  ? {
-                      events: [
-                        {
-                          id: 'event-company',
-                          action: 'company.registered',
-                          occurredAt: '2026-08-15T10:30:00.000Z',
-                          actor: {
-                            internalUserId: 'user-1',
-                            displayName: 'Ada Ionescu',
-                          },
-                          target: {
-                            type: 'company',
-                            companyId: 'company-1',
-                            displayName: 'North Star Consulting',
-                          },
-                          metadata: {},
+  it('renders a canonical Company registration Activity Log event', async () => {
+    vi.mocked(fetch).mockImplementation((input: RequestInfo | URL) =>
+      Promise.resolve(
+        new Response(
+          JSON.stringify(
+            input.toString().endsWith('/companies')
+              ? []
+              : input.toString().endsWith('/activity-log')
+                ? {
+                    events: [
+                      {
+                        id: 'event-company',
+                        action: 'company.registered',
+                        occurredAt: '2026-08-15T10:30:00.000Z',
+                        actor: {
+                          internalUserId: 'user-1',
+                          displayName: 'Ada Ionescu',
                         },
-                      ],
-                    }
-                  : ({
-                      ...baseActor,
-                      internalUserId: 'user-1',
-                      displayName: 'Ada Ionescu',
-                      email: 'ada@example.test',
-                      workspaceName: 'PRISMA Workspace',
-                      workspacePermissions: ['company.manage'],
-                    } satisfies ActorContext),
-            ),
-            { status: 200 },
+                        target: {
+                          type: 'company',
+                          companyId: 'company-1',
+                          displayName: 'North Star Consulting',
+                        },
+                        metadata: {},
+                      },
+                    ],
+                  }
+                : ({
+                    ...baseActor,
+                    internalUserId: 'user-1',
+                    displayName: 'Ada Ionescu',
+                    email: 'ada@example.test',
+                    workspaceName: 'PRISMA Workspace',
+                    workspacePermissions: ['company.manage'],
+                  } satisfies ActorContext),
           ),
+          { status: 200 },
         ),
-      );
+      ),
+    );
 
-      window.history.replaceState(null, '', '/#activity');
-      renderInInterface(
-        appInterface,
-        <App identity={deterministicBrowserIdentity()} />,
-      );
+    window.history.replaceState(null, '', '/#activity');
+    renderInInterface(
+      appInterface,
+      <App identity={deterministicBrowserIdentity()} />,
+    );
 
-      expect(
-        await screen.findByText('Ada Ionescu registered a Company'),
-      ).toBeInTheDocument();
-      expect(
-        screen.getByText('Target: North Star Consulting'),
-      ).toBeInTheDocument();
-    },
-  );
+    expect(
+      await screen.findByText('Ada Ionescu registered a Company'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('Target: North Star Consulting'),
+    ).toBeInTheDocument();
+  });
 
   it.each([
     ['company_context_assignment.granted', 'granted Company Context Access'],
@@ -305,7 +318,10 @@ describe('App', () => {
       );
 
       window.history.replaceState(null, '', '/#activity');
-      render(<App identity={deterministicBrowserIdentity()} />);
+      renderInInterface(
+        appInterface,
+        <App identity={deterministicBrowserIdentity()} />,
+      );
 
       expect(
         await screen.findByText(`Workspace Owner ${label}`),
@@ -377,7 +393,10 @@ describe('App', () => {
       );
 
       window.history.replaceState(null, '', '/#activity');
-      render(<App identity={deterministicBrowserIdentity()} />);
+      renderInInterface(
+        appInterface,
+        <App identity={deterministicBrowserIdentity()} />,
+      );
 
       expect(
         await screen.findByText(`Workspace Owner ${label}`),
@@ -437,7 +456,10 @@ describe('App', () => {
     );
 
     window.history.replaceState(null, '', '/#activity');
-    render(<App identity={deterministicBrowserIdentity()} />);
+    renderInInterface(
+      appInterface,
+      <App identity={deterministicBrowserIdentity()} />,
+    );
 
     expect(
       await screen.findByText('Company Director corrected a Client dossier'),
@@ -496,7 +518,10 @@ describe('App', () => {
       );
 
       window.history.replaceState(null, '', '/#activity');
-      render(<App identity={deterministicBrowserIdentity()} />);
+      renderInInterface(
+        appInterface,
+        <App identity={deterministicBrowserIdentity()} />,
+      );
 
       expect(
         await screen.findByText(`Company Director ${label}`),
@@ -591,87 +616,84 @@ describe('App', () => {
     });
   });
 
-  it.each(appInterfaces)(
-    'shows the Activity Log empty state in the %s interface',
-    async (appInterface) => {
-      vi.mocked(fetch).mockImplementation((input: RequestInfo | URL) =>
-        Promise.resolve(
-          new Response(
-            JSON.stringify(
-              input.toString().endsWith('/companies')
-                ? []
-                : input.toString().endsWith('/activity-log')
-                  ? { events: [] }
-                  : ({
-                      ...baseActor,
-                      displayName: 'Ada Ionescu',
-                      email: 'ada@example.test',
-                      workspaceName: 'PRISMA Workspace',
-                      workspacePermissions: ['company.manage'],
-                    } satisfies ActorContext),
-            ),
-            { status: 200 },
-          ),
-        ),
-      );
-
-      window.history.replaceState(null, '', '/#activity');
-      renderInInterface(
-        appInterface,
-        <App identity={deterministicBrowserIdentity()} />,
-      );
-
-      expect(
-        await screen.findByText(
-          'No activity has been recorded in this workspace yet.',
-        ),
-      ).toBeInTheDocument();
-    },
-  );
-
-  it.each(appInterfaces)(
-    'keeps the protected shell visible when Activity Log loading fails in the %s interface',
-    async (appInterface) => {
-      vi.mocked(fetch).mockImplementation((input: RequestInfo | URL) =>
-        input.toString().endsWith('/companies')
-          ? Promise.resolve(
-              new Response(JSON.stringify([]), {
-                status: 200,
-              }),
-            )
-          : input.toString().endsWith('/activity-log')
-            ? Promise.reject(new TypeError('network unavailable'))
-            : Promise.resolve(
-                new Response(
-                  JSON.stringify({
+  it('shows the Activity Log empty state', async () => {
+    vi.mocked(fetch).mockImplementation((input: RequestInfo | URL) =>
+      Promise.resolve(
+        new Response(
+          JSON.stringify(
+            input.toString().endsWith('/companies')
+              ? []
+              : input.toString().endsWith('/activity-log')
+                ? { events: [] }
+                : ({
                     ...baseActor,
                     displayName: 'Ada Ionescu',
                     email: 'ada@example.test',
                     workspaceName: 'PRISMA Workspace',
                     workspacePermissions: ['company.manage'],
                   } satisfies ActorContext),
-                  { status: 200 },
-                ),
-              ),
-      );
-
-      window.history.replaceState(null, '', '/#activity');
-      renderInInterface(
-        appInterface,
-        <App identity={deterministicBrowserIdentity()} />,
-      );
-
-      expect(
-        await screen.findByText(
-          'We could not load the Activity Log. Please try again.',
+          ),
+          { status: 200 },
         ),
-      ).toBeInTheDocument();
-      expect(screen.getByRole('banner')).toBeInTheDocument();
-    },
-  );
+      ),
+    );
+
+    window.history.replaceState(null, '', '/#activity');
+    renderInInterface(
+      appInterface,
+      <App identity={deterministicBrowserIdentity()} />,
+    );
+
+    expect(
+      await screen.findByText(
+        'No activity has been recorded in this workspace yet.',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('keeps the protected shell visible when Activity Log loading fails', async () => {
+    vi.mocked(fetch).mockImplementation((input: RequestInfo | URL) =>
+      input.toString().endsWith('/companies')
+        ? Promise.resolve(
+            new Response(JSON.stringify([]), {
+              status: 200,
+            }),
+          )
+        : input.toString().endsWith('/activity-log')
+          ? Promise.reject(new TypeError('network unavailable'))
+          : Promise.resolve(
+              new Response(
+                JSON.stringify({
+                  ...baseActor,
+                  displayName: 'Ada Ionescu',
+                  email: 'ada@example.test',
+                  workspaceName: 'PRISMA Workspace',
+                  workspacePermissions: ['company.manage'],
+                } satisfies ActorContext),
+                { status: 200 },
+              ),
+            ),
+    );
+
+    window.history.replaceState(null, '', '/#activity');
+    renderInInterface(
+      appInterface,
+      <App identity={deterministicBrowserIdentity()} />,
+    );
+
+    expect(
+      await screen.findByText(
+        'We could not load the Activity Log. Please try again.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('banner')).toBeInTheDocument();
+  });
 
   it('does not attach deterministic identity headers in a normal build mode', async () => {
-    render(<App identity={deterministicBrowserIdentity()} />);
+    renderInInterface(
+      appInterface,
+      <App identity={deterministicBrowserIdentity()} />,
+    );
 
     await screen.findByRole('banner');
     expect(fetch).toHaveBeenCalledWith(
@@ -684,7 +706,7 @@ describe('App', () => {
       ...deterministicBrowserIdentity(),
       getToken: async () => 'verified-session-token',
     };
-    render(<App identity={identity} />);
+    renderInInterface(appInterface, <App identity={identity} />);
     await screen.findByRole('banner');
     expect(fetch).toHaveBeenCalledWith(
       '/api/access/current-actor',
@@ -704,115 +726,110 @@ describe('App', () => {
     );
   });
 
-  it.each(appInterfaces)(
-    'does not expose a late Company registration from a previous Workspace in the %s interface',
-    async (appInterface) => {
-      sessionStorage.clear();
-      const oldRegistration = deferred<Response>();
-      const newActorResponse = deferred<Response>();
-      const oldActor = {
-        internalUserId: 'old-user',
-        workspaceMembershipId: 'old-membership',
-        workspaceId: 'old-workspace',
-        workspaceName: 'Old Workspace',
-        displayName: 'Old Owner',
-        email: 'old@example.test',
-        active: true,
-        workspacePermissions: ['company.manage'],
-      };
-      const newActor = {
-        internalUserId: 'new-user',
-        workspaceMembershipId: 'new-membership',
-        workspaceId: 'new-workspace',
-        workspaceName: 'New Workspace',
-        displayName: 'New Owner',
-        email: 'new@example.test',
-        active: true,
-        workspacePermissions: ['company.manage'],
-      };
-      const oldCompany = {
-        id: 'old-company',
-        workspaceId: oldActor.workspaceId,
-        displayName: 'Confidential Old Company',
-        status: 'active',
-        createdAt: '2026-08-15T12:00:00.000Z',
-        createdByInternalUserId: oldActor.internalUserId,
-      };
-      vi.mocked(fetch).mockImplementation(
-        (input: RequestInfo | URL, init?: RequestInit) => {
-          const url = input.toString();
-          const workspace = new Headers(init?.headers).get('x-test-workspace');
-          if (url.endsWith('/companies') && init?.method === 'POST')
-            return oldRegistration.promise;
-          if (url.endsWith(`/companies/${oldCompany.id}`))
-            return Promise.resolve(jsonResponse(oldCompany));
-          if (url.endsWith('/companies'))
-            return Promise.resolve(jsonResponse([]));
-          if (url.endsWith('/activity-log'))
-            return Promise.resolve(jsonResponse({ events: [] }));
-          return workspace === 'old'
-            ? Promise.resolve(jsonResponse(oldActor))
-            : newActorResponse.promise;
-        },
-      );
-      const oldIdentity = deterministicBrowserIdentity({
-        'x-test-workspace': 'old',
-      });
-      const newIdentity = deterministicBrowserIdentity({
-        'x-test-workspace': 'new',
-      });
-      window.history.replaceState(null, '', '/#companies');
-      const { rerender } = renderInInterface(
-        appInterface,
-        <App identity={oldIdentity} />,
-      );
-      await screen.findAllByText('Old Workspace');
-      fireEvent.change(screen.getByLabelText('Company display name'), {
-        target: { value: oldCompany.displayName },
-      });
-      fireEvent.click(screen.getByRole('button', { name: 'Register Company' }));
-      await waitFor(() =>
-        expect(fetch).toHaveBeenCalledWith(
-          '/api/companies',
-          expect.objectContaining({ method: 'POST' }),
-        ),
-      );
+  it('does not expose a late Company registration from a previous Workspace', async () => {
+    sessionStorage.clear();
+    const oldRegistration = deferred<Response>();
+    const newActorResponse = deferred<Response>();
+    const oldActor = {
+      internalUserId: 'old-user',
+      workspaceMembershipId: 'old-membership',
+      workspaceId: 'old-workspace',
+      workspaceName: 'Old Workspace',
+      displayName: 'Old Owner',
+      email: 'old@example.test',
+      active: true,
+      workspacePermissions: ['company.manage'],
+    };
+    const newActor = {
+      internalUserId: 'new-user',
+      workspaceMembershipId: 'new-membership',
+      workspaceId: 'new-workspace',
+      workspaceName: 'New Workspace',
+      displayName: 'New Owner',
+      email: 'new@example.test',
+      active: true,
+      workspacePermissions: ['company.manage'],
+    };
+    const oldCompany = {
+      id: 'old-company',
+      workspaceId: oldActor.workspaceId,
+      displayName: 'Confidential Old Company',
+      status: 'active',
+      createdAt: '2026-08-15T12:00:00.000Z',
+      createdByInternalUserId: oldActor.internalUserId,
+    };
+    vi.mocked(fetch).mockImplementation(
+      (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = input.toString();
+        const workspace = new Headers(init?.headers).get('x-test-workspace');
+        if (url.endsWith('/companies') && init?.method === 'POST')
+          return oldRegistration.promise;
+        if (url.endsWith(`/companies/${oldCompany.id}`))
+          return Promise.resolve(jsonResponse(oldCompany));
+        if (url.endsWith('/companies'))
+          return Promise.resolve(jsonResponse([]));
+        if (url.endsWith('/activity-log'))
+          return Promise.resolve(jsonResponse({ events: [] }));
+        return workspace === 'old'
+          ? Promise.resolve(jsonResponse(oldActor))
+          : newActorResponse.promise;
+      },
+    );
+    const oldIdentity = deterministicBrowserIdentity({
+      'x-test-workspace': 'old',
+    });
+    const newIdentity = deterministicBrowserIdentity({
+      'x-test-workspace': 'new',
+    });
+    window.history.replaceState(null, '', '/#companies');
+    const { rerender } = renderInInterface(
+      appInterface,
+      <App identity={oldIdentity} />,
+    );
+    await screen.findAllByText('Old Workspace');
+    fireEvent.change(screen.getByLabelText('Company display name'), {
+      target: { value: oldCompany.displayName },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Register Company' }));
+    await waitFor(() =>
+      expect(fetch).toHaveBeenCalledWith(
+        '/api/companies',
+        expect.objectContaining({ method: 'POST' }),
+      ),
+    );
 
-      rerender(<App identity={newIdentity} />);
-      expect(screen.queryByText('Old Workspace')).not.toBeInTheDocument();
-      expect(
-        screen.queryByRole('heading', { name: 'Company context' }),
-      ).not.toBeInTheDocument();
-      expect(
-        screen.queryByLabelText('Company display name'),
-      ).not.toBeInTheDocument();
-      expect(
-        screen.queryByRole('heading', { name: 'Activity Log' }),
-      ).not.toBeInTheDocument();
-      expect(screen.getByRole('status')).toHaveTextContent(
-        'Verifying your access',
-      );
-      newActorResponse.resolve(jsonResponse(newActor));
-      await screen.findAllByText('New Workspace');
-      expect(screen.getByLabelText('Company display name')).toHaveValue('');
-      expect(
-        screen.getByRole('button', { name: 'Register Company' }),
-      ).toBeEnabled();
-      await act(async () => {
-        oldRegistration.resolve(jsonResponse(oldCompany));
-        await Promise.resolve();
-        await Promise.resolve();
-      });
+    rerender(<App identity={newIdentity} />);
+    expect(screen.queryByText('Old Workspace')).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('heading', { name: 'Company context' }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByLabelText('Company display name'),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('heading', { name: 'Activity Log' }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Verifying your access',
+    );
+    newActorResponse.resolve(jsonResponse(newActor));
+    await screen.findAllByText('New Workspace');
+    expect(screen.getByLabelText('Company display name')).toHaveValue('');
+    expect(
+      screen.getByRole('button', { name: 'Register Company' }),
+    ).toBeEnabled();
+    await act(async () => {
+      oldRegistration.resolve(jsonResponse(oldCompany));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
 
-      expect(
-        screen.queryByText(oldCompany.displayName),
-      ).not.toBeInTheDocument();
-      expect(fetch).not.toHaveBeenCalledWith(
-        `/api/companies/${oldCompany.id}`,
-        expect.anything(),
-      );
-    },
-  );
+    expect(screen.queryByText(oldCompany.displayName)).not.toBeInTheDocument();
+    expect(fetch).not.toHaveBeenCalledWith(
+      `/api/companies/${oldCompany.id}`,
+      expect.anything(),
+    );
+  });
 });
 
 function deferred<T>() {

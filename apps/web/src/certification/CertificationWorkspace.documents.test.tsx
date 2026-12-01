@@ -1,13 +1,18 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   fireEvent,
-  render,
   screen,
   waitFor,
   within,
 } from '../test/render-with-interface-locale';
 import { selectOptionByLabel, selectOptionLabels } from '../test/select-option';
 import type { ActorContext } from '../access-types';
+import { appInterfaces, renderInInterface } from '../test/app-interface';
+import type { InterfacePreference } from '../clarity/interface-preference';
+import {
+  caseHeading,
+  showCaseSection,
+} from './certification-navigation.test-fixture';
 import { CertificationWorkspace } from './CertificationWorkspace';
 import {
   FakeCertificationServer,
@@ -15,6 +20,8 @@ import {
   certificationIdentity,
   certificationIds,
 } from './certification.test-fixture';
+
+let appInterface: InterfacePreference;
 
 const ARCHIVE = 'Document archive';
 const AGREEMENT = 'Certification agreement';
@@ -31,7 +38,8 @@ function renderWorkspace(
   actor: ActorContext,
   callbacks: { onActorRevalidated?: (actor: ActorContext) => void } = {},
 ) {
-  return render(
+  return renderInInterface(
+    appInterface,
     <CertificationWorkspace
       actor={actor}
       identity={certificationIdentity}
@@ -54,12 +62,11 @@ function change(element: HTMLElement, value: string) {
 
 async function openSeededCase(reference: string) {
   fireEvent.click(await screen.findByRole('button', { name: reference }));
-  return screen.findByRole('heading', {
-    name: `Certification Case ${reference}`,
-  });
+  return screen.findByRole('heading', caseHeading(appInterface, reference));
 }
 
 function region(name: string) {
+  showCaseSection(appInterface, name);
   return screen.getByRole('region', { name });
 }
 
@@ -73,7 +80,9 @@ function definition(container: HTMLElement, term: string) {
 async function expectAttached(title: string) {
   await waitFor(() =>
     expect(
-      within(region(ARCHIVE)).getByText(title, { selector: 'strong' }),
+      within(region(ARCHIVE)).getByText(title, {
+        selector: appInterface === 'clarity' ? 'span' : 'strong',
+      }),
     ).toBeVisible(),
   );
 }
@@ -150,7 +159,10 @@ function installDownload() {
   return { saved, created, revoked, click };
 }
 
-describe('Certification signed originals and agreement', () => {
+describe.each(appInterfaces)('Certification originals (%s)', (mode) => {
+  beforeEach(() => {
+    appInterface = mode;
+  });
   it('loads older eligible PDFs and attaches an exact Version from the next page', async () => {
     const { server, actor } = serve({ manager: true, documents: true });
     const caseId = server.seed({ orderReference: 'CERT-PAGED-PDFS' });
@@ -206,28 +218,57 @@ describe('Certification signed originals and agreement', () => {
     await openSeededCase('CERT-READ-DOSSIER');
 
     const archive = region(ARCHIVE);
-    const [first, second] = within(archive).getAllByRole('listitem');
+    const rows =
+      appInterface === 'clarity'
+        ? within(within(archive).getByRole('table', { name: ARCHIVE }))
+            .getAllByRole('row')
+            .slice(1)
+        : within(archive).getAllByRole('listitem');
+    const [first, second] = rows;
     if (!first || !second) throw new Error('Expected two attachments.');
     expect(within(first).getByText(SIGNED)).toBeVisible();
-    expect(definition(first, 'Role')).toBe('Certification agreement');
-    expect(definition(first, 'File')).toBe(
-      'signed-certification-agreement.pdf',
-    );
-    expect(definition(first, 'Size')).toBe(
-      new Intl.NumberFormat('en', {
+    if (appInterface === 'clarity') {
+      const size = new Intl.NumberFormat('en', {
         style: 'unit',
         unit: 'byte',
         unitDisplay: 'short',
-      }).format(signed.bytes.length),
-    );
-    // A shortened fingerprint, with the full value one disclosure away.
-    expect(
-      within(first).getByText(`${signed.sha256.slice(0, 12)}…`),
-    ).toBeVisible();
-    expect(within(first).getByText(signed.sha256)).toBeInTheDocument();
-    expect(definition(first, 'Attached by')).toBe('Boris Demo');
-    expect(definition(second, 'Role')).toBe('Application questionnaire');
-    expect(definition(second, 'Note')).toBe('Signed by the director.');
+      }).format(signed.bytes.length);
+      expect(within(first).getByRole('rowheader')).toHaveTextContent(
+        'signed-certification-agreement.pdf · ' + size,
+      );
+      expect(
+        within(first).getByRole('cell', { name: 'Certification agreement' }),
+      ).toBeVisible();
+      expect(
+        within(first).getByText(`${signed.sha256.slice(0, 10)}…`),
+      ).toBeVisible();
+      expect(within(first).getByText(signed.sha256)).toBeInTheDocument();
+      expect(within(first).getByText('Boris Demo')).toBeVisible();
+      expect(
+        within(second).getByRole('cell', { name: 'Application questionnaire' }),
+      ).toBeVisible();
+      expect(within(second).getByText('Signed by the director.')).toBeVisible();
+    } else {
+      expect(definition(first, 'Role')).toBe('Certification agreement');
+      expect(definition(first, 'File')).toBe(
+        'signed-certification-agreement.pdf',
+      );
+      expect(definition(first, 'Size')).toBe(
+        new Intl.NumberFormat('en', {
+          style: 'unit',
+          unit: 'byte',
+          unitDisplay: 'short',
+        }).format(signed.bytes.length),
+      );
+      // A shortened fingerprint, with the full value one disclosure away.
+      expect(
+        within(first).getByText(`${signed.sha256.slice(0, 12)}…`),
+      ).toBeVisible();
+      expect(within(first).getByText(signed.sha256)).toBeInTheDocument();
+      expect(definition(first, 'Attached by')).toBe('Boris Demo');
+      expect(definition(second, 'Role')).toBe('Application questionnaire');
+      expect(definition(second, 'Note')).toBe('Signed by the director.');
+    }
     expect(
       within(archive).queryByRole('button', { name: /^Download/u }),
     ).not.toBeInTheDocument();
@@ -249,13 +290,17 @@ describe('Certification signed originals and agreement', () => {
     ).toBeVisible();
     expect(timelineTitles().at(-1)).toBe('Certification agreement — version 1');
 
+    showCaseSection(appInterface, 'Audit team');
     expect(screen.queryByRole('form')).not.toBeInTheDocument();
-    for (const name of [
-      'Attach a document',
-      'Correct the agreement',
-      'Record the agreement',
-    ])
+    for (const [section, name] of [
+      [ARCHIVE, 'Attach a document'],
+      [AGREEMENT, 'Correct the agreement'],
+      [AGREEMENT, 'Record the agreement'],
+    ] as const) {
+      showCaseSection(appInterface, section);
+      expect(screen.queryByRole('form')).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+    }
     expect(server.requests.some((request) => request.method !== 'GET')).toBe(
       false,
     );
@@ -390,7 +435,14 @@ describe('Certification signed originals and agreement', () => {
         'Saved. The confirmed result remains recorded even if a later refresh fails.',
       ),
     ).toBeVisible();
-    expect(definition(region(ARCHIVE), 'Attached by')).toBe('Ana Demo');
+    if (appInterface === 'clarity') {
+      const row = within(region(ARCHIVE)).getByRole('row', {
+        name: /^Signed application questionnaire — version 1/u,
+      });
+      expect(within(row).getByText('Ana Demo')).toBeVisible();
+    } else {
+      expect(definition(region(ARCHIVE), 'Attached by')).toBe('Ana Demo');
+    }
 
     // The attached PDF stays listed for reference but cannot be chosen again.
     const again = await openAttachForm();
@@ -531,9 +583,10 @@ describe('Certification signed originals and agreement', () => {
     ).toBeVisible();
     await waitFor(() => expect(onActorRevalidated).toHaveBeenCalledOnce());
     expect(
-      screen.getByRole('heading', {
-        name: 'Certification Case CERT-DOCUMENT-DENIED',
-      }),
+      screen.getByRole(
+        'heading',
+        caseHeading(appInterface, 'CERT-DOCUMENT-DENIED'),
+      ),
     ).toBeVisible();
     expect(
       screen.queryByText(

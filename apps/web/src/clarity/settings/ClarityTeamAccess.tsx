@@ -143,9 +143,13 @@ export function ClarityTeamAccess({
       administration.companies.find((company) => company.id === activeCompanyId)
         ?.id ?? administration.companies[0]?.id;
     setOpenMemberId(member.workspaceMembershipId);
-    access.selectMember(member.workspaceMembershipId);
-    if (companyId) access.selectCompany(companyId);
-    suspension.select(member.workspaceMembershipId);
+    // Closing the panel to use the frame must leave the same member's
+    // selected Company and any unconfirmed command available for exact retry.
+    if (access.workspaceMembershipId !== member.workspaceMembershipId) {
+      access.selectMember(member.workspaceMembershipId);
+      if (companyId) access.selectCompany(companyId);
+      suspension.select(member.workspaceMembershipId);
+    }
   }
 
   return (
@@ -260,10 +264,7 @@ export function ClarityTeamAccess({
           administration={administration}
           access={access}
           suspension={suspension}
-          onClose={() => {
-            setOpenMemberId(undefined);
-            suspension.reset();
-          }}
+          onClose={() => setOpenMemberId(undefined)}
         />
       )}
       {reviewedMember && (

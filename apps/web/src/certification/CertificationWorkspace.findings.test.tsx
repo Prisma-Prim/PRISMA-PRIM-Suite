@@ -1,13 +1,21 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   fireEvent,
-  render,
   screen,
   waitFor,
   within,
 } from '../test/render-with-interface-locale';
 import { selectOptionByLabel } from '../test/select-option';
 import type { ActorContext } from '../access-types';
+import { appInterfaces, renderInInterface } from '../test/app-interface';
+import type { InterfacePreference } from '../clarity/interface-preference';
+import {
+  caseHeading,
+  caseStage,
+  showCaseSection,
+  caseStepState,
+  clarityNextStep,
+} from './certification-navigation.test-fixture';
 import { CertificationWorkspace } from './CertificationWorkspace';
 import {
   FakeCertificationServer,
@@ -20,6 +28,8 @@ import {
   stage2Report,
   stagePlan,
 } from './certification.test-fixture';
+
+let appInterface: InterfacePreference;
 
 const STAGE_1_FINDINGS = 'Stage 1 Findings';
 const STAGE_2_FINDINGS = 'Stage 2 Findings';
@@ -51,7 +61,8 @@ afterEach(() => {
 });
 
 function renderWorkspace(actor: ActorContext) {
-  return render(
+  return renderInInterface(
+    appInterface,
     <CertificationWorkspace
       actor={actor}
       identity={certificationIdentity}
@@ -78,12 +89,20 @@ function change(element: HTMLElement, value: string) {
 
 async function openSeededCase(reference: string) {
   fireEvent.click(await screen.findByRole('button', { name: reference }));
-  return screen.findByRole('heading', {
-    name: `Certification Case ${reference}`,
-  });
+  return screen.findByRole('heading', caseHeading(appInterface, reference));
 }
 
 function region(name: string) {
+  if (name === 'Stage 1 audit' || name === 'Stage 2 audit')
+    return caseStage(appInterface, name);
+  showCaseSection(
+    appInterface,
+    name === STAGE_1_FINDINGS
+      ? 'Stage 1 audit'
+      : name === STAGE_2_FINDINGS
+        ? 'Stage 2 audit'
+        : name,
+  );
   return screen.getByRole('region', { name });
 }
 
@@ -94,16 +113,14 @@ function definition(container: HTMLElement, term: string) {
 }
 
 function nextStep() {
+  if (appInterface === 'clarity') return clarityNextStep();
   const [caseArticle] = screen.getAllByRole('article');
   if (!caseArticle) throw new Error('Expected the Case.');
   return definition(caseArticle, 'Next step');
 }
 
 function stepState(name: string) {
-  const step = within(screen.getByRole('list', { name: 'Steps' }))
-    .getByText(name)
-    .closest('li');
-  return step?.textContent?.replace(name, '').trim();
+  return caseStepState(appInterface, name);
 }
 
 function timelineTitles() {
@@ -119,7 +136,29 @@ function finding(panel: string, sequence: number) {
   });
 }
 
+function openFindingHistory(item: HTMLElement) {
+  const button = within(item).getByRole('button', {
+    name: /^History of Finding \d+$/u,
+  });
+  fireEvent.click(button);
+  return screen.getByRole('dialog', { name: button.textContent ?? '' });
+}
+
+function closeFindingHistory(dialog: HTMLElement) {
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+}
+
 function historyTitles(item: HTMLElement) {
+  if (appInterface === 'clarity') {
+    const dialog = openFindingHistory(item);
+    const history = dialog.querySelector('ol');
+    if (!history) throw new Error('Missing Finding history');
+    const titles = [...history.querySelectorAll(':scope > li')].map(
+      (entry) => entry.querySelector('strong')?.textContent,
+    );
+    closeFindingHistory(dialog);
+    return titles;
+  }
   const history = item.querySelector('details');
   return [...(history?.querySelectorAll(':scope > ol > li') ?? [])].map(
     (entry) => entry.querySelector('strong')?.textContent,
@@ -252,7 +291,10 @@ function reportStage2(server: FakeCertificationServer, caseId: string) {
   server.recordStageAsColleague(caseId, 'stage_2_report', stage2Report(report));
 }
 
-describe('Certification Findings and nonconformity follow-up', () => {
+describe.each(appInterfaces)('Certification Findings (%s)', (mode) => {
+  beforeEach(() => {
+    appInterface = mode;
+  });
   it('confirms the 501st Finding record and reopens the Case with its history', async () => {
     const { server, actor } = serve({ manager: false, auditor: true });
     const reference = 'CERT-LONG-FINDING';
@@ -833,7 +875,11 @@ describe('Certification Findings and nonconformity follow-up', () => {
       within(item)
         .getAllByRole('button')
         .map((button) => button.textContent),
-    ).toEqual(['Reclassify Finding 1']);
+    ).toEqual(
+      appInterface === 'clarity'
+        ? ['History of Finding 1', 'Reclassify Finding 1']
+        : ['Reclassify Finding 1'],
+    );
     click(item, 'Reclassify Finding 1');
     const reclassify = form(STAGE_1_FINDINGS, 'Reclassify Finding 1');
     expect(
@@ -884,11 +930,14 @@ describe('Certification Findings and nonconformity follow-up', () => {
       'Classification — Opportunity for improvement, by the team leader (version 1)',
       'Classification — Area of concern, by the approver (version 2)',
     ]);
+    const history =
+      appInterface === 'clarity' ? openFindingHistory(item) : item;
     expect(
-      within(item).getByText(
+      within(history).getByText(
         /Correction reason: A problem area rather than an improvement point\./u,
       ),
     ).toBeInTheDocument();
+    if (appInterface === 'clarity') closeFindingHistory(history);
     expect(timelineTitles().at(-1)).toBe(
       'Finding 1 reclassified — Area of concern, by the approver (version 2)',
     );
@@ -911,9 +960,14 @@ describe('Certification Findings and nonconformity follow-up', () => {
     expect(
       within(region(STAGE_1_FINDINGS)).getByText(INDEPENDENCE),
     ).toBeVisible();
-    expect(
-      within(finding(STAGE_1_FINDINGS, 1)).queryByRole('button'),
-    ).not.toBeInTheDocument();
+    const onTeam = within(finding(STAGE_1_FINDINGS, 1));
+    if (appInterface === 'clarity') {
+      expect(
+        onTeam.getAllByRole('button').map((button) => button.textContent),
+      ).toEqual(['History of Finding 1']);
+    } else {
+      expect(onTeam.queryByRole('button')).not.toBeInTheDocument();
+    }
   });
 
   it('tells an auditor who does not lead the approved team that only its leader records Findings', async () => {
@@ -932,7 +986,15 @@ describe('Certification Findings and nonconformity follow-up', () => {
     await openSeededCase('CERT-FINDING-NOT-LEADER');
     const panel = region(STAGE_1_FINDINGS);
     expect(within(panel).getByText(NOT_LEADER)).toBeVisible();
-    expect(within(panel).queryByRole('button')).not.toBeInTheDocument();
+    if (appInterface === 'clarity') {
+      expect(
+        within(panel)
+          .getAllByRole('button')
+          .map((button) => button.textContent),
+      ).toEqual(['History of Finding 1']);
+    } else {
+      expect(within(panel).queryByRole('button')).not.toBeInTheDocument();
+    }
     expect(within(panel).queryByRole('form')).not.toBeInTheDocument();
   });
 
@@ -1005,6 +1067,7 @@ describe('Certification Findings and nonconformity follow-up', () => {
       'Finding 1 — plan judged: Not adequate (version 1)',
       'Finding 1 — statement corrected (version 2)',
     ]);
+    showCaseSection(appInterface, 'Stage 1 audit');
     expect(screen.queryByRole('form')).not.toBeInTheDocument();
     expect(
       screen

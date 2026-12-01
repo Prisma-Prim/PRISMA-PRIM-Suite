@@ -15,7 +15,11 @@ import {
   readContractLocaleFixture,
 } from './test/contract-localization-fixture';
 import { dealDetailFor } from './test/deal-responses';
-import { fireEvent, screen } from './test/render-with-interface-locale';
+import {
+  fireEvent,
+  screen,
+  waitFor,
+} from './test/render-with-interface-locale';
 
 beforeEach(() => {
   localStorage.clear();
@@ -38,7 +42,10 @@ afterEach(() => {
   window.history.replaceState(null, '', '/');
 });
 
-function serve(kind: 'early' | 'precontract' | 'addendum' | 'revision') {
+function serve(
+  kind: 'early' | 'precontract' | 'addendum' | 'revision',
+  revisedHistory?: Promise<void>,
+) {
   const actor = contractLocaleActor();
   if (!actor.activeCompany) throw new Error('Expected fixture Company.');
   actor.activeCompany.grants = withCompanyGrants(actor.activeCompany.grants, {
@@ -239,7 +246,9 @@ function serve(kind: 'early' | 'precontract' | 'addendum' | 'revision') {
         return Response.json({
           contract: addendumRevised ? revisedChild : child,
         });
-      if (path.endsWith('/versions'))
+      if (path.endsWith('/versions')) {
+        if (kind === 'revision' && created && revisedHistory)
+          await revisedHistory;
         return Response.json({
           items:
             kind === 'addendum' && path.includes(`/agreements/${child.id}/`)
@@ -259,6 +268,7 @@ function serve(kind: 'early' | 'precontract' | 'addendum' | 'revision') {
                 : [],
           nextCursor: null,
         });
+      }
       if (
         path === `/api/offers/opportunities/${ids.opportunity}` &&
         kind === 'early'
@@ -294,12 +304,17 @@ describe.each(appInterfaces)(
   'Existing Contract commands in the %s interface',
   (appInterface) => {
     it('EX-104 revises the unsigned Contract, reads the recorded differences and reopens the exact earlier version', async () => {
-      const commands = serve('revision');
+      let releaseHistory: () => void = () => undefined;
+      const revisedHistory = new Promise<void>((resolve) => {
+        releaseHistory = resolve;
+      });
+      const commands = serve('revision', revisedHistory);
       renderInInterface(
         appInterface,
         <App identity={deterministicBrowserIdentity()} />,
       );
       await openContractInInterface(appInterface, contractLocaleRequest);
+      await screen.findByRole('button', { name: 'Open Contract Version 1' });
       fireEvent.change(
         await screen.findByLabelText('Revised special conditions'),
         { target: { value: 'Revised synthetic terms' } },
@@ -307,7 +322,7 @@ describe.each(appInterfaces)(
       fireEvent.click(
         screen.getByRole('button', { name: 'Create new Contract Version' }),
       );
-      await screen.findByRole('region', {
+      const differences = await screen.findByRole('region', {
         name: 'Changes from the preceding version',
       });
       expect(commands).toEqual([
@@ -321,9 +336,6 @@ describe.each(appInterfaces)(
           },
         },
       ]);
-      const differences = await screen.findByRole('region', {
-        name: 'Changes from the preceding version',
-      });
       expect(differences).toHaveTextContent('Previous value:');
       expect(differences).toHaveTextContent(
         'New value: Revised synthetic terms',
@@ -333,9 +345,19 @@ describe.each(appInterfaces)(
           .version.specialConditions.replace(/\s+/gu, ' ')
           .trim(),
       );
-      fireEvent.click(
-        screen.getByRole('button', { name: 'Open Contract Version 1' }),
-      );
+      // The revised details can be visible while the version list reloads.
+      releaseHistory();
+      const earlierVersion = await waitFor(() => {
+        const button = screen.getByRole('button', {
+          name: 'Open Contract Version 1',
+        });
+        expect(button).toBeEnabled();
+        return button;
+      });
+      fireEvent.click(earlierVersion);
+      expect(
+        await screen.findByText('Illustrative reference 1 · Version 1'),
+      ).toBeVisible();
       expect(
         await screen.findByText(
           'Historical version — preserved; no further decision or signature.',

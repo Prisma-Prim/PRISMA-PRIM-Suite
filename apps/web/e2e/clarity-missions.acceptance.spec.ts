@@ -8,6 +8,7 @@ import {
 import { pilotSourceFixture } from '../src/project/project-pilot-plan.test-fixtures';
 import { isPhoneLayout, openClarity } from './clarity.fixture';
 import { selectOption } from './select-option';
+import { showCopiedMissionPlan } from './task-interface';
 
 const [lumen] = missionsClients;
 const [ana, ion] = missionsMembers;
@@ -191,7 +192,8 @@ test('lists Projects, creates one from a template, opens its mission space and r
   }
   await noHorizontalScroll(page);
   await screenshot(page, 'clarity-missions-space');
-  await space
+  const { plan } = await showCopiedMissionPlan(space, 'clarity');
+  await plan
     .getByRole('button', { name: `Open linked Task — ${first.key}` })
     .click();
   await expect(space.getByRole('tab', { name: 'Tasks' })).toHaveAttribute(
@@ -201,6 +203,11 @@ test('lists Projects, creates one from a template, opens its mission space and r
   await expect(
     missions.getByRole('heading', { name: first.title }),
   ).toBeVisible();
+
+  await page.reload();
+  await projectRow(page, certification).click();
+  const { activities } = await showCopiedMissionPlan(space, 'clarity');
+  await expect(activities).toHaveCount(13);
   await space.getByRole('button', { name: 'Back to Projects' }).click();
 
   // A preparatory Project: owner, start declaration, hold and resume.

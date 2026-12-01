@@ -1,11 +1,12 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   fireEvent,
-  render,
   screen,
   waitFor,
   within,
 } from '../test/render-with-interface-locale';
+import type { InterfacePreference } from '../clarity/interface-preference';
+import { appInterfaces, renderInInterface } from '../test/app-interface';
 import { useInterfaceLocale } from '../localization/interface-locale';
 import { CertificationWorkspace } from './CertificationWorkspace';
 import {
@@ -14,9 +15,12 @@ import {
   certificationIdentity,
   certificationIds,
 } from './certification.test-fixture';
+import {
+  caseHeading,
+  registerPdfDownload,
+} from './certification-navigation.test-fixture';
 
 const REGISTER_PDF = 'Dossier register PDF';
-const DOWNLOAD = 'Download the dossier register (PDF)';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -34,9 +38,12 @@ function FrenchSwitch() {
   );
 }
 
+let appInterface: InterfacePreference;
+
 function renderReader() {
   const actor = certificationActor({ manager: false });
-  return render(
+  return renderInInterface(
+    appInterface,
     <>
       <FrenchSwitch />
       <CertificationWorkspace
@@ -56,9 +63,7 @@ function readerServer() {
 
 async function openSeededCase(reference: string) {
   fireEvent.click(await screen.findByRole('button', { name: reference }));
-  return screen.findByRole('heading', {
-    name: `Certification Case ${reference}`,
-  });
+  return screen.findByRole('heading', caseHeading(appInterface, reference));
 }
 
 function installDownload() {
@@ -96,7 +101,15 @@ function registerReads(server: FakeCertificationServer) {
   );
 }
 
-describe('Certification dossier register PDF', () => {
+function registerPanel() {
+  return appInterface === 'clarity'
+    ? screen.getByRole('article')
+    : screen.getByRole('region', { name: REGISTER_PDF });
+}
+describe.each(appInterfaces)('Dossier register PDF (%s)', (mode) => {
+  beforeEach(() => {
+    appInterface = mode;
+  });
   it('lets a reader download the register in the interface language without any command', async () => {
     const server = readerServer();
     const caseId = server.seed({
@@ -108,12 +121,11 @@ describe('Certification dossier register PDF', () => {
     renderReader();
     await openSeededCase('CERT-REGISTER-READ');
 
-    const panel = screen.getByRole('region', { name: REGISTER_PDF });
-    expect(
-      within(panel).getByText(
-        'A generated PDF listing every step version and every referenced Document Version of this Case, in the interface language. It is not an official certification body form and replaces none of the signed originals.',
-      ),
-    ).toBeVisible();
+    const panel = registerPanel();
+    const help = within(panel).getByText(
+      'A generated PDF listing every step version and every referenced Document Version of this Case, in the interface language. It is not an official certification body form and replaces none of the signed originals.',
+    );
+    if (appInterface === 'current') expect(help).toBeVisible();
     // The reader sees the register's download, yet no form or command.
     expect(
       screen.getByText(
@@ -121,7 +133,12 @@ describe('Certification dossier register PDF', () => {
       ),
     ).toBeVisible();
     expect(screen.queryByRole('form')).not.toBeInTheDocument();
-    const button = within(panel).getByRole('button', { name: DOWNLOAD });
+    const button = within(panel).getByRole(
+      'button',
+      registerPdfDownload(appInterface),
+    );
+    if (appInterface === 'clarity')
+      expect(button).toHaveAccessibleDescription(help.textContent ?? '');
     button.focus();
     expect(button).toHaveFocus();
     fireEvent.click(button);
@@ -148,8 +165,16 @@ describe('Certification dossier register PDF', () => {
     // The same Case in French asks for the French register.
     fireEvent.click(screen.getByRole('button', { name: 'Français' }));
     const french = within(
-      screen.getByRole('region', { name: 'Registre du dossier en PDF' }),
-    ).getByRole('button', { name: 'Télécharger le registre du dossier (PDF)' });
+      appInterface === 'clarity'
+        ? registerPanel()
+        : screen.getByRole('region', { name: 'Registre du dossier en PDF' }),
+    ).getByRole('button', {
+      // Clarity's short header action, as in English.
+      name:
+        appInterface === 'clarity'
+          ? 'Registre PDF'
+          : 'Télécharger le registre du dossier (PDF)',
+    });
     fireEvent.click(french);
     await waitFor(() => expect(download.click).toHaveBeenCalledTimes(2));
     expect(await download.saved[1]?.bytes).toContain('(fr)');
@@ -166,7 +191,7 @@ describe('Certification dossier register PDF', () => {
     const download = installDownload();
     renderReader();
     await openSeededCase('CERT-REGISTER-FAIL');
-    const panel = screen.getByRole('region', { name: REGISTER_PDF });
+    const panel = registerPanel();
 
     server.interceptions.push({
       match: (request) => request.path.endsWith('/register'),
@@ -175,7 +200,9 @@ describe('Certification dossier register PDF', () => {
           headers: { 'content-type': 'text/html' },
         }),
     });
-    fireEvent.click(within(panel).getByRole('button', { name: DOWNLOAD }));
+    fireEvent.click(
+      within(panel).getByRole('button', registerPdfDownload(appInterface)),
+    );
     expect(await within(panel).findByRole('alert')).toHaveTextContent(
       'The dossier register could not be downloaded. Try again.',
     );
@@ -188,7 +215,9 @@ describe('Certification dossier register PDF', () => {
           headers: { 'content-type': 'application/pdf' },
         }),
     });
-    fireEvent.click(within(panel).getByRole('button', { name: DOWNLOAD }));
+    fireEvent.click(
+      within(panel).getByRole('button', registerPdfDownload(appInterface)),
+    );
     await waitFor(() => expect(registerReads(server)).toHaveLength(2));
     expect(await within(panel).findByRole('alert')).toHaveTextContent(
       'The dossier register could not be downloaded. Try again.',
@@ -198,7 +227,9 @@ describe('Certification dossier register PDF', () => {
       match: (request) => request.path.endsWith('/register'),
       respond: () => new Response(null, { status: 404 }),
     });
-    fireEvent.click(within(panel).getByRole('button', { name: DOWNLOAD }));
+    fireEvent.click(
+      within(panel).getByRole('button', registerPdfDownload(appInterface)),
+    );
     expect(
       await within(panel).findByText(
         'The dossier register of this Case is unavailable. Reload the Case.',

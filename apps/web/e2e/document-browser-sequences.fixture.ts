@@ -1,3 +1,10 @@
+import {
+  changeDocumentLocale,
+  documentBrowser,
+  selectDocumentCompany,
+  type DocumentInterface,
+} from './document-browser.fixture';
+import { clarityDocumentsMessages } from '../src/clarity/documents/clarity-documents.copy';
 import * as fc from 'fast-check';
 import { createHash, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -47,9 +54,12 @@ type Intent = { plan: Plan; sent: Sent; receipt: Record<string, unknown> };
 
 function createDocumentAdapter(
   mode: 'versions' | 'pdf',
+  browserInterface: DocumentInterface = 'current',
 ): BrowserSequenceAdapter<Variant, Values> {
   return {
-    caseId: mode === 'versions' ? 'document-version' : 'document-pdf',
+    caseId:
+      (mode === 'versions' ? 'document-version' : 'document-pdf') +
+      (browserInterface === 'clarity' ? '-clarity' : ''),
     initial: fc.constantFrom<Variant>('a', 'b'),
     values: fc.record({
       locale: fc.constantFrom<InterfaceLocale>('en', 'ro', 'ru', 'fr'),
@@ -77,7 +87,8 @@ function createDocumentAdapter(
       let failedReads = 0;
       const sent: Sent[] = [];
       const contentReads: string[] = [];
-      const documents = page.locator('.working-documents');
+      const browser = documentBrowser(page, browserInterface);
+      const documents = browser.register;
       const pdfWord = (key: (typeof documentPdfMessages)['keys'][number]) =>
         resolveMessage(documentPdfMessages, locale, key);
       const word = (key: (typeof documentVersionsMessages)['keys'][number]) =>
@@ -127,7 +138,7 @@ function createDocumentAdapter(
       await page.route('**/api/**', identify);
       page.on('request', observe);
       async function chooseCompany(company: 'a' | 'b', closeNavigation = true) {
-        const narrow = info.project.name.endsWith('narrow');
+        const narrow = browser.currentPhone;
         const close = page.getByRole('button', {
           name: resolveMessage(prismeMessages, locale, 'closeNavigation'),
           exact: true,
@@ -143,7 +154,11 @@ function createDocumentAdapter(
           resolveMessage(companyContextMessages, locale, 'activeCompany'),
           { exact: true },
         );
-        await selectOption(control, { value: source.companies[company].id });
+        await selectDocumentCompany(
+          control,
+          source.companies[company].id,
+          browser.clarity,
+        );
         await expect(control).toBeEnabled();
         await expectValue(control, source.companies[company].id);
         if (narrow && closeNavigation) await close.click();
@@ -164,6 +179,26 @@ function createDocumentAdapter(
         await expect(
           documents.getByRole('heading', { name: source.title, exact: true }),
         ).toBeVisible();
+        if (browser.clarity) {
+          const show = browser.detail.getByRole('button', {
+            name: resolveMessage(
+              clarityDocumentsMessages,
+              locale,
+              'showVersionDetails',
+            ),
+            exact: true,
+          });
+          const hide = browser.detail.getByRole('button', {
+            name: resolveMessage(
+              clarityDocumentsMessages,
+              locale,
+              'hideVersionDetails',
+            ),
+            exact: true,
+          });
+          await expect(show.or(hide)).toBeVisible();
+          if (await show.isVisible()) await show.click();
+        }
         await expect(
           documents.locator('.working-document-version'),
         ).toHaveCount(versions.length);
@@ -200,7 +235,7 @@ function createDocumentAdapter(
           documentObject(await stored.json()),
         );
       }
-      await page.goto('/');
+      await browser.start();
       await chooseCompany('a');
       await reopen();
 
@@ -730,9 +765,11 @@ function createDocumentAdapter(
             {
               label: 'change-interface-locale',
               run: async () => {
-                await selectOption(page.locator('#interface-locale'), {
-                  value: value.locale,
-                });
+                await changeDocumentLocale(
+                  page,
+                  browserInterface,
+                  value.locale,
+                );
                 locale = value.locale;
               },
             },
@@ -867,3 +904,12 @@ function createDocumentAdapter(
 
 export const documentVersionSequenceAdapter = createDocumentAdapter('versions');
 export const documentPdfSequenceAdapter = createDocumentAdapter('pdf');
+
+export const clarityDocumentVersionSequenceAdapter = createDocumentAdapter(
+  'versions',
+  'clarity',
+);
+export const clarityDocumentPdfSequenceAdapter = createDocumentAdapter(
+  'pdf',
+  'clarity',
+);

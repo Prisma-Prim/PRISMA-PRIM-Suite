@@ -1,8 +1,12 @@
+import {
+  documentBrowser,
+  selectDocumentCompany,
+  type DocumentInterface,
+} from './document-browser.fixture';
 import { removeRoute } from './route-removal';
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { expect, request, type Page, type TestInfo } from '@playwright/test';
-import { selectOption } from './select-option';
 const origin = 'http://127.0.0.1:4174';
 const person = {
   'x-test-external-provider': 'local-demo',
@@ -134,9 +138,14 @@ export async function prepareWorkingEvidenceCase({
 }
 
 /** Real App with native HTTP authorities; only asynchronous scheduling is controlled. */
-export async function workingEvidenceLifetimes(page: Page, info: TestInfo) {
+export async function workingEvidenceLifetimes(
+  page: Page,
+  info: TestInfo,
+  browserInterface: DocumentInterface = 'current',
+) {
+  const browser = documentBrowser(page, browserInterface);
   const narrow = info.project.name.endsWith('narrow'),
-    suffix = narrow ? 'narrow' : 'desktop',
+    suffix = browserInterface + (narrow ? '-narrow' : '-desktop'),
     companyId = text(process.env.ACCEPTANCE_PRIMARY_COMPANY_ID),
     otherCompanyId = text(process.env.ACCEPTANCE_OTHER_COMPANY_ID),
     membershipId = text(process.env.ACCEPTANCE_PRIMARY_MEMBERSHIP_ID),
@@ -300,28 +309,22 @@ export async function workingEvidenceLifetimes(page: Page, info: TestInfo) {
     await page.route('**/api/**', (route) =>
       route.fallback({ headers: { ...route.request().headers(), ...person } }),
     );
-    await page.goto('/');
+    await browser.start();
     observerStarted = true;
-    async function choose(company: string) {
-      if (narrow)
-        await page.getByRole('button', { name: 'Open navigation' }).click();
-      await selectOption(page.getByLabel('Active Company', { exact: true }), {
-        value: company,
-      });
-      if (narrow)
-        await page.getByRole('button', { name: 'Close navigation' }).click();
-    }
-    async function navigate() {
-      if (narrow)
-        await page.getByRole('button', { name: 'Open navigation' }).click();
-      await page
-        .getByRole('navigation', { name: 'Primary navigation' })
-        .getByRole('link', { name: 'Projects', exact: true })
-        .click();
-    }
+    // A Clarity Case panel covers the header, so the keyboard picks the Company.
+    const choose = (company: string) =>
+      browser.clarity
+        ? selectDocumentCompany(
+            page.getByLabel('Active Company', { exact: true }),
+            company,
+            true,
+          )
+        : browser.selectCompany(company);
     async function openCase() {
-      await navigate();
-      const projects = page.locator('.project-workspace');
+      await browser.navigate('Projects', 'Missions and audits');
+      const projects = page.locator(
+        browser.clarity ? 'section#projects' : '.project-workspace',
+      );
       await projects
         .getByLabel('Find Projects', { exact: true })
         .fill(projectTitle);
@@ -547,7 +550,10 @@ export async function workingEvidenceLifetimes(page: Page, info: TestInfo) {
       cases.getByRole('button', { name: 'Correct complete revision' }),
     ).toHaveCount(0);
     await expect(
-      cases.getByText('Fictional old human statement', { exact: true }),
+      (browser.clarity ? cases.getByRole('article') : cases).getByText(
+        'Fictional old human statement',
+        { exact: true },
+      ),
     ).toBeVisible();
     await proof(page, 'release');
     expect(await proof(page, 'read')).toMatchObject({ urls: 0, clicks: 0 });

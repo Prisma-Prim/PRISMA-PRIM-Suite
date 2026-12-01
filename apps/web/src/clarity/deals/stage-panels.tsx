@@ -41,9 +41,10 @@ export type DealStagePanelContext = {
   /** Rereads the deal after a confirmed change made in a panel. */
   onDealChanged: () => void;
   /** Holds leaving the deal while the Request stage protects its work. */
-  onRequestProtectedChange: (active: boolean) => void;
+  onRequestProtectedChange: RequestStagePresentation['onProtectedChange'];
   /** The Next step card's latest request for a Request stage editor. */
   requestCommand?: RequestStagePresentation['command'];
+  openingHeld?: boolean;
   /** The exact version this page was opened for, if any. */
   requestedVersion?: DealRequestedVersion;
   requestedAgreement?: LinkedContractTarget;
@@ -123,6 +124,7 @@ function RequestStagePanel({ deal, context }: DealStagePanelProps) {
         requestStage={{
           loadingLabel: copy('requestLoading'),
           command: context.requestCommand,
+          openingHeld: context.openingHeld,
           onChanged: context.onDealChanged,
           onProtectedChange: context.onRequestProtectedChange,
         }}
