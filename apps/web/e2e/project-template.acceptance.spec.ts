@@ -1676,13 +1676,17 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
     // Clarity hides the detail panel before this read starts and shows it again
     // over the list once the read is done. Looking for the panel in between
     // finds none, and the list button is then covered.
-    const head = page.waitForResponse(
-      (response) =>
-        response.request().method() === 'GET' &&
-        new URL(response.url()).pathname === '/api/project-templates',
-    );
+    const head = page.waitForRequest((request) => {
+      const { pathname, search } = new URL(request.url());
+      return (
+        request.method() === 'GET' &&
+        pathname === '/api/project-templates' &&
+        search === ''
+      );
+    });
     await reload.click();
-    expect((await head).status()).toBe(200);
+    const response = await (await head).response();
+    expect(response?.status()).toBe(200);
     await expect(
       configuration.getByRole('button', {
         name: 'Publish a Template successor',
