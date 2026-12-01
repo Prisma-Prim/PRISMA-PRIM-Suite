@@ -454,9 +454,10 @@ test('administers access from the Settings console and switches the interface la
   // This journey serves no deal, so the deal page shows no heading of its
   // own and the frame keeps its title.
   await expect(screenTitle(page)).toHaveText('Deals');
-  await expect(
-    page.locator('.clarity-screen-description:visible'),
-  ).toHaveText(['Capture manual requests and their initial Opportunities.']);
+  const dealsDescription = page.locator('.clarity-screen-description:visible');
+  await expect(dealsDescription).toHaveText([
+    'Capture manual requests and their initial Opportunities.',
+  ]);
   await expect(page.locator('.clarity-deals-intro:visible')).toHaveCount(0);
 
   // Language and region: French, as in the user menu.
