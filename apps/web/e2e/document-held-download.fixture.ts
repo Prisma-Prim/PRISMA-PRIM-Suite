@@ -1,5 +1,10 @@
 import type { APIResponse, Page, Request, Route } from '@playwright/test';
-import { expect, expectApiFailure } from './ui-chaos.fixture';
+import {
+  expect,
+  expectApiFailure,
+  IDLE_DEADLINE_MILLISECONDS,
+  observeApiRequests,
+} from './ui-chaos.fixture';
 import { removeRoute } from './route-removal';
 
 function gate<T>() {
@@ -37,25 +42,26 @@ export async function replaceSourceBeforePdfReply(input: {
   >();
   const release = gate<void>();
   const delivered = gate<{ error: unknown } | null>();
-  let intercepted = false;
+  let heldRequest: Request | undefined;
   const pattern = (url: URL) => url.pathname === input.path;
   const hold = async (route: Route) => {
+    const request = route.request();
     if (
-      intercepted ||
-      route.request().method() !== 'GET' ||
-      route.request().headers()['x-company-context-id'] !== input.companyId
+      heldRequest ||
+      request.method() !== 'GET' ||
+      request.headers()['x-company-context-id'] !== input.companyId
     )
       return route.fallback();
-    intercepted = true;
+    heldRequest = request;
     try {
       await input.beforeRead();
       const response = await route.fetch({
-        headers: { ...route.request().headers(), ...input.identity },
+        headers: { ...request.headers(), ...input.identity },
       });
       if (input.status === 403)
         expectApiFailure({
           page: input.page,
-          request: route.request(),
+          request,
           reason:
             'The native PDF Reader grant was revoked after UI admission and before the immutable content read.',
         });
@@ -78,6 +84,8 @@ export async function replaceSourceBeforePdfReply(input: {
     downloads += 1;
   };
   await input.page.route(pattern, hold);
+  const replacement = observeApiRequests(input.page);
+  let afterRelease: ReturnType<typeof observeApiRequests> | undefined;
   try {
     await input.start();
     await expect
@@ -91,9 +99,18 @@ export async function replaceSourceBeforePdfReply(input: {
     expect(capture.response.status()).toBe(input.status);
     await input.afterCapture(capture.response);
     await input.replace();
-    await input.page.waitForLoadState('networkidle');
+    await expect
+      .poll(() => replacement.isIdle(heldRequest), {
+        timeout: IDLE_DEADLINE_MILLISECONDS,
+        intervals: [100],
+        message:
+          'Replacement API requests must settle before the old PDF reply',
+      })
+      .toBe(true);
     input.page.on('request', observe);
     input.page.on('download', downloaded);
+    const released = observeApiRequests(input.page);
+    afterRelease = released;
     release.resolve();
     await expect
       .poll(delivered.ready, {
@@ -103,7 +120,14 @@ export async function replaceSourceBeforePdfReply(input: {
       .toBe(true);
     const delivery = await delivered.promise;
     if (delivery) throw delivery.error;
-    await input.page.waitForLoadState('networkidle');
+    released.restartQuietPeriod();
+    await expect
+      .poll(() => released.isIdle(), {
+        timeout: IDLE_DEADLINE_MILLISECONDS,
+        intervals: [100],
+        message: 'The browser must settle after the old PDF reply is delivered',
+      })
+      .toBe(true);
     expect(
       recoveries,
       'An obsolete PDF response cannot replace the current Company Actor',
@@ -114,6 +138,8 @@ export async function replaceSourceBeforePdfReply(input: {
     ).toBe(0);
   } finally {
     release.resolve();
+    afterRelease?.dispose();
+    replacement.dispose();
     input.page.off('request', observe);
     input.page.off('download', downloaded);
     await removeRoute(input.page, pattern, hold);
