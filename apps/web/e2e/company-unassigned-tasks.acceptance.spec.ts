@@ -17,6 +17,7 @@ import {
   type APIRequestContext,
   type Page,
 } from '@playwright/test';
+import { expectClarityActiveCompany } from './active-company.fixture';
 import { expectValue, selectOption } from './select-option';
 
 function object(value: unknown): Record<string, unknown> {
@@ -244,8 +245,13 @@ for (const appInterface of taskInterfaces) {
       await expect(companyControl).toBeEnabled();
       await expectValue(companyControl, companyId);
       await expect(companyControl).toHaveText(companyName);
-      // Clarity names the active Company only in the selector checked above.
-      if (appInterface === 'current')
+      // The actor's own Company name; the page is still in English here.
+      if (appInterface === 'clarity')
+        await expectClarityActiveCompany(page, {
+          locale: 'en',
+          company: { id: companyId, name: companyName },
+        });
+      else
         await expect(page.locator('.prisme-breadcrumb strong')).toHaveText(
           companyName,
         );
