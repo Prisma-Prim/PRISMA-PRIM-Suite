@@ -414,6 +414,11 @@
   gap: 6px;
 }
 
+.clarity-frame .clarity-client-badges .clarity-badge {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
 .clarity-frame .clarity-client-head-actions {
   display: flex;
   flex-wrap: wrap;

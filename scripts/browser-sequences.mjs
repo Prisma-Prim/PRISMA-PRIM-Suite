@@ -113,6 +113,29 @@ export const BROWSER_SEQUENCE_CASES = [
     title: 'explores generated native PaymentEvidence source action sequences',
   },
   {
+    id: 'document-version-clarity',
+    journey: 'document-action-sequences',
+    fixture: 'document-browser-sequences.fixture',
+    adapter: 'clarityDocumentVersionSequenceAdapter',
+    title:
+      'explores generated native Document Version action sequences in Clarity',
+  },
+  {
+    id: 'document-pdf-clarity',
+    journey: 'document-action-sequences',
+    fixture: 'document-browser-sequences.fixture',
+    adapter: 'clarityDocumentPdfSequenceAdapter',
+    title: 'explores generated native Document PDF action sequences in Clarity',
+  },
+  {
+    id: 'payment-evidence-clarity',
+    journey: 'document-action-sequences',
+    fixture: 'payment-evidence-browser-sequences.fixture',
+    adapter: 'clarityPaymentEvidenceSequenceAdapter',
+    title:
+      'explores generated native PaymentEvidence source action sequences in Clarity',
+  },
+  {
     id: 'contract-signing',
     journey: 'contract-action-sequences',
     fixture: 'contract-browser-sequences.fixture',
