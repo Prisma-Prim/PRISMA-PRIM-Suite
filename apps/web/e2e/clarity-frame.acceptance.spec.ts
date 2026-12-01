@@ -297,6 +297,15 @@ test('opens the latest changes from the bell and switches the interface language
         radios.map((radio) => radio.getAttribute('value')),
       ),
   ).toEqual(['fr', 'ro', 'ru', 'en']);
+  // Two rows at both widths: French and Romanian, then Russian and English.
+  const tops = await languages
+    .locator('label')
+    .evaluateAll((labels) =>
+      labels.map((label) => Math.round(label.getBoundingClientRect().top)),
+    );
+  expect(new Set(tops.slice(0, 2)).size).toBe(1);
+  expect(new Set(tops.slice(2)).size).toBe(1);
+  expect(new Set(tops).size).toBe(2);
   if (isPhoneLayout(page)) {
     const menu = page.getByRole('group', { name: 'User menu' });
     await expect(menu).toHaveCSS('width', '300px');

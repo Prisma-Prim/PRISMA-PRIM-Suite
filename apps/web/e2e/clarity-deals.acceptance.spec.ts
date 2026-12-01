@@ -484,6 +484,8 @@ test('lists, sorts and groups deals, then follows one deal through its Request s
 
   // Back to the list: the row shows the new next action.
   await page.getByRole('button', { name: 'Back to deals' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Deals');
   await page.getByRole('button', { name: 'List', exact: true }).click();
   await expect(
     page.getByRole('row', { name: /Certification ISO 22000/u }),

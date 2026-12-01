@@ -678,6 +678,11 @@ describe('Clarity top bar', () => {
     expect(
       within(languages).getByRole('radio', { name: 'Română' }),
     ).toBeChecked();
+    expect(
+      within(languages)
+        .getAllByRole('radio')
+        .map((radio) => radio.closest('label')?.textContent),
+    ).toEqual(['Français', 'Română', 'Русский', 'English']);
     fireEvent.click(within(languages).getByRole('radio', { name: 'Français' }));
     expect(
       screen.getByRole('heading', { level: 1, name: 'Aujourd’hui' }),
@@ -732,6 +737,21 @@ describe('Clarity top bar', () => {
     expect(
       await screen.findByRole('combobox', { name: 'Active Company' }),
     ).toHaveTextContent('Select a Company');
+
+    // Without a Company, the frame greets once, in every language.
+    fireEvent.click(screen.getByRole('button', { name: 'User menu' }));
+    for (const [language, greeting] of [
+      ['English', 'Hello, Ada Ionescu.'],
+      ['Français', 'Bonjour, Ada Ionescu.'],
+      ['Русский', 'Здравствуйте, Ada Ionescu.'],
+      ['Română', 'Bună ziua, Ada Ionescu.'],
+    ] as const) {
+      fireEvent.click(screen.getByRole('radio', { name: language }));
+      expect(screen.getByText(greeting)).toHaveClass(
+        'clarity-screen-description',
+      );
+      expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+    }
   });
 });
 
