@@ -68,7 +68,9 @@ function mentions(code, section) {
   return (
     hash.test(code) ||
     code.includes(`'${section.label}'`) ||
-    (section.id === 'overview' && code.includes("goto('/')"))
+    (section.id === 'overview' &&
+      (code.includes("goto('/')") ||
+        /openCommercialApp\(\s*page,\s*\w+,\s*'\/'\s*\)/u.test(code)))
   );
 }
 

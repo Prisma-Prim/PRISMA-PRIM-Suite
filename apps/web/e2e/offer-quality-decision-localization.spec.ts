@@ -1,3 +1,13 @@
+import {
+  commercialInterfaces,
+  openCommercialApp,
+  selectCommercialCompany,
+  openCommercialSection,
+  openCommercialRequest,
+  changeCommercialLocale,
+  type CommercialInterface,
+  mockDealRead,
+} from './commercial-browser.fixture';
 import { createHash } from 'node:crypto';
 import {
   expect,
@@ -11,7 +21,6 @@ import {
   operationalHomeFixture,
 } from './actor-context.fixture';
 import { companyGrants } from '../src/access/company-grants.test-fixture';
-import { selectOption } from './select-option';
 import {
   buildClientRequest,
   requestListItemFor,
@@ -209,6 +218,8 @@ async function installRoutes(
       return route.fulfill({ json: { events: [] } });
     if (path === '/api/clients')
       return route.fulfill({ json: { clients: [], nextCursor: null } });
+    if (path === '/api/deals' || path.startsWith('/api/deals/'))
+      return mockDealRead(route, [approvalRequest, rejectionRequest]);
     if (path === '/api/commercial-intake/requests')
       return route.fulfill({
         json: {
@@ -358,7 +369,14 @@ async function installRoutes(
   };
 }
 
-async function chooseLanguage(page: Page, current: Locale, next: Locale) {
+async function chooseLanguage(
+  page: Page,
+  mode: CommercialInterface,
+  current: Locale,
+  next: Locale,
+) {
+  if (mode === 'clarity')
+    return changeCommercialLocale(page, mode, current.code, next.code);
   const select = page.getByRole('combobox', {
     name: current.language,
     exact: true,
@@ -378,31 +396,22 @@ async function chooseLanguage(page: Page, current: Locale, next: Locale) {
   await expect(page.locator('html')).toHaveAttribute('lang', next.code);
 }
 
-async function openInitial(page: Page, info: TestInfo) {
-  await page.goto('/');
-  if (info.project.name === 'narrow')
-    await page
-      .getByRole('button', { name: 'Open navigation', exact: true })
-      .click();
-  await selectOption(
-    page.getByRole('combobox', { name: 'Active Company', exact: true }),
-    { value: company.id },
-  );
-  await page
-    .getByRole('navigation', { name: 'Primary navigation' })
-    .getByRole('link', { name: 'Client Requests', exact: true })
-    .click();
+async function openInitial(page: Page, mode: CommercialInterface) {
+  await openCommercialApp(page, mode);
+  await selectCommercialCompany(page, mode, company.displayName);
+  await openCommercialSection(page, mode, 'Client Requests', 'requests');
 }
 
 async function openRequest(
   page: Page,
+  mode: CommercialInterface,
   request: typeof approvalRequest,
   locale: Locale = offerDecisionLocales[3],
 ) {
   if (typeof request.subject !== 'string')
     throw new Error('Synthetic Request must have a subject.');
   const workspace = page.locator('.commercial-intake-workspace');
-  if (await workspace.getByRole('article').count())
+  if (mode === 'current' && (await workspace.getByRole('article').count()))
     await workspace
       .getByRole('button', { name: backToRequests[locale.code], exact: true })
       .click();
@@ -412,11 +421,18 @@ async function openRequest(
       new URL(response.url()).pathname ===
         `/api/offers/opportunities/${request.initialOpportunity.id}`,
   );
-  await page
-    .locator('.commercial-intake-workspace')
-    .getByRole('button')
-    .filter({ has: page.getByText(request.subject, { exact: true }) })
-    .click();
+  if (mode === 'clarity')
+    await openCommercialRequest(page, mode, {
+      subject: request.subject,
+      stage: 'offer',
+      locale: locale.code,
+    });
+  else
+    await page
+      .locator('.commercial-intake-workspace')
+      .getByRole('button')
+      .filter({ has: page.getByText(request.subject, { exact: true }) })
+      .click();
   const result = await reply;
   await expect(
     page
@@ -473,452 +489,498 @@ function assertSameRetry(
   expect(retry).toEqual(first);
 }
 
-for (const locale of offerDecisionLocales) {
-  test(`runs checks, recovers exact decisions and reopens immutable Offers in ${locale.code}`, async ({
-    page,
-  }, info) => {
-    const observed = await installRoutes(page);
-    await openInitial(page, info);
-    await openRequest(page, approvalRequest);
-    const offer = page.locator('.offer-panel');
-    await chooseLanguage(page, offerDecisionLocales[3], locale);
-    const originalFrame = offer.getByTitle(locale.frame, { exact: true });
-    const html = await originalFrame.getAttribute('srcdoc');
-    if (html === null) throw new Error('Expected immutable representation.');
-    const checksum = createHash('sha256').update(html).digest('hex');
-    await expect(offer.locator('.offer-representation code')).toHaveText(
-      checksum,
-    );
-    await expect(
-      originalFrame
-        .contentFrame()
-        .getByRole('heading', { name: 'Illustrative Offer', exact: true }),
-    ).toBeVisible();
-    await offer.getByRole('button', { name: locale.run, exact: true }).focus();
-    await page.keyboard.press('Enter');
-    const quality = offer.getByRole('region', {
-      name: locale.quality,
-      exact: true,
-    });
-    await expect(
-      quality.getByText(locale.warnings, { exact: true }),
-    ).toBeVisible();
-    await expect(description(page, locale.evaluatedAt)).toHaveText(
-      locale.localEvaluation,
-    );
-    await expect(description(page, locale.qualityActor)).toHaveText(
-      'membership-one',
-    );
-    await expect(description(page, locale.ruleSet)).toHaveText(
-      'OFFER_QUALITY_ILLUSTRATIVE v1',
-    );
-    await offer
-      .getByRole('button', { name: locale.approve, exact: true })
-      .click();
-    await expect(
-      offer.locator('.offer-decision').getByRole('alert'),
-    ).toHaveText(locale.warningsChanged);
-    await expect(
-      offer.getByRole('button', { name: locale.retryDecision, exact: true }),
-    ).toHaveCount(0);
-    const reason = offer.getByRole('textbox', {
-      name: locale.reason,
-      exact: true,
-    });
-    const warning = offer.getByRole('checkbox', {
-      name: locale.rules[5],
-      exact: true,
-    });
-    await reason.fill(literalRejectionReason);
-    await warning.focus();
-    await page.keyboard.press('Space');
-    await expect(warning).toBeChecked();
-    const reasonNode = await reason.elementHandle();
-    const warningNode = await warning.elementHandle();
-    if (!reasonNode || !warningNode)
-      throw new Error('Expected retained draft controls.');
-    await offer.getByRole('button', { name: locale.run, exact: true }).click();
-    await expect(
-      offer.getByRole('button', { name: locale.runningQuality, exact: true }),
-    ).toBeDisabled();
-    const qualityRequestCount = observed.requests.length;
-    const other =
-      locale.code === 'fr' ? offerDecisionLocales[1] : offerDecisionLocales[2];
-    await chooseLanguage(page, locale, other);
-    expect(observed.requests).toHaveLength(qualityRequestCount);
-    expect(
-      await reasonNode.evaluate(
-        (node) => node === document.querySelector('.offer-decision textarea'),
-      ),
-    ).toBe(true);
-    expect(
-      await warningNode.evaluate(
-        (node) =>
-          node ===
-          document.querySelector('.offer-decision input[type="checkbox"]'),
-      ),
-    ).toBe(true);
-    await expect(
-      offer.getByRole('textbox', { name: other.reason, exact: true }),
-    ).toHaveValue(literalRejectionReason);
-    await expect(
-      offer.getByRole('checkbox', { name: other.rules[5], exact: true }),
-    ).toBeChecked();
-    observed.releaseQuality();
-    await expect(
-      offer.getByText(other.uncertainQuality, { exact: true }),
-    ).toBeVisible();
-    await chooseLanguage(page, other, locale);
-    expect(observed.requests).toHaveLength(qualityRequestCount);
-    await offer
-      .getByRole('button', { name: locale.retryQuality, exact: true })
-      .click();
-    await expect(
-      quality.getByText(locale.warnings, { exact: true }),
-    ).toBeVisible();
-    await expect(warning).not.toBeChecked();
-    await expect(reason).toHaveValue(literalRejectionReason);
-    const qualityCommands = observed.commands.filter((command) =>
-      command.path.endsWith('/quality-checks'),
-    );
-    expect(qualityCommands).toHaveLength(3);
-    expect(qualityCommands[0]?.key).not.toBe(qualityCommands[1]?.key);
-    assertSameRetry(qualityCommands[1], qualityCommands[2]);
-    expect(qualityCommands[1]?.body).toBe('{}');
-    await warning.focus();
-    await page.keyboard.press('Space');
-    await offer
-      .getByRole('button', { name: locale.approve, exact: true })
-      .focus();
-    await page.keyboard.press('Enter');
-    await expect(
-      offer.getByText(locale.runningDecision, { exact: true }),
-    ).toBeVisible();
-    const decisionCount = observed.requests.length;
-    await chooseLanguage(page, locale, other);
-    expect(observed.requests).toHaveLength(decisionCount);
-    await expect(
-      offer.getByRole('textbox', { name: other.reason, exact: true }),
-    ).toHaveValue(literalRejectionReason);
-    await expect(
-      offer.getByRole('checkbox', { name: other.rules[5], exact: true }),
-    ).toBeChecked();
-    observed.releaseApproval();
-    await expect(
-      offer.getByText(other.uncertainDecision, { exact: true }),
-    ).toBeVisible();
-    await chooseLanguage(page, other, locale);
-    expect(observed.requests).toHaveLength(decisionCount);
-    await evidence(
-      page,
-      info,
-      `${locale.code}-uncertain-approval`,
-      offer.locator('.offer-decision'),
-    );
-    await offer
-      .getByRole('button', { name: locale.retryDecision, exact: true })
-      .click();
-    await expect(
-      offer.getByText(locale.approved, { exact: true }),
-    ).toBeVisible();
-    const approvals = observed.commands.filter((command) =>
-      command.path.endsWith('/approve'),
-    );
-    expect(approvals).toHaveLength(3);
-    assertSameRetry(approvals[1], approvals[2]);
-    expect(approvals[0]?.body).toBe(
-      JSON.stringify({
-        expectedOfferRevision: 1,
-        acknowledgedWarningCodes: [],
-      }),
-    );
-    expect(approvals[1]?.body).toBe(
-      JSON.stringify({
-        expectedOfferRevision: 1,
-        acknowledgedWarningCodes: ['RECIPIENT_TAX_ID_RECORDED'],
-      }),
-    );
-    await expect(description(page, locale.actor)).toHaveText('membership-one');
-    await expect(description(page, locale.decidedAt)).toHaveText(
-      locale.localDecision,
-    );
-    await expect(description(page, locale.decisionRun)).toHaveText(
-      'approval-run-version-approve · OFFER_QUALITY_ILLUSTRATIVE v1',
-    );
-    await expect(description(page, locale.acknowledgedWarnings)).toHaveText(
-      locale.rules[5],
-    );
-    await expect(description(page, locale.checksum)).toHaveText(checksum);
-    await expect(originalFrame).toHaveAttribute('srcdoc', html);
-    await evidence(
-      page,
-      info,
-      `${locale.code}-approved`,
-      description(page, locale.actor),
-    );
-
-    await openRequest(page, rejectionRequest, locale);
-    await offer.getByRole('button', { name: locale.run, exact: true }).click();
-    await expect(
-      offer.getByText(locale.warnings, { exact: true }),
-    ).toBeVisible();
-    await expect(description(page, locale.ruleSet)).toHaveText(
-      'OFFER_QUALITY_ILLUSTRATIVE v2',
-    );
-    const rejectedFrame = offer.getByTitle(locale.frame, { exact: true });
-    const rejectionHtml = await rejectedFrame.getAttribute('srcdoc');
-    if (rejectionHtml === null)
-      throw new Error('Expected immutable v2 representation.');
-    const rejectionChecksum = createHash('sha256')
-      .update(rejectionHtml)
-      .digest('hex');
-    await expect(offer.locator('.offer-representation code')).toHaveText(
-      rejectionChecksum,
-    );
-    await offer
-      .getByRole('button', { name: locale.reject, exact: true })
-      .click();
-    await expect(
-      offer.getByText(locale.invalid, { exact: true }),
-    ).toBeVisible();
-    const rejectionReason = offer.getByRole('textbox', {
-      name: locale.reason,
-      exact: true,
-    });
-    await rejectionReason.fill(literalRejectionReason);
-    await offer
-      .getByRole('button', { name: locale.reject, exact: true })
-      .click();
-    await expect(
-      offer.getByText(locale.runningDecision, { exact: true }),
-    ).toBeVisible();
-    const rejectionCount = observed.requests.length;
-    await chooseLanguage(page, locale, other);
-    expect(observed.requests).toHaveLength(rejectionCount);
-    observed.releaseRejection();
-    await expect(
-      offer.getByText(other.uncertainDecision, { exact: true }),
-    ).toBeVisible();
-    await chooseLanguage(page, other, locale);
-    expect(observed.requests).toHaveLength(rejectionCount);
-    await expect(rejectionReason).toHaveValue(literalRejectionReason);
-    await offer
-      .getByRole('button', { name: locale.retryDecision, exact: true })
-      .click();
-    await expect(
-      offer.getByText(locale.rejected, { exact: true }),
-    ).toBeVisible();
-    const rejections = observed.commands.filter((command) =>
-      command.path.endsWith('/reject'),
-    );
-    expect(rejections).toHaveLength(2);
-    assertSameRetry(rejections[0], rejections[1]);
-    expect(rejections[0]?.body).toBe(
-      JSON.stringify({
-        expectedOfferRevision: 1,
-        reason: literalRejectionReason,
-      }),
-    );
-    expect(await description(page, locale.reason).textContent()).toBe(
-      literalRejectionReason,
-    );
-    await expect(rejectedFrame).toHaveAttribute('srcdoc', rejectionHtml);
-    await evidence(
-      page,
-      info,
-      `${locale.code}-rejected`,
-      description(page, locale.reason),
-    );
-
-    const approvedReply = await openRequest(page, approvalRequest, locale);
-    expect(await approvedReply.json()).toMatchObject({
-      offer: {
-        version: {
-          id: 'version-approve',
-          decision: {
-            state: 'APPROVED',
-            decidedAt: '2026-10-03T12:15:00.000Z',
+for (const mode of commercialInterfaces) {
+  test.describe(mode, () => {
+    for (const locale of offerDecisionLocales) {
+      test(`runs checks, recovers exact decisions and reopens immutable Offers in ${locale.code}`, async ({
+        page,
+      }, info) => {
+        const observed = await installRoutes(page);
+        await openInitial(page, mode);
+        await openRequest(page, mode, approvalRequest);
+        const offer = page.locator('.offer-panel');
+        await chooseLanguage(page, mode, offerDecisionLocales[3], locale);
+        const originalFrame = offer.getByTitle(locale.frame, { exact: true });
+        const html = await originalFrame.getAttribute('srcdoc');
+        if (html === null)
+          throw new Error('Expected immutable representation.');
+        const checksum = createHash('sha256').update(html).digest('hex');
+        await expect(offer.locator('.offer-representation code')).toHaveText(
+          checksum,
+        );
+        await expect(
+          originalFrame
+            .contentFrame()
+            .getByRole('heading', { name: 'Illustrative Offer', exact: true }),
+        ).toBeVisible();
+        await offer
+          .getByRole('button', { name: locale.run, exact: true })
+          .focus();
+        await page.keyboard.press('Enter');
+        const quality = offer.getByRole('region', {
+          name: locale.quality,
+          exact: true,
+        });
+        await expect(
+          quality.getByText(locale.warnings, { exact: true }),
+        ).toBeVisible();
+        await expect(description(page, locale.evaluatedAt)).toHaveText(
+          locale.localEvaluation,
+        );
+        await expect(description(page, locale.qualityActor)).toHaveText(
+          'membership-one',
+        );
+        await expect(description(page, locale.ruleSet)).toHaveText(
+          'OFFER_QUALITY_ILLUSTRATIVE v1',
+        );
+        await offer
+          .getByRole('button', { name: locale.approve, exact: true })
+          .click();
+        await expect(
+          offer.locator('.offer-decision').getByRole('alert'),
+        ).toHaveText(locale.warningsChanged);
+        await expect(
+          offer.getByRole('button', {
+            name: locale.retryDecision,
+            exact: true,
+          }),
+        ).toHaveCount(0);
+        const reason = offer.getByRole('textbox', {
+          name: locale.reason,
+          exact: true,
+        });
+        const warning = offer.getByRole('checkbox', {
+          name: locale.rules[5],
+          exact: true,
+        });
+        await reason.fill(literalRejectionReason);
+        await warning.focus();
+        await page.keyboard.press('Space');
+        await expect(warning).toBeChecked();
+        const reasonNode = await reason.elementHandle();
+        const warningNode = await warning.elementHandle();
+        if (!reasonNode || !warningNode)
+          throw new Error('Expected retained draft controls.');
+        await offer
+          .getByRole('button', { name: locale.run, exact: true })
+          .click();
+        await expect(
+          offer.getByRole('button', {
+            name: locale.runningQuality,
+            exact: true,
+          }),
+        ).toBeDisabled();
+        const qualityRequestCount = observed.requests.length;
+        const other =
+          locale.code === 'fr'
+            ? offerDecisionLocales[1]
+            : offerDecisionLocales[2];
+        await chooseLanguage(page, mode, locale, other);
+        expect(observed.requests).toHaveLength(qualityRequestCount);
+        expect(
+          await reasonNode.evaluate(
+            (node) =>
+              node === document.querySelector('.offer-decision textarea'),
+          ),
+        ).toBe(true);
+        expect(
+          await warningNode.evaluate(
+            (node) =>
+              node ===
+              document.querySelector('.offer-decision input[type="checkbox"]'),
+          ),
+        ).toBe(true);
+        await expect(
+          offer.getByRole('textbox', { name: other.reason, exact: true }),
+        ).toHaveValue(literalRejectionReason);
+        await expect(
+          offer.getByRole('checkbox', { name: other.rules[5], exact: true }),
+        ).toBeChecked();
+        observed.releaseQuality();
+        await expect(
+          offer.getByText(other.uncertainQuality, { exact: true }),
+        ).toBeVisible();
+        await chooseLanguage(page, mode, other, locale);
+        expect(observed.requests).toHaveLength(qualityRequestCount);
+        await offer
+          .getByRole('button', { name: locale.retryQuality, exact: true })
+          .click();
+        await expect(
+          quality.getByText(locale.warnings, { exact: true }),
+        ).toBeVisible();
+        await expect(warning).not.toBeChecked();
+        await expect(reason).toHaveValue(literalRejectionReason);
+        const qualityCommands = observed.commands.filter((command) =>
+          command.path.endsWith('/quality-checks'),
+        );
+        expect(qualityCommands).toHaveLength(3);
+        expect(qualityCommands[0]?.key).not.toBe(qualityCommands[1]?.key);
+        assertSameRetry(qualityCommands[1], qualityCommands[2]);
+        expect(qualityCommands[1]?.body).toBe('{}');
+        await warning.focus();
+        await page.keyboard.press('Space');
+        await offer
+          .getByRole('button', { name: locale.approve, exact: true })
+          .focus();
+        await page.keyboard.press('Enter');
+        await expect(
+          offer.getByText(locale.runningDecision, { exact: true }),
+        ).toBeVisible();
+        const decisionCount = observed.requests.length;
+        await chooseLanguage(page, mode, locale, other);
+        expect(observed.requests).toHaveLength(decisionCount);
+        await expect(
+          offer.getByRole('textbox', { name: other.reason, exact: true }),
+        ).toHaveValue(literalRejectionReason);
+        await expect(
+          offer.getByRole('checkbox', { name: other.rules[5], exact: true }),
+        ).toBeChecked();
+        observed.releaseApproval();
+        await expect(
+          offer.getByText(other.uncertainDecision, { exact: true }),
+        ).toBeVisible();
+        await chooseLanguage(page, mode, other, locale);
+        expect(observed.requests).toHaveLength(decisionCount);
+        await evidence(
+          page,
+          info,
+          `${locale.code}-uncertain-approval`,
+          offer.locator('.offer-decision'),
+        );
+        await offer
+          .getByRole('button', { name: locale.retryDecision, exact: true })
+          .click();
+        await expect(
+          offer.getByText(locale.approved, { exact: true }),
+        ).toBeVisible();
+        const approvals = observed.commands.filter((command) =>
+          command.path.endsWith('/approve'),
+        );
+        expect(approvals).toHaveLength(3);
+        assertSameRetry(approvals[1], approvals[2]);
+        expect(approvals[0]?.body).toBe(
+          JSON.stringify({
+            expectedOfferRevision: 1,
+            acknowledgedWarningCodes: [],
+          }),
+        );
+        expect(approvals[1]?.body).toBe(
+          JSON.stringify({
+            expectedOfferRevision: 1,
             acknowledgedWarningCodes: ['RECIPIENT_TAX_ID_RECORDED'],
-            representationSha256: checksum,
-          },
-        },
-      },
-    });
-    await expect(description(page, locale.decidedAt)).toHaveText(
-      locale.localDecision,
-    );
-    await expect(description(page, locale.checksum)).toHaveText(checksum);
-    await expect(
-      offer.getByTitle(locale.frame, { exact: true }),
-    ).toHaveAttribute('srcdoc', html);
-    const rejectedReply = await openRequest(page, rejectionRequest, locale);
-    expect(await rejectedReply.json()).toMatchObject({
-      offer: {
-        version: {
-          id: 'version-reject',
-          decision: {
-            state: 'REJECTED',
+          }),
+        );
+        await expect(description(page, locale.actor)).toHaveText(
+          'membership-one',
+        );
+        await expect(description(page, locale.decidedAt)).toHaveText(
+          locale.localDecision,
+        );
+        await expect(description(page, locale.decisionRun)).toHaveText(
+          'approval-run-version-approve · OFFER_QUALITY_ILLUSTRATIVE v1',
+        );
+        await expect(description(page, locale.acknowledgedWarnings)).toHaveText(
+          locale.rules[5],
+        );
+        await expect(description(page, locale.checksum)).toHaveText(checksum);
+        await expect(originalFrame).toHaveAttribute('srcdoc', html);
+        await evidence(
+          page,
+          info,
+          `${locale.code}-approved`,
+          description(page, locale.actor),
+        );
+
+        await openRequest(page, mode, rejectionRequest, locale);
+        await offer
+          .getByRole('button', { name: locale.run, exact: true })
+          .click();
+        await expect(
+          offer
+            .getByRole('region', { name: locale.quality, exact: true })
+            .getByText(locale.warnings, { exact: true }),
+        ).toBeVisible();
+        await expect(description(page, locale.ruleSet)).toHaveText(
+          'OFFER_QUALITY_ILLUSTRATIVE v2',
+        );
+        const rejectedFrame = offer.getByTitle(locale.frame, { exact: true });
+        const rejectionHtml = await rejectedFrame.getAttribute('srcdoc');
+        if (rejectionHtml === null)
+          throw new Error('Expected immutable v2 representation.');
+        const rejectionChecksum = createHash('sha256')
+          .update(rejectionHtml)
+          .digest('hex');
+        await expect(offer.locator('.offer-representation code')).toHaveText(
+          rejectionChecksum,
+        );
+        await offer
+          .getByRole('button', { name: locale.reject, exact: true })
+          .click();
+        await expect(
+          offer.getByText(locale.invalid, { exact: true }),
+        ).toBeVisible();
+        const rejectionReason = offer.getByRole('textbox', {
+          name: locale.reason,
+          exact: true,
+        });
+        await rejectionReason.fill(literalRejectionReason);
+        await offer
+          .getByRole('button', { name: locale.reject, exact: true })
+          .click();
+        await expect(
+          offer.getByText(locale.runningDecision, { exact: true }),
+        ).toBeVisible();
+        const rejectionCount = observed.requests.length;
+        await chooseLanguage(page, mode, locale, other);
+        expect(observed.requests).toHaveLength(rejectionCount);
+        observed.releaseRejection();
+        await expect(
+          offer.getByText(other.uncertainDecision, { exact: true }),
+        ).toBeVisible();
+        await chooseLanguage(page, mode, other, locale);
+        expect(observed.requests).toHaveLength(rejectionCount);
+        await expect(rejectionReason).toHaveValue(literalRejectionReason);
+        await offer
+          .getByRole('button', { name: locale.retryDecision, exact: true })
+          .click();
+        await expect(
+          offer.getByText(locale.rejected, { exact: true }),
+        ).toBeVisible();
+        const rejections = observed.commands.filter((command) =>
+          command.path.endsWith('/reject'),
+        );
+        expect(rejections).toHaveLength(2);
+        assertSameRetry(rejections[0], rejections[1]);
+        expect(rejections[0]?.body).toBe(
+          JSON.stringify({
+            expectedOfferRevision: 1,
             reason: literalRejectionReason,
-            decidedAt: '2026-10-03T12:15:00.000Z',
+          }),
+        );
+        expect(await description(page, locale.reason).textContent()).toBe(
+          literalRejectionReason,
+        );
+        await expect(rejectedFrame).toHaveAttribute('srcdoc', rejectionHtml);
+        await evidence(
+          page,
+          info,
+          `${locale.code}-rejected`,
+          description(page, locale.reason),
+        );
+
+        const approvedReply = await openRequest(
+          page,
+          mode,
+          approvalRequest,
+          locale,
+        );
+        expect(await approvedReply.json()).toMatchObject({
+          offer: {
+            version: {
+              id: 'version-approve',
+              decision: {
+                state: 'APPROVED',
+                decidedAt: '2026-10-03T12:15:00.000Z',
+                acknowledgedWarningCodes: ['RECIPIENT_TAX_ID_RECORDED'],
+                representationSha256: checksum,
+              },
+            },
+          },
+        });
+        await expect(description(page, locale.decidedAt)).toHaveText(
+          locale.localDecision,
+        );
+        await expect(description(page, locale.checksum)).toHaveText(checksum);
+        await expect(
+          offer.getByTitle(locale.frame, { exact: true }),
+        ).toHaveAttribute('srcdoc', html);
+        const rejectedReply = await openRequest(
+          page,
+          mode,
+          rejectionRequest,
+          locale,
+        );
+        expect(await rejectedReply.json()).toMatchObject({
+          offer: {
+            version: {
+              id: 'version-reject',
+              decision: {
+                state: 'REJECTED',
+                reason: literalRejectionReason,
+                decidedAt: '2026-10-03T12:15:00.000Z',
+              },
+            },
+          },
+        });
+        expect(await description(page, locale.reason).textContent()).toBe(
+          literalRejectionReason,
+        );
+        await expect(
+          offer.getByTitle(locale.frame, { exact: true }),
+        ).toHaveAttribute('srcdoc', rejectionHtml);
+        await info.attach('exact-synthetic-commands', {
+          body: JSON.stringify(observed.commands, null, 2),
+          contentType: 'application/json',
+        });
+      });
+    }
+
+    test('keeps recorded decisions read-only through all four languages without acquiring a command', async ({
+      page,
+    }, info) => {
+      const observed = await installRoutes(page, { readOnly: true });
+      await openInitial(page, mode);
+      await openRequest(page, mode, approvalRequest);
+      let current: Locale = offerDecisionLocales[3];
+      for (const locale of offerDecisionLocales) {
+        const before = observed.requests.length;
+        await chooseLanguage(page, mode, current, locale);
+        current = locale;
+        expect(observed.requests).toHaveLength(before);
+        await expect(description(page, locale.actor)).toHaveText(
+          'membership-one',
+        );
+        await expect(description(page, locale.checksum)).toHaveText(
+          pendingOffer().version.representation.sha256,
+        );
+        // An Approver may still run Quality Checks; the recorded decision
+        // offers no decision control, and nothing is run.
+        await expect(
+          page.getByRole('button', { name: locale.run, exact: true }),
+        ).toHaveCount(1);
+        await expect(
+          page.getByRole('button', { name: locale.approve, exact: true }),
+        ).toHaveCount(0);
+        await expect(
+          page.getByRole('textbox', { name: locale.reason, exact: true }),
+        ).toHaveCount(0);
+      }
+      expect(observed.commands).toHaveLength(0);
+      await evidence(
+        page,
+        info,
+        'readonly-decisions',
+        description(page, current.actor),
+      );
+    });
+
+    test('retires a real Company approval authority and suppresses its late result after localized revalidation', async ({
+      page,
+    }, info) => {
+      const observed = await installRoutes(page, { authorityLoss: true });
+      await openInitial(page, mode);
+      await openRequest(page, mode, approvalRequest);
+      const locale = offerDecisionLocales[2];
+      await chooseLanguage(page, mode, offerDecisionLocales[3], locale);
+      await page.getByRole('button', { name: locale.run, exact: true }).click();
+      await expect(
+        page
+          .getByRole('region', { name: locale.quality, exact: true })
+          .getByText(locale.warnings, { exact: true }),
+      ).toBeVisible();
+      await page
+        .getByRole('checkbox', { name: locale.rules[5], exact: true })
+        .check();
+      // Start the independent read before the command takes ownership. New
+      // sibling actions must be disabled while its confirmation is outstanding.
+      const historyRead = page.waitForRequest(
+        (request) =>
+          request.method() === 'GET' &&
+          new URL(request.url()).searchParams.get('cursor') ===
+            'retirement-page',
+      );
+      await page
+        .locator('.offer-version-history')
+        .getByRole('button', {
+          name: 'Afficher les versions plus anciennes',
+          exact: true,
+        })
+        .click();
+      await historyRead;
+      await page
+        .getByRole('button', { name: locale.approve, exact: true })
+        .click();
+      await expect(
+        page.getByText(locale.runningDecision, { exact: true }),
+      ).toBeVisible();
+      // Existing access-rejection owner performs the real context revalidation.
+      const reread = page.waitForResponse(
+        (reply) =>
+          reply.request().method() === 'GET' &&
+          new URL(reply.url()).pathname ===
+            '/api/offers/opportunities/opportunity-approve',
+      );
+      await expect(
+        page.getByRole('button', { name: locale.run, exact: true }),
+      ).toBeDisabled();
+      observed.releaseHistory();
+      expect(await (await reread).json()).toMatchObject({
+        offer: {
+          version: {
+            id: 'version-approve',
+            decision: null,
+            decisionState: 'PENDING',
           },
         },
-      },
-    });
-    expect(await description(page, locale.reason).textContent()).toBe(
-      literalRejectionReason,
-    );
-    await expect(
-      offer.getByTitle(locale.frame, { exact: true }),
-    ).toHaveAttribute('srcdoc', rejectionHtml);
-    await info.attach('exact-synthetic-commands', {
-      body: JSON.stringify(observed.commands, null, 2),
-      contentType: 'application/json',
+      });
+      await expect(
+        page.getByRole('button', { name: locale.approve, exact: true }),
+      ).toHaveCount(0);
+      // The remaining Preparer grant still runs Quality Checks.
+      await expect(
+        page.getByRole('button', { name: locale.run, exact: true }),
+      ).toHaveCount(1);
+      observed.releaseApproval();
+      await expect.poll(() => observed.lateDecisionReplies.length).toBe(1);
+      await expect(
+        page.getByText(locale.approved, { exact: true }),
+      ).toHaveCount(0);
+      await expect(
+        page.getByText('approval-run-version-approve', { exact: true }),
+      ).toHaveCount(0);
+      await expect(
+        page.getByText('HIDDEN-RETIRED-AUTHORITY', { exact: true }),
+      ).toHaveCount(0);
+      await expect(
+        page.getByTitle(locale.frame, { exact: true }),
+      ).toHaveAttribute('srcdoc', pendingOffer().version.representation.html);
+      const retiredRequestCount = observed.requests.length;
+      await chooseLanguage(page, mode, locale, offerDecisionLocales[0]);
+      await expect(
+        page.getByRole('button', {
+          name: offerDecisionLocales[0].approve,
+          exact: true,
+        }),
+      ).toHaveCount(0);
+      await expect(
+        page.getByRole('button', {
+          name: offerDecisionLocales[0].run,
+          exact: true,
+        }),
+      ).toHaveCount(1);
+      expect(observed.requests).toHaveLength(retiredRequestCount);
+      await chooseLanguage(page, mode, offerDecisionLocales[0], locale);
+      expect(observed.requests).toHaveLength(retiredRequestCount);
+      expect(
+        observed.commands.filter((command) =>
+          command.path.endsWith('/approve'),
+        ),
+      ).toHaveLength(1);
+      expect(
+        observed.requests.filter(
+          (request) => request === 'GET /api/access/current-actor',
+        ).length,
+      ).toBeGreaterThanOrEqual(3);
+      await evidence(
+        page,
+        info,
+        'retired-approval-authority',
+        page.locator('.offer-panel'),
+      );
+      await info.attach('retired-synthetic-commands', {
+        body: JSON.stringify(observed.commands, null, 2),
+        contentType: 'application/json',
+      });
     });
   });
 }
-
-test('keeps recorded decisions read-only through all four languages without acquiring a command', async ({
-  page,
-}, info) => {
-  const observed = await installRoutes(page, { readOnly: true });
-  await openInitial(page, info);
-  await openRequest(page, approvalRequest);
-  let current: Locale = offerDecisionLocales[3];
-  for (const locale of offerDecisionLocales) {
-    const before = observed.requests.length;
-    await chooseLanguage(page, current, locale);
-    current = locale;
-    expect(observed.requests).toHaveLength(before);
-    await expect(description(page, locale.actor)).toHaveText('membership-one');
-    await expect(description(page, locale.checksum)).toHaveText(
-      pendingOffer().version.representation.sha256,
-    );
-    // An Approver may still run Quality Checks; the recorded decision
-    // offers no decision control, and nothing is run.
-    await expect(
-      page.getByRole('button', { name: locale.run, exact: true }),
-    ).toHaveCount(1);
-    await expect(
-      page.getByRole('button', { name: locale.approve, exact: true }),
-    ).toHaveCount(0);
-    await expect(
-      page.getByRole('textbox', { name: locale.reason, exact: true }),
-    ).toHaveCount(0);
-  }
-  expect(observed.commands).toHaveLength(0);
-  await evidence(
-    page,
-    info,
-    'readonly-decisions',
-    description(page, current.actor),
-  );
-});
-
-test('retires a real Company approval authority and suppresses its late result after localized revalidation', async ({
-  page,
-}, info) => {
-  const observed = await installRoutes(page, { authorityLoss: true });
-  await openInitial(page, info);
-  await openRequest(page, approvalRequest);
-  const locale = offerDecisionLocales[2];
-  await chooseLanguage(page, offerDecisionLocales[3], locale);
-  await page.getByRole('button', { name: locale.run, exact: true }).click();
-  await expect(page.getByText(locale.warnings, { exact: true })).toBeVisible();
-  await page
-    .getByRole('checkbox', { name: locale.rules[5], exact: true })
-    .check();
-  // Start the independent read before the command takes ownership. New
-  // sibling actions must be disabled while its confirmation is outstanding.
-  const historyRead = page.waitForRequest(
-    (request) =>
-      request.method() === 'GET' &&
-      new URL(request.url()).searchParams.get('cursor') === 'retirement-page',
-  );
-  await page
-    .locator('.offer-version-history')
-    .getByRole('button', {
-      name: 'Afficher les versions plus anciennes',
-      exact: true,
-    })
-    .click();
-  await historyRead;
-  await page.getByRole('button', { name: locale.approve, exact: true }).click();
-  await expect(
-    page.getByText(locale.runningDecision, { exact: true }),
-  ).toBeVisible();
-  // Existing access-rejection owner performs the real context revalidation.
-  const reread = page.waitForResponse(
-    (reply) =>
-      reply.request().method() === 'GET' &&
-      new URL(reply.url()).pathname ===
-        '/api/offers/opportunities/opportunity-approve',
-  );
-  await expect(
-    page.getByRole('button', { name: locale.run, exact: true }),
-  ).toBeDisabled();
-  observed.releaseHistory();
-  expect(await (await reread).json()).toMatchObject({
-    offer: {
-      version: {
-        id: 'version-approve',
-        decision: null,
-        decisionState: 'PENDING',
-      },
-    },
-  });
-  await expect(
-    page.getByRole('button', { name: locale.approve, exact: true }),
-  ).toHaveCount(0);
-  // The remaining Preparer grant still runs Quality Checks.
-  await expect(
-    page.getByRole('button', { name: locale.run, exact: true }),
-  ).toHaveCount(1);
-  observed.releaseApproval();
-  await expect.poll(() => observed.lateDecisionReplies.length).toBe(1);
-  await expect(page.getByText(locale.approved, { exact: true })).toHaveCount(0);
-  await expect(
-    page.getByText('approval-run-version-approve', { exact: true }),
-  ).toHaveCount(0);
-  await expect(
-    page.getByText('HIDDEN-RETIRED-AUTHORITY', { exact: true }),
-  ).toHaveCount(0);
-  await expect(page.getByTitle(locale.frame, { exact: true })).toHaveAttribute(
-    'srcdoc',
-    pendingOffer().version.representation.html,
-  );
-  const retiredRequestCount = observed.requests.length;
-  await chooseLanguage(page, locale, offerDecisionLocales[0]);
-  await expect(
-    page.getByRole('button', {
-      name: offerDecisionLocales[0].approve,
-      exact: true,
-    }),
-  ).toHaveCount(0);
-  await expect(
-    page.getByRole('button', {
-      name: offerDecisionLocales[0].run,
-      exact: true,
-    }),
-  ).toHaveCount(1);
-  expect(observed.requests).toHaveLength(retiredRequestCount);
-  await chooseLanguage(page, offerDecisionLocales[0], locale);
-  expect(observed.requests).toHaveLength(retiredRequestCount);
-  expect(
-    observed.commands.filter((command) => command.path.endsWith('/approve')),
-  ).toHaveLength(1);
-  expect(
-    observed.requests.filter(
-      (request) => request === 'GET /api/access/current-actor',
-    ).length,
-  ).toBeGreaterThanOrEqual(3);
-  await evidence(
-    page,
-    info,
-    'retired-approval-authority',
-    page.locator('.offer-panel'),
-  );
-  await info.attach('retired-synthetic-commands', {
-    body: JSON.stringify(observed.commands, null, 2),
-    contentType: 'application/json',
-  });
-});

@@ -13,6 +13,7 @@ import { assertMessageCoverage } from '../localization/messages';
 import { appInterfaces, renderInInterface } from '../test/app-interface';
 import type { InterfacePreference } from '../clarity/interface-preference';
 import {
+  caseHeading,
   caseStage,
   showCaseSection,
 } from './certification-navigation.test-fixture';
@@ -148,9 +149,7 @@ function pagedCase(server: FakeCertificationServer, reference: string) {
 
 async function openSeededCase(reference: string) {
   fireEvent.click(await screen.findByRole('button', { name: reference }));
-  return screen.findByRole('heading', {
-    name: `Certification Case ${reference}`,
-  });
+  return screen.findByRole('heading', caseHeading(appInterface, reference));
 }
 
 function region(section = 'Exchange register') {
@@ -1234,9 +1233,10 @@ describe.each(appInterfaces)('Certification exchanges (%s)', (mode) => {
     });
     expect(details()).toHaveLength(before);
     expect(
-      screen.queryByRole('heading', {
-        name: 'Certification Case CERT-ADMIN-RETIRED',
-      }),
+      screen.queryByRole(
+        'heading',
+        caseHeading(appInterface, 'CERT-ADMIN-RETIRED'),
+      ),
     ).not.toBeInTheDocument();
     if (appInterface === 'clarity') rerender(workspace(actor));
     else refreshCases();

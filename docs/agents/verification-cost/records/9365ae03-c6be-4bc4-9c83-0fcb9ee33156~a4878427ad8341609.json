@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "runId": "9365ae03-c6be-4bc4-9c83-0fcb9ee33156:a4878427ad8341609",
+  "date": "2026-11-29",
+  "runType": "pull-request-proof",
+  "issue": 1623,
+  "pullRequest": 1634,
+  "harness": "claude-code-local",
+  "figuresSource": "claude-code-transcript",
+  "time": {
+    "start": "2026-11-29T09:33:15.006Z",
+    "end": "2026-11-29T09:54:56.765Z",
+    "durationSeconds": 1302
+  },
+  "tokens": {
+    "input": 98,
+    "output": 14996,
+    "cacheCreation": 167747,
+    "cacheRead": 4611702
+  },
+  "models": [
+    {
+      "model": "claude-sonnet-5-5",
+      "tokens": {
+        "input": 98,
+        "output": 14996,
+        "cacheCreation": 167747,
+        "cacheRead": 4611702
+      },
+      "estimatedPriceUsd": 1.030694
+    }
+  ],
+  "price": {
+    "estimatedUsd": 1.030694,
+    "priceTable": "2026-11-11"
+  },
+  "outcome": {
+    "result": "pass",
+    "findings": {
+      "P0": 0,
+      "P1": 0,
+      "P2": 2,
+      "P3": 0
+    },
+    "notes": "Shepherd of a Codex-written change; red-green proved for two Clarity fixes"
+  }
+}

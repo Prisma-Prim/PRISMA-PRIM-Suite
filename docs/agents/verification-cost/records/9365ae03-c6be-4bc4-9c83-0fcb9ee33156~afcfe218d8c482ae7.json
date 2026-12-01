@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "runId": "9365ae03-c6be-4bc4-9c83-0fcb9ee33156:afcfe218d8c482ae7",
+  "date": "2026-11-29",
+  "runType": "pull-request-proof",
+  "issue": 1614,
+  "pullRequest": 1651,
+  "harness": "claude-code-local",
+  "figuresSource": "claude-code-transcript",
+  "time": {
+    "start": "2026-11-29T12:59:20.109Z",
+    "end": "2026-11-29T13:39:09.984Z",
+    "durationSeconds": 2390
+  },
+  "tokens": {
+    "input": 86,
+    "output": 14293,
+    "cacheCreation": 81813,
+    "cacheRead": 4147531
+  },
+  "models": [
+    {
+      "model": "claude-sonnet-5-5",
+      "tokens": {
+        "input": 86,
+        "output": 14293,
+        "cacheCreation": 81813,
+        "cacheRead": 4147531
+      },
+      "estimatedPriceUsd": 0.762388
+    }
+  ],
+  "price": {
+    "estimatedUsd": 0.762388,
+    "priceTable": "2026-11-11"
+  },
+  "outcome": {
+    "result": "pass",
+    "findings": {
+      "P0": 0,
+      "P1": 0,
+      "P2": 0,
+      "P3": 0
+    },
+    "notes": "Review of a local Codex CLI change; the new test confirmed red without the CSS fix and green with it"
+  }
+}
