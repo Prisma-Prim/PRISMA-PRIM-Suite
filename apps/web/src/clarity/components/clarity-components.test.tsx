@@ -145,6 +145,7 @@ describe('Clarity confirmation dialog', () => {
       'The draft stays in its history.',
     );
     expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus();
+    expect(dialog).not.toHaveAttribute('tabindex');
     fireEvent.keyDown(dialog, { key: 'Escape' });
     expect(onCancel).toHaveBeenCalledOnce();
     fireEvent.click(screen.getByRole('button', { name: 'Withdraw draft' }));
@@ -163,7 +164,22 @@ describe('Clarity confirmation dialog', () => {
     expect(
       screen.getByRole('button', { name: 'Withdraw draft' }),
     ).toBeDisabled();
+    // Cancel stays usable while busy, so focus never needs the container.
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeEnabled();
   });
+});
+
+it('gives a dialog focus when it opens with every control disabled', () => {
+  render(
+    <ClarityDialog
+      title="Edit fictional note"
+      onDismiss={vi.fn()}
+      actions={<ClarityButton disabled>Save note</ClarityButton>}
+    />,
+  );
+  expect(
+    screen.getByRole('dialog', { name: 'Edit fictional note' }),
+  ).toHaveFocus();
 });
 
 it('submits a short dialog form from its footer and keeps it open during a write', () => {

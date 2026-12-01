@@ -43,7 +43,9 @@ export function ClarityDialog({
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={description ? descriptionId : undefined}
-        tabIndex={-1}
+        // A form can open with every control disabled, and then takes focus
+        // itself. A confirmation always starts on its enabled Cancel.
+        tabIndex={role === 'dialog' ? -1 : undefined}
         onKeyDown={handleKeyDown}
       >
         <h2 id={titleId}>{title}</h2>
