@@ -422,7 +422,9 @@ describe('Clarity navigation', () => {
           {shown ? <h1 tabIndex={-1}>Fictional deal</h1> : 'Loading the deal…'}
         </div>
       );
-      renderFrame({ sections: [section('requests', { clarityContent: page })] });
+      renderFrame({
+        sections: [section('requests', { clarityContent: page })],
+      });
 
       fireEvent.click(screen.getByRole('link', { name: 'Skip to content' }));
 
