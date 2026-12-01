@@ -15,11 +15,14 @@ export function SigningPdfDownload({
   identity,
   companyId,
   pdf,
+  withheld,
   reject,
 }: {
   identity: BrowserIdentity;
   companyId: string;
   pdf: SigningPdfReference;
+  /** Hides the reference and its control without ending a running download. */
+  withheld: boolean;
   reject: (
     result: ApiResult<unknown>,
     signal: AbortSignal,
@@ -85,6 +88,7 @@ export function SigningPdfDownload({
     }
   }
   if (state === 'denied') return <p>{copy('pdfDenied')}</p>;
+  if (withheld) return null;
   return (
     <div>
       <p>

@@ -78,6 +78,8 @@ type Attempt = { key: string; path: string; body: string } & (
 type Feedback =
   'invalid' | 'unavailable' | 'conflict' | 'uncertain' | 'denied' | null;
 type ReadState = 'idle' | 'loading' | 'error';
+/** Whether a Contract read vouches for the signing PDF access shown with it. */
+type SigningPdfAccess = 'read' | 'unverified';
 type ReadStatus = { scope: string; state: Exclude<ReadState, 'idle'> } | null;
 export type ModelContractJourneyProps = ContractPanelProps & {
   initialContract: ModelContractView | null;
@@ -166,9 +168,14 @@ export function useModelContractJourney(
   ]);
   // Every read/result carries the Project authority captured when it began.
   // A held old response cannot requalify cached metadata under a new grant.
-  const [contractSnapshot, setContractSnapshot] = useState({
+  const [contractSnapshot, setContractSnapshot] = useState<{
+    contract: ModelContractView | null;
+    projectReadKey: string;
+    signingPdfAccess: SigningPdfAccess;
+  }>({
     contract: props.initialContract,
     projectReadKey,
+    signingPdfAccess: 'read',
   });
   const contract = contractSnapshot.contract;
   const projectedContract =
@@ -277,7 +284,11 @@ export function useModelContractJourney(
       reads.retire();
       writes.retire();
       if (denied === 'unauthorized')
-        setContractSnapshot({ contract: null, projectReadKey });
+        setContractSnapshot({
+          contract: null,
+          projectReadKey,
+          signingPdfAccess: 'read',
+        });
       setDraft(blank());
       setSources({ offer: null, model: null });
       setHistory(null);
@@ -390,16 +401,27 @@ export function useModelContractJourney(
       },
     );
   }
-  function applyContract(next: ModelContractView) {
-    // A confirmed sibling result supersedes every read begun before it.
+  function applyContract(
+    next: ModelContractView,
+    signingPdfAccess?: SigningPdfAccess,
+  ) {
+    // A confirmed sibling result supersedes every read begun before it. It
+    // keeps the PDF access state, because only a Contract read can verify it.
     reads.retire();
     setReadState('idle');
-    setContractSnapshot({ contract: next, projectReadKey });
+    setContractSnapshot((current) => ({
+      contract: next,
+      projectReadKey,
+      signingPdfAccess: signingPdfAccess ?? current.signingPdfAccess,
+    }));
     setQuality(next.version.latestQualityRun);
     setAcknowledgements([]);
     setReviewBasis('');
     setReason('');
     setMode('view');
+  }
+  function applyReadContract(next: ModelContractView) {
+    applyContract(next, 'read');
   }
   function checkScope(next: ModelContractView) {
     if (
@@ -416,7 +438,7 @@ export function useModelContractJourney(
         checkScope(
           readModelContract(record(await get(api, base, signal)).contract),
         ),
-      applyContract,
+      applyReadContract,
     );
   }
   async function openVersion(versionId: string) {
@@ -434,7 +456,16 @@ export function useModelContractJourney(
       );
       if (next.version.id !== versionId) throw new Error('Mismatched Version');
       return next;
-    }, applyContract);
+    }, applyReadContract);
+  }
+  /**
+   * A replayed receipt confirms its own command, not the current access to the
+   * signing PDF. That access stays unverified, even if this read fails or is
+   * retired, until a Contract read succeeds.
+   */
+  async function applyReplayedContract(next: ModelContractView) {
+    applyContract(next, 'unverified');
+    await openVersion(next.version.id);
   }
   async function loadHistory(cursor?: string) {
     await read(
@@ -480,7 +511,7 @@ export function useModelContractJourney(
             readModelContract(record(await get(api, base, signal)).contract),
           ),
         (next) => {
-          applyContract(next);
+          applyReadContract(next);
           begin();
           opened = true;
         },
@@ -729,7 +760,9 @@ export function useModelContractJourney(
   }
   return {
     contract: projectedContract,
+    signingPdfAccess: contractSnapshot.signingPdfAccess,
     applyContract,
+    applyReplayedContract,
     ownProtected: running || feedback === 'uncertain',
     draft,
     setDraft,

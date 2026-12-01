@@ -308,7 +308,11 @@ export function ContractProjectsPanel({
       controller.release();
     }
   }
-  function created(link: ContractProjectLink, project: ProjectSummary) {
+  function created(
+    link: ContractProjectLink,
+    project: ProjectSummary,
+    isRetry: boolean,
+  ) {
     const candidate = { ...project, alreadyLinked: true, otherContracts: [] };
     setLoad((current) =>
       current.kind === 'ready'
@@ -321,7 +325,7 @@ export function ContractProjectsPanel({
           }
         : current,
     );
-    onLinked(link, candidate, false);
+    onLinked(link, candidate, isRetry);
   }
   if (!eligible && hideLinkedProjects) {
     if (contract.version.executionState === 'EXECUTED')
