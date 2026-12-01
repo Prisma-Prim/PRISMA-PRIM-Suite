@@ -115,11 +115,14 @@ test.describe('generated Document sequences in Clarity', () => {
   test('explores generated native Document PDF action sequences in Clarity', async ({
     page,
   }, info) => {
-    test.setTimeout(150_000);
+    test.setTimeout(180_000);
     await runBrowserSequences({
       page,
       info,
       adapter: atNativeLocale(clarityDocumentPdfSequenceAdapter),
+      // At desktop, the 60 s default interrupted a CI run whose actions all
+      // passed, at 60.35 s or more. 90 s is 29.65 s above that (#1663).
+      budgetMilliseconds: 90_000,
     });
   });
 

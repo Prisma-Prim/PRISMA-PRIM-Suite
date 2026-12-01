@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "runId": "codex-cloud-1668-pr1669-focused-proof",
+  "date": "2026-12-01",
+  "runType": "pull-request-proof",
+  "issue": 1668,
+  "pullRequest": 1669,
+  "harness": "codex-cloud",
+  "figuresSource": "self-reported",
+  "time": {
+    "start": "2026-12-01T19:00:28.000Z",
+    "end": "2026-12-01T19:04:19.000Z",
+    "durationSeconds": 231
+  },
+  "tokens": {
+    "input": "not reported",
+    "output": "not reported",
+    "cacheCreation": "not reported",
+    "cacheRead": "not reported"
+  },
+  "models": [],
+  "price": {
+    "estimatedUsd": "not reported",
+    "priceTable": "2026-11-11"
+  },
+  "outcome": {
+    "result": "pass",
+    "findings": {
+      "P0": 0,
+      "P1": 0,
+      "P2": 0,
+      "P3": 0
+    },
+    "notes": "Synthetic Chromium regression and request-identity proof. Full GitHub CI is a separate run."
+  }
+}
