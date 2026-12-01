@@ -166,6 +166,17 @@ function companyActor(companyId: string | null) {
   return directorIn(companyId === bic.id ? bic : prismaPrim);
 }
 
+/**
+ * The top bar selector on one exact Company: its identifier and title come
+ * from the actor's active Company, its text from the loaded Company list.
+ */
+function expectActiveCompany(company: Company) {
+  const selector = screen.getByRole('combobox', { name: 'Active Company' });
+  expect(selector).toHaveAttribute('data-value', company.id);
+  expect(selector).toHaveAttribute('title', company.displayName);
+  expect(selector.textContent).toBe(company.displayName);
+}
+
 async function clarityShown() {
   return screen.findByRole('button', { name: 'Go to a screen' });
 }
@@ -689,17 +700,19 @@ describe('Clarity top bar', () => {
     await clarityShown();
     fireEvent.click(await screen.findByRole('button', { name: 'New Client' }));
     changeValue(screen.getByLabelText('Client display name'), 'Draft Client');
+    expectActiveCompany(prismaPrim);
 
     selectOption(
       screen.getByRole('combobox', { name: 'Active Company' }),
       bic.id,
     );
 
-    await waitFor(() =>
+    await waitFor(() => {
       expect(
         screen.getByRole('combobox', { name: 'Active Company' }),
-      ).toHaveTextContent('BIC'),
-    );
+      ).toHaveTextContent('BIC');
+      expectActiveCompany(bic);
+    });
     fireEvent.click(await screen.findByRole('button', { name: 'New Client' }));
     expect(screen.getByLabelText('Client display name')).toHaveValue('');
     expect(window.location.hash).toBe('#clients');

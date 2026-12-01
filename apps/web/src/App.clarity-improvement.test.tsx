@@ -447,7 +447,7 @@ describe('Clarity Improvement › Operational risks', () => {
     openImprovement('#operational-risks');
     await riskRegister();
     fireEvent.click(
-      await within(clarityPageHeader()).findByRole('button', {
+      within(clarityPageHeader()).getByRole('button', {
         name: 'Record a risk',
       }),
     );

@@ -5,6 +5,7 @@ import {
   paymentEvidenceDocument,
   paymentEvidenceIds,
 } from '../src/payment-evidence/payment-evidence.test-fixture';
+import { expectClarityActiveCompany } from './active-company.fixture';
 import { actorContextFixture } from './actor-context.fixture';
 import {
   clarityJumpField,
@@ -448,10 +449,18 @@ test('changes the active Company from the top bar', async ({ page }) => {
   await openClarity(page, '/#clients');
   const company = page.getByRole('combobox', { name: 'Active Company' });
   await expect(company).toContainText('PRISMA-PRIM');
+  await expectClarityActiveCompany(page, {
+    locale: 'en',
+    company: { id: primary.id, name: primary.displayName },
+  });
 
   await selectOption(company, { label: 'BIC' });
 
   await expect(company).toContainText('BIC');
+  await expectClarityActiveCompany(page, {
+    locale: 'en',
+    company: { id: other.id, name: other.displayName },
+  });
   await expect(page.locator('.clarity-eyebrow')).toHaveCount(0);
   await expect(screenTitle(page)).toHaveText('Clients');
   await screenshot(page, 'clarity-company-changed');

@@ -217,9 +217,12 @@ test('records and postpones an Idea, rejects another, records a risk, corrects i
 
   const risk = page.getByRole('dialog', { name: 'Fictional supplier audits' });
   await expect(risk.getByText('Recorded.')).toBeVisible();
-  await expect(
-    risk.getByRole('button', { name: 'Facts', exact: true }),
-  ).toHaveAttribute('aria-current', 'location');
+  const factsShortcut = risk.getByRole('button', {
+    name: 'Facts',
+    exact: true,
+  });
+  await expect(factsShortcut).toBeVisible();
+  await expect(factsShortcut).toHaveAttribute('aria-current', 'location');
   const facts = risk.getByRole('region', { name: 'Current intake facts' });
   await expect(facts.locator('dt')).toHaveText([
     'Process / activity',
@@ -267,10 +270,10 @@ test('records and postpones an Idea, rejects another, records a risk, corrects i
   await note.getByRole('button', { name: 'Record', exact: true }).click();
   const history = risk.getByRole('region', { name: 'Immutable history' });
   await expect(history.getByRole('listitem')).toHaveCount(3);
-  await risk.getByRole('button', { name: 'Log', exact: true }).click();
-  await expect(
-    risk.getByRole('button', { name: 'Log', exact: true }),
-  ).toHaveAttribute('aria-current', 'location');
+  const logShortcut = risk.getByRole('button', { name: 'Log', exact: true });
+  await logShortcut.click();
+  await expect(logShortcut).toBeVisible();
+  await expect(logShortcut).toHaveAttribute('aria-current', 'location');
   const log = risk.getByRole('region', { name: 'Risk log' });
   await expect(log.getByRole('listitem')).toHaveCount(1);
   await expect(log.getByRole('listitem')).toContainText(

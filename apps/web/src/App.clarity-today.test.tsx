@@ -88,6 +88,7 @@ describe('Clarity Today', () => {
     expect(
       screen.getByRole('heading', { level: 1, name: 'Today' }),
     ).toBeVisible();
+    expect(screen.getByText('Hello, Ada Ionescu.')).toBeVisible();
     expect(
       screen.getByRole('heading', { level: 2, name: 'Hello, Ada Ionescu.' }),
     ).toBeVisible();
