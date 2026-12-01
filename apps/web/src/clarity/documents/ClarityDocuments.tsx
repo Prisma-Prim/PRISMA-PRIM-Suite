@@ -630,6 +630,7 @@ function DocumentPanel({
       navigation={
         <ClarityPanelSections
           key={detail.id}
+          reveal="scroll"
           label={clarity.sections}
           sections={[
             { id: 'details', target: detailsPart, label: clarity.details },
@@ -665,7 +666,7 @@ function DocumentPanel({
       dismissible={!protectedWorkActive}
       onClose={onClose}
     >
-      <div className="clarity-document-stack" ref={detailsPart} tabIndex={-1}>
+      <div className="clarity-document-stack" ref={detailsPart}>
         <p className="clarity-documents-note">
           {screen.warning(familyCopies) ??
             (detail.version.status === 'official'
@@ -901,7 +902,6 @@ function DocumentPanel({
           )}
           <div
             ref={versionsPart}
-            tabIndex={-1}
             className="clarity-document-version-panel"
             data-view={versionView}
             style={frozenReferenceStyle}
@@ -943,11 +943,7 @@ function DocumentPanel({
               />
             </div>
           </div>
-          <div
-            ref={correctionsPart}
-            className="clarity-document-corrections"
-            tabIndex={-1}
-          >
+          <div ref={correctionsPart} className="clarity-document-corrections">
             <DocumentCorrectionHistory
               key={familyAuthority.ownerKey('corrections', detail.type)}
               actor={actor}

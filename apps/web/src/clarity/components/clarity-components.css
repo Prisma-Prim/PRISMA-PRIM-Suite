@@ -319,11 +319,11 @@
 }
 
 .clarity-frame .clarity-panel-sections button:hover,
-.clarity-frame .clarity-panel-sections button[aria-current='location'] {
+.clarity-frame .clarity-panel-sections button[data-active] {
   color: var(--clarity-accent-text);
 }
 
-.clarity-frame .clarity-panel-sections button[aria-current='location'] {
+.clarity-frame .clarity-panel-sections button[data-active] {
   border-bottom-color: var(--clarity-accent);
 }
 

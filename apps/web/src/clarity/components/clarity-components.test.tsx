@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import {
   fireEvent,
@@ -11,6 +11,7 @@ import { ClarityCard } from './ClarityCard';
 import { ClarityConfirmDialog } from './ClarityConfirmDialog';
 import { ClarityDialog } from './ClarityDialog';
 import { ClarityField } from './ClarityField';
+import { ClarityPanelSections } from './ClarityPanelSections';
 import { ClaritySidePanel } from './ClaritySidePanel';
 import {
   ClarityEmptyState,
@@ -229,6 +230,91 @@ it('submits a short dialog form from its footer and keeps it open during a write
     'The note needs another review.',
   );
   expect(screen.getByRole('button', { name: 'Save note' })).toBeDisabled();
+});
+
+describe('Clarity panel sections', () => {
+  function SelectedParts() {
+    const [current, select] = useState<'facts' | 'log' | 'absent'>('facts');
+    const facts = useRef<HTMLHeadingElement>(null);
+    const log = useRef<HTMLHeadingElement>(null);
+    const absent = useRef<HTMLHeadingElement>(null);
+    return (
+      <>
+        <ClarityPanelSections
+          label="Fictional parts"
+          selection={{ current, select }}
+          sections={[
+            { id: 'facts', label: 'Facts', target: facts },
+            { id: 'log', label: 'Log', target: log },
+            { id: 'absent', label: 'Absent', target: absent },
+          ]}
+        />
+        <h3 ref={facts} tabIndex={-1}>
+          Fictional facts
+        </h3>
+        <h3 ref={log} tabIndex={-1}>
+          Fictional log
+        </h3>
+      </>
+    );
+  }
+
+  it('presses the chosen part, moves focus to it and ignores an absent one', () => {
+    render(<SelectedParts />);
+    const facts = screen.getByRole('button', { name: 'Facts' });
+    const log = screen.getByRole('button', { name: 'Log' });
+    const absent = screen.getByRole('button', { name: 'Absent' });
+    expect(facts).toHaveAttribute('aria-pressed', 'true');
+    expect(log).toHaveAttribute('aria-pressed', 'false');
+
+    fireEvent.click(log);
+    expect(facts).toHaveAttribute('aria-pressed', 'false');
+    expect(log).toHaveAttribute('aria-pressed', 'true');
+    expect(log).not.toHaveAttribute('aria-current');
+    expect(
+      screen.getByRole('heading', { name: 'Fictional log' }),
+    ).toHaveFocus();
+
+    fireEvent.click(absent);
+    expect(absent).toHaveAttribute('aria-pressed', 'false');
+    expect(log).toHaveAttribute('aria-pressed', 'true');
+    expect(
+      screen.getByRole('heading', { name: 'Fictional log' }),
+    ).toHaveFocus();
+  });
+
+  it('scrolls to a part without a pressed state or a focus move', async () => {
+    const onSelect = vi.fn();
+    const scrollIntoView = vi.fn();
+    function ScrolledParts() {
+      const versions = useRef<HTMLDivElement>(null);
+      return (
+        <>
+          <ClarityPanelSections
+            label="Fictional parts"
+            reveal="scroll"
+            sections={[
+              { id: 'versions', label: 'Versions', target: versions, onSelect },
+            ]}
+          />
+          <div ref={versions}>Fictional versions</div>
+        </>
+      );
+    }
+    render(<ScrolledParts />);
+    screen.getByText('Fictional versions').scrollIntoView = scrollIntoView;
+    const versions = screen.getByRole('button', { name: 'Versions' });
+    versions.focus();
+
+    fireEvent.click(versions);
+    expect(onSelect).toHaveBeenCalledOnce();
+    await vi.waitFor(() =>
+      expect(scrollIntoView).toHaveBeenCalledWith({ block: 'start' }),
+    );
+    expect(versions).toHaveFocus();
+    expect(versions).not.toHaveAttribute('aria-pressed');
+    expect(versions).not.toHaveAttribute('aria-current');
+  });
 });
 
 describe('Clarity field', () => {
