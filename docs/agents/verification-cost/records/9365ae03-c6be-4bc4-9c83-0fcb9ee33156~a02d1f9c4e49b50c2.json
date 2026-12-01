@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "runId": "9365ae03-c6be-4bc4-9c83-0fcb9ee33156:a02d1f9c4e49b50c2",
+  "date": "2026-11-30",
+  "runType": "pull-request-proof",
+  "issue": 1636,
+  "pullRequest": "not reported",
+  "harness": "claude-code-local",
+  "figuresSource": "claude-code-transcript",
+  "time": {
+    "start": "2026-11-30T18:14:47.855Z",
+    "end": "2026-11-30T19:46:12.751Z",
+    "durationSeconds": 5485
+  },
+  "tokens": {
+    "input": 88,
+    "output": 49029,
+    "cacheCreation": 952393,
+    "cacheRead": 6889548
+  },
+  "models": [
+    {
+      "model": "claude-opus-5-5",
+      "tokens": {
+        "input": 88,
+        "output": 49029,
+        "cacheCreation": 952393,
+        "cacheRead": 6889548
+      },
+      "estimatedPriceUsd": 7.120807
+    }
+  ],
+  "price": {
+    "estimatedUsd": 7.120807,
+    "priceTable": "2026-11-11"
+  },
+  "outcome": {
+    "result": "pass",
+    "findings": {
+      "P0": 0,
+      "P1": 0,
+      "P2": 1,
+      "P3": 1
+    },
+    "notes": "Recorded before the single push, so it has no pull request number and excludes PR publication, the shard listing and CI. P2: missing acceptance result file accepted by quality. P3: formatting of the new contract line."
+  }
+}
