@@ -150,11 +150,11 @@ for (const mode of missionInterfaces) {
         ),
         fullPage: true,
       });
-      expect(
-        await page.evaluate(
-          () => document.documentElement.scrollWidth <= window.innerWidth,
-        ),
-      ).toBe(true);
+      const { documentWidth, viewportWidth } = await page.evaluate(() => ({
+        documentWidth: document.documentElement.scrollWidth,
+        viewportWidth: window.innerWidth,
+      }));
+      expect(documentWidth).toBeLessThanOrEqual(viewportWidth);
     });
   });
 }

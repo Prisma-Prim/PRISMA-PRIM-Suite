@@ -15,6 +15,8 @@ import {
   startNativeVersion,
 } from './dossier-analysis.acceptance-fixture';
 import {
+  clarityProposal,
+  clarityProposalWithStatus,
   openClarityProposal,
   returnToClarityAnalysis,
 } from './dossier-proposal-review.fixture';
@@ -118,9 +120,14 @@ for (const mode of missionInterfaces) {
       await page.getByRole('button', { name: 'Correct', exact: true }).click();
       await expect(
         mode === 'clarity'
-          ? analysis.getByRole('button', { name: /RO12345679/ })
+          ? clarityProposal(analysis, 'RO12345679')
           : page.getByText('RO12345679', { exact: false }),
       ).toBeVisible();
+      // The Clarity row also shows the corrected status, in the page language.
+      if (mode === 'clarity')
+        await expect(
+          clarityProposalWithStatus(analysis, 'RO12345679', 'corrected'),
+        ).toBeVisible();
       await expect(
         page
           .getByRole('paragraph')
