@@ -352,9 +352,6 @@ function DealHeader({
     : copy('notAvailable');
   return (
     <header className="clarity-deal-head">
-      <h1 ref={heading} tabIndex={-1}>
-        {deal.title}
-      </h1>
       <p className="clarity-deal-kicker">
         {stage ? (
           <span className="clarity-stage-chip" data-stage={stageNumber(stage)}>
@@ -370,6 +367,9 @@ function DealHeader({
           </ClarityBadge>
         ) : null}
       </p>
+      <h1 ref={heading} tabIndex={-1}>
+        {deal.title}
+      </h1>
       {deal.subject ? (
         <p className="clarity-deal-subject">{deal.subject}</p>
       ) : null}

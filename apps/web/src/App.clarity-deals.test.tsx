@@ -894,6 +894,9 @@ describe('Deals in the Clarity interface', () => {
       .getByRole('heading', { level: 1, name: 'Certification ISO 22000' })
       .closest('header');
     if (!header) throw new Error('Expected the deal header.');
+    // The stage and status come first, then the title.
+    expect(header.firstElementChild).toHaveClass('clarity-deal-kicker');
+    expect(header.children[1]).toBe(within(header).getByRole('heading'));
     expect(
       within(header).queryByText('Valea Verde SRL'),
     ).not.toBeInTheDocument();
