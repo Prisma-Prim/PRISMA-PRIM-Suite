@@ -22,6 +22,8 @@ const names = [
   'acceptance (1)',
   'acceptance (2)',
   'acceptance (3)',
+  'acceptance (4)',
+  'acceptance (5)',
   'build',
   'packaging',
   'quality',
