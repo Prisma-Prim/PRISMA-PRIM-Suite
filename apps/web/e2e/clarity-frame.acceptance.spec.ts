@@ -211,12 +211,16 @@ test('reaches every authorized entry and tab from the menu and the jump list', a
     ['Finance', ['Invoices', 'Collections']],
     ['Improvement', ['Ideas', 'Operational risks']],
   ];
+  // Every screen shows the frame's description, except the Deals and Missions
+  // lists, which have their own introduction, and the Settings console.
+  const description = page.locator('.clarity-screen-description:visible');
   for (const [entry, tabs] of walk) {
     await openClarityEntry(page, entry);
     await expect(screenTitle(page)).toHaveText(entry);
     const views = page.getByRole('navigation', { name: `${entry} views` });
     if (tabs.length === 1) {
       await expect(views).toHaveCount(0);
+      await expect(description).toHaveCount(entry === 'Clients' ? 1 : 0);
       continue;
     }
     await expect(views.getByRole('link')).toHaveText([...tabs]);
@@ -225,12 +229,14 @@ test('reaches every authorized entry and tab from the menu and the jump list', a
       await expect(
         views.getByRole('link', { name: tab, exact: true }),
       ).toHaveAttribute('aria-current', 'page');
+      await expect(description).toHaveCount(1);
     }
     if (entry === 'Tasks') await screenshot(page, 'clarity-tasks');
   }
   // Settings is a console that lists its own sections (#1546).
   await openClarityEntry(page, 'Settings');
   await expect(screenTitle(page)).toHaveText('Settings');
+  await expect(description).toHaveCount(0);
   await expect(
     page.getByRole('navigation', { name: 'Settings views' }),
   ).toHaveCount(0);

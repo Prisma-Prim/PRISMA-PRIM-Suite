@@ -344,6 +344,33 @@ describe('Clarity-only screens and screens that draw their own views', () => {
     ).toEqual(['Today', 'Clients', 'LanguageSettings', 'Activity LogSettings']);
   });
 
+  it.each([
+    'requests',
+    'clients',
+    'projects',
+    'my-tasks',
+    'unassigned-tasks',
+    'blocked-tasks',
+    'team-tasks',
+    'internal-tasks',
+    'documents',
+    'knowledge-evidence',
+    'invoice-records',
+    'payments',
+    'payment-proofs',
+    'ideas',
+    'operational-risks',
+  ] as const)('renders the frame description of the %s screen', (id) => {
+    window.history.replaceState(null, '', `/#${id}`);
+    renderFrame();
+
+    expect(
+      screen.getByText(`${sectionLabels[id]} description`, {
+        selector: '.clarity-screen-description',
+      }),
+    ).toBeVisible();
+  });
+
   it('hands the offered views to a screen-drawn entry and draws neither its row of views nor its description', () => {
     window.history.replaceState(null, '', '/#activity');
     renderFrame({

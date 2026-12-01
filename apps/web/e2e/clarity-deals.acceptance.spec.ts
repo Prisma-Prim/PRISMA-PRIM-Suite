@@ -3,14 +3,20 @@ import {
   companyGrants,
   withCompanyGrants,
 } from '../src/access/company-grants.test-fixture';
+import { dealMessages } from '../src/clarity/deals/deals.copy';
 import type { ClientRequest } from '../src/commercial-intake/CommercialIntakeWorkspace';
+import { resolveMessage } from '../src/localization/messages';
 import { dealDetailFor, dealSummaryFor } from '../src/test/deal-responses';
 import {
   buildClientRequest,
   buildStageHistoryEntry,
 } from '../src/test/commercial-intake-responses';
 import { actorContextFixture } from './actor-context.fixture';
-import { isPhoneLayout, openClarity } from './clarity.fixture';
+import {
+  changeBrowserLocale,
+  isPhoneLayout,
+  openClarity,
+} from './clarity.fixture';
 import { selectOption } from './select-option';
 
 // Every API response is intercepted: fictional Clients, deals and people.
@@ -490,6 +496,41 @@ test('lists, sorts and groups deals, then follows one deal through its Request s
   await expect(
     page.getByRole('row', { name: /Certification ISO 22000/u }),
   ).toContainText('Send the signed questionnaire');
+});
+
+test('shows one introduction on the list in every language, none on a deal, and one again after going back', async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  await serveDeals(page);
+  await openClarity(page, '/#requests');
+  const title = page.getByRole('heading', { level: 1 });
+  const introduction = page.locator('.clarity-deals-intro:visible');
+  const description = page.locator('.clarity-screen-description:visible');
+  const deal = page
+    .locator('.clarity-row-link')
+    .filter({ hasText: 'Certification ISO 22000' });
+  await expect(deal).toBeVisible();
+  for (const locale of ['ro', 'ru', 'fr', 'en'] as const) {
+    await changeBrowserLocale(page, locale);
+    await expect(introduction).toHaveText([
+      resolveMessage(dealMessages, locale, 'listIntro'),
+    ]);
+    await expect(description).toHaveCount(0);
+    await expect(title).toHaveCount(1);
+  }
+
+  await deal.click();
+  await expect(title).toHaveText(['Certification ISO 22000']);
+  await expect(introduction).toHaveCount(0);
+  await expect(description).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Back to deals' }).click();
+  await expect(title).toHaveText(['Deals']);
+  await expect(introduction).toHaveText([
+    resolveMessage(dealMessages, 'en', 'listIntro'),
+  ]);
+  await expect(description).toHaveCount(0);
 });
 
 test('opens the collapsed follow-up search for an authorized coordinator', async ({

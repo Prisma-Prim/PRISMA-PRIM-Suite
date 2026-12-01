@@ -435,6 +435,40 @@ afterEach(() => {
 });
 
 describe('Deals in the Clarity interface', () => {
+  // The styles hide the frame's description where Deals owns it; the browser
+  // journey proves that only one introduction is visible.
+  it.each([
+    [
+      'Română',
+      'Solicitările manuale se înregistrează cu Oportunitățile lor inițiale. Fiecare afacere urmează același fir, de la Solicitare la Încasare.',
+    ],
+    [
+      'Русский',
+      'Запросы регистрируются вручную вместе с их начальными Возможностями. Каждая сделка проходит один путь — от Запроса до Оплаты.',
+    ],
+    [
+      'Français',
+      'Les demandes manuelles sont saisies avec leurs Opportunités initiales. Chaque affaire suit le même fil, de la Demande à l’Encaissement.',
+    ],
+    [
+      'English',
+      'Manual requests are captured with their initial Opportunities. Every deal follows the same thread, from the Request to the Collection.',
+    ],
+  ])('introduces the list once in %s', async (language, introduction) => {
+    server();
+    renderClarity();
+    await screen.findByRole('button', { name: 'HACCP set-up' });
+    fireEvent.click(screen.getByRole('button', { name: 'User menu' }));
+    fireEvent.click(screen.getByRole('radio', { name: language }));
+
+    expect(screen.getByText(introduction)).toBeVisible();
+    expect(document.querySelectorAll('.clarity-deals-intro')).toHaveLength(1);
+    expect(document.getElementById('requests')).toHaveAttribute(
+      'data-page-description',
+      'owned',
+    );
+  });
+
   it('lists deals with their current stage, sorts and filters the loaded rows, loads older ones and shows My open dossiers', async () => {
     const api = server();
     renderClarity();
@@ -769,8 +803,19 @@ describe('Deals in the Clarity interface', () => {
     expect(
       await screen.findByText('This deal is not available.'),
     ).toBeVisible();
+    // Without a deal title, the frame keeps its own title and description.
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
+      'Deals',
+    );
+    expect(document.getElementById('requests')).not.toHaveAttribute(
+      'data-page-description',
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Back to deals' }));
     expect(screen.getByRole('button', { name: 'HACCP set-up' })).toBeVisible();
+    expect(document.getElementById('requests')).toHaveAttribute(
+      'data-page-description',
+      'owned',
+    );
     expect(api.unexpected).toEqual([]);
   });
 

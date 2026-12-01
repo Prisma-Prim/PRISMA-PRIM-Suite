@@ -122,7 +122,7 @@ export type DealMessageKey = (typeof keys)[number];
 export const dealMessages = defineMessages(keys, {
   ro: {
     listIntro:
-      'Fiecare afacere urmează același fir, de la Solicitare la Încasare.',
+      'Solicitările manuale se înregistrează cu Oportunitățile lor inițiale. Fiecare afacere urmează același fir, de la Solicitare la Încasare.',
     viewsLabel: 'Afaceri afișate',
     viewAll: 'Toate afacerile',
     viewMine: 'Dosarele mele deschise',
@@ -241,7 +241,8 @@ export const dealMessages = defineMessages(keys, {
     requestLoading: 'Se încarcă Solicitarea…',
   },
   ru: {
-    listIntro: 'Каждая сделка проходит один путь — от Запроса до Оплаты.',
+    listIntro:
+      'Запросы регистрируются вручную вместе с их начальными Возможностями. Каждая сделка проходит один путь — от Запроса до Оплаты.',
     viewsLabel: 'Показанные сделки',
     viewAll: 'Все сделки',
     viewMine: 'Мои открытые дела',
@@ -361,7 +362,7 @@ export const dealMessages = defineMessages(keys, {
   },
   fr: {
     listIntro:
-      'Chaque affaire suit le même fil, de la Demande à l’Encaissement.',
+      'Les demandes manuelles sont saisies avec leurs Opportunités initiales. Chaque affaire suit le même fil, de la Demande à l’Encaissement.',
     viewsLabel: 'Affaires affichées',
     viewAll: 'Toutes les affaires',
     viewMine: 'Mes dossiers ouverts',
@@ -481,7 +482,7 @@ export const dealMessages = defineMessages(keys, {
   },
   en: {
     listIntro:
-      'Every deal follows the same thread, from the Request to the Collection.',
+      'Manual requests are captured with their initial Opportunities. Every deal follows the same thread, from the Request to the Collection.',
     viewsLabel: 'Deals shown',
     viewAll: 'All deals',
     viewMine: 'My open dossiers',
