@@ -1,5 +1,6 @@
 import { withoutCompanyGrants } from './access/company-grants.test-fixture';
 import {
+  act,
   fireEvent,
   screen,
   waitFor,
@@ -433,9 +434,81 @@ describe.each(appInterfaces)(
         expect(transport.offerReads).toEqual([
           '/versions/version-one',
           '/versions/version-two',
-          '/versions/version-two',
+          // The request ended once used: returning opens the latest version,
+          // never the replaced pin.
+          'head',
         ]);
         expect(transport.mutations).toEqual([]);
+      },
+    );
+
+    it.runIf(appInterface === 'clarity')(
+      'keeps the pinned Offer version on screen when Next step names it, then replaces the pin on return',
+      async () => {
+        const transport = installTransport();
+        renderInInterface(
+          appInterface,
+          <App identity={deterministicBrowserIdentity()} />,
+        );
+        const pinned = (
+          await screen.findAllByRole('button', { name: 'Open Offer Version' })
+        )[0];
+        if (!pinned) throw new Error('Expected the version 2 event.');
+        fireEvent.click(pinned);
+        const conditions = await screen.findByText('Conditions of version 2');
+        expect(transport.offerReads).toEqual(['/versions/version-two']);
+        const decide = within(
+          screen.getByRole('region', { name: 'Next step' }),
+        ).getByRole('button', { name: 'Decide Offer version 2' });
+
+        await act(async () => {
+          fireEvent.click(decide);
+        });
+
+        expect(screen.getByText('Conditions of version 2')).toBe(conditions);
+        expect(transport.offerReads).toEqual(['/versions/version-two']);
+        const stages = within(
+          screen.getByRole('list', { name: 'Deal stages' }),
+        );
+        fireEvent.click(stages.getByRole('button', { name: /Request/u }));
+        fireEvent.click(stages.getByRole('button', { name: /Offer/u }));
+        expect(
+          await screen.findByText('Conditions of version 2'),
+        ).toBeVisible();
+        expect(transport.offerReads).toEqual(['/versions/version-two', 'head']);
+        expect(transport.mutations).toEqual([]);
+      },
+    );
+
+    it.runIf(appInterface === 'clarity')(
+      'keeps the Activity Log Offer pin on return without a Next step request',
+      async () => {
+        const transport = installTransport();
+        renderInInterface(
+          appInterface,
+          <App identity={deterministicBrowserIdentity()} />,
+        );
+        fireEvent.click(
+          within(await activityRow('created an illustrative Offer')).getByRole(
+            'button',
+            { name: 'Open Offer Version' },
+          ),
+        );
+        expect(
+          await screen.findByText('Conditions of version 1'),
+        ).toBeVisible();
+        const stages = within(
+          screen.getByRole('list', { name: 'Deal stages' }),
+        );
+        fireEvent.click(stages.getByRole('button', { name: /Request/u }));
+        fireEvent.click(stages.getByRole('button', { name: /Offer/u }));
+        expect(
+          await screen.findByText('Conditions of version 1'),
+        ).toBeVisible();
+        expect(transport.offerReads).toEqual([
+          '/versions/version-one',
+          '/versions/version-one',
+        ]);
       },
     );
 
