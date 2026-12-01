@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "runId": "9365ae03-c6be-4bc4-9c83-0fcb9ee33156:af9b99de6ffb5f63d",
+  "date": "2026-11-30",
+  "runType": "pull-request-proof",
+  "issue": 1663,
+  "pullRequest": "not reported",
+  "harness": "claude-code-local",
+  "figuresSource": "claude-code-transcript",
+  "time": {
+    "start": "2026-11-30T20:25:18.926Z",
+    "end": "2026-12-01T11:47:00.789Z",
+    "durationSeconds": 55302
+  },
+  "tokens": {
+    "input": 132,
+    "output": 77191,
+    "cacheCreation": 572223,
+    "cacheRead": 12780878
+  },
+  "models": [
+    {
+      "model": "claude-opus-5-5",
+      "tokens": {
+        "input": 132,
+        "output": 77191,
+        "cacheCreation": 572223,
+        "cacheRead": 12780878
+      },
+      "estimatedPriceUsd": 6.961639
+    }
+  ],
+  "price": {
+    "estimatedUsd": 6.961639,
+    "priceTable": "2026-11-11"
+  },
+  "outcome": {
+    "result": "not reported",
+    "findings": {
+      "P0": 0,
+      "P1": 0,
+      "P2": 0,
+      "P3": 0
+    },
+    "notes": "Diagnosis and budget-only fix. Duration includes the PC's sleep between 2026-11-30 and 2026-12-01. No local test ran on the final change; CI result pending."
+  }
+}

@@ -1,3 +1,9 @@
+import {
+  type ContractInterface,
+  openInInterface,
+  selectContractCompany,
+  navigateContractSection,
+} from './contract-navigation.fixture';
 import { expect, type Page, type Locator } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import {
@@ -90,11 +96,30 @@ export async function openReceivedDocuments(
   page: Page,
   name: string,
   narrow: boolean,
+  mode: ContractInterface = 'current',
 ) {
-  await page.goto('/');
-  await selectReceivedCompany(page, name, narrow);
-  await navigateReceived(page, 'Working Documents', narrow);
-  return page.locator('.working-documents');
+  await openInInterface(page, mode);
+  await selectContractCompany(page, mode, name);
+  await navigateContractSection(
+    page,
+    mode,
+    'Working Documents',
+    'documents',
+    narrow,
+  );
+  return mode === 'clarity'
+    ? page.locator('main')
+    : page.locator('.working-documents');
+}
+export async function openReceivedVersionDetails(
+  page: Page,
+  mode: ContractInterface,
+) {
+  if (mode === 'clarity')
+    await page
+      .getByRole('dialog')
+      .getByRole('button', { name: 'Show version details', exact: true })
+      .click();
 }
 export async function exactReceivedDownload(
   page: Page,

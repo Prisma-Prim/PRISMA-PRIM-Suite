@@ -1,3 +1,8 @@
+import { registrationForm } from './project-interface';
+import {
+  bundleLabel,
+  type AssignmentBundle,
+} from '../access/assignment-bundles';
 import type { InterfacePreference } from '../clarity/interface-preference';
 import { fireEvent, screen, within } from './render-with-interface-locale';
 
@@ -25,7 +30,8 @@ export function openTaskView(
     fireEvent.click(within(navigation).getByRole('link', { name }));
     return;
   }
-  fireEvent.click(within(navigation).getByRole('link', { name: 'Tasks' }));
+  if (!screen.queryByRole('navigation', { name: 'Tasks views' }))
+    fireEvent.click(within(navigation).getByRole('link', { name: 'Tasks' }));
   fireEvent.click(
     within(screen.getByRole('navigation', { name: 'Tasks views' })).getByRole(
       'link',
@@ -61,6 +67,16 @@ export function navigateIn(appInterface: InterfacePreference, label: string) {
     openTaskView(appInterface, label);
     return;
   }
+  if (appInterface === 'clarity' && label === 'Team & access') {
+    if (!screen.queryByRole('navigation', { name: 'Settings sections' }))
+      navigateIn(appInterface, 'Settings');
+    fireEvent.click(
+      within(
+        screen.getByRole('navigation', { name: 'Settings sections' }),
+      ).getByRole('link', { name: label }),
+    );
+    return;
+  }
   const name =
     appInterface === 'clarity' ? (clarityEntries[label] ?? label) : label;
   fireEvent.click(
@@ -79,4 +95,61 @@ export function taskViewLink(
     name: appInterface === 'current' ? 'Primary navigation' : 'Tasks views',
   });
   return within(navigation).getByRole('link', { name });
+}
+
+/** Opens the same preparatory Project form in either interface. */
+export async function projectTitleEditor(appInterface: InterfacePreference) {
+  const projects = await screen.findByRole('region', { name: 'Projects' });
+  if (appInterface === 'clarity')
+    await within(projects).findByRole('button', { name: 'New Project' });
+  const form = registrationForm(appInterface, projects, 'preparatory');
+  return within(form).findByRole('textbox', { name: 'Project title' });
+}
+
+/** Changes a member's Company grant through Clarity Settings. */
+export async function changeCompanyRight({
+  member,
+  company,
+  bundle,
+  operation,
+}: {
+  member: string;
+  company: string;
+  bundle: AssignmentBundle;
+  operation: 'grant' | 'revoke';
+}) {
+  navigateIn('clarity', 'Team & access');
+  const team = await screen.findByRole('region', { name: 'Team & access' });
+  const panel = within(team).queryByRole('dialog', {
+    name: member,
+  });
+  if (!panel)
+    fireEvent.click(await within(team).findByRole('button', { name: member }));
+  const rightsPanel = await within(team).findByRole('dialog', { name: member });
+  const rights = within(rightsPanel);
+  fireEvent.click(rights.getByRole('button', { name: company }));
+  fireEvent.click(
+    rights.getByRole('switch', {
+      name:
+        bundle === 'document-content-reader'
+          ? 'Company confidential PDF reader'
+          : bundleLabel(bundle),
+      checked: operation === 'revoke',
+    }),
+  );
+  await rights.findByText(
+    operation === 'grant'
+      ? 'Access granted. Server state refreshed.'
+      : 'Access revoked. Server state refreshed.',
+  );
+  return rightsPanel;
+}
+
+/** The signed-in Actor name is in the user menu in Clarity. */
+export function actorName(appInterface: InterfacePreference, name: string) {
+  if (appInterface === 'clarity') {
+    const menu = screen.getByRole('button', { name: 'User menu' });
+    if (menu.getAttribute('aria-expanded') !== 'true') fireEvent.click(menu);
+  }
+  return screen.findByText(name);
 }
