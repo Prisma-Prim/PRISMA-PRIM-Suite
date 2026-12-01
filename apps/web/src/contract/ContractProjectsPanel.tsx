@@ -82,6 +82,7 @@ export function ContractProjectsPanel({
   onLinked: (
     link: ContractProjectLink,
     project: ContractProjectCandidate,
+    isRetry: boolean,
   ) => void;
   onProtectionChange: (protectedCommand: boolean) => void;
   onReload: () => void;
@@ -210,6 +211,7 @@ export function ContractProjectsPanel({
       setFeedback('invalid');
       return;
     }
+    const isRetry = attempt.current !== undefined;
     const command =
       attempt.current ??
       (project
@@ -274,7 +276,7 @@ export function ContractProjectsPanel({
             : current,
         );
         controller.release();
-        callbacks.current.onLinked(link, command.project);
+        callbacks.current.onLinked(link, command.project, isRetry);
       } else if (result.status === 'validation') {
         attempt.current = undefined;
         setFeedback('invalid');
@@ -319,7 +321,7 @@ export function ContractProjectsPanel({
           }
         : current,
     );
-    onLinked(link, candidate);
+    onLinked(link, candidate, false);
   }
   if (!eligible && hideLinkedProjects) {
     if (contract.version.executionState === 'EXECUTED')

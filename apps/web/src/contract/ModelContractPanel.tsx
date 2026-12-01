@@ -297,7 +297,7 @@ export function ModelContractPanel(
                 onReload={() => void journey.reload()}
                 hideLinkedProjects={props.dealStage !== undefined}
                 onOpenProject={props.onOpenProject}
-                onLinked={(link, project) => {
+                onLinked={(link, project, isRetry) => {
                   journey.applyContract({
                     ...contract,
                     revision: Math.max(contract.revision, link.revision),
@@ -307,6 +307,10 @@ export function ModelContractPanel(
                       ? contract.linkedProjects
                       : [{ ...project, link }, ...contract.linkedProjects],
                   });
+                  // A replayed Project receipt cannot revalidate the retained
+                  // Contract version's independent PDF access.
+                  if (props.dealStage && isRetry)
+                    void journey.openVersion(contract.version.id);
                   props.onChanged?.();
                 }}
               />
