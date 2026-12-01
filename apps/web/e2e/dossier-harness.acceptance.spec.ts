@@ -16,11 +16,6 @@ for (const mode of missionInterfaces) {
     test('an editor uses a subscription harness inside PRISMA and reviews exact native evidence', async ({
       page,
     }, info) => {
-      // Clarity reviews proposals in its verification screens (#1661).
-      test.fixme(
-        mode === 'clarity',
-        'The Clarity proposal review steps are converted in #1661.',
-      );
       test.setTimeout(180_000);
       const narrow = info.project.name.endsWith('narrow');
       const fixture = await prepareDossier(
@@ -123,12 +118,25 @@ for (const mode of missionInterfaces) {
           { exact: true },
         ),
       ).toBeVisible();
-      await expect(
-        (mode === 'current'
+      const analysis =
+        mode === 'current'
           ? page.locator('.dossier-analysis')
-          : page.getByRole('tabpanel', { name: 'Dossier analysis' })
-        ).getByRole('button', { name: 'Confirm', exact: true }),
+          : page.getByRole('tabpanel', { name: 'Dossier analysis' });
+      if (mode === 'clarity') {
+        await analysis
+          .getByRole('button', { name: 'Verify proposals', exact: true })
+          .click();
+        await analysis
+          .getByRole('button', { name: /Проверить документ/u })
+          .click();
+      }
+      await expect(
+        analysis.getByRole('button', { name: 'Confirm', exact: true }),
       ).toBeVisible();
+      if (mode === 'clarity')
+        await analysis
+          .getByRole('button', { name: 'Back to analysis', exact: true })
+          .click();
       await changeMissionLocale(page, mode, 'en', narrow ? 'ru' : 'ro');
       await expect(
         panel.getByText(
@@ -147,11 +155,11 @@ for (const mode of missionInterfaces) {
         ),
         fullPage: true,
       });
-      expect(
-        await page.evaluate(
-          () => document.documentElement.scrollWidth <= window.innerWidth,
-        ),
-      ).toBe(true);
+      const { documentWidth, viewportWidth } = await page.evaluate(() => ({
+        documentWidth: document.documentElement.scrollWidth,
+        viewportWidth: window.innerWidth,
+      }));
+      expect(documentWidth).toBeLessThanOrEqual(viewportWidth);
     });
   });
 }

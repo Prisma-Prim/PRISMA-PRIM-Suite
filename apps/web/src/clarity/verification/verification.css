@@ -251,6 +251,8 @@
 }
 
 @media (max-width: 720px) {
+  .clarity-analysis > div:not([hidden]),
+  .clarity-analysis .clarity-card fieldset,
   .clarity-analysis-grid,
   .clarity-review-split:has(.clarity-review-evidence),
   .clarity-discrepancy-sources {

@@ -1,5 +1,7 @@
 import { certificationCaseName } from './certification-case-name';
 import { consistencyMessages } from '../src/certification/certification-consistency.copy';
+import { clarityCertificationMessages } from '../src/clarity/certification/clarity-certification.copy';
+import { verificationMessages } from '../src/clarity/verification/verification.copy';
 import {
   chooseMissionCompany,
   missionProjectRows,
@@ -208,6 +210,28 @@ export async function qualifyCombinedAudit(input: AuditProofInput) {
     `${fixture.base}/timeline`,
   );
   let analysis = await openAnalysis();
+  async function openProposalReview() {
+    if (mode === 'current') return;
+    await analysis
+      .getByRole('button', {
+        name: resolveMessage(verificationMessages, locale, 'verify'),
+        exact: true,
+      })
+      .click();
+    await analysis
+      .locator('.clarity-proposal-review')
+      .getByRole('button', { name: /RO12345678/u })
+      .click();
+  }
+  async function closeProposalReview() {
+    if (mode === 'current') return;
+    await analysis
+      .getByRole('button', {
+        name: resolveMessage(verificationMessages, locale, 'back'),
+        exact: true,
+      })
+      .click();
+  }
   if (input.kind === 'pilot') {
     await expect(
       analysis.getByRole('button', { name: words.importFiles, exact: true }),
@@ -315,6 +339,7 @@ export async function qualifyCombinedAudit(input: AuditProofInput) {
   const passages = await openSelect(manual.getByLabel(words.citation));
   await passages.getByRole('option', { name: /page:1.*RO12345678/ }).click();
   await manual.getByRole('button', { name: words.submit, exact: true }).click();
+  await openProposalReview();
   await expect(
     analysis.getByRole('button', { name: words.confirm, exact: true }),
   ).toBeVisible();
@@ -381,6 +406,7 @@ export async function qualifyCombinedAudit(input: AuditProofInput) {
   );
   // Command recovery refreshes the workspace; reopen the exact retained run
   // before capturing its coverage, citations and attributed human review.
+  await closeProposalReview();
   await analysis
     .getByRole('button', { name: words.openRun, exact: true })
     .first()
@@ -388,6 +414,7 @@ export async function qualifyCombinedAudit(input: AuditProofInput) {
   await expect(
     analysis.getByRole('button', { name: words.context, exact: true }),
   ).toBeVisible();
+  await openProposalReview();
   await expect(
     analysis.getByRole('paragraph').filter({
       hasText: 'Fictional human proposal; never canonical.',
@@ -396,6 +423,7 @@ export async function qualifyCombinedAudit(input: AuditProofInput) {
   await analysis.screenshot({
     path: info.outputPath(`combined-analysis-reviewed-${locale}.png`),
   });
+  await closeProposalReview();
 
   // Native Version freshness is checked while the Case revision is unchanged.
   const document = await fixture.read(
@@ -485,12 +513,14 @@ export async function qualifyCombinedAudit(input: AuditProofInput) {
   await expect(
     analysis.getByText(words.stale, { exact: false }).first(),
   ).toBeVisible();
+  await openProposalReview();
   await expect(
     analysis.getByRole('button', { name: words.confirm, exact: true }),
   ).toHaveCount(0);
   await analysis.screenshot({
     path: info.outputPath(`combined-analysis-historical-${locale}.png`),
   });
+  await closeProposalReview();
   const freshReply = page.waitForResponse(
     (reply) =>
       reply.request().method() === 'POST' &&
@@ -728,9 +758,11 @@ export async function qualifyCombinedAudit(input: AuditProofInput) {
     locale,
   );
   const registerDownload = page.waitForEvent('download');
-  await article
-    .getByRole('button', { name: copy('registerPdfDownload'), exact: true })
-    .click();
+  const registerPdf =
+    mode === 'clarity'
+      ? resolveMessage(clarityCertificationMessages, locale, 'registerPdf')
+      : copy('registerPdfDownload');
+  await article.getByRole('button', { name: registerPdf, exact: true }).click();
   const registerPath = info.outputPath(
     `combined-dossier-register-${locale}.pdf`,
   );
