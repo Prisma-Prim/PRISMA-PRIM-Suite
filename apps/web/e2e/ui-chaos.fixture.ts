@@ -107,8 +107,13 @@ export function observeApiRequests(
   page.on('requestfailed', finished);
   return {
     pending,
-    isIdle: () =>
-      pending.size === 0 && Date.now() - lastActivity >= IDLE_MILLISECONDS,
+    isIdle: (held?: Request) =>
+      (pending.size === 0 ||
+        (held !== undefined && pending.size === 1 && pending.has(held))) &&
+      Date.now() - lastActivity >= IDLE_MILLISECONDS,
+    restartQuietPeriod() {
+      lastActivity = Date.now();
+    },
     dispose() {
       page.off('request', requested);
       page.off('framenavigated', navigated);
