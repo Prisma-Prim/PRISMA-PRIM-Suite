@@ -410,6 +410,28 @@ describe('Clarity navigation', () => {
     ).toHaveFocus();
   });
 
+  it.each([
+    ['its own title once shown', true, 'Fictional deal'],
+    ['the frame title while it has none', false, 'Deals'],
+  ])(
+    'moves focus from the skip link of a page that owns its header to %s',
+    (_case, shown, title) => {
+      window.history.replaceState(null, '', '/#requests');
+      const page = (
+        <div data-page-header="owned" tabIndex={-1}>
+          {shown ? <h1 tabIndex={-1}>Fictional deal</h1> : 'Loading the deal…'}
+        </div>
+      );
+      renderFrame({ sections: [section('requests', { clarityContent: page })] });
+
+      fireEvent.click(screen.getByRole('link', { name: 'Skip to content' }));
+
+      expect(
+        screen.getByRole('heading', { level: 1, name: title }),
+      ).toHaveFocus();
+    },
+  );
+
   it('closes each open menu with Escape and returns focus to its trigger', () => {
     renderFrame({
       recentChanges: {

@@ -56,6 +56,14 @@ function openToday() {
   );
 }
 
+/** Today greets once, in its welcome card, under its only page title. */
+function expectGreetedOnce(greeting: string) {
+  const shown = screen.getByText(greeting);
+  expect(shown).toBeVisible();
+  expect(shown.closest('.clarity-today-hero')).not.toBeNull();
+  expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+}
+
 async function decisions() {
   return screen.findByRole('region', { name: 'To decide' });
 }
@@ -88,10 +96,7 @@ describe('Clarity Today', () => {
     expect(
       screen.getByRole('heading', { level: 1, name: 'Today' }),
     ).toBeVisible();
-    expect(screen.getByText('Hello, Ada Ionescu.')).toBeVisible();
-    expect(
-      screen.getByRole('heading', { level: 2, name: 'Hello, Ada Ionescu.' }),
-    ).toBeVisible();
+    expectGreetedOnce('Hello, Ada Ionescu.');
     expect(
       screen.getByText('Saturday, November 28, 2026', {
         selector: '.clarity-today-hero-date time',
@@ -111,6 +116,47 @@ describe('Clarity Today', () => {
         within(navigation).getByRole('link', { name: entry }),
       ).toBeVisible();
     expect(document.querySelector('.prisme-overview')).toBeNull();
+  });
+
+  it('greets once while every Today read is still loading', async () => {
+    const api = createClarityTodayApi();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const url = new URL(input.toString(), window.location.origin);
+        if (
+          url.pathname !== '/api/access/current-actor' &&
+          url.pathname !== '/api/companies'
+        )
+          return new Promise<Response>(() => undefined);
+        const reply = api.reply({
+          method: init?.method ?? 'GET',
+          url,
+          body: undefined,
+          companyId: new Headers(init?.headers).get('x-company-context-id'),
+        });
+        return Promise.resolve(
+          Response.json(reply.json, { status: reply.status }),
+        );
+      }),
+    );
+    openToday();
+    await screen.findByRole('button', { name: 'Work in order' });
+    expectGreetedOnce('Hello, Ada Ionescu.');
+  });
+
+  it.each([
+    ['Română', 'Bună ziua, Ada Ionescu.'],
+    ['Русский', 'Здравствуйте, Ada Ionescu.'],
+    ['Français', 'Bonjour, Ada Ionescu.'],
+    ['English', 'Hello, Ada Ionescu.'],
+  ])('greets once in %s', async (language, greeting) => {
+    serve();
+    openToday();
+    await decisions();
+    fireEvent.click(screen.getByRole('button', { name: 'User menu' }));
+    fireEvent.click(screen.getByRole('radio', { name: language }));
+    expectGreetedOnce(greeting);
   });
 
   it('lists the three decision queues and opens an Offer decision in its existing review', async () => {
@@ -869,6 +915,7 @@ describe('Clarity Today', () => {
     openToday();
     const summary = await screen.findByRole('region', { name: home.title });
     expect(await within(summary).findByText(home.error)).toBeVisible();
+    expectGreetedOnce('Hello, Ada Ionescu.');
     expect(within(summary).queryAllByRole('listitem')).toEqual([]);
     expect(
       within(summary).getByRole('button', { name: home.retry }),

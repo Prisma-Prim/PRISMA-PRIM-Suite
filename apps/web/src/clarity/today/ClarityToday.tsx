@@ -345,9 +345,9 @@ function TodayScreen({
             <span aria-hidden="true"> · </span>
             <span>{company.displayName}</span>
           </p>
-          <h2 className="clarity-today-hero-greeting">
+          <p className="clarity-today-hero-greeting">
             {greeting(actor.displayName)}
-          </h2>
+          </p>
           <p className="clarity-today-hero-lead">{copy.message('heroLead')}</p>
           <div className="clarity-today-hero-actions">
             <ClarityButton

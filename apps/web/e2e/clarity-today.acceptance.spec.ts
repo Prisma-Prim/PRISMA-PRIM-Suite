@@ -70,8 +70,11 @@ test('walks Today in order, reviews an Offer, records a Client Request and conti
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Today');
   const welcome = page.locator('.clarity-today-hero');
   await expect(
-    welcome.getByRole('heading', { name: 'Hello, Ada Ionescu.' }),
+    welcome.getByText('Hello, Ada Ionescu.', { exact: true }),
   ).toBeVisible();
+  await expect(
+    page.getByText('Hello, Ada Ionescu.', { exact: true }),
+  ).toHaveCount(1);
   await expect(welcome.locator('time')).toBeVisible();
   const decisions = page.getByRole('region', { name: 'To decide' });
   const estimateAction = decisions.getByRole('button', {

@@ -410,14 +410,11 @@ export function ClarityFrame({
         onClick={(event) => {
           event.preventDefault();
           setOpenMenu(undefined);
-          const ownHeader = mainRef.current?.querySelector<HTMLElement>(
-            '.clarity-section:not([hidden]) > [data-page-header="owned"]',
+          // The page's own title replaces the frame's only once it is shown.
+          const ownTitle = mainRef.current?.querySelector<HTMLElement>(
+            '.clarity-section:not([hidden]) > [data-page-header="owned"] h1',
           );
-          (
-            ownHeader?.querySelector('h1') ??
-            ownHeader ??
-            titleRef.current
-          )?.focus();
+          (ownTitle ?? titleRef.current)?.focus();
         }}
       >
         {copy.skipToContent}
