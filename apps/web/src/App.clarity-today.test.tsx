@@ -48,8 +48,8 @@ function serve(options: TodayApiOptions = {}) {
   return { api, bodies };
 }
 
-function openToday() {
-  window.history.replaceState(null, '', '/');
+function openToday(address = '/') {
+  window.history.replaceState(null, '', address);
   renderInInterface(
     'clarity',
     <App identity={deterministicBrowserIdentity()} />,
@@ -62,6 +62,13 @@ function expectGreetedOnce(greeting: string) {
   expect(shown).toBeVisible();
   expect(shown.closest('.clarity-today-hero')).not.toBeNull();
   expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+}
+
+/** The focused work views hide the welcome card and keep the page title. */
+function expectNoGreeting(greeting: string) {
+  for (const hidden of screen.queryAllByText(greeting))
+    expect(hidden).not.toBeVisible();
+  expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Today');
 }
 
 async function decisions() {
@@ -116,6 +123,16 @@ describe('Clarity Today', () => {
         within(navigation).getByRole('link', { name: entry }),
       ).toBeVisible();
     expect(document.querySelector('.prisme-overview')).toBeNull();
+  });
+
+  it('greets once when the address names a screen the actor cannot open', async () => {
+    serve();
+    openToday('/#payments');
+    await decisions();
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Today' }),
+    ).toBeVisible();
+    expectGreetedOnce('Hello, Ada Ionescu.');
   });
 
   it('greets once while every Today read is still loading', async () => {
@@ -424,6 +441,7 @@ describe('Clarity Today', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'Work in order' }));
     const work = await screen.findByRole('region', { name: 'Work in order' });
+    expectNoGreeting('Hello, Ada Ionescu.');
     fireEvent.click(
       within(within(work).getByRole('article')).getByRole('button', {
         name: 'Next',
@@ -438,6 +456,7 @@ describe('Clarity Today', () => {
       name: todayDecisions.offer.opportunityTitle,
     });
     expect(within(review).getByRole('heading', { level: 3 })).toHaveFocus();
+    expectNoGreeting('Hello, Ada Ionescu.');
     expect(
       within(work).getByRole('navigation', { name: 'Items in order' }),
     ).toBeVisible();
@@ -457,6 +476,7 @@ describe('Clarity Today', () => {
         screen.getByRole('button', { name: 'Work in order' }),
       ).toHaveFocus(),
     );
+    expectGreetedOnce('Hello, Ada Ionescu.');
   });
 
   it('shows the Company summary with its counting date, refreshes it and opens the full overdue list', async () => {
@@ -501,6 +521,7 @@ describe('Clarity Today', () => {
     await within(panel).findByText(todayTasks.questionnaire.title);
     expect(panel).toHaveTextContent('Ion Rusu');
     expect(within(panel).getByRole('heading', { level: 3 })).toHaveFocus();
+    expectNoGreeting('Hello, Ada Ionescu.');
     expect(
       screen.queryByRole('region', { name: 'To decide' }),
     ).not.toBeInTheDocument();
@@ -512,6 +533,7 @@ describe('Clarity Today', () => {
         screen.getByRole('button', { name: cardName('overdue_tasks', 2) }),
       ).toHaveFocus(),
     );
+    expectGreetedOnce('Hello, Ada Ionescu.');
   });
 
   it('opens the Clients and Projects destinations from their counters', async () => {
