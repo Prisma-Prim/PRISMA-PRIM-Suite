@@ -23,11 +23,12 @@ import './commercial-stages.css';
 export function OfferStagePanel({ deal, view, context }: DealStagePanelProps) {
   if (view.stage !== 'offer' || view.marker === 'not_available') return null;
   const { actor } = context;
-  const requested = context.requestedVersion;
-  const decision = context.decisionVersions?.offer;
-  const requestedOffer = decision
-    ? { requestId: decision.requestId, offerVersionId: decision.versionId }
-    : requested?.version.type === 'offer_version'
+  const { decisions } = context;
+  const requested = decisions?.offerPinReplaced
+    ? undefined
+    : context.requestedVersion;
+  const requestedOffer =
+    requested?.version.type === 'offer_version'
       ? {
           requestId: requested.requestId,
           offerVersionId: requested.version.offerVersionId,
@@ -48,8 +49,10 @@ export function OfferStagePanel({ deal, view, context }: DealStagePanelProps) {
           currentClientId={currentClientId}
           clientDisplayName={deal.client?.displayName}
           besideVersion
+          openVersion={decisions?.offerOpening}
           onChanged={context.onDealChanged}
-          onProtectedWorkChange={context.onDecisionOpenBlocked}
+          onProtectedWorkChange={decisions?.onBlockedChange}
+          onWorkChange={decisions?.onOfferWorkChange}
           onCompanyContextRejected={context.onCompanyContextRejected}
           onActorRevalidated={context.onActorRevalidated}
           onWorkspaceAccessRejected={context.onWorkspaceAccessRejected}

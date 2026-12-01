@@ -57,6 +57,7 @@ import {
   applyOfferTransmission,
   applyOfferResponse,
 } from './offer-response';
+import type { VersionOpening } from '../presentation/version-opening';
 import './offer.css';
 import {
   EstimateOfferPreparation,
@@ -86,6 +87,11 @@ type View =
       legalEntities: ClientLegalEntity[];
     }
   | { kind: 'offer'; offer: OfferReadView };
+/** The version the panel holds, and whether an unsaved form is open on it. */
+export type OfferPanelWork = Readonly<{
+  versionId: string | undefined;
+  draftOpen: boolean;
+}>;
 type Attempt = { body: string; idempotencyKey: string };
 type WorkflowCommand = 'quality' | 'decision' | 'transmission' | 'response';
 const ignoreActor = (): void => undefined;
@@ -129,6 +135,8 @@ function OfferPanelOwner({
   identity,
   opportunityId,
   requestedVersionId,
+  openVersion,
+  onWorkChange,
   pdf,
   onPrepareMessage,
   onMessageNavigate,
@@ -157,6 +165,12 @@ function OfferPanelOwner({
    * The Offer read decides what is shown; nothing else is requested.
    */
   requestedVersionId?: string;
+  /**
+   * Opens an exact version in place, as the history does. The version on
+   * screen stays untouched, and open work is never replaced.
+   */
+  openVersion?: VersionOpening;
+  onWorkChange?: (work: OfferPanelWork) => void;
   pdf?: CommercialPdfCallbacks;
   onPrepareMessage?: (source: OfferMessageTarget) => void;
   onMessageNavigate?: () => void;
@@ -261,128 +275,183 @@ function OfferPanelOwner({
     rejection.current = reject;
   });
 
-  const load = useCallback(async () => {
-    const request = reads.beginLatest();
-    if (!request) return;
-    const reject = rejection.current;
-    setView({ kind: 'loading' });
-    setPending(false);
-    if (!mayRead || !companyId) {
-      setView({ kind: 'denied' });
-      request.release();
-      return;
-    }
-    try {
-      const api = await createAuthenticatedApiClient(identity);
-      if (request.signal.aborted) return;
-      const offerResult = await api.request(
-        `/offers/opportunities/${encodeURIComponent(opportunityId)}${
-          requestedVersionId === undefined
-            ? ''
-            : `/versions/${encodeURIComponent(requestedVersionId)}`
-        }`,
-        { companyContextId: companyId, signal: request.signal },
-      );
-      if (request.signal.aborted) return;
-      const offerDenied = await reject(offerResult, request.signal);
-      if (request.signal.aborted) return;
-      if (offerDenied) {
+  const load = useCallback(
+    async (exactVersionId = requestedVersionId) => {
+      const request = reads.beginLatest();
+      if (!request) return;
+      const reject = rejection.current;
+      setView({ kind: 'loading' });
+      setPending(false);
+      if (!mayRead || !companyId) {
         setView({ kind: 'denied' });
+        request.release();
         return;
       }
-      if (offerResult.status !== 'ok') {
-        setView({ kind: 'error' });
-        return;
-      }
-      const offer = readOfferDetail(
-        offerResult.value,
-        expectedOfferId
-          ? {
-              companyId,
-              opportunityId,
-              offerId: expectedOfferId,
-            }
-          : undefined,
-      );
-      if (
-        offer &&
-        !isIllustrativeOffer(offer) &&
-        (offer.companyId !== companyId || offer.opportunityId !== opportunityId)
-      )
-        throw new Error('Unavailable Offer scope.');
-      if (requestedVersionId !== undefined) {
-        // A requested version is shown only as exactly that version.
-        setView(
-          offer?.version.id === requestedVersionId
-            ? { kind: 'offer', offer }
-            : { kind: 'error' },
+      try {
+        const api = await createAuthenticatedApiClient(identity);
+        if (request.signal.aborted) return;
+        const offerResult = await api.request(
+          `/offers/opportunities/${encodeURIComponent(opportunityId)}${
+            exactVersionId === undefined
+              ? ''
+              : `/versions/${encodeURIComponent(exactVersionId)}`
+          }`,
+          { companyContextId: companyId, signal: request.signal },
         );
-        return;
-      }
-      if (offer !== null) {
-        setView({ kind: 'offer', offer });
-        return;
-      }
-      if (!mayPrepare || !currentClientId) {
-        setView({ kind: 'empty', snapshots: [], legalEntities: [] });
-        return;
-      }
-      const [snapshotsResult, entitiesResult] = await Promise.all([
-        api.request(
-          `/pricing/opportunities/${encodeURIComponent(opportunityId)}/snapshots?limit=25`,
-          { companyContextId: companyId, signal: request.signal },
-        ),
-        api.request(
-          `/clients/${encodeURIComponent(currentClientId)}/legal-entities`,
-          { companyContextId: companyId, signal: request.signal },
-        ),
-      ]);
-      if (request.signal.aborted) return;
-      const denied =
-        (await reject(snapshotsResult, request.signal)) ||
-        (await reject(entitiesResult, request.signal));
-      if (request.signal.aborted) return;
-      if (denied) {
-        setView({ kind: 'denied' });
-        return;
-      }
-      if (snapshotsResult.status !== 'ok' || entitiesResult.status !== 'ok') {
+        if (request.signal.aborted) return;
+        const offerDenied = await reject(offerResult, request.signal);
+        if (request.signal.aborted) return;
+        if (offerDenied) {
+          setView({ kind: 'denied' });
+          return;
+        }
+        if (offerResult.status !== 'ok') {
+          setView({ kind: 'error' });
+          return;
+        }
+        const offer = readOfferDetail(
+          offerResult.value,
+          expectedOfferId
+            ? {
+                companyId,
+                opportunityId,
+                offerId: expectedOfferId,
+              }
+            : undefined,
+        );
+        if (
+          offer &&
+          !isIllustrativeOffer(offer) &&
+          (offer.companyId !== companyId ||
+            offer.opportunityId !== opportunityId)
+        )
+          throw new Error('Unavailable Offer scope.');
+        if (exactVersionId !== undefined) {
+          // A requested version is shown only as exactly that version.
+          setView(
+            offer?.version.id === exactVersionId
+              ? { kind: 'offer', offer }
+              : { kind: 'error' },
+          );
+          return;
+        }
+        if (offer !== null) {
+          setView({ kind: 'offer', offer });
+          return;
+        }
+        if (!mayPrepare || !currentClientId) {
+          setView({ kind: 'empty', snapshots: [], legalEntities: [] });
+          return;
+        }
+        const [snapshotsResult, entitiesResult] = await Promise.all([
+          api.request(
+            `/pricing/opportunities/${encodeURIComponent(opportunityId)}/snapshots?limit=25`,
+            { companyContextId: companyId, signal: request.signal },
+          ),
+          api.request(
+            `/clients/${encodeURIComponent(currentClientId)}/legal-entities`,
+            { companyContextId: companyId, signal: request.signal },
+          ),
+        ]);
+        if (request.signal.aborted) return;
+        const denied =
+          (await reject(snapshotsResult, request.signal)) ||
+          (await reject(entitiesResult, request.signal));
+        if (request.signal.aborted) return;
+        if (denied) {
+          setView({ kind: 'denied' });
+          return;
+        }
+        if (snapshotsResult.status !== 'ok' || entitiesResult.status !== 'ok') {
+          setView({ kind: 'error' });
+          return;
+        }
+        const snapshots = readOfferSnapshotPage(snapshotsResult.value);
+        const legalEntities = readClientLegalEntityList(
+          entitiesResult.value,
+        ).legalEntities;
+        setSnapshotId(snapshots[0]?.id ?? '');
+        setView({ kind: 'empty', snapshots, legalEntities });
+      } catch (error) {
+        if (request.signal.aborted) return;
+        if (error instanceof DOMException && error.name === 'AbortError')
+          return;
         setView({ kind: 'error' });
-        return;
+      } finally {
+        request.release();
       }
-      const snapshots = readOfferSnapshotPage(snapshotsResult.value);
-      const legalEntities = readClientLegalEntityList(
-        entitiesResult.value,
-      ).legalEntities;
-      setSnapshotId(snapshots[0]?.id ?? '');
-      setView({ kind: 'empty', snapshots, legalEntities });
-    } catch (error) {
-      if (request.signal.aborted) return;
-      if (error instanceof DOMException && error.name === 'AbortError') return;
-      setView({ kind: 'error' });
-    } finally {
-      request.release();
-    }
-  }, [
-    companyId,
-    currentClientId,
-    identity,
-    mayPrepare,
-    mayRead,
-    opportunityId,
-    reads,
-    requestedVersionId,
-    expectedOfferId,
-  ]);
+    },
+    [
+      companyId,
+      currentClientId,
+      identity,
+      mayPrepare,
+      mayRead,
+      opportunityId,
+      reads,
+      requestedVersionId,
+      expectedOfferId,
+    ],
+  );
 
+  const latestOpening = useRef(openVersion);
+  const startedOpening = useRef<VersionOpening | undefined>(undefined);
+  useLayoutEffect(() => {
+    latestOpening.current = openVersion;
+  });
   useEffect(() => {
     attempt.current = undefined;
     setFeedback(undefined);
     estimateOpenRef.current = false;
     setEstimateOpen(false);
-    void load();
+    const opening = latestOpening.current;
+    startedOpening.current = opening;
+    void load(opening?.versionId);
     return reads.retire;
   }, [load, authorityStamp]);
+
+  const shownVersionId =
+    view.kind === 'offer' || view.kind === 'version'
+      ? view.offer.version.id
+      : undefined;
+  const draftOpen =
+    view.kind === 'version' ||
+    estimateOpen ||
+    (view.kind === 'empty' &&
+      (snapshotId !== (view.snapshots[0]?.id ?? '') ||
+        recipient !== 'PRIMARY' ||
+        validityDays !== '30' ||
+        scopeNote !== '' ||
+        commercialConditions !== ''));
+  useLayoutEffect(() => {
+    onWorkChange?.({ versionId: shownVersionId, draftOpen });
+  }, [shownVersionId, draftOpen, onWorkChange]);
+  // Only leaving reports nothing open: a change above never flashes it.
+  useLayoutEffect(
+    () => () => onWorkChange?.({ versionId: undefined, draftOpen: false }),
+    [onWorkChange],
+  );
+
+  const commandLocked = contentLocked || workflowCommand !== null;
+  useEffect(() => {
+    if (!openVersion || view.kind === 'loading') return;
+    // The request never waits: later, it could replace newer work.
+    if (
+      shownVersionId === openVersion.versionId ||
+      startedOpening.current === openVersion ||
+      draftOpen ||
+      commandLocked
+    ) {
+      openVersion.end();
+      return;
+    }
+    startedOpening.current = openVersion;
+    attempt.current = undefined;
+    setFeedback(undefined);
+    pdf?.navigate();
+    onMessageNavigate?.();
+    void load(openVersion.versionId);
+  }, [openVersion, view.kind, shownVersionId, draftOpen, commandLocked, load]);
 
   async function beginVersion() {
     if (

@@ -7,7 +7,9 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type Dispatch,
   type RefObject,
+  type SetStateAction,
 } from 'react';
 import { holds } from '../../access/company-grants';
 import type { LinkedContractTarget } from '../../contract/contract-projects-response';
@@ -16,6 +18,8 @@ import { useCommercialRequestCopy } from '../../commercial-intake/commercial-req
 import { useSalesStageCopy } from '../../commercial-intake/sales-stage.copy';
 import { useInterfaceLocale } from '../../localization/interface-locale';
 import { formatMessage } from '../../localization/messages';
+import type { OfferPanelWork } from '../../offer/OfferPanel';
+import type { VersionOpening } from '../../presentation/version-opening';
 import { displayDecimal } from '../../profitability-estimate/profitability-contract';
 import { ClarityBadge } from '../components/ClarityBadge';
 import { ClarityButton } from '../components/ClarityButton';
@@ -40,7 +44,6 @@ import { pendingDecision, type PendingDecision } from './pending-decision';
 import {
   dealStagePanels,
   requestedVersionStages,
-  type DecisionVersionRequest,
   type DealRequestedVersion,
   type DealStagePanelContext,
 } from './stage-panels';
@@ -62,10 +65,9 @@ type PageContext = Omit<
   DealStagePanelContext,
   | 'onDealChanged'
   | 'onRequestProtectedChange'
-  | 'onDecisionOpenBlocked'
   | 'requestCommand'
   | 'requestedVersion'
-  | 'decisionVersions'
+  | 'decisions'
 >;
 
 /**
@@ -134,10 +136,20 @@ export function DealPage({
   }, [requestProtection, agreementProtected, onProtectedChange]);
   const [command, setCommand] =
     useState<DealStagePanelContext['requestCommand']>();
-  const [offerDecision, setOfferDecision] = useState<DecisionVersionRequest>();
-  const [estimateDecision, setEstimateDecision] =
-    useState<DecisionVersionRequest>();
-  const [decisionOpenBlocked, setDecisionOpenBlocked] = useState(false);
+  const [offerOpening, setOfferOpening] = useState<VersionOpening>();
+  const [estimateOpening, setEstimateOpening] = useState<VersionOpening>();
+  const [decisionBlocked, setDecisionBlocked] = useState(false);
+  const [offerWork, setOfferWork] = useState<OfferPanelWork>();
+  // `used`: the pinned version is the named one, so the panel stays mounted
+  // and the pin is only replaced once the panel reloads or closes.
+  const [offerPin, setOfferPin] = useState<'active' | 'used' | 'replaced'>(
+    'active',
+  );
+  const offerOnScreen = offerWork?.versionId;
+  useEffect(() => {
+    if (offerOnScreen === undefined)
+      setOfferPin((pin) => (pin === 'used' ? 'replaced' : pin));
+  }, [offerOnScreen]);
   const opportunity = useRef(
     target.kind === 'opportunity' ? target.opportunityId : undefined,
   );
@@ -283,14 +295,41 @@ export function DealPage({
     requestCommand: command,
     openingHeld,
     requestedVersion,
-    decisionVersions: { offer: offerDecision, costing: estimateDecision },
-    onDecisionOpenBlocked: setDecisionOpenBlocked,
+    decisions: {
+      offerOpening,
+      estimateOpening,
+      offerPinReplaced: offerPin === 'replaced',
+      onBlockedChange: setDecisionBlocked,
+      onOfferWorkChange: setOfferWork,
+    },
     requestedAgreement: agreement,
   };
   const selectStage = (stage: DealStage | undefined) => {
     setSelected(stage);
-    if (stage !== 'costing') setEstimateDecision(undefined);
+    if (stage !== 'costing') setEstimateOpening(undefined);
+    if (stage !== 'offer') setOfferOpening(undefined);
   };
+  const decide = ({ stage, versionId }: PendingDecision) => {
+    selectStage(stage);
+    if (stage === 'costing')
+      setEstimateOpening(versionOpening(versionId, setEstimateOpening));
+    else if (offerOnScreen === versionId)
+      setOfferPin((pin) => (pin === 'active' ? 'used' : pin));
+    else {
+      setOfferPin('replaced');
+      setOfferOpening(versionOpening(versionId, setOfferOpening));
+    }
+    window.requestAnimationFrame(() =>
+      panel.current?.scrollIntoView?.({ block: 'start' }),
+    );
+  };
+  // As in the panel's own history, no other version opens over a draft.
+  const decisionHeld = ({ stage, versionId }: PendingDecision) =>
+    agreementProtected ||
+    decisionBlocked ||
+    (stage === 'offer' &&
+      offerWork?.draftOpen === true &&
+      offerOnScreen !== versionId);
   const openCommand = (kind: 'next-action' | 'outcome') => {
     selectStage('request');
     setCommand((previous) => ({
@@ -315,20 +354,8 @@ export function DealPage({
             context={context}
             onCommand={openCommand}
             selectionHeld={agreementProtected}
-            decisionOpenBlocked={decisionOpenBlocked}
-            onDecide={({ stage, versionId }) => {
-              selectStage(stage);
-              const setDecision =
-                stage === 'offer' ? setOfferDecision : setEstimateDecision;
-              setDecision((previous) => ({
-                versionId,
-                requestId:
-                  (previous?.requestId ?? requestedVersion?.requestId ?? 0) + 1,
-              }));
-              window.requestAnimationFrame(() =>
-                panel.current?.scrollIntoView?.({ block: 'start' }),
-              );
-            }}
+            decisionHeld={decisionHeld}
+            onDecide={decide}
           />
         </aside>
         <StagePanel
@@ -515,10 +542,10 @@ function NextStepCard({
   onCommand,
   onDecide,
   selectionHeld,
-  decisionOpenBlocked,
+  decisionHeld,
 }: Readonly<{
   selectionHeld: boolean;
-  decisionOpenBlocked: boolean;
+  decisionHeld: (decision: PendingDecision) => boolean;
   deal: DealDetail;
   context: PageContext;
   onCommand: (kind: 'next-action' | 'outcome') => void;
@@ -593,7 +620,7 @@ function NextStepCard({
             {decision ? (
               <ClarityButton
                 variant="primary"
-                disabled={selectionHeld || decisionOpenBlocked}
+                disabled={decisionHeld(decision)}
                 onClick={() => onDecide(decision)}
               >
                 {formatMessage(
@@ -800,6 +827,18 @@ function withdrawn(deal: DealDetail): DealDetail {
       }
     }),
   };
+}
+
+/** A request to open `versionId` that ends itself, never a newer one. */
+function versionOpening(
+  versionId: string,
+  set: Dispatch<SetStateAction<VersionOpening | undefined>>,
+): VersionOpening {
+  const opening: VersionOpening = {
+    versionId,
+    end: () => set((latest) => (latest === opening ? undefined : latest)),
+  };
+  return opening;
 }
 
 function failure(

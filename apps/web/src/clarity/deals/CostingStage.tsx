@@ -39,9 +39,10 @@ export function CostingStagePanel({
           identity={context.identity}
           opportunityId={deal.opportunityId}
           besideVersion
-          openVersion={context.decisionVersions?.costing ?? 'latest'}
+          openLatest
+          openVersion={context.decisions?.estimateOpening}
           onChanged={context.onDealChanged}
-          onVersionOpenBlocked={context.onDecisionOpenBlocked}
+          onVersionOpenBlocked={context.decisions?.onBlockedChange}
           onCompanyContextRejected={context.onCompanyContextRejected}
           onActorRevalidated={context.onActorRevalidated}
           onWorkspaceAccessRejected={context.onWorkspaceAccessRejected}
