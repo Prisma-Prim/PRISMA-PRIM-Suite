@@ -314,7 +314,14 @@ describe.each(appInterfaces)(
         <App identity={deterministicBrowserIdentity()} />,
       );
       await openContractInInterface(appInterface, contractLocaleRequest);
-      await screen.findByRole('button', { name: 'Open Contract Version 1' });
+      // Waiting with a role query reruns it over the whole page on every
+      // change; on the larger Clarity page that work delays the history it
+      // waits for past the 1 s limit (#1674). Wait cheaply, then make the same
+      // accessible-role check.
+      await screen.findByText('Open Contract Version 1', {
+        selector: 'button',
+      });
+      screen.getByRole('button', { name: 'Open Contract Version 1' });
       fireEvent.change(
         await screen.findByLabelText('Revised special conditions'),
         { target: { value: 'Revised synthetic terms' } },
