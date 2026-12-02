@@ -22,14 +22,18 @@ const withPostgres = process.env.TEST_DATABASE_URL ? describe : describe.skip;
 withPostgres('Deal reads REST', () => {
   let fixture: Awaited<ReturnType<typeof openEstimateOfferFixture>>;
   let scanner: Awaited<ReturnType<typeof openDocumentScannerFixture>>;
+  const initialTime = '2026-10-24T09:00:00.000Z';
+  let now = new Date(initialTime);
 
   beforeAll(async () => {
     scanner = await openDocumentScannerFixture();
     fixture = await openEstimateOfferFixture({
       scannerEnvironment: scanner.environment,
+      serverClock: { now: () => now },
     });
   });
   beforeEach(async () => {
+    now = new Date(initialTime);
     await fixture.reset();
     scanner.reset();
   });
@@ -456,6 +460,114 @@ withPostgres('Deal reads REST', () => {
     ]);
   });
 
+  it('dates both deal reads from approvals and signatures of an existing Contract Version', async () => {
+    const source = await dealAtContract();
+    const path = `/contracts/opportunities/${source.opportunityId}/versions/${source.contractVersionId}`;
+    await fixture.grant({
+      path: '/company-contract-approver-assignments',
+      companyId: source.companyId,
+      membershipId: source.preparerMembershipId,
+    });
+    const before = await detail(source.opportunityId, source.companyId);
+    const readerBefore = await detail(
+      source.opportunityId,
+      source.companyId,
+      ESTIMATE_OFFER_READER,
+    );
+    now = new Date(Date.parse(responseString(before, 'lastChangedAt')) + 1_000);
+
+    await fixture.command({
+      path: `${path}/approve`,
+      companyId: source.companyId,
+      headers: ESTIMATE_OFFER_PREPARER,
+      body: {
+        expectedContractRevision: 1,
+        acknowledgedWarningCodes: ['DIRECT_ORIGIN_REVIEWED'],
+      },
+    });
+    await expectLastChange(source, now.toISOString());
+
+    const signedOn = now.toISOString().slice(0, 10);
+    now = new Date(now.getTime() + 1_000);
+    await fixture.command({
+      path: `${path}/signature`,
+      companyId: source.companyId,
+      headers: ESTIMATE_OFFER_PREPARER,
+      body: {
+        expectedContractRevision: 2,
+        providerSignatoryLabel: 'Synthetic provider',
+        clientSignatoryLabel: 'Synthetic Client',
+        providerSignedOn: signedOn,
+        clientSignedOn: signedOn,
+        note: null,
+        acknowledgedWarningCodes: [],
+      },
+    });
+    await expectLastChange(source, now.toISOString());
+    await expectLastChange(
+      source,
+      responseString(readerBefore, 'lastChangedAt'),
+      ESTIMATE_OFFER_READER,
+    );
+  });
+
+  it('dates both deal reads from the Offer decision, transmission and recorded Client response', async () => {
+    const source = await fixture.prepare();
+    const snapshot = await fixture.illustrativeSnapshot(source, true);
+    const path = `/offers/opportunities/${source.opportunityId}`;
+    const before = await detail(source.opportunityId, source.companyId);
+    now = new Date(Date.parse(responseString(before, 'lastChangedAt')) + 1_000);
+    const offer = responseRecord(
+      await fixture.command({
+        path,
+        companyId: source.companyId,
+        headers: ESTIMATE_OFFER_PREPARER,
+        body: {
+          pricingSnapshotId: snapshot.id,
+          recipient: { kind: 'PRIMARY' },
+          validityDays: 30,
+          scopeNote: 'Synthetic Offer scope',
+          commercialConditions: null,
+        },
+      }),
+    );
+    const versionId = responseString(responseRecord(offer.version), 'id');
+    const versionPath = `${path}/versions/${versionId}`;
+    await expectLastChange(source, now.toISOString());
+
+    now = new Date(now.getTime() + 1_000);
+    await fixture.command({
+      path: `${versionPath}/approve`,
+      companyId: source.companyId,
+      headers: ESTIMATE_OFFER_READER,
+      body: { expectedOfferRevision: 1, acknowledgedWarningCodes: [] },
+    });
+    await expectLastChange(source, now.toISOString());
+
+    now = new Date(now.getTime() + 1_000);
+    await fixture.command({
+      path: `${versionPath}/transmission`,
+      companyId: source.companyId,
+      headers: ESTIMATE_OFFER_PREPARER,
+      body: {
+        expectedOfferRevision: 2,
+        acknowledgedWarningCodes: [],
+        note: null,
+      },
+    });
+    await expectLastChange(source, now.toISOString());
+
+    const receivedAt = now.toISOString();
+    now = new Date(now.getTime() + 1_000);
+    await fixture.command({
+      path: `${versionPath}/client-response`,
+      companyId: source.companyId,
+      headers: ESTIMATE_OFFER_READER,
+      body: { expectedOfferRevision: 3, outcome: 'ACCEPTED', receivedAt },
+    });
+    await expectLastChange(source, now.toISOString());
+  });
+
   it('closes the thread with the Opportunity status instead of a current stage', async () => {
     const source = await fixture.prepare();
     await fixture.grant({
@@ -507,6 +619,21 @@ withPostgres('Deal reads REST', () => {
     const row = rows.find((item) => item.opportunityId === opportunityId);
     if (!row) throw new Error('Expected the listed deal.');
     return row;
+  }
+
+  async function expectLastChange(
+    { opportunityId, companyId }: { opportunityId: string; companyId: string },
+    expected: string,
+    headers = ESTIMATE_OFFER_PREPARER,
+  ) {
+    expect(await detail(opportunityId, companyId, headers)).toHaveProperty(
+      'lastChangedAt',
+      expected,
+    );
+    expect(await listedRow(opportunityId, companyId, headers)).toHaveProperty(
+      'lastChangedAt',
+      expected,
+    );
   }
 
   it("holds each stage owner's grant through the list's presence reads, so a revocation waits for the list", async () => {
