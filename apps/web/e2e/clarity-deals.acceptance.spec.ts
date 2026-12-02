@@ -531,6 +531,29 @@ test('shows one introduction on the list in every language, none on a deal, and 
     resolveMessage(dealMessages, 'en', 'listIntro'),
   ]);
   await expect(description).toHaveCount(0);
+
+  // The introduction sits under the title. The layout switch is on its right
+  // on desktop and below it on a phone.
+  const layout = page.getByRole('group', {
+    name: resolveMessage(dealMessages, 'en', 'layoutLabel'),
+    exact: true,
+  });
+  await expect(layout).toBeVisible();
+  const titleBox = await title.boundingBox();
+  const introductionBox = await introduction.boundingBox();
+  const layoutBox = await layout.boundingBox();
+  expect(
+    titleBox &&
+      introductionBox &&
+      introductionBox.y >= titleBox.y + titleBox.height - 1,
+  ).toBe(true);
+  expect(
+    introductionBox &&
+      layoutBox &&
+      (isPhoneLayout(page)
+        ? layoutBox.y >= introductionBox.y + introductionBox.height - 1
+        : layoutBox.x >= introductionBox.x + introductionBox.width - 1),
+  ).toBe(true);
 });
 
 test('opens the collapsed follow-up search for an authorized coordinator', async ({

@@ -489,11 +489,21 @@
   outline: 2px solid var(--clarity-accent);
 }
 
-.clarity-screen-description {
+.clarity-screen-description,
+.clarity-screen-introduction {
   max-width: 72ch;
   margin: 4px 0 0;
   color: var(--clarity-muted);
   font-size: 14.5px;
+}
+
+/* A screen's own introduction takes the description's place and look. */
+.clarity-screen-introduction:empty {
+  display: none;
+}
+
+.clarity-screen-introduction > * {
+  margin: 0;
 }
 
 .clarity-tabs {

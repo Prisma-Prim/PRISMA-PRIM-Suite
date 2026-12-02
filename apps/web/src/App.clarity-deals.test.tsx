@@ -461,11 +461,25 @@ describe('Deals in the Clarity interface', () => {
     fireEvent.click(screen.getByRole('button', { name: 'User menu' }));
     fireEvent.click(screen.getByRole('radio', { name: language }));
 
-    expect(screen.getByText(introduction)).toBeVisible();
+    const intro = screen.getByText(introduction);
+    expect(intro).toBeVisible();
     expect(document.querySelectorAll('.clarity-deals-intro')).toHaveLength(1);
     expect(document.getElementById('requests')).toHaveAttribute(
       'data-page-description',
       'owned',
+    );
+    // Title, introduction, then the page actions: the order a phone shows.
+    const head = intro.closest('.clarity-screen-head');
+    const actions = head?.querySelector('.clarity-screen-actions');
+    expect(head?.querySelector('h1')).toBe(
+      screen.getByRole('heading', { level: 1 }),
+    );
+    expect(head?.querySelector('h1')?.compareDocumentPosition(intro)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    expect(actions?.childElementCount).toBeGreaterThan(0);
+    expect(actions && intro.compareDocumentPosition(actions)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
     );
   });
 

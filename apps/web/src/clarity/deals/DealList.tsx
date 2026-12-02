@@ -25,7 +25,10 @@ import { formatMessage } from '../../localization/messages';
 import { OpportunityFollowUpDiscovery } from '../../opportunity-follow-up/OpportunityFollowUpDiscovery';
 import { ClarityBadge } from '../components/ClarityBadge';
 import { ClarityButton } from '../components/ClarityButton';
-import { ClarityPageActions } from '../components/ClarityPageActions';
+import {
+  ClarityPageActions,
+  ClarityPageIntroduction,
+} from '../components/ClarityPageActions';
 import {
   ClarityEmptyState,
   ClarityErrorState,
@@ -266,9 +269,18 @@ export function DealList({
         )
       : [];
 
+  // Shown under the frame title, so a phone reads it before the actions.
+  const introduction = (
+    <p className="clarity-deals-intro">{copy('listIntro')}</p>
+  );
+
   return (
     <div className="clarity-deals-list">
-      <p className="clarity-deals-intro">{copy('listIntro')}</p>
+      {showPageActions ? (
+        <ClarityPageIntroduction>{introduction}</ClarityPageIntroduction>
+      ) : (
+        introduction
+      )}
       <div className="clarity-deals-toolbar">
         <div
           className="clarity-segmented"

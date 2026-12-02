@@ -35,7 +35,10 @@ import {
   type ClarityTabRenderer,
 } from './clarity-entries';
 import { useClarityFrameCopy } from './clarity-frame.copy';
-import { ClarityPageActionsTarget } from './components/ClarityPageActions';
+import {
+  ClarityPageActionsTarget,
+  ClarityPageIntroductionTarget,
+} from './components/ClarityPageActions';
 import { ClarityTabs } from './components/ClarityTabs';
 import { useInterfacePreference } from './InterfacePreferenceProvider';
 import './clarity-tokens.css';
@@ -145,6 +148,8 @@ export function ClarityFrame({
   navigation.current.protected = navigationProtected;
   const [openMenu, setOpenMenu] = useState<MenuId>();
   const [actionTarget, setActionTarget] = useState<HTMLDivElement | null>(null);
+  const [introductionTarget, setIntroductionTarget] =
+    useState<HTMLDivElement | null>(null);
   const mainRef = useRef<HTMLElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const jumpTrigger = useRef<HTMLButtonElement>(null);
@@ -359,9 +364,13 @@ export function ClarityFrame({
       <ClarityPageActionsTarget
         value={screen.id === selectedId ? actionTarget : null}
       >
-        {render
-          ? render(screen)
-          : renderCurrentScreen(screen, { views: [], onNavigate: navigate })}
+        <ClarityPageIntroductionTarget
+          value={screen.id === selectedId ? introductionTarget : null}
+        >
+          {render
+            ? render(screen)
+            : renderCurrentScreen(screen, { views: [], onNavigate: navigate })}
+        </ClarityPageIntroductionTarget>
       </ClarityPageActionsTarget>
     );
   };
@@ -557,6 +566,10 @@ export function ClarityFrame({
                     {selectedScreen.description}
                   </p>
                 )}
+                <div
+                  className="clarity-screen-introduction"
+                  ref={setIntroductionTarget}
+                />
               </div>
               <div className="clarity-screen-actions" ref={setActionTarget} />
             </div>
