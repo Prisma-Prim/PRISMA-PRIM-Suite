@@ -10,6 +10,8 @@ This map says what the application shows and how a user reaches it. [Sections](#
 
 **Widths.** Every journey is walked at both acceptance widths: desktop, 1440 × 900 (`operational-acceptance-desktop`), and narrow, 390 × 844 (`operational-acceptance-narrow`).
 
+**Both interfaces.** `operational-foundation`, `multi-company-home`, `personal-attention`, `personal-upcoming` and `company-overdue` run in Prisme and Clarity. Enter Clarity through `/?interface=clarity` to open Today. In `operational-foundation`, open Recent changes from the bell and Activity Log from Settings.
+
 **Roles.** The fictional members come from the acceptance global setup; each journey's fixture grants them its Company role bundles. The member shown in the browser is listed first; the others act through the API in the spec, and an audit walks their screens by sending their test identity headers. The first audit that walks a journey corrects its row when the spec shows other roles.
 
 ## Sections

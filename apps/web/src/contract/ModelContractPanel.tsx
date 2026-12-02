@@ -66,6 +66,7 @@ export function ModelContractPanel(
     props.actor.workspacePermissions.includes('client.manage'),
   ]);
   const { contract, locked } = journey;
+  const signingPdfUnverified = journey.signingPdfAccess === 'unverified';
   const contractVisible = props.dealStage
     ? props.dealStage === 'contract'
     : undefined;
@@ -160,7 +161,8 @@ export function ModelContractPanel(
       {journey.readState === 'loading' && (
         <p role="status">{common('loading')}</p>
       )}
-      {journey.readState === 'error' && (
+      {(journey.readState === 'error' ||
+        (journey.readState === 'idle' && signingPdfUnverified)) && (
         <p role="alert">{copy('refreshFailed')}</p>
       )}
       {journey.feedback && <p role="alert">{common(journey.feedback)}</p>}
@@ -219,6 +221,7 @@ export function ModelContractPanel(
                 identity={props.identity}
                 companyId={company.id}
                 pdf={pdf}
+                withheld={signingPdfUnverified}
                 reject={reject}
               />
             )}
@@ -297,8 +300,8 @@ export function ModelContractPanel(
                 onReload={() => void journey.reload()}
                 hideLinkedProjects={props.dealStage !== undefined}
                 onOpenProject={props.onOpenProject}
-                onLinked={(link, project) => {
-                  journey.applyContract({
+                onLinked={(link, project, isRetry) => {
+                  const linked = {
                     ...contract,
                     revision: Math.max(contract.revision, link.revision),
                     linkedProjects: contract.linkedProjects.some(
@@ -306,7 +309,10 @@ export function ModelContractPanel(
                     )
                       ? contract.linkedProjects
                       : [{ ...project, link }, ...contract.linkedProjects],
-                  });
+                  };
+                  if (props.dealStage && isRetry)
+                    void journey.applyReplayedContract(linked);
+                  else journey.applyContract(linked);
                   props.onChanged?.();
                 }}
               />

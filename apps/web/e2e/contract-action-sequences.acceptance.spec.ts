@@ -69,6 +69,19 @@ for (const [suffix, adapter] of [
       await run('link-existing-thirteen-task-project-lost-receipt');
       await run('revoke-independent-pdf-and-declarer-authority');
       await run('retry-exact-contract-command-with-double-admission');
+      if (suffix === ' [Clarity]') {
+        await page
+          .locator('.model-contract-panel')
+          .getByText(
+            'PDF reference withheld: independent Document or content access is unavailable.',
+            { exact: true },
+          )
+          .first()
+          .evaluate((notice) => notice.scrollIntoView({ block: 'center' }));
+        await page.screenshot({
+          path: info.outputPath('contract-signing-pdf-denied.png'),
+        });
+      }
       await run('restore-independent-authority-and-original-pdf');
       await run('retire-held-pdf-200-after-company-aba');
       await run('retire-held-pdf-403-after-company-aba');
