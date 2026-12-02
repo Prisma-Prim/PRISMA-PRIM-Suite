@@ -26,6 +26,14 @@ export const BROWSER_SEQUENCE_CASES = [
     title: 'explores generated native Working Evidence action sequences',
   },
   {
+    id: 'working-evidence-clarity',
+    journey: 'working-evidence-action-sequences',
+    fixture: 'working-evidence-browser-sequences.fixture',
+    adapter: 'clarityWorkingEvidenceSequenceAdapter',
+    title:
+      'explores generated native Working Evidence action sequences [Clarity]',
+  },
+  {
     id: 'operational-risk',
     journey: 'operational-risk-action-sequences',
     fixture: 'operational-risk-browser-sequences.fixture',
@@ -156,6 +164,14 @@ export const BROWSER_SEQUENCE_CASES = [
     fixture: 'mission-result-browser-sequences.fixture',
     adapter: 'missionResultSequenceAdapter',
     title: 'explores generated native mission Task-result action sequences',
+  },
+  {
+    id: 'mission-task-result-clarity',
+    journey: 'mission-result-action-sequences',
+    fixture: 'mission-result-browser-sequences.fixture',
+    adapter: 'clarityMissionResultSequenceAdapter',
+    title:
+      'explores generated native mission Task-result action sequences [Clarity]',
   },
   {
     id: 'offer-version-owner',
