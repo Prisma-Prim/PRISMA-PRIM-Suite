@@ -7,6 +7,7 @@ import type { DealStageView } from './clarity/deals/deal-response';
 import type { ClientRequest } from './commercial-intake/CommercialIntakeWorkspace';
 import { dealDetailFor, dealSummaryFor } from './test/deal-responses';
 import { renderInInterface } from './test/app-interface';
+import { navigateInInterface } from './test/deal-interface';
 import {
   buildClientRequest,
   buildOutcomeHistoryEntry,
@@ -202,6 +203,9 @@ function server(initialActor = actor()) {
       if (path === '/api/companies') return Response.json([company]);
       if (path === '/api/activity-log') return Response.json({ events: [] });
       if (path === '/api/clients') return Response.json([]);
+      // A refused Client search makes App read the current Actor again.
+      if (path.startsWith('/api/clients/search?'))
+        return Response.json({}, { status: 403 });
       if (path.startsWith('/api/client-duplicate-reviews?'))
         return Response.json({ items: [], next_cursor: null });
       if (path.startsWith('/api/deals?')) {
@@ -866,6 +870,192 @@ describe('Deals in the Clarity interface', () => {
       ).toHaveTextContent('Current stage'),
     );
     expect(screen.getByText('Version 1')).toBeVisible();
+  });
+
+  describe('when the reread under changed grants fails once', () => {
+    // The revalidated Actor keeps Commercial Intake and Client access but
+    // loses the Opportunity manager grant. The refused save closes its own
+    // editor, as Commercial Intake does, and says why.
+    async function failRereadAfterGrantChange() {
+      const api = server();
+      await openOfferDeal();
+      expect(screen.getByRole('region', { name: 'Offer' })).toHaveTextContent(
+        'Version 1',
+      );
+      const readsBefore = api.dealReads();
+      api.setActor(actor('intake'));
+      api.respondToNextCommand(() => Response.json({}, { status: 403 }));
+      api.respondToDeal(() => {
+        api.respondToDeal(undefined);
+        return Response.json({}, { status: 500 });
+      });
+      fireEvent.click(
+        within(nextStep()).getByRole('button', {
+          name: 'Change the next action',
+        }),
+      );
+      changeValue(await screen.findByLabelText('Next action'), 'Refused draft');
+      await act(async () => {
+        fireEvent.click(
+          screen.getByRole('button', { name: 'Save next action' }),
+        );
+      });
+      await waitFor(() => expect(api.dealReads()).toBe(readsBefore + 1));
+      const error = await screen.findByRole('alert');
+      expect(error).toHaveTextContent('The deal could not be loaded.');
+      return { api, error, readsBefore };
+    }
+
+    const refusal =
+      'You no longer have permission to update the next action of this Opportunity.';
+
+    async function retry(error: HTMLElement) {
+      await act(async () => {
+        fireEvent.click(
+          within(error).getByRole('button', { name: 'Try again' }),
+        );
+      });
+    }
+
+    it('shows the deal read error with a retry instead of withdrawn stages, then rereads the stages the grants allow', async () => {
+      const { api, error, readsBefore } = await failRereadAfterGrantChange();
+      // The deal list stays mounted, hidden, behind the deal page.
+      const page = screen
+        .getByRole('button', { name: 'Back to deals' })
+        .closest('.clarity-deal');
+      if (!(page instanceof HTMLElement))
+        throw new Error('Expected the deal page.');
+      expect(
+        screen.queryByRole('list', { name: 'Deal stages' }),
+      ).not.toBeInTheDocument();
+      expect(
+        within(page).queryByText('Not available to you'),
+      ).not.toBeInTheDocument();
+      expect(
+        within(page).queryByText('This stage is not available to you.'),
+      ).not.toBeInTheDocument();
+      expect(within(page).queryByText('No Client')).not.toBeInTheDocument();
+      expect(screen.queryByText('Version 1')).not.toBeInTheDocument();
+      // The Request stage stays mounted, hidden, with its own refusal.
+      expect(screen.getByText(refusal)).not.toBeVisible();
+
+      await retry(error);
+      const thread = await screen.findByRole('list', { name: 'Deal stages' });
+      expect(
+        within(thread).getByRole('button', { name: /Offer/u }),
+      ).toHaveTextContent('Current stage');
+      expect(api.dealReads()).toBe(readsBefore + 2);
+      expect(
+        screen.queryByText('The deal could not be loaded.'),
+      ).not.toBeInTheDocument();
+      const header = screen
+        .getByRole('heading', { level: 2, name: 'Certification ISO 22000' })
+        .closest('header');
+      if (!header) throw new Error('Expected the deal header.');
+      expect(within(header).getByText('Valea Verde SRL')).toBeVisible();
+      expect(screen.getByText(refusal)).toBeVisible();
+      fireEvent.click(within(thread).getByRole('button', { name: /Offer/u }));
+      expect(screen.getByText('Version 1')).toBeVisible();
+      expect(api.unexpected).toEqual([]);
+    });
+
+    it('keeps an open draft through the failed reread and shows it again after the retry', async () => {
+      const api = server();
+      await openOfferDeal();
+      fireEvent.click(
+        within(nextStep()).getByRole('button', {
+          name: 'Change the next action',
+        }),
+      );
+      changeValue(await screen.findByLabelText('Next action'), 'Kept draft');
+      const readsBefore = api.dealReads();
+      // A refused search elsewhere revalidates the Actor, who has lost the
+      // Opportunity manager grant but may still change the next action.
+      api.setActor(actor('intake'));
+      api.respondToDeal(() => {
+        api.respondToDeal(undefined);
+        return Response.json({}, { status: 500 });
+      });
+      navigateInInterface('clarity', 'Clients');
+      changeValue(
+        await screen.findByLabelText('Find a shared Client'),
+        'Revalidate',
+      );
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Search Clients' }));
+      });
+      await waitFor(() => expect(api.dealReads()).toBe(readsBefore + 1));
+      navigateInInterface('clarity', 'Client Requests');
+      const error = await screen.findByRole('alert');
+      expect(error).toHaveTextContent('The deal could not be loaded.');
+      expect(screen.getByLabelText('Next action')).toHaveValue('Kept draft');
+      expect(screen.getByLabelText('Next action')).not.toBeVisible();
+
+      await retry(error);
+      await screen.findByRole('list', { name: 'Deal stages' });
+      expect(screen.getByLabelText('Next action')).toHaveValue('Kept draft');
+      expect(screen.getByLabelText('Next action')).toBeVisible();
+      expect(api.dealReads()).toBe(readsBefore + 2);
+      expect(api.unexpected).toEqual([]);
+    });
+
+    it('keeps the stages that the changed grants really remove withdrawn after the retry', async () => {
+      const { api, error } = await failRereadAfterGrantChange();
+      const request = dealRequest(
+        'offer',
+        'Certification ISO 22000',
+        ada,
+        '2026-11-20T08:00:00.000Z',
+      );
+      api.respondToDeal(() =>
+        Response.json({
+          ...dealDetailFor(request, {
+            lastChangedAt: '2026-11-27T09:00:00.000Z',
+          }),
+          stages: offerStages(request).map((view): DealStageView =>
+            view.stage === 'request'
+              ? { ...view, marker: 'current' }
+              : view.stage === 'collection'
+                ? view
+                : { stage: view.stage, marker: 'not_available' },
+          ),
+        }),
+      );
+      await retry(error);
+      const thread = await screen.findByRole('list', { name: 'Deal stages' });
+      expect(
+        within(thread).getByRole('button', { name: /Offer/u }),
+      ).toHaveTextContent('Not available to you');
+      fireEvent.click(within(thread).getByRole('button', { name: /Offer/u }));
+      expect(
+        screen.getByText('This stage is not available to you.'),
+      ).toBeVisible();
+      expect(screen.queryByText('Version 1')).not.toBeInTheDocument();
+      const header = screen
+        .getByRole('heading', { level: 2, name: 'Certification ISO 22000' })
+        .closest('header');
+      if (!header) throw new Error('Expected the deal header.');
+      expect(within(header).getByText('No Client')).toBeVisible();
+      expect(api.unexpected).toEqual([]);
+    });
+
+    it('answers a retried read of a deal that became hidden with the one unavailable state', async () => {
+      const { api, error } = await failRereadAfterGrantChange();
+      api.respondToDeal(() => Response.json({}, { status: 404 }));
+      await retry(error);
+      expect(
+        await screen.findByText('This deal is not available.'),
+      ).toBeVisible();
+      expect(
+        screen.queryByRole('heading', {
+          level: 2,
+          name: 'Certification ISO 22000',
+        }),
+      ).not.toBeInTheDocument();
+      expect(screen.queryByText('Version 1')).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+      expect(api.unexpected).toEqual([]);
+    });
   });
 
   it('keeps the deal open while a Request command is pending', async () => {
