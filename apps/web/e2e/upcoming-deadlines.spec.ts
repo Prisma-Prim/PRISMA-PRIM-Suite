@@ -1,12 +1,16 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { companyGrants } from '../src/access/company-grants.test-fixture';
+import {
+  chooseTodayLanguage,
+  openToday,
+  todayInterfaces,
+} from './today-browser.fixture';
 
 // Real App with HTTP boundary doubles; separate acceptance file owns live PG proof.
 test.use({ timezoneId: 'America/New_York' });
 const locales = [
   {
     code: 'ro',
-    name: 'Română',
     title: 'Termenele mele apropiate',
     open: 'Afișați termenele mele apropiate',
     close: 'Închideți termenele mele apropiate',
@@ -16,7 +20,6 @@ const locales = [
   },
   {
     code: 'ru',
-    name: 'Русский',
     title: 'Мои ближайшие сроки',
     open: 'Показать мои ближайшие сроки',
     close: 'Закрыть мои ближайшие сроки',
@@ -26,7 +29,6 @@ const locales = [
   },
   {
     code: 'fr',
-    name: 'Français',
     title: 'Mes prochaines échéances',
     open: 'Afficher mes prochaines échéances',
     close: 'Fermer mes prochaines échéances',
@@ -36,7 +38,6 @@ const locales = [
   },
   {
     code: 'en',
-    name: 'English',
     title: 'My upcoming deadlines',
     open: 'Show my upcoming deadlines',
     close: 'Close my upcoming deadlines',
@@ -44,7 +45,7 @@ const locales = [
     previous: 'Previous page',
     date: 'Sep 27, 2026',
   },
-];
+] as const;
 const company = {
   id: 'upcoming-company',
   displayName: 'PRISMA-PRIM — Société / Компания / Știință',
@@ -180,15 +181,6 @@ async function installServer(page: Page) {
   });
   return { requests, pages };
 }
-async function chooseLanguage(page: Page, name: string) {
-  const selector = page.getByRole('combobox', {
-    name: /^(?:Interface language|Limba interfeței|Язык интерфейса|Langue de l’interface)$/u,
-  });
-  await selector.focus();
-  await selector.press('Enter');
-  await page.getByRole('option', { name, exact: true }).click();
-  await expect(selector).toBeFocused();
-}
 async function fit(page: Page, region: Locator) {
   await expect(region).toBeVisible();
   expect(
@@ -202,107 +194,118 @@ async function fit(page: Page, region: Locator) {
     ),
   ).toBe(true);
 }
-for (const locale of locales) {
-  test(`browses all upcoming deadlines in ${locale.code} and preserves locale-only state`, async ({
-    page,
-  }, testInfo) => {
-    await page.addInitScript(
-      (code) => localStorage.setItem('prisma-prim.interface-locale', code),
-      locale.code,
-    );
-    const api = await installServer(page);
-    // Home's current-authority read must settle before checking its lazy action.
-    await Promise.all([
-      page.waitForResponse(
-        (response) =>
-          new URL(response.url()).pathname === '/api/operational-home',
-      ),
-      page.goto('/'),
-    ]);
-    const trigger = page.getByRole('button', {
-      name: locale.open,
-      exact: true,
-    });
-    await expect(trigger).toBeVisible();
-    expect(api.pages).toEqual([]);
-    if (locale.code === 'en')
-      await page.screenshot({
-        path: testInfo.outputPath('upcoming-prisme-home-entry.png'),
-        fullPage: true,
+for (const appInterface of todayInterfaces) {
+  test.describe(appInterface, () => {
+    for (const locale of locales) {
+      test(`browses all upcoming deadlines in ${locale.code} and preserves locale-only state`, async ({
+        page,
+      }, testInfo) => {
+        await page.addInitScript(
+          (code) => localStorage.setItem('prisma-prim.interface-locale', code),
+          locale.code,
+        );
+        const api = await installServer(page);
+        // Home's current-authority read must settle before checking its lazy action.
+        await Promise.all([
+          page.waitForResponse(
+            (response) =>
+              new URL(response.url()).pathname === '/api/operational-home',
+          ),
+          openToday(page, appInterface),
+        ]);
+        const trigger = page.getByRole('button', {
+          name: locale.open,
+          exact: true,
+        });
+        await expect(trigger).toBeVisible();
+        // Today reads the first page for This week. The full list waits for its own trigger.
+        const previewPages = appInterface === 'clarity' ? [0] : [];
+        await expect.poll(() => api.pages).toEqual(previewPages);
+        if (locale.code === 'en')
+          await page.screenshot({
+            path: testInfo.outputPath(
+              `upcoming-${appInterface}-home-entry.png`,
+            ),
+            fullPage: true,
+          });
+        await trigger.focus();
+        await trigger.press('Enter');
+        const panel = page.getByRole('region', {
+          name: `${locale.title} — ${company.displayName}`,
+          exact: true,
+        });
+        await expect(panel.getByRole('listitem')).toHaveCount(25);
+        await expect(panel.getByRole('heading', { level: 4 })).toBeFocused();
+        await expect(panel.locator('time').first()).toHaveAttribute(
+          'datetime',
+          '2026-09-27',
+        );
+        await expect(panel.locator('time').first()).toHaveText(locale.date);
+        await expect(panel).toContainText(project.title);
+        await expect(panel).toContainText(project.clientDisplayName);
+        await expect(
+          panel.getByRole('button', { name: locale.previous, exact: true }),
+        ).toBeDisabled();
+        await fit(page, panel);
+        await panel.screenshot({
+          path: testInfo.outputPath(`upcoming-${locale.code}-full-page.png`),
+        });
+        await panel
+          .getByRole('button', { name: locale.next, exact: true })
+          .focus();
+        await page.keyboard.press('Enter');
+        await expect(panel.getByRole('listitem')).toHaveCount(1);
+        await expect(
+          panel.getByRole('heading', { name: title(25), exact: true }),
+        ).toBeVisible();
+        await expect(
+          panel.getByRole('button', { name: locale.next, exact: true }),
+        ).toBeDisabled();
+        await expect(
+          panel.getByRole('button', { name: locale.previous, exact: true }),
+        ).toBeEnabled();
+        const last = await panel.getByRole('listitem').elementHandle();
+        if (last === null) throw new Error('Expected last Task row');
+        const before = api.requests.length;
+        const previousUrl = page.url();
+        const alternate = locale.code === 'fr' ? 'en' : 'fr';
+        await chooseTodayLanguage(page, appInterface, alternate);
+        await chooseTodayLanguage(page, appInterface, locale.code);
+        expect(api.requests).toHaveLength(before);
+        expect(api.pages).toEqual([...previewPages, 0, 25]);
+        expect(page.url()).toBe(previousUrl);
+        expect(
+          await panel
+            .getByRole('listitem')
+            .evaluate((element, original) => element === original, last),
+        ).toBe(true);
+        await fit(page, panel);
+        await panel.screenshot({
+          path: testInfo.outputPath(`upcoming-${locale.code}-last-page.png`),
+        });
+        await panel
+          .getByRole('button', { name: locale.close, exact: true })
+          .focus();
+        await page.keyboard.press('Enter');
+        await expect(panel).toHaveCount(0);
+        await expect(trigger).toBeFocused();
+        await trigger.press('Enter');
+        await expect(panel.getByRole('listitem')).toHaveCount(25);
+        await panel
+          .getByRole('button', { name: locale.next, exact: true })
+          .focus();
+        await page.keyboard.press('Enter');
+        await expect(panel.getByRole('listitem')).toHaveCount(1);
+        await panel.getByRole('listitem').getByRole('button').click();
+        const tasks = page.locator('.project-tasks');
+        await expect(
+          tasks.getByRole('heading', { name: title(25), exact: true }),
+        ).toBeVisible();
+        expect(page.url()).not.toContain(project.id);
+        expect(page.url()).not.toContain('upcoming-task-25');
+        expect(api.pages).toEqual([...previewPages, 0, 25, 0, 25]);
+        await fit(page, tasks);
       });
-    await trigger.focus();
-    await trigger.press('Enter');
-    const panel = page.getByRole('region', {
-      name: `${locale.title} — ${company.displayName}`,
-      exact: true,
-    });
-    await expect(panel.getByRole('listitem')).toHaveCount(25);
-    await expect(panel.getByRole('heading', { level: 4 })).toBeFocused();
-    await expect(panel.locator('time').first()).toHaveAttribute(
-      'datetime',
-      '2026-09-27',
-    );
-    await expect(panel.locator('time').first()).toHaveText(locale.date);
-    await expect(panel).toContainText(project.title);
-    await expect(panel).toContainText(project.clientDisplayName);
-    await expect(
-      panel.getByRole('button', { name: locale.previous, exact: true }),
-    ).toBeDisabled();
-    await fit(page, panel);
-    await panel.screenshot({
-      path: testInfo.outputPath(`upcoming-${locale.code}-full-page.png`),
-    });
-    await panel.getByRole('button', { name: locale.next, exact: true }).focus();
-    await page.keyboard.press('Enter');
-    await expect(panel.getByRole('listitem')).toHaveCount(1);
-    await expect(
-      panel.getByRole('heading', { name: title(25), exact: true }),
-    ).toBeVisible();
-    await expect(
-      panel.getByRole('button', { name: locale.next, exact: true }),
-    ).toBeDisabled();
-    await expect(
-      panel.getByRole('button', { name: locale.previous, exact: true }),
-    ).toBeEnabled();
-    const last = await panel.getByRole('listitem').elementHandle();
-    if (last === null) throw new Error('Expected last Task row');
-    const before = api.requests.length;
-    const previousUrl = page.url();
-    const alternate = locale.code === 'fr' ? 'English' : 'Français';
-    await chooseLanguage(page, alternate);
-    await chooseLanguage(page, locale.name);
-    expect(api.requests).toHaveLength(before);
-    expect(api.pages).toEqual([0, 25]);
-    expect(page.url()).toBe(previousUrl);
-    expect(
-      await panel
-        .getByRole('listitem')
-        .evaluate((element, original) => element === original, last),
-    ).toBe(true);
-    await fit(page, panel);
-    await panel.screenshot({
-      path: testInfo.outputPath(`upcoming-${locale.code}-last-page.png`),
-    });
-    await panel
-      .getByRole('button', { name: locale.close, exact: true })
-      .focus();
-    await page.keyboard.press('Enter');
-    await expect(panel).toHaveCount(0);
-    await expect(trigger).toBeFocused();
-    await trigger.press('Enter');
-    await expect(panel.getByRole('listitem')).toHaveCount(25);
-    await panel.getByRole('button', { name: locale.next, exact: true }).focus();
-    await page.keyboard.press('Enter');
-    await expect(panel.getByRole('listitem')).toHaveCount(1);
-    await panel.getByRole('listitem').getByRole('button').click();
-    await expect(
-      page
-        .locator('.project-tasks')
-        .getByRole('heading', { name: title(25), exact: true }),
-    ).toBeVisible();
-    expect(page.url()).not.toContain(project.id);
-    expect(page.url()).not.toContain('upcoming-task-25');
-    expect(api.pages).toEqual([0, 25, 0, 25]);
-    await fit(page, page.locator('.project-tasks'));
+    }
   });
 }

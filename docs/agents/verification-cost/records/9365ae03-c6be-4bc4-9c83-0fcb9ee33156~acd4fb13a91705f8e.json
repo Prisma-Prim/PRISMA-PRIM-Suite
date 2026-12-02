@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "runId": "9365ae03-c6be-4bc4-9c83-0fcb9ee33156:acd4fb13a91705f8e",
+  "date": "2026-11-29",
+  "runType": "pull-request-proof",
+  "issue": 1627,
+  "pullRequest": 1655,
+  "harness": "claude-code-local",
+  "figuresSource": "claude-code-transcript",
+  "time": {
+    "start": "2026-11-29T11:01:47.748Z",
+    "end": "2026-11-29T15:29:16.463Z",
+    "durationSeconds": 16049
+  },
+  "tokens": {
+    "input": 654,
+    "output": 112186,
+    "cacheCreation": 5396754,
+    "cacheRead": 68999655
+  },
+  "models": [
+    {
+      "model": "claude-sonnet-5-5",
+      "tokens": {
+        "input": 654,
+        "output": 112186,
+        "cacheCreation": 5396754,
+        "cacheRead": 68999655
+      },
+      "estimatedPriceUsd": 21.515019
+    }
+  ],
+  "price": {
+    "estimatedUsd": 21.515019,
+    "priceTable": "2026-11-11"
+  },
+  "outcome": {
+    "result": "pass",
+    "findings": {
+      "P0": 0,
+      "P1": 0,
+      "P2": 0,
+      "P3": 0
+    },
+    "notes": "Finished from an incomplete local Codex CLI patch; 41 Clarity App failures fixed in tests, no product change."
+  }
+}

@@ -1,3 +1,7 @@
+import {
+  bundleLabel,
+  type AssignmentBundle,
+} from '../access/assignment-bundles';
 import { fireEvent, screen, within } from '@testing-library/react';
 import type { InterfacePreference } from '../clarity/interface-preference';
 import { changeValue } from './select-option';
@@ -65,6 +69,60 @@ export function showProjectList(
   if (back) fireEvent.click(back);
 }
 
+/**
+ * Clarity shows the Projects list over an opened Project after a visit to
+ * another section; this returns to that Project. The current interface shows
+ * both at once.
+ */
+export function returnToOpenProject(
+  appInterface: InterfacePreference,
+  projects: HTMLElement,
+) {
+  if (appInterface === 'current') return;
+  const back = within(projects).queryByRole('button', { name: /^Return to / });
+  if (back) fireEvent.click(back);
+}
+
+/**
+ * The Projects list, whatever is open: Clarity returns to it from the opened
+ * Project through the Today screen, then closes the Project when it still
+ * covers the list. The current interface shows both at once.
+ */
+export async function showProjectsList(
+  appInterface: InterfacePreference,
+  projects: HTMLElement,
+) {
+  if (appInterface === 'current') return;
+  const nav = await screen.findByRole('navigation', {
+    name: 'Primary navigation',
+  });
+  fireEvent.click(within(nav).getByRole('link', { name: 'Today' }));
+  await navigateToProjects(appInterface);
+  showProjectList(appInterface, projects);
+}
+
+/** Opens the listed Project whose button name matches `title`. */
+export async function openProjectFromList(
+  appInterface: InterfacePreference,
+  projects: HTMLElement,
+  title: string,
+) {
+  if (appInterface === 'clarity') showProjectList(appInterface, projects);
+  fireEvent.click(
+    await within(projects).findByRole('button', { name: new RegExp(title) }),
+  );
+}
+
+/** Shows one view of the opened Project once its views have loaded. */
+export async function openProjectView(
+  appInterface: InterfacePreference,
+  detail: HTMLElement,
+  view: 'Plan' | 'Current work' | 'Tasks' | 'Working Documents',
+) {
+  if (appInterface === 'clarity')
+    fireEvent.click(await within(detail).findByRole('tab', { name: view }));
+}
+
 const registrationPanels = {
   preparatory: {
     source: 'Preparatory Project',
@@ -102,7 +160,7 @@ export function registrationForm(
 export function showProjectView(
   appInterface: InterfacePreference,
   detail: HTMLElement,
-  view: 'Plan' | 'Current work' | 'Tasks',
+  view: 'Plan' | 'Current work' | 'Tasks' | 'Working Documents',
 ) {
   if (appInterface === 'clarity')
     fireEvent.click(within(detail).getByRole('tab', { name: view }));
@@ -135,4 +193,160 @@ export function chooseInterfaceLanguage(
   if (!screen.queryByRole('radio', { name: languageNames[locale] }))
     fireEvent.click(screen.getByRole('button', { name: 'User menu' }));
   fireEvent.click(screen.getByRole('radio', { name: languageNames[locale] }));
+}
+
+/** Opens Projects from either shell, including after a visit to Settings. */
+export async function navigateToProjects(appInterface: InterfacePreference) {
+  const nav = await screen.findByRole('navigation', {
+    name: 'Primary navigation',
+  });
+  fireEvent.click(
+    within(nav).getByRole('link', { name: projectsMenuLabel(appInterface) }),
+  );
+}
+
+export async function openProjectsSection(appInterface: InterfacePreference) {
+  await navigateToProjects(appInterface);
+  return screen.findByRole('region', { name: 'Projects' });
+}
+
+export async function openCompanyAccessSection(
+  appInterface: InterfacePreference,
+) {
+  const nav = await screen.findByRole('navigation', {
+    name: 'Primary navigation',
+  });
+  if (appInterface === 'clarity') {
+    fireEvent.click(within(nav).getByRole('link', { name: 'Settings' }));
+    fireEvent.click(await screen.findByRole('link', { name: 'Team & access' }));
+  } else {
+    fireEvent.click(within(nav).getByRole('link', { name: /Access/i }));
+  }
+  return screen.findByRole('region', {
+    name: appInterface === 'current' ? 'Company access' : 'Team & access',
+  });
+}
+
+export async function openApplicabilityView(
+  appInterface: InterfacePreference,
+  projects: HTMLElement,
+) {
+  if (appInterface === 'clarity')
+    fireEvent.click(
+      await within(projects).findByRole('tab', { name: 'Applicability' }),
+    );
+  return screen.findByRole('region', {
+    name: 'Mission activity applicability',
+  });
+}
+
+export async function selectApplicabilityActivity(
+  appInterface: InterfacePreference,
+  panel: HTMLElement,
+  task: { id: string; title: string },
+) {
+  if (appInterface === 'current') {
+    changeValue(
+      await within(panel).findByRole('combobox', { name: 'Source activity' }),
+      task.id,
+    );
+  } else {
+    const table = await within(panel).findByRole('table');
+    const button = within(table).getByRole('button', { name: task.title });
+    if (button.getAttribute('aria-expanded') !== 'true')
+      fireEvent.click(button);
+  }
+}
+
+export async function waitForApplicabilityActivities(
+  appInterface: InterfacePreference,
+  panel: HTMLElement,
+) {
+  if (appInterface === 'current') {
+    await within(panel).findByRole('combobox', { name: 'Source activity' });
+  } else {
+    const table = await within(panel).findByRole('table', {
+      name: 'Mission activity applicability',
+    });
+    const [first] = await within(table).findAllByRole('button');
+    if (!first) throw new Error('Expected an applicable source activity.');
+    if (first.getAttribute('aria-expanded') !== 'true') fireEvent.click(first);
+  }
+}
+
+export async function fillProjectRegistrationDraft(
+  appInterface: InterfacePreference,
+  projects: HTMLElement,
+  title: string,
+) {
+  if (appInterface === 'clarity')
+    await within(projects).findByRole('button', { name: 'New Project' });
+  const form = registrationForm(appInterface, projects, 'preparatory');
+  fireEvent.change(
+    await within(form).findByRole('textbox', { name: 'Project title' }),
+    {
+      target: { value: title },
+    },
+  );
+  // The Clarity draft stays in the Projects session while its panel is closed.
+  if (appInterface === 'clarity')
+    fireEvent.click(within(form).getByRole('button', { name: 'Close' }));
+}
+
+/** Clarity names a few switches by their catalogue label, not the bundle's. */
+const claritySwitchLabels: Partial<Record<AssignmentBundle, string>> = {
+  'document-content-reader': 'Company confidential PDF reader',
+};
+
+export async function companyGrantControl(
+  appInterface: InterfacePreference,
+  access: HTMLElement,
+  {
+    member,
+    company,
+    bundle,
+  }: {
+    member: { id: string; name: string };
+    company: { id: string; name: string };
+    bundle: AssignmentBundle;
+  },
+) {
+  if (appInterface === 'current') {
+    changeValue(
+      await within(access).findByRole('combobox', { name: 'Workspace member' }),
+      member.id,
+    );
+    changeValue(
+      within(access).getByRole('combobox', { name: 'Company' }),
+      company.id,
+    );
+    changeValue(
+      within(access).getByRole('combobox', { name: 'Access bundle' }),
+      bundle,
+    );
+    return within(access).getByRole('button', { name: 'Grant access' });
+  }
+  if (!screen.queryByRole('dialog', { name: member.name }))
+    fireEvent.click(
+      await within(access).findByRole('button', { name: member.name }),
+    );
+  const rights = screen.getByRole('dialog', { name: member.name });
+  const selected = within(rights).getByRole('button', { name: company.name });
+  if (selected.getAttribute('aria-pressed') !== 'true')
+    fireEvent.click(selected);
+  return within(rights).findByRole('switch', {
+    name: claritySwitchLabels[bundle] ?? bundleLabel(bundle),
+  });
+}
+
+export async function findActorName(
+  appInterface: InterfacePreference,
+  name: string,
+) {
+  if (appInterface === 'current') return screen.findByText(name);
+  const trigger = await screen.findByRole('button', { name: 'User menu' });
+  if (trigger.getAttribute('aria-expanded') !== 'true')
+    fireEvent.click(trigger);
+  const menu = screen.getByRole('group', { name: 'User menu' });
+  return within(menu).findByText(name);
 }

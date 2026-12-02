@@ -1,0 +1,42 @@
+{
+  "schemaVersion": 1,
+  "runId": "9365ae03-c6be-4bc4-9c83-0fcb9ee33156:a963b80dcccc3880b",
+  "date": "2026-12-01",
+  "runType": "pull-request-proof",
+  "issue": 1657,
+  "pullRequest": 1671,
+  "harness": "claude-code-local",
+  "figuresSource": "claude-code-transcript",
+  "time": {
+    "start": "2026-12-01T20:01:22.516Z",
+    "end": "2026-12-01T20:44:50.562Z",
+    "durationSeconds": 2608
+  },
+  "tokens": {
+    "input": 138,
+    "output": 130641,
+    "cacheCreation": 545141,
+    "cacheRead": 24232553
+  },
+  "models": [
+    {
+      "model": "claude-opus-5-5",
+      "tokens": {
+        "input": 138,
+        "output": 130641,
+        "cacheCreation": 545141,
+        "cacheRead": 24232553
+      },
+      "estimatedPriceUsd": 10.185588
+    }
+  ],
+  "price": {
+    "estimatedUsd": 10.185588,
+    "priceTable": "2026-11-11"
+  },
+  "outcome": {
+    "result": "not reported",
+    "findings": "not reported",
+    "notes": "Component tests failed before the fix (9 failed, 26 passed) and passed with it (35 passed). 1 of 303 related tests failed (EX-104); it also fails locally on main, cause unknown. Journey not run locally; CI pending. Covers the work up to this record."
+  }
+}
