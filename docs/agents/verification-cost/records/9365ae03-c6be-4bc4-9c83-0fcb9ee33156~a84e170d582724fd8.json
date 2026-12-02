@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "runId": "9365ae03-c6be-4bc4-9c83-0fcb9ee33156:a84e170d582724fd8",
+  "date": "2026-12-01",
+  "runType": "pull-request-proof",
+  "issue": 1672,
+  "pullRequest": 1677,
+  "harness": "claude-code-local",
+  "figuresSource": "claude-code-transcript",
+  "time": {
+    "start": "2026-12-01T21:05:37.201Z",
+    "end": "2026-12-02T11:07:33.405Z",
+    "durationSeconds": 50516
+  },
+  "tokens": {
+    "input": 212,
+    "output": 101394,
+    "cacheCreation": 2246331,
+    "cacheRead": 27865897
+  },
+  "models": [
+    {
+      "model": "claude-opus-5-5",
+      "tokens": {
+        "input": 212,
+        "output": 101394,
+        "cacheCreation": 2246331,
+        "cacheRead": 27865897
+      },
+      "estimatedPriceUsd": 18.833562
+    }
+  ],
+  "price": {
+    "estimatedUsd": 18.833562,
+    "priceTable": "2026-11-11"
+  },
+  "outcome": {
+    "result": "pass",
+    "findings": {
+      "P0": 0,
+      "P1": 0,
+      "P2": 0,
+      "P3": 0
+    },
+    "notes": "Trace diagnosis of the nightly pricing-owner race; App-level red by removing the recovery call, green 8 of 8; real-backend red-green not run locally (Docker engine stopped)."
+  }
+}
