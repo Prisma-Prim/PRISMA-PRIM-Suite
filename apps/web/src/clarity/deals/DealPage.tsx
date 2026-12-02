@@ -259,11 +259,15 @@ export function DealPage({
       </div>
     );
 
-  const deal: DealDetail =
-    state.projection === readAuthority ? state.deal : withdrawn(state.deal);
+  const refreshingAuthority = state.projection !== readAuthority;
+  const deal = refreshingAuthority ? withdrawn(state.deal) : state.deal;
   const current =
     deal.thread.kind === 'in_progress' ? deal.thread.currentStage : undefined;
   const shown: DealStage = selected ?? current ?? 'request';
+  const previousStage =
+    state.deal.thread.kind === 'in_progress'
+      ? state.deal.thread.currentStage
+      : undefined;
   const panelContext: DealStagePanelContext = {
     ...context,
     onDealChanged,
@@ -314,6 +318,9 @@ export function DealPage({
           context={panelContext}
           onReturn={() => setSelected(current)}
           selectionHeld={agreementProtected}
+          holdOffer={
+            refreshingAuthority && (selected ?? previousStage) === 'offer'
+          }
         />
       </div>
     </div>
@@ -602,8 +609,10 @@ function StagePanel({
   onReturn,
   panelRef,
   selectionHeld,
+  holdOffer,
 }: Readonly<{
   selectionHeld: boolean;
+  holdOffer: boolean;
   deal: DealDetail;
   shown: DealStage;
   current: DealStage | undefined;
@@ -615,6 +624,18 @@ function StagePanel({
   const titleId = useId();
   const Panel = dealStagePanels[shown];
   const view = deal.stages.find((stage) => stage.stage === shown);
+  const OfferPanel = dealStagePanels.offer;
+  const offer =
+    view?.stage === 'offer' && view.marker !== 'not_available'
+      ? view
+      : undefined;
+  // Keep the independent PDF owner through authority revalidation. Stage facts
+  // are withdrawn, and the owner still reevaluates access with the new actor.
+  const offerView: DealStageView | undefined =
+    offer ??
+    (holdOffer
+      ? { stage: 'offer', marker: 'upcoming', offer: null }
+      : undefined);
   const requestView = deal.stages.find((stage) => stage.stage === 'request');
   const RequestPanel = dealStagePanels.request;
   // The agreement owner keeps its drafts when a read under changed
@@ -687,11 +708,16 @@ function StagePanel({
           />
         </div>
       ) : null}
+      {offerView ? (
+        <div hidden={!offer}>
+          <OfferPanel deal={deal} view={offerView} context={context} />
+        </div>
+      ) : null}
       {shown === 'request' || !view ? null : !available(view) ? (
         <ClarityEmptyState title={copy('panelNotAvailable')}>
           <p>{copy('panelNotAvailableHelp')}</p>
         </ClarityEmptyState>
-      ) : showingAgreement ? null : (
+      ) : showingAgreement || shown === 'offer' ? null : (
         <Panel deal={deal} view={view} context={context} />
       )}
     </section>
