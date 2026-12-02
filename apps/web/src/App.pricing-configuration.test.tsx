@@ -1,5 +1,5 @@
 import { withoutCompanyGrants } from './access/company-grants.test-fixture';
-import { screen, within } from './test/render-with-interface-locale';
+import { screen, waitFor, within } from './test/render-with-interface-locale';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { appInterfaces, renderInInterface } from './test/app-interface';
 import { App } from './App';
@@ -7,7 +7,7 @@ import { deterministicBrowserIdentity } from './access-composition';
 import type { ActorContext } from './access-types';
 import { pricingConfigurationCopy } from './pricing-configuration/pricing-configuration.copy';
 import { tariffVersionCopy } from './pricing-configuration/tariff-version.copy';
-import { selectOption } from './test/select-option';
+import { changeValue, selectOption } from './test/select-option';
 import { companyGrants } from './access/company-grants.test-fixture';
 
 const company = {
@@ -35,6 +35,18 @@ const actor: ActorContext = {
   activeCompany: company,
 };
 const OFFERING_ID = '10000000-0000-4000-8000-00000000000a';
+const otherCompany = {
+  id: 'company-2',
+  displayName: 'Other Fictional Company',
+  grants: withoutCompanyGrants(
+    companyGrants({
+      bundle: 'company_service_catalogue',
+      version: 'v1',
+      assignmentId: 'other-catalogue-grant',
+    }),
+    'company_director_client_access',
+  ),
+} satisfies ActorContext['activeCompany'];
 const catalogueOnly: ActorContext = {
   ...actor,
   activeCompany: {
@@ -215,4 +227,158 @@ describe.each(appInterfaces)('Pricing in the %s interface', (appInterface) => {
     ).not.toBeInTheDocument();
     expect(paths.filter((path) => path.includes('/tariff-'))).toEqual([]);
   });
+
+  // The order behind #1672: the first read of the load answers, the grant is
+  // revoked, then the load's own next read is refused. Nobody clicks Reload.
+  it.each([
+    ['a page reload', 'reload'],
+    ['a Company round trip in the same session', 'company'],
+  ] as const)(
+    'removes Pricing when its unfinished load discovers the lost access, and offers it again after %s once access returns',
+    async (_, recovery) => {
+      const rule = {
+        id: 'rule-1',
+        versionNumber: 1,
+        label: 'Fictional protected rule',
+        effectiveFrom: '2026-05-01T08:00:00.000Z',
+        effectiveTo: null,
+        ruleShape: 'UNIT_PRICE_TIMES_QUANTITY',
+        roundingMode: 'HALF_UP',
+        roundingScale: 2,
+        taxApplication: 'PER_LINE',
+        provenance: 'ILLUSTRATIVE',
+        provisional: true,
+        state: 'CURRENT',
+        supersession: null,
+        createdByWorkspaceMembershipId: 'membership-1',
+        createdAt: '2026-04-01T08:00:00.000Z',
+      };
+      let granted = true;
+      let answerScope: (reply: Response) => void = () => undefined;
+      let held: Promise<Response> | undefined = new Promise((resolve) => {
+        answerScope = resolve;
+      });
+      const scope = () =>
+        Response.json({
+          current: rule,
+          headVersionNumber: 1,
+          provisional: true,
+        });
+      const sent: { path: string; company: string | null }[] = [];
+      serve(actor);
+      const serveOther = fetch;
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+          const path = new URL(input.toString(), window.location.origin)
+            .pathname;
+          sent.push({
+            path,
+            company: new Headers(init?.headers).get('x-company-context-id'),
+          });
+          if (path === '/api/companies')
+            return Response.json([company, otherCompany]);
+          if (path === '/api/access/current-actor')
+            return Response.json(
+              new Headers(init?.headers).get('x-company-context-id') ===
+                otherCompany.id
+                ? { ...catalogueOnly, activeCompany: otherCompany }
+                : granted
+                  ? actor
+                  : catalogueOnly,
+            );
+          if (path === '/api/pricing-configuration/rule-scope') {
+            const answer = held;
+            held = undefined;
+            return answer ?? scope();
+          }
+          if (path === '/api/pricing-configuration/rule-versions')
+            return granted
+              ? Response.json({ items: [rule], provisional: true })
+              : Response.json({ message: 'Forbidden' }, { status: 403 });
+          return serveOther(input, init);
+        }),
+      );
+      window.history.replaceState(null, '', '/#pricing');
+      const opened = renderInInterface(
+        appInterface,
+        <App identity={deterministicBrowserIdentity()} />,
+      );
+      expect(
+        await screen.findByRole('button', {
+          name: pricingConfigurationCopy.reload,
+        }),
+      ).toBeDisabled();
+      expect(sent.map(({ path }) => path)).not.toContain(
+        '/api/pricing-configuration/rule-versions',
+      );
+
+      sent.length = 0;
+      granted = false;
+      answerScope(scope());
+      await waitFor(() =>
+        expect(
+          screen.queryByRole('button', {
+            name: pricingConfigurationCopy.reload,
+            hidden: true,
+          }),
+        ).not.toBeInTheDocument(),
+      );
+      expect(sent.slice(0, 2)).toEqual([
+        {
+          path: '/api/pricing-configuration/rule-versions',
+          company: company.id,
+        },
+        { path: '/api/access/current-actor', company: company.id },
+      ]);
+      expect(document.body).not.toHaveTextContent(rule.label);
+      expect(
+        screen.queryByRole('region', {
+          name: pricingConfigurationCopy.title,
+          hidden: true,
+        }),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole('region', {
+          name: tariffVersionCopy.title,
+          hidden: true,
+        }),
+      ).not.toBeInTheDocument();
+      // The user keeps a usable frame on its first screen, in the same Company.
+      expect(
+        within(
+          screen.getByRole('navigation', { name: 'Primary navigation' }),
+        ).getByRole('link', { current: 'page' }),
+      ).toHaveAttribute('href', expect.stringMatching(/#overview$/u));
+      expect(document.body).toHaveTextContent(company.displayName);
+
+      granted = true;
+      if (recovery === 'reload') {
+        opened.unmount();
+        renderInInterface(
+          appInterface,
+          <App identity={deterministicBrowserIdentity()} />,
+        );
+      } else {
+        changeValue(
+          screen.getByLabelText('Active Company', { exact: true }),
+          otherCompany.id,
+        );
+        await waitFor(() =>
+          expect(sent).toContainEqual({
+            path: '/api/activity-log',
+            company: otherCompany.id,
+          }),
+        );
+        changeValue(
+          screen.getByLabelText('Active Company', { exact: true }),
+          company.id,
+        );
+      }
+      expect((await screen.findAllByText(rule.label))[0]).toBeVisible();
+      expect(
+        screen.getByRole('button', { name: pricingConfigurationCopy.reload }),
+      ).toBeEnabled();
+    },
+  );
 });
