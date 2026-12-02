@@ -1,3 +1,12 @@
+import type { AssignmentBundle } from '../access/assignment-bundles';
+import type { InterfacePreference } from '../clarity/interface-preference';
+import {
+  companyGrantControl,
+  openCompanyAccessSection,
+  openProjectsSection,
+  showProjectList,
+  showProjectView,
+} from '../test/project-interface';
 import { vi } from 'vitest';
 import {
   fireEvent,
@@ -327,31 +336,46 @@ export function CurrentWorkLocaleProbe() {
     </>
   );
 }
-export async function openCurrentWork() {
-  const nav = await screen.findByRole('navigation', {
-    name: 'Primary navigation',
-  });
-  fireEvent.click(within(nav).getByRole('link', { name: 'Projects' }));
-  const region = await screen.findByRole('region', { name: 'Projects' });
-  fireEvent.click(
-    await within(region).findByRole('button', {
-      name: 'Current Project DEMO Client: Current Client DEMO',
-    }),
-  );
+export async function openCurrentWork(
+  appInterface: InterfacePreference = 'current',
+) {
+  const region = await openProjectsSection(appInterface);
+  if (appInterface === 'clarity') {
+    const open = within(region).queryByRole('article', {
+      name: 'Current Project DEMO',
+    });
+    if (!open) showProjectList(appInterface, region);
+  }
+  if (
+    appInterface === 'current' ||
+    !within(region).queryByRole('article', { name: 'Current Project DEMO' })
+  ) {
+    fireEvent.click(
+      await within(region).findByRole('button', {
+        name: 'Current Project DEMO Client: Current Client DEMO',
+      }),
+    );
+  }
+  if (appInterface === 'clarity')
+    await within(region).findByRole('tab', { name: 'Current work' });
+  showProjectView(appInterface, region, 'Current work');
   return screen.findByRole('region', { name: 'Current mission work' });
 }
-
-/** Shows one Prisme section through the primary navigation. */
-export async function openSection(name: string) {
-  const nav = await screen.findByRole('navigation', {
-    name: 'Primary navigation',
-  });
-  fireEvent.click(within(nav).getByRole('link', { name }));
+export async function openCompanyAccess(
+  appInterface: InterfacePreference = 'current',
+) {
+  return openCompanyAccessSection(appInterface);
 }
-/** Prisme shows the Company access administration under Team & access. */
-export async function openCompanyAccess() {
-  await openSection('Team & access');
-  return screen.findByRole('region', { name: 'Company access' });
+export async function currentWorkGrant(
+  appInterface: InterfacePreference,
+  access: HTMLElement,
+  bundle: AssignmentBundle,
+) {
+  return companyGrantControl(appInterface, access, {
+    member: { id: id(9), name: 'Ada DEMO' },
+    company: { id: company.id, name: company.displayName },
+    bundle,
+  });
 }
 export function resetCurrentWorkApp() {
   localStorage.clear();

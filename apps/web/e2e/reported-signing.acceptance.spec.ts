@@ -495,6 +495,19 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
         ),
       ).toBeVisible();
     }
+    // Clarity re-reads this version after the retry; its first read is lost.
+    const rereadRoute =
+      '**/api' + contractPath + '/versions/' + ready.contractVersionId;
+    let failedRereads = 0;
+    if (mode === 'clarity')
+      await page.route(rereadRoute, async (route) => {
+        failedRereads += 1;
+        await route.fulfill({
+          status: 503,
+          contentType: 'application/json',
+          body: '{}',
+        });
+      });
     await pendingProject
       .getByRole('button', { name: 'Retry the same Project link', exact: true })
       .click();
@@ -506,6 +519,66 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
     ).toHaveCount(0);
     expect(linkAttempts).toHaveLength(2);
     expect(linkAttempts[1]).toEqual(linkAttempts[0]);
+    if (mode === 'clarity') {
+      const readFailed = panel.getByText(
+        'The read failed. A previously confirmed command remains recorded.',
+        { exact: true },
+      );
+      const pdfName = panel.getByText('reported-demo.pdf', { exact: false });
+      const download = panel.getByRole('button', {
+        name: 'Download this exact PDF',
+        exact: true,
+      });
+      const pdfDenied = panel.getByText(
+        'PDF reference withheld: independent Document or content access is unavailable.',
+        { exact: true },
+      );
+      await expect(readFailed).toBeVisible();
+      await expect(
+        pendingProject.getByText('Project linked.', { exact: true }),
+      ).toBeVisible();
+      expect(failedRereads).toBe(1);
+      await showAgreementStage(page, mode, 'contract');
+      const recorded = panel.getByRole('heading', {
+        name: 'Recorded declaration',
+        exact: true,
+      });
+      await expect(recorded).toBeVisible();
+      await expect(readFailed).toBeVisible();
+      await expect(pdfName).toHaveCount(0);
+      await expect(download).toHaveCount(0);
+      await expect(pdfDenied).toHaveCount(0);
+      await readFailed.evaluate((notice) =>
+        notice.scrollIntoView({ block: 'center' }),
+      );
+      await page.screenshot({
+        path: info.outputPath('reported-signing-reread-failed.png'),
+      });
+      await recorded.evaluate((heading) =>
+        heading.scrollIntoView({ block: 'start' }),
+      );
+      await page.screenshot({
+        path: info.outputPath('reported-signing-reread-failed-declaration.png'),
+      });
+      await removeRoute(page, rereadRoute);
+      await panel
+        .getByRole('button', { name: 'Reload Contract', exact: true })
+        .click();
+      await expect(pdfDenied).toBeVisible();
+      await expect(readFailed).toHaveCount(0);
+      await expect(pdfName).toHaveCount(0);
+      await expect(download).toHaveCount(0);
+      await pdfDenied.evaluate((notice) =>
+        notice.scrollIntoView({ block: 'center' }),
+      );
+      await page.screenshot({
+        path: info.outputPath('reported-signing-reread-recovered.png'),
+      });
+      await showAgreementStage(page, mode, 'delivery');
+      await expect(
+        pendingProject.getByText('Project linked.', { exact: true }),
+      ).toBeVisible();
+    }
     const reopened = await openCase();
     await expect(
       reopened.getByRole('heading', { name: 'Recorded declaration' }),

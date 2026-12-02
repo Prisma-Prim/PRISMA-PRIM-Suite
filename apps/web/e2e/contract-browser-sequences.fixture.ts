@@ -590,6 +590,19 @@ function signingAdapter(
         expect(sent[before]).toEqual(intent.sent);
         phase = { kind: intent.kind === 'declare' ? 'declared' : 'linked' };
         await showAgreementStage(page, mode, 'contract', locale);
+        if (mode === 'clarity' && intent.kind === 'link' && !contentAllowed) {
+          await expect(
+            panel.getByRole('heading', { name: word('recorded'), exact: true }),
+          ).toBeVisible();
+          await expect(
+            panel
+              .getByText('sequence-signing.pdf', { exact: false })
+              .filter({ visible: true }),
+          ).toHaveCount(0);
+          await expect(
+            panel.getByText(word('pdfDenied'), { exact: true }).first(),
+          ).toBeVisible();
+        }
       }
       async function failIndependentReadThenRecover() {
         const before = sent.length;
@@ -958,16 +971,8 @@ function signingAdapter(
         );
         if (!contentAllowed) {
           expect(actual.version.signature?.pdf).toEqual({ access: 'denied' });
-          // Deferred in Clarity (#1657): its Contract panel keeps the received
-          // PDF name after the grant was revoked and offers no reload control
-          // in the Delivery stage. Where it can read again, the check holds.
-          const refresh = panel.getByRole('button', {
-            name: resolveMessage(contractMessages, locale, 'refresh'),
-            exact: true,
-          });
-          const rereadable = mode !== 'clarity' || (await refresh.count()) > 0;
-          if (mode === 'clarity' && rereadable) await refresh.click();
-          if (rereadable)
+          // In Clarity the Contract stage becomes reachable after retry().
+          if (mode !== 'clarity' || phase.kind !== 'uncertain')
             await expect(
               panel
                 .getByText('sequence-signing.pdf', { exact: false })
