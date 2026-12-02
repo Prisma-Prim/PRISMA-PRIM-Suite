@@ -545,13 +545,12 @@ describe.each(appInterfaces)(
         openRequestIn(event);
       });
       expect(window.location.hash).toBe('#requests');
-      if (appInterface === 'current')
-        expect(
-          within(requestsRegion(appInterface)).getByText(
-            requestedAfterNextActionEdit,
-            { selector: '[role="status"]' },
-          ),
-        ).toBeVisible();
+      expect(
+        within(requestsRegion(appInterface)).getByText(
+          requestedAfterNextActionEdit,
+          { selector: '[role="status"]' },
+        ),
+      ).toBeVisible();
       expect(
         within(requestsRegion(appInterface)).getByLabelText('Next action'),
       ).toHaveValue('Book the audit window');

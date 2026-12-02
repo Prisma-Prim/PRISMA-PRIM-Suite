@@ -408,11 +408,21 @@ describe('Clarity Client dossier', () => {
     expect(screen.getByLabelText('Next action')).toHaveValue(
       'Confirm training dates',
     );
+    const heldStatus = () =>
+      screen.queryByText(
+        'The requested Client Request opens after the next-action edit is saved or cancelled.',
+        { selector: '[role="status"]' },
+      );
+    expect(heldStatus()).toBeVisible();
 
     navigate('Clients');
     fireEvent.click(screen.getByRole('button', { name: 'Back to Clients' }));
     await openDossier(bakeryClient.displayName);
     navigate('Deals');
+    expect(screen.getByLabelText('Next action')).toHaveValue(
+      'Confirm training dates',
+    );
+    expect(heldStatus()).not.toBeInTheDocument();
     await act(async () => {
       respond(Response.json({}, { status: 500 }));
     });

@@ -135,6 +135,21 @@ export function ClarityDeals({
     });
   }, [requestedRequest]);
 
+  // A held opening whose source cancels it is retired at once, so the
+  // Request stage stops announcing it, as the current workspace does.
+  useEffect(() => {
+    const source = held?.sourceSignal;
+    if (!source) return;
+    const retire = () =>
+      setHeld((current) => (current === held ? undefined : current));
+    if (source.aborted) {
+      retire();
+      return;
+    }
+    source.addEventListener('abort', retire, { once: true });
+    return () => source.removeEventListener('abort', retire);
+  }, [held]);
+
   useEffect(() => {
     if (!held || pageProtection !== 'clear') return;
     setHeld(undefined);
