@@ -1016,6 +1016,9 @@ function sequenceAdapter(
               label: `locale:${value.locale}`,
               run: async () => {
                 const literal = mode.kind === 'draft' ? mode.text : null;
+                // Clarity's Task panel covers the header User menu: close it,
+                // change the language, then reopen the same Task's Result part.
+                await closeTaskPanel();
                 await changeMissionLocale(
                   page,
                   appInterface,
@@ -1023,6 +1026,8 @@ function sequenceAdapter(
                   value.locale,
                 );
                 locale = value.locale;
+                if (appInterface === 'clarity')
+                  await showTaskResult(source.taskTitle);
                 if (literal !== null)
                   await expect(
                     results.getByLabel(copy('declaration'), { exact: true }),
