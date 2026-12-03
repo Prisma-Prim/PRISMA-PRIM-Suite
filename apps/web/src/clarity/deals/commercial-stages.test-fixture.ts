@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import type { ActorContext } from '../../access-types';
 import { companyGrants } from '../../access/company-grants.test-fixture';
 import type { CommercialPdfTarget } from '../../commercial-pdf/commercial-pdf-response';
@@ -299,7 +298,9 @@ function successor(offer: OfferView, commercialConditions: string): OfferView {
       representation: {
         ...offer.version.representation,
         html,
-        sha256: createHash('sha256').update(html).digest('hex'),
+        // A synthetic checksum, distinct from version 1's: the browser checks
+        // only its format, and this fixture stays free of Node modules.
+        sha256: 'f'.repeat(64),
       },
       differences: [
         {
