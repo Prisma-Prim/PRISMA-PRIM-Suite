@@ -27,7 +27,10 @@ import {
 import { createHash } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 
-import { canonicalDateTimeLocalValue } from '../src/pricing-configuration/datetime-local-test-helper';
+import {
+  canonicalDateTimeLocalValue,
+  formatDateTimeLocalValue,
+} from '../src/pricing-configuration/datetime-local-test-helper';
 
 const apiOrigin = 'http://127.0.0.1:4174';
 const apiAdministratorHeaders = {
@@ -2973,15 +2976,18 @@ async function localDateTime(
   page: Page,
   offsetMilliseconds: number,
 ): Promise<{ local: string; epoch: number }> {
-  return page.evaluate((offset) => {
+  const { epoch, timezoneOffsetMinutes } = await page.evaluate((offset) => {
     const instant = new Date(Date.now() + offset);
     instant.setMilliseconds(0);
-    const pad = (value: number) => String(value).padStart(2, '0');
     return {
-      local: `${instant.getFullYear()}-${pad(instant.getMonth() + 1)}-${pad(instant.getDate())}T${pad(instant.getHours())}:${pad(instant.getMinutes())}:${pad(instant.getSeconds())}`,
       epoch: instant.getTime(),
+      timezoneOffsetMinutes: instant.getTimezoneOffset(),
     };
   }, offsetMilliseconds);
+  return {
+    local: formatDateTimeLocalValue(epoch, timezoneOffsetMinutes),
+    epoch,
+  };
 }
 
 // Fills the Pricing Rule publication form: the section itself in the current
