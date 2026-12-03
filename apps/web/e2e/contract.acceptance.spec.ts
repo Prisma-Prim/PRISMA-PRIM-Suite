@@ -1821,6 +1821,11 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
     await history
       .getByRole('button', { name: 'Open Contract Version 3', exact: true })
       .click();
+    // The exact Version 3 is on screen once its own decision state shows;
+    // clicking the checks earlier hits the panel while it is replaced.
+    await expect(
+      decision.getByText('Pending approval', { exact: true }),
+    ).toBeVisible();
     await checks
       .getByRole('button', { name: 'Run Contract Quality Checks', exact: true })
       .click();
