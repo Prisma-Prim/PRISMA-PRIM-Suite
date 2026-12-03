@@ -197,7 +197,8 @@ async function fitsInsideScreen(page: Page) {
   );
 }
 
-async function serve(page: Page, titleSuffix = '') {
+/** `titleSuffix` lengthens the document titles; `stored` starts with both originals already imported. */
+async function serve(page: Page, { titleSuffix = '', stored = false } = {}) {
   const baseActor = certificationActor({
     manager: true,
     approver: true,
@@ -229,7 +230,9 @@ async function serve(page: Page, titleSuffix = '') {
   const files = await fixtureFiles(certification, titleSuffix);
   const discrepancies = seedCase(certification, files);
   const proposals = suggest(files);
-  const originalsUploaded = new Set<string>();
+  const originalsUploaded = new Set<string>(
+    stored ? files.map(({ name }) => name) : [],
+  );
   const stages = files.map(() => 'queued');
   let admitted = false;
   let phase = 'paused';
@@ -610,16 +613,17 @@ test('imports two originals, verifies proposals with cited text, and resolves tw
 test('keeps the dossier analysis view inside the screen when a document title is long', async ({
   page,
 }) => {
-  await serve(
-    page,
-    ' with a deliberately long supplier document title that must wrap',
-  );
+  const longTitle =
+    'Registration with a deliberately long supplier document title that must wrap';
+  await serve(page, {
+    titleSuffix: longTitle.replace('Registration', ''),
+    stored: true,
+  });
   await openClarity(page, '/#projects');
   await page.getByRole('button', { name: /Fieldglass audit sources/ }).click();
   await page.getByRole('tab', { name: 'Dossier analysis' }).click();
   const analysis = page.getByRole('region', { name: 'Dossier analysis' });
-  await expect(
-    analysis.getByRole('heading', { name: 'Dossier analysis' }),
-  ).toBeVisible();
+  // The long title must be on screen, or the width below measures nothing.
+  await expect(analysis.getByText(longTitle).first()).toBeVisible();
   expect(await fitsInsideScreen(page)).toBe(true);
 });
