@@ -19,8 +19,6 @@ const fullJobs = [
   'acceptance (2)',
   'acceptance (3)',
   'acceptance (4)',
-  'acceptance (5)',
-  'acceptance (6)',
   'build',
   'packaging',
   'quality',
