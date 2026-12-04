@@ -1,27 +1,27 @@
 import { expect, test } from './ui-chaos.fixture';
 import { runBrowserSequences } from './browser-sequences.fixture';
-import { projectTaskSequenceAdapter } from './project-task-browser-sequences.fixture';
+import { clarityProjectTaskSequenceAdapter } from './project-task-browser-sequences.fixture';
 
 test.use({ actionTimeout: 20_000 });
 test.describe('generated Project Task sequences', () => {
   test.use({ chaosOwner: 'sequence' });
-  test('explores generated native Project and Task action sequences', async ({
+  test('explores generated native Project and Task action sequences [Clarity]', async ({
     page,
   }, info) => {
     test.setTimeout(150_000);
     await runBrowserSequences({
       page,
       info,
-      adapter: projectTaskSequenceAdapter,
+      adapter: clarityProjectTaskSequenceAdapter,
     });
   });
 });
 
-test('checks Project Task actions against native literal retry and independent-read recipes', async ({
+test('checks Project Task actions against native literal retry and independent-read recipes [Clarity]', async ({
   page,
 }, info) => {
   test.setTimeout(150_000);
-  const world = await projectTaskSequenceAdapter.open({
+  const world = await clarityProjectTaskSequenceAdapter.open({
     page,
     info,
     trial: 1,

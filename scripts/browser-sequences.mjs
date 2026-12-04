@@ -11,6 +11,7 @@ export const RETIRED_BROWSER_SEQUENCE_CASES = new Set([
   'certification-recommendation',
   'working-evidence',
   'operational-risk',
+  'project-task',
   'workspace-access',
   'company-context',
   'document-version',
@@ -73,6 +74,14 @@ export const BROWSER_SEQUENCE_CASES = [
     fixture: 'project-task-browser-sequences.fixture',
     adapter: 'projectTaskSequenceAdapter',
     title: 'explores generated native Project and Task action sequences',
+  },
+  {
+    id: 'project-task-clarity',
+    journey: 'project-task-action-sequences',
+    fixture: 'project-task-browser-sequences.fixture',
+    adapter: 'clarityProjectTaskSequenceAdapter',
+    title:
+      'explores generated native Project and Task action sequences [Clarity]',
   },
   {
     id: 'payment-observation',
