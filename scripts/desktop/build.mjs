@@ -1,7 +1,7 @@
 import { execFile, spawn } from 'node:child_process';
 import { createWriteStream } from 'node:fs';
 import { cp, mkdir, readdir, stat } from 'node:fs/promises';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, relative, resolve } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
@@ -54,6 +54,65 @@ async function findScanner(directory) {
   return undefined;
 }
 
+async function stageMacScanner(unpacked, destination) {
+  const components = await readdir(unpacked);
+  for (const component of components) {
+    if (
+      !/^clamav-[\d.]+\.macos\.universal-(programs|libraries|documentation)\.pkg$/.test(
+        component,
+      )
+    )
+      continue;
+    const payload = join(unpacked, component, 'Payload');
+    const installedRoot = join(payload, 'usr', 'local', 'clamav');
+    const insidePrefix = await stat(installedRoot).then(
+      () => true,
+      (error) => {
+        if (error.code === 'ENOENT') return false;
+        throw error;
+      },
+    );
+    await cp(insidePrefix ? installedRoot : payload, destination, {
+      recursive: true,
+      verbatimSymlinks: true,
+    });
+  }
+  const lib = join(destination, 'lib');
+  for (const folder of ['bin', 'sbin', 'lib']) {
+    const root = join(destination, folder);
+    const entries = await readdir(root, { withFileTypes: true });
+    for (const entry of entries) {
+      if (!entry.isFile()) continue;
+      const path = join(root, entry.name);
+      const { stdout: kind } = await execute('/usr/bin/file', ['-b', path]);
+      if (!kind.includes('Mach-O')) continue;
+
+      const libraryPath = relative(root, lib);
+      const portable = libraryPath
+        ? `@loader_path/${libraryPath}`
+        : '@loader_path';
+      const { stdout: flags } = await execute('/usr/bin/otool', ['-l', path]);
+      const { stdout: links } = await execute('/usr/bin/otool', ['-L', path]);
+      const changes = [];
+      if (/\bpath \/usr\/local\/clamav\/lib \(offset /.test(flags)) {
+        changes.push('-rpath', '/usr/local/clamav/lib', portable);
+      }
+      const absoluteLinks = new Set(
+        links
+          .split('\n')
+          .map((line) => line.trim().split(' ')[0])
+          .filter((link) => link.startsWith('/usr/local/clamav/lib/')),
+      );
+      for (const link of absoluteLinks)
+        changes.push('-change', link, `${portable}/${basename(link)}`);
+      if (changes.length) {
+        await run('/usr/bin/install_name_tool', [...changes, path]);
+        await run('/usr/bin/codesign', ['--force', '--sign', '-', path]);
+      }
+    }
+  }
+}
+
 async function assembleScanner(work, scratch, payload, source) {
   const archive = join(scratch, basename(source.url));
   const unpacked = join(scratch, 'scanner-unpacked');
@@ -61,27 +120,29 @@ async function assembleScanner(work, scratch, payload, source) {
     download(source, archive),
     download(scannerSource, join(work, basename(scannerSource.url))),
   ]);
+  const destination = join(payload, 'scanner');
   if (windows) {
     await mkdir(unpacked);
     await run('tar', ['-xf', archive, '-C', unpacked]);
+    const binary = await findScanner(unpacked);
+    if (!binary)
+      throw new Error(
+        'The ClamAV package does not contain its scanner executable.',
+      );
+    await cp(dirname(binary), destination, {
+      recursive: true,
+      verbatimSymlinks: true,
+      filter: (path) => !/\.(pdb|lib)$/i.test(path),
+    });
   } else {
     await run('/usr/sbin/pkgutil', ['--expand-full', archive, unpacked]);
+    await stageMacScanner(unpacked, destination);
   }
-  const binary = await findScanner(unpacked);
-  if (!binary)
-    throw new Error(
-      'The ClamAV package does not contain its scanner executable.',
-    );
-  const engineRoot = windows ? dirname(binary) : dirname(dirname(binary));
-  const destination = join(payload, 'scanner');
-  await cp(engineRoot, destination, {
-    recursive: true,
-    verbatimSymlinks: true,
-  });
-  const test = windows
-    ? join(destination, 'clamscan.exe')
-    : join(destination, 'bin', 'clamscan');
-  await run(test, ['--help']);
+  for (const name of ['clamscan', 'freshclam']) {
+    await run(join(destination, windows ? `${name}.exe` : join('bin', name)), [
+      '--help',
+    ]);
+  }
 }
 
 async function assembleRuntime(scratch, payload) {
@@ -251,13 +312,13 @@ for (const name of ['launch.mjs', 'postgres.mjs', 'scanner.mjs'])
     join(project, 'scripts', 'desktop', name),
     join(payload, 'desktop', name),
   );
-await assembleRuntime(scratch, payload);
 await assembleScanner(
   work,
   scratch,
   payload,
   runtimeSources(process.platform, process.arch).scanner,
 );
+await assembleRuntime(scratch, payload);
 const filename = windows
   ? 'PRISMA-Windows-x64.exe'
   : `PRISMA-macOS-${process.arch}.dmg`;

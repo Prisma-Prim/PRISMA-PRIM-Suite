@@ -1,7 +1,21 @@
 import { execFile } from 'node:child_process';
+import { readdir } from 'node:fs/promises';
 import type { PrivateDocumentScanner } from '../documents/document-malware-scanner.js';
 
 type ScanResult = Awaited<ReturnType<PrivateDocumentScanner['scan']>>;
+
+export async function desktopVirusDefinitionsPresent(
+  directory: string,
+): Promise<boolean> {
+  try {
+    const files = await readdir(directory);
+    return ['main', 'daily', 'bytecode'].every(
+      (name) => files.includes(`${name}.cvd`) || files.includes(`${name}.cld`),
+    );
+  } catch {
+    return false;
+  }
+}
 
 export class DesktopDocumentScanner implements PrivateDocumentScanner {
   private current = Promise.resolve();
@@ -22,10 +36,12 @@ export class DesktopDocumentScanner implements PrivateDocumentScanner {
     return result;
   }
 
-  private run(
+  private async run(
     runtime: { executable: string; signatures: string },
     bytes: Buffer,
   ): Promise<ScanResult> {
+    if (!(await desktopVirusDefinitionsPresent(runtime.signatures)))
+      return 'unavailable';
     return new Promise((resolve) => {
       const child = execFile(
         runtime.executable,

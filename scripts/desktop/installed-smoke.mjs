@@ -5,7 +5,6 @@ import {
   mkdir,
   mkdtemp,
   readFile,
-  readdir,
   rename,
   rm,
   writeFile,
@@ -25,21 +24,37 @@ const profile = join(temporary, 'original');
 
 async function verifyScanner() {
   const signatures = join(profile, 'scanner-signatures');
+  const { DesktopDocumentScanner, desktopVirusDefinitionsPresent } =
+    await import(
+      pathToFileURL(
+        join(root, 'api', 'dist', 'desktop', 'desktop-document-scanner.js'),
+      )
+    );
   const deadline = Date.now() + 240_000;
-  while (Date.now() < deadline) {
-    const files = await readdir(signatures);
-    if (files.some((file) => /^daily\.c[lv]d$/.test(file))) break;
+  while (
+    Date.now() < deadline &&
+    !(await desktopVirusDefinitionsPresent(signatures))
+  ) {
     await delay(1_000);
+  }
+  if (!(await desktopVirusDefinitionsPresent(signatures))) {
+    const report = await readFile(
+      join(profile, 'scanner-update.log'),
+      'utf8',
+    ).catch(() => 'No scanner update log.');
+    const diagnostic = report
+      .split(/\r?\n/)
+      .slice(-12)
+      .join('; ')
+      .replace(/https?:\/\/[^\s"']+\?[^\s"']+/g, '[temporary download URL]');
+    throw new Error(
+      `The bundled scanner did not obtain its official definitions. ${diagnostic}`,
+    );
   }
   const require = createRequire(join(root, 'api', 'package.json'));
   const { PDFDocument } = require('pdf-lib');
   const pdf = await PDFDocument.create();
   pdf.addPage();
-  const { DesktopDocumentScanner } = await import(
-    pathToFileURL(
-      join(root, 'api', 'dist', 'desktop', 'desktop-document-scanner.js'),
-    )
-  );
   const executable = join(
     root,
     'scanner',

@@ -25,7 +25,11 @@ export async function provisionScanner(root, profile) {
   function update() {
     running ??= execute(
       program('freshclam'),
-      [`--config-file=${configuration}`, `--datadir=${signatures}`],
+      [
+        `--config-file=${configuration}`,
+        `--datadir=${signatures}`,
+        `--log=${join(profile, 'scanner-update.log')}`,
+      ],
       {
         timeout: 240_000,
         signal: controller.signal,
