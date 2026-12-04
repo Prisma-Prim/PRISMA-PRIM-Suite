@@ -1747,6 +1747,13 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
       .getByRole('button', { name: 'Open Contract Version 2', exact: true })
       .focus();
     await page.keyboard.press('Enter');
+    // A narrow preview mounts above the quality button when its version
+    // document arrives. Wait for this version's document before clicking.
+    await expect(
+      panel
+        .frameLocator('iframe[title="Illustrative Contract document"]')
+        .locator('body'),
+    ).toContainText('C6 revised synthetic conditions');
     await checks
       .getByRole('button', { name: 'Run Contract Quality Checks', exact: true })
       .click();

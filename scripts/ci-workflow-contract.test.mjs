@@ -617,7 +617,7 @@ test('every test family, host build and production packaging remains uncondition
     [
       'acceptance',
       'Test acceptance',
-      'node scripts/ci-acceptance-shards.mjs ${{ matrix.shard }}/6',
+      'node scripts/ci-acceptance-shards.mjs ${{ matrix.shard }}/4',
     ],
     ['build', 'Build', 'pnpm build'],
     [
@@ -675,7 +675,7 @@ test('sharded families cover every shard and the complete API suite', async () =
   // Acceptance shards never cancel each other: shard 1 owns the probe.
   assert.match(
     jobs.acceptance,
-    /^ {4}strategy:\n(?: {6}#[^\n]*\n)* {6}fail-fast: false\n {6}matrix:\n {8}shard: \[1, 2, 3, 4, 5, 6\]$/m,
+    /^ {4}strategy:\n(?: {6}#[^\n]*\n)* {6}fail-fast: false\n {6}matrix:\n {8}shard: \[1, 2, 3, 4\]$/m,
   );
   for (const job of ['api', 'browser'])
     assert.doesNotMatch(jobs[job], /fail-fast: false|max-parallel/);
@@ -691,7 +691,7 @@ test('sharded families cover every shard and the complete API suite', async () =
   );
   assert.ok(
     acceptanceReports.includes(
-      'node scripts/ci-acceptance-shards.mjs verify-reports ci-test-results 6',
+      'node scripts/ci-acceptance-shards.mjs verify-reports ci-test-results 4',
     ),
   );
   assert.doesNotMatch(acceptanceReports, /continue-on-error/);

@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "runId": "codex-cloud-1688-lock-release-replay",
+  "date": "2026-12-04",
+  "runType": "pull-request-proof",
+  "issue": 1688,
+  "pullRequest": "not reported",
+  "harness": "codex-cloud",
+  "figuresSource": "self-reported",
+  "time": {
+    "start": "2026-12-04T12:41:15.000Z",
+    "end": "2026-12-04T12:45:54.000Z",
+    "durationSeconds": 279
+  },
+  "tokens": {
+    "input": "not reported",
+    "output": "not reported",
+    "cacheCreation": "not reported",
+    "cacheRead": "not reported"
+  },
+  "models": [],
+  "price": {
+    "estimatedUsd": "not reported",
+    "priceTable": "2026-11-11"
+  },
+  "outcome": {
+    "result": "pass",
+    "findings": {
+      "P0": 0,
+      "P1": 0,
+      "P2": 0,
+      "P3": 0
+    },
+    "notes": "Local Linux targeted worktree lock replay and lint/format passed. Native Windows baseline and fixed branch CI runs provide platform proof."
+  }
+}
