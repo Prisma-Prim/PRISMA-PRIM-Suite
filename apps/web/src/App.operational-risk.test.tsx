@@ -339,8 +339,8 @@ describe.each(appInterfaces)(
   },
 );
 
-// Granting the Risk bundles is Company access administration, which the
-// Settings slice (#1546) moves into Clarity.
+// Granting the Risk bundles is Company access administration, in the Clarity
+// Settings console (#1546).
 describe('Operational Risk access through App', () => {
   it('offers explicit Reader and Recorder grants after Company administration is ready', async () => {
     const requests: { path: string; method: string }[] = [];
@@ -376,45 +376,37 @@ describe('Operational Risk access through App', () => {
         company.displayName,
       ),
     ).toBeVisible();
-    const administration = await screen.findByRole('region', {
-      name: /^Company access$/u,
+    // Clarity administers Company access in Settings, Team & access: the
+    // member's side panel names the Company and lists its rights sets.
+    const team = await screen.findByRole('region', {
+      name: /^Team & access$/u,
     });
-    const member = await within(administration).findByRole('combobox', {
-      name: /^Workspace member\b/u,
+    fireEvent.click(
+      await within(team).findByRole('button', {
+        name: /^Synthetic eligible member$/u,
+      }),
+    );
+    const administration = screen.getByRole('dialog', {
+      name: 'Synthetic eligible member',
     });
-    selectOption(member, memberId);
-    expect(member).toHaveTextContent('Synthetic eligible member');
-    const companyChoice = within(administration).getByRole('combobox', {
-      name: /^Company\b/u,
+    expect(administration).toHaveTextContent('member@example.test');
+    const companyChoice = within(administration).getByRole('button', {
+      name: company.displayName,
     });
-    selectOption(companyChoice, companyId);
-    expect(companyChoice).toHaveTextContent(company.displayName);
+    expect(companyChoice).toHaveAttribute('aria-pressed', 'true');
     expect(requests.every((request) => request.method === 'GET')).toBe(true);
     expect(requests.some((request) => request.path.includes('risk'))).toBe(
       false,
     );
 
-    const bundle = within(administration).getByRole('combobox', {
-      name: /^Access bundle\b/u,
-    });
-    bundle.focus();
-    fireEvent.keyDown(bundle, { key: 'ArrowDown' });
-    const options = within(screen.getByRole('listbox'));
-    expect(
-      options.getByRole('option', {
-        name: /^Company Profitability Contributor$/u,
-      }),
-    ).toBeVisible();
-    expect(
-      options.getByRole('option', {
-        name: /^Company Operational Risk Reader$/u,
-      }),
-    ).toBeVisible();
-    expect(
-      options.getByRole('option', {
-        name: /^Company Operational Risk Recorder$/u,
-      }),
-    ).toBeVisible();
+    for (const bundle of [
+      /^Company Profitability Contributor$/u,
+      /^Company Operational Risk Reader$/u,
+      /^Company Operational Risk Recorder$/u,
+    ])
+      expect(
+        within(administration).getByRole('switch', { name: bundle }),
+      ).toBeVisible();
   });
 });
 
