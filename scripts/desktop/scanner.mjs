@@ -5,6 +5,7 @@ import { promisify } from 'node:util';
 import { postgresEnvironment } from './postgres.mjs';
 
 const execute = promisify(execFile);
+export const initialSignatureUpdateTimeout = 10 * 60 * 1000;
 
 export async function provisionScanner(root, profile) {
   const windows = process.platform === 'win32';
@@ -31,7 +32,7 @@ export async function provisionScanner(root, profile) {
         `--log=${join(profile, 'scanner-update.log')}`,
       ],
       {
-        timeout: 240_000,
+        timeout: initialSignatureUpdateTimeout,
         signal: controller.signal,
         windowsHide: true,
         env: postgresEnvironment(),

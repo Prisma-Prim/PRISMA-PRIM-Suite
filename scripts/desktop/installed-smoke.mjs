@@ -19,6 +19,9 @@ const root = resolve(process.argv[2]);
 const { launchDesktop } = await import(
   pathToFileURL(join(root, 'desktop', 'launch.mjs'))
 );
+const { initialSignatureUpdateTimeout } = await import(
+  pathToFileURL(join(root, 'desktop', 'scanner.mjs'))
+);
 const temporary = await mkdtemp(join(tmpdir(), 'PRISMA installation smoke '));
 const profile = join(temporary, 'original');
 
@@ -29,7 +32,7 @@ async function waitForLocalSignatures() {
       join(root, 'api', 'dist', 'desktop', 'desktop-document-scanner.js'),
     )
   );
-  const deadline = Date.now() + 240_000;
+  const deadline = Date.now() + initialSignatureUpdateTimeout;
   while (
     Date.now() < deadline &&
     !(await desktopVirusDefinitionsPresent(signatures))
