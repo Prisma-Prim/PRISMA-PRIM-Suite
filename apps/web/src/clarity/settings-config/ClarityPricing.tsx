@@ -68,6 +68,7 @@ export function ClarityPricing(props: PricingWorkspaceProps) {
 function Validity({
   version,
   words,
+  startLabel = words.from,
 }: Readonly<{
   version: Pick<RuleVersion, 'effectiveFrom' | 'effectiveTo' | 'supersession'>;
   words: {
@@ -76,11 +77,12 @@ function Validity({
     openEnded: string;
     takenOverFrom: string;
   };
+  startLabel?: string;
 }>) {
   return (
     <span className="clarity-settings-cell-stack">
       <span>
-        {words.from} <Instant value={version.effectiveFrom} />{' '}
+        {startLabel} <Instant value={version.effectiveFrom} />{' '}
         {version.effectiveTo ? (
           <>
             {words.until} <Instant value={version.effectiveTo} />
@@ -223,7 +225,12 @@ function ClarityPricingRules(props: PricingWorkspaceProps) {
         <span>{version.label}</span>
         <small>{copy.provenanceLabels[version.provenance]}</small>
       </span>,
-      <Validity key="validity" version={version} words={copy} />,
+      <Validity
+        key="validity"
+        version={version}
+        words={copy}
+        startLabel={version.state === 'SCHEDULED' ? copy.takesOver : copy.from}
+      />,
       <StateBadges
         key="state"
         state={version.state}

@@ -340,10 +340,17 @@ test('lists, sorts and groups deals, then follows one deal through its Request s
   });
   await expect(owner).toBeVisible();
   await expect(owner.locator('[aria-hidden="true"]')).toHaveText('AI');
+  await expect(requestRow.locator('.clarity-deal-sales-stage-cell')).toHaveText(
+    'No Sales Stage',
+  );
   if (isPhoneLayout(page)) {
-    const cells = await requestRow.getByRole('cell').all();
-    const [client, , , ownerCell, action, followUp] = await Promise.all(
-      cells.map((cell) => cell.boundingBox()),
+    const [client, ownerCell, action, followUp] = await Promise.all(
+      [
+        requestRow.locator('.clarity-deal-client-cell'),
+        owner,
+        requestRow.locator('.clarity-deal-action-cell'),
+        requestRow.locator('.clarity-deal-follow-up-cell'),
+      ].map((cell) => cell.boundingBox()),
     );
     expect(client && action && ownerCell && followUp).toBeTruthy();
     if (client && action && ownerCell && followUp) {
@@ -367,14 +374,21 @@ test('lists, sorts and groups deals, then follows one deal through its Request s
   await screenshot(page, 'clarity-deals-list');
 
   // Filter the loaded rows by owner, then My open dossiers.
-  await page
-    .getByRole('searchbox', { name: 'Filter loaded deals' })
-    .fill('Popa');
+  const filter = page.getByRole('searchbox', { name: 'Filter loaded deals' });
+  await filter.fill('Popa');
   await expect(dealLinks).toHaveText([
     'ISO 14001 certification',
     'ISO 9001 surveillance',
   ]);
-  await page.getByRole('searchbox', { name: 'Filter loaded deals' }).fill('');
+  await page.keyboard.press('Tab');
+  await expect(
+    page.getByRole('button', { name: 'Clear filter' }),
+  ).toBeFocused();
+  await screenshot(page, 'clarity-deals-clear-filter');
+  await page.keyboard.press('Enter');
+  await expect(filter).toBeFocused();
+  await expect(filter).toHaveValue('');
+  await expect(dealLinks).toHaveCount(4);
   await page.getByRole('button', { name: 'My open dossiers' }).click();
   await expect(dealLinks).toHaveCount(2);
   expect(reads).toContain('GET /api/deals?limit=25&view=mine_open');
@@ -484,12 +498,14 @@ test('lists, sorts and groups deals, then follows one deal through its Request s
     ),
   ).toHaveLength(3);
 
-  // Back to the list: the row shows the new next action.
+  // Back to the list: the row shows the new next action and Sales Stage.
   await page.getByRole('button', { name: 'Back to deals' }).click();
   await page.getByRole('button', { name: 'List', exact: true }).click();
-  await expect(
-    page.getByRole('row', { name: /Certification ISO 22000/u }),
-  ).toContainText('Send the signed questionnaire');
+  const editedRow = page.getByRole('row', { name: /Certification ISO 22000/u });
+  await expect(editedRow).toContainText('Send the signed questionnaire');
+  await expect(editedRow.locator('.clarity-deal-sales-stage-cell')).toHaveText(
+    'Negotiation',
+  );
 });
 
 test('shows the deal read error with a retry when the reread after a grant change fails, then rereads the deal', async ({

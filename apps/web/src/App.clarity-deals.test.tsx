@@ -463,7 +463,7 @@ describe('Deals in the Clarity interface', () => {
       screen.queryByRole('button', { name: 'Load older deals' }),
     ).not.toBeInTheDocument();
 
-    const stage = screen.getByRole('columnheader', { name: /Stage/u });
+    const stage = screen.getByRole('columnheader', { name: 'Stage' });
     fireEvent.click(within(stage).getByRole('button'));
     expect(stage).toHaveAttribute('aria-sort', 'ascending');
     expect(rowTitles()).toEqual([
@@ -487,10 +487,16 @@ describe('Deals in the Clarity interface', () => {
     expect(
       screen.getByText('No loaded deal matches the filter.'),
     ).toBeVisible();
-    changeValue(
-      screen.getByRole('searchbox', { name: 'Filter loaded deals' }),
-      '',
-    );
+    expect(screen.queryByText('No deal yet.')).not.toBeInTheDocument();
+    const filter = screen.getByRole('searchbox', {
+      name: 'Filter loaded deals',
+    });
+    const clear = screen.getByRole('button', { name: 'Clear filter' });
+    clear.focus();
+    fireEvent.click(clear);
+    expect(filter).toHaveValue('');
+    expect(filter).toHaveFocus();
+    expect(rowTitles()).toHaveLength(3);
 
     fireEvent.click(screen.getByRole('button', { name: 'My open dossiers' }));
     expect(
@@ -698,6 +704,21 @@ describe('Deals in the Clarity interface', () => {
     ).toBeVisible();
     // Each confirmed command reread the deal once.
     expect(api.dealReads()).toBe(4);
+    fireEvent.click(screen.getByRole('button', { name: 'Back to deals' }));
+    const rows = screen.getByRole('table');
+    expect(
+      within(rows).getByRole('columnheader', { name: 'Sales Stage' }),
+    ).toBeVisible();
+    expect(
+      within(
+        within(rows).getByRole('row', { name: /Certification ISO 22000/u }),
+      ).getByRole('cell', { name: 'Negotiation' }),
+    ).toBeVisible();
+    expect(
+      within(
+        within(rows).getByRole('row', { name: /HACCP set-up/u }),
+      ).getByRole('cell', { name: 'No Sales Stage' }),
+    ).toBeVisible();
     expect(api.unexpected).toEqual([]);
   });
 
