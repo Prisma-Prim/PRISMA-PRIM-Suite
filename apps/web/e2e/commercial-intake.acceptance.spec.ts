@@ -1248,6 +1248,9 @@ for (const mode of commercialInterfaces) {
               .click();
         }
         // The Deals list's Sales Stage column shows that each prior row has none.
+        // Clarity's list was read before these captures from Today, so the
+        // page is reloaded to read the stored rows, as the capture journey does.
+        if (mode === 'clarity') await page.reload();
         await showRequestList(page, mode);
         for (const priorSubject of priorSubjects) {
           const priorRow = requestRow(page, mode, intake, priorSubject);
