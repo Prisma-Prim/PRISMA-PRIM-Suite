@@ -326,6 +326,14 @@ export const pricingOwnerSequenceAdapter = {
           exact: true,
           includeHidden: true,
         });
+      const mountedRules =
+        appInterface === 'clarity'
+          ? page.getByRole('region', {
+              name: ruleCopy('versionsList'),
+              exact: true,
+              includeHidden: true,
+            })
+          : page.locator('.pricing-configuration');
       try {
         await replaceScopeBeforeFinancialReply({
           page,
@@ -334,10 +342,19 @@ export const pricingOwnerSequenceAdapter = {
           reply: { kind: 'authorized' },
           start: () => oldest.click(),
           replace: async () => {
+            await browser.navigate('#pricing');
+            const reload = ruleConfiguration().getByRole('button', {
+              name: ruleCopy('reload'),
+              exact: true,
+            });
+            // Reload is enabled only once Pricing's own load has ended. A grant
+            // revoked during that load is refused to its next read, whose
+            // recovery removes Pricing before any click (#1672).
+            await expect(reload).toBeVisible();
+            await expect(reload).toBeEnabled();
             revoked = true;
             await source.revoke('company-pricing-user', 'a');
             await source.revoke('company-pricing-configuration', 'a');
-            await browser.navigate('#pricing');
             await publishNativeGrantLoss({
               page,
               path: '/pricing-configuration/rule-scope',
@@ -347,21 +364,15 @@ export const pricingOwnerSequenceAdapter = {
                 'company_pricing_user',
                 'company_pricing_configuration',
               ],
-              start: async () => {
-                const reload = ruleConfiguration().getByRole('button', {
-                  name: ruleCopy('reload'),
-                  exact: true,
-                });
-                await expect(reload).toBeVisible();
-                await expect(reload).toBeEnabled();
-                await reload.click();
-              },
+              start: () => reload.click(),
             });
+            await expect(mountedRules).toHaveCount(0);
             // Request source stays mounted behind the Pricing frame. Hidden controls
             // must be removed by revoked authority, not merely hidden by navigation.
             await expect(calculate).toHaveCount(0);
           },
         });
+        await expect(mountedRules).toHaveCount(0);
         await expect(calculate).toHaveCount(0);
       } finally {
         if (revoked) {
