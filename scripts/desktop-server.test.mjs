@@ -2,19 +2,25 @@ import assert from 'node:assert/strict';
 import { fork } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
-import { fileURLToPath } from 'node:url';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { test } from 'node:test';
+import { writeBrowserHandoff } from './desktop/launch.mjs';
 
 const database = process.env.PRISMA_DESKTOP_TEST_DATABASE_URL;
 
 test(
-  'the compiled desktop API admits the local owner only after a same-origin one-time handoff',
+  'the compiled desktop API admits the local owner only after a private one-time browser handoff',
   { skip: !database, timeout: 60_000 },
   async (t) => {
     const identity = randomUUID();
     const key = randomBytes(32).toString('hex');
     const controlKey = randomBytes(32).toString('hex');
+    const profile = await mkdtemp(join(tmpdir(), 'PRISMA browser smoke '));
+    t.after(() => rm(profile, { recursive: true, force: true }));
     const api = fork(
       fileURLToPath(
         new URL('../apps/api/dist/desktop/desktop.main.js', import.meta.url),
@@ -32,6 +38,7 @@ test(
           PRISMA_DESKTOP_ACCOUNT: 'Local test owner',
           PRISMA_DESKTOP_LAUNCH_KEY: key,
           PRISMA_DESKTOP_CONTROL_KEY: controlKey,
+          PRISMA_DESKTOP_OPEN_DIRECTORY: profile,
           PRISMA_DESKTOP_WEB_ROOT: fileURLToPath(
             new URL('../apps/web/dist', import.meta.url),
           ),
@@ -56,10 +63,10 @@ test(
     const lookup = `${origin}/api/access/current-actor`;
     const handoff = `${origin}/api/desktop-session`;
     const redeem = (from) =>
-      fetch(handoff, {
+      fetch(`${handoff}/open`, {
         method: 'POST',
-        headers: { Origin: from, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ key }),
+        headers: { Origin: from },
+        body: new URLSearchParams({ key }),
       });
 
     assert.equal(
@@ -71,12 +78,15 @@ test(
       401,
     );
     assert.equal((await redeem('https://another-site.invalid')).status, 403);
-    const admission = await redeem(origin);
+    const admission = await redeem('null');
     assert.equal(admission.status, 200);
-    assert.equal((await redeem(origin)).status, 401);
-    const session = await admission.json();
+    assert.equal((await redeem('null')).status, 401);
+    const token = (await admission.text()).match(
+      /'prisma-desktop-session',"([a-f0-9]{64})"/,
+    )?.[1];
+    assert.ok(token);
     const actor = await fetch(lookup, {
-      headers: { Authorization: `Bearer ${session.token}` },
+      headers: { Authorization: `Bearer ${token}` },
     });
     assert.equal(actor.status, 200);
     assert.equal((await actor.json()).displayName, 'Local test owner');
@@ -96,17 +106,22 @@ test(
       const page = await browser.newPage();
       const nonLocalRequests = [];
       page.on('request', (request) => {
-        if (!request.url().startsWith(`${origin}/`))
+        if (
+          !request.url().startsWith(`${origin}/`) &&
+          !request.url().startsWith('file:')
+        )
           nonLocalRequests.push(request.url());
       });
       const recognized = page.waitForResponse(
         (response) => response.url() === lookup,
       );
-      await page.goto(`${origin}/#open=${browserKey}`);
+      const file = await writeBrowserHandoff(profile, origin, browserKey);
+      assert.ok(!file.includes(browserKey));
+      await page.goto(pathToFileURL(file).href);
       const browserActor = await recognized;
       assert.equal(browserActor.status(), 200);
       assert.equal((await browserActor.json()).displayName, 'Local test owner');
-      assert.equal(new URL(page.url()).hash, '');
+      assert.equal(page.url(), `${origin}/`);
       assert.deepEqual(nonLocalRequests, []);
     } finally {
       await browser.close();

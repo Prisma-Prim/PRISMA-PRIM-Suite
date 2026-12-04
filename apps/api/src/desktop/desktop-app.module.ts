@@ -12,7 +12,9 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
-import { timingSafeEqual } from 'node:crypto';
+import { createHash, timingSafeEqual } from 'node:crypto';
+import { rm } from 'node:fs/promises';
+import { join } from 'node:path';
 import { EXTERNAL_IDENTITY_VERIFIER } from '../access/external-identity-verifier.js';
 import { IDENTITY_SESSION_REVOKER } from '../access/identity-session-revoker.js';
 import { AppController } from '../app.controller.js';
@@ -26,20 +28,33 @@ import { DesktopIdentity } from './desktop-identity.js';
 class DesktopSessionController {
   constructor(private readonly identity: DesktopIdentity) {}
 
-  @Post()
+  @Post('open')
   @HttpCode(200)
   @Header('Cache-Control', 'no-store')
-  redeem(
+  @Header('Content-Type', 'text/html; charset=utf-8')
+  @Header(
+    'Content-Security-Policy',
+    "default-src 'none'; script-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'",
+  )
+  async redeem(
     @Headers('origin') origin: string | undefined,
-    @Headers('host') host: string,
     @Body() key: unknown,
   ) {
-    this.assertBrowserOrigin(origin, host);
+    if (origin !== 'null') throw new UnauthorizedException();
     const provided =
       typeof key === 'object' && key !== null && 'key' in key
         ? key.key
         : undefined;
-    return { token: this.identity.redeem(provided) };
+    if (typeof provided !== 'string') throw new UnauthorizedException();
+    const token = this.identity.redeem(provided);
+    const directory = process.env.PRISMA_DESKTOP_OPEN_DIRECTORY;
+    if (directory) {
+      const digest = createHash('sha256').update(provided).digest('hex');
+      await rm(join(directory, `open-${digest}.html`), { force: true }).catch(
+        () => undefined,
+      );
+    }
+    return `<!doctype html><meta charset="utf-8"><title>PRISMA</title><script>sessionStorage.setItem('prisma-desktop-session',${JSON.stringify(token)}); location.replace('/');</script>`;
   }
 
   @Delete()
@@ -63,7 +78,7 @@ class DesktopSessionController {
       !secret ||
       !authorization ||
       !/^Bearer [a-f0-9]{64}$/.test(authorization) ||
-      secret.length !== 64 ||
+      !/^[a-f0-9]{64}$/.test(secret) ||
       !timingSafeEqual(Buffer.from(authorization.slice(7)), Buffer.from(secret))
     ) {
       throw new UnauthorizedException();

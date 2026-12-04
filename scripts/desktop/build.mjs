@@ -11,6 +11,8 @@ import { runtimeSources, scannerSource, verifyArchive } from './runtime.mjs';
 const execute = promisify(execFile);
 const project = fileURLToPath(new URL('../..', import.meta.url));
 const windows = process.platform === 'win32';
+if (process.platform === 'darwin')
+  process.env.MACOSX_DEPLOYMENT_TARGET = '13.5';
 
 function run(command, args) {
   return new Promise((complete, fail) => {
@@ -152,7 +154,7 @@ async function packageMac(staging, payload, output) {
   const cpu = process.arch === 'arm64' ? 'arm64' : 'x86_64';
   await run('swiftc', [
     '-target',
-    `${cpu}-apple-macosx13.0`,
+    `${cpu}-apple-macosx13.5`,
     join(project, 'desktop', 'macos', 'PRISMA.swift'),
     '-o',
     join(bin, 'PRISMA'),

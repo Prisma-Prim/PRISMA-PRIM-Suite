@@ -1,19 +1,18 @@
-import { execFile, spawn } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import {
   link,
   lstat,
   mkdir,
   mkdtemp,
-  open,
   readFile,
+  realpath,
   rename,
   rm,
   writeFile,
 } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { dirname, join, resolve } from 'node:path';
-import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
 
 const execute = promisify(execFile);
@@ -22,6 +21,7 @@ const user = 'prisma';
 const commandTimeout = 60_000;
 
 const inheritedEnvironment = new Set([
+  'comspec',
   'home',
   'homedrive',
   'homepath',
@@ -173,26 +173,23 @@ async function ephemeralPort() {
   return address.port;
 }
 
-async function waitForOwnedPostgres(database, child, port, isRunning) {
-  const limit = Date.now() + commandTimeout;
-  const pidFile = join(database.dataDirectory, 'postmaster.pid');
-  while (isRunning() && Date.now() < limit) {
-    try {
-      const fields = (await readFile(pidFile, 'utf8')).split(/\r?\n/);
-      // Check the instance's PID and startup status before accepting any
-      // TCP connection. An unrelated local listener can win the port race.
-      if (
-        fields[0] === String(child.pid) &&
-        fields[3] === String(port) &&
-        fields[7]?.trim() === 'ready'
-      )
-        return;
-    } catch (error) {
-      if (error.code !== 'ENOENT') throw error;
-    }
-    await delay(50);
+async function ownedProcess(database, port) {
+  const file = (
+    await readFile(join(database.dataDirectory, 'postmaster.pid'), 'utf8')
+  ).split(/\r?\n/);
+  const [pid, directory, startedAt, boundPort] = file;
+  if (
+    !/^[1-9][0-9]*$/.test(pid) ||
+    !directory ||
+    (await realpath(directory)) !== (await realpath(database.dataDirectory)) ||
+    boundPort !== String(port) ||
+    file[7]?.trim() !== 'ready'
+  ) {
+    throw new Error(
+      'PRISMA could not confirm ownership of the database process.',
+    );
   }
-  throw new Error('PRISMA could not start its private PostgreSQL instance.');
+  return `${pid}:${startedAt}`;
 }
 
 export async function startDesktopPostgres(profileDirectory, bin) {
@@ -205,71 +202,55 @@ export async function startDesktopPostgres(profileDirectory, bin) {
   await initialize(database, bin, options);
 
   const port = await ephemeralPort();
-  const output = await open(
-    join(resolve(profileDirectory), 'postgres.log'),
-    'a',
-    0o600,
-  );
-  const child = spawn(
-    executable(bin, 'postgres'),
+  const control = executable(bin, 'pg_ctl');
+  // pg_ctl uses a restricted process token on Windows, even when the caller
+  // belongs to the Administrators group. This never registers a service.
+  const sockets =
+    process.platform === 'win32' ? '' : ' -c unix_socket_directories=';
+  await execute(
+    control,
     [
       '-D',
       database.dataDirectory,
-      '-h',
-      host,
-      '-p',
-      String(port),
-      '-c',
-      'unix_socket_directories=',
+      '-l',
+      join(resolve(profileDirectory), 'postgres.log'),
+      '-o',
+      `-h ${host} -p ${port}${sockets}`,
+      '-w',
+      '-t',
+      '50',
+      'start',
     ],
-    {
-      env: options.env,
-      windowsHide: true,
-      stdio: ['ignore', output.fd, output.fd],
-    },
+    options,
   );
-  let running = true;
-  const completed = new Promise((resolveExit) => {
-    const finish = () => {
-      running = false;
-      resolveExit();
-    };
-    child.once('error', finish);
-    child.once('exit', finish);
-  });
-  await output.close();
-
-  try {
-    await waitForOwnedPostgres(database, child, port, () => running);
-  } catch (error) {
-    if (running) child.kill();
-    await completed;
-    throw error;
-  }
+  const processIdentity = await ownedProcess(database, port);
 
   let stopping;
   return {
     url: `postgresql://${user}:${database.password}@${host}:${port}/postgres`,
     stop() {
       stopping ??= (async () => {
-        if (running) {
-          const pid = (
-            await readFile(
-              join(database.dataDirectory, 'postmaster.pid'),
-              'utf8',
-            )
-          ).split(/\r?\n/)[0];
-          if (pid !== String(child.pid))
-            throw new Error(
-              'PRISMA could not confirm ownership of the database process.',
-            );
-          await execute(
-            executable(bin, 'pg_ctl'),
-            ['-D', database.dataDirectory, '-m', 'fast', '-w', 'stop'],
-            options,
+        if (!(await fileStatus(join(database.dataDirectory, 'postmaster.pid'))))
+          return;
+        if ((await ownedProcess(database, port)) !== processIdentity) {
+          throw new Error(
+            'PRISMA could not confirm ownership of the database process.',
           );
         }
-        await completed;
+        await execute(
+          control,
+          [
+            '-D',
+            database.dataDirectory,
+            '-m',
+            'fast',
+            '-w',
+            '-t',
+            '50',
+            'stop',
+          ],
+          options,
+        );
       })();
       return stopping;
     },

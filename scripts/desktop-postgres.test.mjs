@@ -92,7 +92,16 @@ test(
     const { Client } = require('pg');
 
     async function withDatabase(useDatabase) {
-      const database = await startDesktopPostgres(directory, postgresBin);
+      const database = await startDesktopPostgres(directory, postgresBin).catch(
+        async (error) => {
+          const log = await readFile(
+            join(directory, 'postgres.log'),
+            'utf8',
+          ).catch(() => 'No PostgreSQL startup log.');
+          t.diagnostic(log);
+          throw error;
+        },
+      );
       const client = new Client({ connectionString: database.url });
       try {
         await client.connect();

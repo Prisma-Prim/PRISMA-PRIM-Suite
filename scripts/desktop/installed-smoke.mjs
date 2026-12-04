@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { cp, mkdir, mkdtemp, readdir, rename, rm } from 'node:fs/promises';
+import {
+  cp,
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  rename,
+  rm,
+  writeFile,
+} from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -51,19 +60,26 @@ async function inApp(profile, useApplication) {
   await launchDesktop({
     root,
     profile,
-    open: async (origin, key) => {
+    open: async ({ origin, file }) => {
       const request = (path, options = {}) =>
         fetch(`${origin}${path}`, options);
       const index = await request('/');
       assert.equal(index.status, 200);
       assert.match(await index.text(), /<title>PRISMA-PRIM Suite<\/title>/);
-      const handoff = await request('/api/desktop-session', {
+      const key = (await readFile(file, 'utf8')).match(
+        /name="key" value="([a-f0-9]{64})"/,
+      )?.[1];
+      assert.ok(key);
+      const handoff = await request('/api/desktop-session/open', {
         method: 'POST',
-        headers: { Origin: origin, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ key }),
+        headers: { Origin: 'null' },
+        body: new URLSearchParams({ key }),
       });
       assert.equal(handoff.status, 200);
-      const { token } = await handoff.json();
+      const token = (await handoff.text()).match(
+        /'prisma-desktop-session',"([a-f0-9]{64})"/,
+      )?.[1];
+      assert.ok(token);
       const headers = { Authorization: `Bearer ${token}` };
       const actor = await request('/api/access/current-actor', { headers });
       assert.equal(actor.status, 200);
@@ -129,6 +145,26 @@ try {
     });
   }
   await inApp(restored, checkCompany);
+  await assert.rejects(
+    cp(join(backup, 'installation-id'), join(restored, 'installation-id'), {
+      errorOnExist: true,
+      force: false,
+    }),
+    { code: 'ERR_FS_CP_EEXIST' },
+  );
+  await writeFile(join(restored, 'installation-id'), `${randomUUID()}\n`);
+  await assert.rejects(
+    launchDesktop({
+      root,
+      profile: restored,
+      open: () => {
+        throw new Error(
+          'An unrelated installation must never reach the browser.',
+        );
+      },
+    }),
+    /belongs to a different installation identity/,
+  );
   console.log(
     'The installed runtime admits the local owner and preserves a real Company across restart and cold restore.',
   );

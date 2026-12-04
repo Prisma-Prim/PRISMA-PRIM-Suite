@@ -4,7 +4,7 @@ The desktop package uses the current Clarity browser application, a bundled API 
 
 ## Install and reopen
 
-- **Mac, macOS 13 or later.** Choose the Apple Silicon or Intel disk image. Open it and copy **PRISMA** to a folder your account owns. Open the copy. If macOS cannot verify the developer, select **Open Anyway** under **System Settings → Privacy & Security** after checking you received the expected file. [Apple's instructions](https://support.apple.com/102445)
+- **Mac, macOS 13.5 or later.** Choose the Apple Silicon or Intel disk image. Open it and copy **PRISMA** to a folder your account owns. Open the copy. If macOS cannot verify the developer, select **Open Anyway** under **System Settings → Privacy & Security** after checking you received the expected file. [Apple's instructions](https://support.apple.com/102445)
 - **Windows x64.** Open `PRISMA-Windows-x64.exe` from the agreed private delivery channel, finish setup, then use the PRISMA desktop or Start menu shortcut.
 
 Close PRISMA through its sign-out action to shut down the private server and database. Closing the browser alone keeps PRISMA running. The icon reopens the browser when the app is already running. A Windows or macOS policy set by the computer's administrator can restrict private software installation.
@@ -15,9 +15,9 @@ Document scanning runs on the computer. The first import needs current ClamAV si
 
 The application files and the data folder have separate locations. The data folder is `~/Library/Application Support/PRISMA` on macOS and `%LOCALAPPDATA%\PRISMA` on Windows. The desktop install and uninstall only manage the application payload and shortcuts.
 
-For a cold copy, sign out of PRISMA and wait for it to close. Copy the `postgres` folder, `postgres-password` and `installation-id` from the data folder into a protected backup location. Keep a second copy away from the computer. Treat these items as confidential data and retain them together.
+For a cold copy, sign out of PRISMA and restart the computer. Before opening PRISMA, copy the complete data folder to a protected backup location. Keep a copy that preserves the folder's private permissions. Treat the `postgres` folder, `postgres-password` and `installation-id` as confidential data and retain them together.
 
-For recovery, use a compatible package on the same platform. Before launching it, copy the three items into an empty PRISMA data folder. Preserve any previous data folder under another name. Reopen PRISMA and check the recovered records. A backup from a running database or a merge of two data folders is outside this procedure.
+For recovery, use a compatible package on the same platform. Before opening it, rename any existing data folder to keep it intact. Copy the backed-up folder, including its private permissions, to the original location as a new `PRISMA` folder. If the file manager offers to replace an existing folder, cancel and choose an empty location. Reopen PRISMA and check the recovered records. Only copy a database while PRISMA is closed.
 
 ## Qualification and distribution
 

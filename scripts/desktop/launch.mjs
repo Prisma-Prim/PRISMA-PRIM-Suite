@@ -1,10 +1,10 @@
 import { execFile, fork } from 'node:child_process';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { readFile, rm, writeFile } from 'node:fs/promises';
 import { homedir, userInfo } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import {
   postgresEnvironment,
@@ -60,8 +60,18 @@ function localOrigin(value) {
   );
 }
 
-async function openBrowser(origin, key) {
-  const url = `${origin}/#open=${key}`;
+export async function writeBrowserHandoff(profile, origin, key) {
+  if (!localOrigin(origin) || typeof key !== 'string' || !secret.test(key))
+    throw new Error('Invalid PRISMA browser handoff.');
+  const digest = createHash('sha256').update(key).digest('hex');
+  const path = join(profile, `open-${digest}.html`);
+  const html = `<!doctype html><meta charset="utf-8"><title>PRISMA</title><form method="post" action="${origin}/api/desktop-session/open"><input type="hidden" name="key" value="${key}"><noscript><button>PRISMA</button></noscript></form><script>document.forms[0].submit();</script>`;
+  await writeFile(path, html, { flag: 'wx', mode: 0o600 });
+  return path;
+}
+
+async function openBrowser({ file }) {
+  const url = pathToFileURL(file).href;
   const command =
     process.platform === 'darwin'
       ? '/usr/bin/open'
@@ -115,7 +125,11 @@ async function openRunningApplication(statusFile, open) {
 export async function launchDesktop({ root, profile, open = openBrowser }) {
   const credentials = await prepareDesktopDatabase(profile);
   const statusFile = join(profile, 'running.json');
-  if (await openRunningApplication(statusFile, open)) return;
+  const handoff = async (origin, key) => {
+    const file = await writeBrowserHandoff(profile, origin, key);
+    await open({ origin, file });
+  };
+  if (await openRunningApplication(statusFile, handoff)) return;
 
   const stopSignal = new AbortController();
   const stop = () => stopSignal.abort();
@@ -151,6 +165,7 @@ export async function launchDesktop({ root, profile, open = openBrowser }) {
       PRISMA_DESKTOP_ACCOUNT: userInfo().username,
       PRISMA_DESKTOP_LAUNCH_KEY: launchKey,
       PRISMA_DESKTOP_CONTROL_KEY: controlKey,
+      PRISMA_DESKTOP_OPEN_DIRECTORY: profile,
     };
 
     await execute(
@@ -195,7 +210,7 @@ export async function launchDesktop({ root, profile, open = openBrowser }) {
         mode: 0o600,
       });
       ownsStatus = true;
-      await open(origin, launchKey);
+      await handoff(origin, launchKey);
       const exitCode = await Promise.race([exited, requestedStop]);
       if (typeof exitCode === 'number' && exitCode !== 0)
         throw new Error('The PRISMA local server stopped unexpectedly.');

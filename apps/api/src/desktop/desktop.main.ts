@@ -38,6 +38,8 @@ async function bootstrap() {
     (
       request: {
         headers: { host?: string; origin?: string };
+        url?: string;
+        method?: string;
         socket: { localPort?: number };
       },
       response: {
@@ -48,10 +50,15 @@ async function bootstrap() {
       next: () => void,
     ) => {
       const allowedHost = `127.0.0.1:${request.socket.localPort}`;
+      const localFileHandoff =
+        request.headers.origin === 'null' &&
+        request.method === 'POST' &&
+        request.url === '/api/desktop-session/open';
       if (
         request.socket.localPort === undefined ||
         request.headers.host !== allowedHost ||
         (request.headers.origin !== undefined &&
+          !localFileHandoff &&
           request.headers.origin !== `http://${allowedHost}`)
       ) {
         response.statusCode = 403;
