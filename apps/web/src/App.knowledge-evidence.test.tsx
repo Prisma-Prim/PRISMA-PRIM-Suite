@@ -576,10 +576,25 @@ it.each([
       },
     );
     render(<App identity={deterministicBrowserIdentity()} />);
-    await screen.findByRole('navigation', { name: 'Primary navigation' });
+    const navigation = await screen.findByRole('navigation', {
+      name: 'Primary navigation',
+    });
+    await waitFor(() =>
+      expect(screen.queryByText('Loading workspace access…')).toBeNull(),
+    );
+    // The requested #knowledge-evidence destination does not open.
+    expect(screen.queryByRole('region', { name: 'Knowledge base' })).toBeNull();
+    // Clarity offers Knowledge evidence only as the Knowledge base view of
+    // the Documents entry; without the prerequisite it offers no such view.
+    fireEvent.click(
+      within(navigation).getByRole('link', { name: 'Documents' }),
+    );
+    await screen.findByRole('region', { name: 'Working Documents' });
     expect(
-      screen.queryByRole('link', { name: 'Knowledge evidence' }),
+      screen.queryByRole('navigation', { name: 'Documents views' }),
     ).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Knowledge base' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Knowledge base' })).toBeNull();
     expect(reads.some((path) => path.includes('/knowledge/'))).toBe(false);
   },
 );
