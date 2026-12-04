@@ -119,6 +119,7 @@ const offerStages = (request: ClientRequest): DealStageView[] => {
       stage: 'offer',
       marker: lost ? 'done' : 'current',
       offer: {
+        versionId: 'fictional-offer-version-1',
         versionNumber: 1,
         decisionState: 'PENDING',
         transmissionState: 'NOT_TRANSMITTED',

@@ -131,6 +131,7 @@ export class DealService {
       ).items[0];
       return latest
         ? {
+            versionId: latest.id,
             versionNumber: latest.versionNumber,
             decision: latest.decision?.code ?? null,
           }
@@ -141,6 +142,7 @@ export class DealService {
       if (!record) return null;
       const version = record.version;
       return {
+        versionId: version.id,
         versionNumber: version.versionNumber,
         decisionState: version.decisionState,
         transmissionState: version.transmissionState,
@@ -235,11 +237,7 @@ export class DealService {
               }
             : null,
         ),
-        profitabilityEstimate: mapFact(profitabilityEstimate, (value) =>
-          value
-            ? { versionNumber: value.versionNumber, decision: value.decision }
-            : null,
-        ),
+        profitabilityEstimate,
       })),
       stageView('offer', available('offer'), (marker) => ({
         stage: 'offer',

@@ -50,9 +50,13 @@ function sha(bytes: string | Uint8Array) {
   return createHash('sha256').update(bytes).digest('hex');
 }
 
-async function fixtureFiles(certification: FakeCertificationServer) {
+async function fixtureFiles(
+  certification: FakeCertificationServer,
+  titleSuffix = '',
+) {
   return Promise.all(
-    originals.map(async ({ name, title, text }, index) => {
+    originals.map(async ({ name, title: shortTitle, text }, index) => {
+      const title = shortTitle + titleSuffix;
       const pdf = await PDFDocument.create();
       pdf.addPage().drawText(text, { x: 40, y: 700 });
       const bytes = Buffer.from(await pdf.save());
@@ -186,7 +190,15 @@ function seedCase(
   return ids;
 }
 
-async function serve(page: Page) {
+/** The page is never wider than the screen, so nothing scrolls sideways. */
+async function fitsInsideScreen(page: Page) {
+  return page.evaluate(
+    () => document.documentElement.scrollWidth <= innerWidth,
+  );
+}
+
+/** `titleSuffix` lengthens the document titles; `stored` starts with both originals already imported. */
+async function serve(page: Page, { titleSuffix = '', stored = false } = {}) {
   const baseActor = certificationActor({
     manager: true,
     approver: true,
@@ -215,10 +227,12 @@ async function serve(page: Page) {
     },
   };
   const certification = new FakeCertificationServer({ actor: () => actor });
-  const files = await fixtureFiles(certification);
+  const files = await fixtureFiles(certification, titleSuffix);
   const discrepancies = seedCase(certification, files);
   const proposals = suggest(files);
-  const originalsUploaded = new Set<string>();
+  const originalsUploaded = new Set<string>(
+    stored ? files.map(({ name }) => name) : [],
+  );
   const stages = files.map(() => 'queued');
   let admitted = false;
   let phase = 'paused';
@@ -593,9 +607,23 @@ test('imports two originals, verifies proposals with cited text, and resolves tw
       expect.objectContaining({ discrepancyId: id, resolution: 'accepted' }),
     ),
   );
-  expect(
-    await page.evaluate(
-      () => document.documentElement.scrollWidth <= innerWidth,
-    ),
-  ).toBe(true);
+  expect(await fitsInsideScreen(page)).toBe(true);
+});
+
+test('keeps the dossier analysis view inside the screen when a document title is long', async ({
+  page,
+}) => {
+  const longTitle =
+    'Registration with a deliberately long supplier document title that must wrap';
+  await serve(page, {
+    titleSuffix: longTitle.replace('Registration', ''),
+    stored: true,
+  });
+  await openClarity(page, '/#projects');
+  await page.getByRole('button', { name: /Fieldglass audit sources/ }).click();
+  await page.getByRole('tab', { name: 'Dossier analysis' }).click();
+  const analysis = page.getByRole('region', { name: 'Dossier analysis' });
+  // The long title must be on screen, or the width below measures nothing.
+  await expect(analysis.getByText(longTitle).first()).toBeVisible();
+  expect(await fitsInsideScreen(page)).toBe(true);
 });

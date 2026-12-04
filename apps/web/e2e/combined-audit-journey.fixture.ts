@@ -1,4 +1,5 @@
 import { certificationCaseName } from './certification-case-name';
+import { clarityCertificationMessages } from '../src/clarity/certification/clarity-certification.copy';
 import { consistencyMessages } from '../src/certification/certification-consistency.copy';
 import {
   chooseMissionCompany,
@@ -8,6 +9,10 @@ import {
   type MissionInterface,
 } from './clarity.fixture';
 import { showCertificationStep } from './certification-navigation.fixture';
+import {
+  openClarityProposal,
+  returnToClarityAnalysis,
+} from './dossier-proposal-review.fixture';
 import {
   expect,
   type Locator,
@@ -308,6 +313,8 @@ export async function qualifyCombinedAudit(input: AuditProofInput) {
   const passages = await openSelect(manual.getByLabel(words.citation));
   await passages.getByRole('option', { name: /page:1.*RO12345678/ }).click();
   await manual.getByRole('button', { name: words.submit, exact: true }).click();
+  if (mode === 'clarity')
+    await openClarityProposal(analysis, 'RO12345678', locale);
   await expect(
     analysis.getByRole('button', { name: words.confirm, exact: true }),
   ).toBeVisible();
@@ -374,6 +381,7 @@ export async function qualifyCombinedAudit(input: AuditProofInput) {
   );
   // Command recovery refreshes the workspace; reopen the exact retained run
   // before capturing its coverage, citations and attributed human review.
+  if (mode === 'clarity') await returnToClarityAnalysis(analysis, locale);
   await analysis
     .getByRole('button', { name: words.openRun, exact: true })
     .first()
@@ -381,6 +389,8 @@ export async function qualifyCombinedAudit(input: AuditProofInput) {
   await expect(
     analysis.getByRole('button', { name: words.context, exact: true }),
   ).toBeVisible();
+  if (mode === 'clarity')
+    await openClarityProposal(analysis, 'RO12345678', locale);
   await expect(
     analysis.getByRole('paragraph').filter({
       hasText: 'Fictional human proposal; never canonical.',
@@ -478,9 +488,12 @@ export async function qualifyCombinedAudit(input: AuditProofInput) {
   await expect(
     analysis.getByText(words.stale, { exact: false }).first(),
   ).toBeVisible();
+  if (mode === 'clarity')
+    await openClarityProposal(analysis, 'RO12345678', locale);
   await expect(
     analysis.getByRole('button', { name: words.confirm, exact: true }),
   ).toHaveCount(0);
+  if (mode === 'clarity') await returnToClarityAnalysis(analysis, locale);
   await analysis.screenshot({
     path: info.outputPath(`combined-analysis-historical-${locale}.png`),
   });
@@ -722,7 +735,14 @@ export async function qualifyCombinedAudit(input: AuditProofInput) {
   );
   const registerDownload = page.waitForEvent('download');
   await article
-    .getByRole('button', { name: copy('registerPdfDownload'), exact: true })
+    .getByRole('button', {
+      // The aligned Clarity page labels its header button "Register PDF".
+      name:
+        mode === 'clarity'
+          ? resolveMessage(clarityCertificationMessages, locale, 'registerPdf')
+          : copy('registerPdfDownload'),
+      exact: true,
+    })
     .click();
   const registerPath = info.outputPath(
     `combined-dossier-register-${locale}.pdf`,

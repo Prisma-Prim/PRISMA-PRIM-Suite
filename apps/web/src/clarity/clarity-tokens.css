@@ -86,6 +86,12 @@
   --clarity-font-body: 'Clarity DM Sans', 'Segoe UI', system-ui, sans-serif;
   --clarity-font-heading:
     'Clarity Manrope', 'Clarity DM Sans', 'Segoe UI', system-ui, sans-serif;
+  /*
+   * Manrope draws its space at 0.2em, so bold words with a narrow join
+   * ("mission work") read as one (#1680). Every rule that sets the heading
+   * font adds this; em resolves at each element's own size.
+   */
+  --clarity-heading-word-spacing: 0.08em;
 
   min-height: 100vh;
   color: var(--clarity-ink);
@@ -125,6 +131,7 @@ html:has(.clarity-frame) {
 .clarity-frame h3,
 .clarity-frame h4 {
   font-family: var(--clarity-font-heading);
+  word-spacing: var(--clarity-heading-word-spacing);
   letter-spacing: -0.01em;
 }
 

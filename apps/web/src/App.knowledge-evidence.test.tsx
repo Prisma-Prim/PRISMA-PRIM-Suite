@@ -359,188 +359,231 @@ it('refuses the whole current Actor for a duplicated or unknown Evidence Reader 
   ])
     expect(await read(grants)).toEqual({ status: 'error' });
 });
-it.each([
-  {
-    capture: 'no Evidence Reader grant',
-    grants: withoutCompanyGrants(
-      readerGrants,
-      'company_knowledge_evidence_reader',
-    ),
-  },
-  {
-    capture: 'a non-native Evidence Reader assignment',
-    grants: withCompanyGrants(readerGrants, {
-      bundle: 'company_knowledge_evidence_reader',
-      version: 'v1',
-      assignmentId: 'not-a-native-uuid',
-    }),
-  },
-])(
-  'offers no navigation or evidence I/O for $capture through the actual App',
-  async ({ grants }) => {
-    const requests: string[] = [];
-    installParentServer(
-      () => ({
-        ...knowledgeActor,
-        activeCompany: { ...knowledgeActor.activeCompany, grants },
-      }),
-      async (path) => {
-        requests.push(path);
-        return undefined;
-      },
-    );
-    const getToken = vi.fn(async () => 'synthetic');
-    const identity = {
-      ...deterministicBrowserIdentity(),
-      requestHeaders: undefined,
-      getToken,
-    };
-    render(<App identity={identity} />);
-    await screen.findByRole('navigation', { name: 'Primary navigation' });
-    await waitFor(() =>
-      expect(screen.queryByText('Loading workspace access…')).toBeNull(),
-    );
-    expect(
-      screen.queryByRole('link', { name: 'Knowledge evidence' }),
-    ).toBeNull();
-    expect(
-      screen.getByRole('link', { name: 'Working Documents' }),
-    ).toBeVisible();
-    const baseline = getToken.mock.calls.length;
-    act(() => window.dispatchEvent(new HashChangeEvent('hashchange')));
-    await act(async () => undefined);
-    expect(getToken).toHaveBeenCalledTimes(baseline);
-    expect(
-      requests.some(
-        (path) => path.includes('/knowledge/') || path.includes('/content/'),
-      ),
-    ).toBe(false);
-  },
-);
-it('mounts only on selection and reads fresh after departure', async () => {
-  window.history.replaceState(null, '', '/#overview');
-  const reads: string[] = [];
-  installParentServer(
-    () => knowledgeActor,
-    async (path) => {
-      if (path.startsWith('/api/knowledge/')) {
-        reads.push(path);
-        return Response.json({ items: [source], nextCursor: null });
-      }
-      return undefined;
-    },
-  );
-  render(
-    <StrictMode>
-      <App identity={deterministicBrowserIdentity()} />
-    </StrictMode>,
-  );
-  const navigation = await screen.findByRole('navigation', {
+// Without a selection the section stays unmounted; the Clarity menu reaches
+// it through the Documents entry and its Knowledge base view.
+async function openKnowledgeFromNavigation(
+  beforeKnowledgeView: () => void = () => undefined,
+) {
+  const navigation = screen.getByRole('navigation', {
     name: 'Primary navigation',
   });
-  expect(reads).toHaveLength(0);
-  fireEvent.click(
-    within(navigation).getByRole('link', { name: 'Knowledge evidence' }),
-  );
-  await screen.findByText(source.title);
-  expect(reads).toHaveLength(1);
-  act(() => {
-    window.history.replaceState(null, '', '/#overview');
-    window.dispatchEvent(new HashChangeEvent('hashchange'));
+  fireEvent.click(within(navigation).getByRole('link', { name: 'Documents' }));
+  const views = await screen.findByRole('navigation', {
+    name: 'Documents views',
   });
-  expect(screen.queryByText(source.title)).toBeNull();
-  fireEvent.click(
-    screen
-      .getByRole('navigation', { name: 'Primary navigation' })
-      .querySelector('a[href="#knowledge-evidence"]') ??
-      screen.getByRole('link', { name: 'Knowledge evidence' }),
-  );
-  await screen.findByText(source.title);
-  expect(reads).toHaveLength(2);
-});
-it('does not publish an older whole Actor after actual Company A→B→A and Reader regrant', async () => {
-  let release: (response: Response) => void = () => {
-    throw new Error('Recovery not started.');
-  };
-  const delayed = new Promise<Response>((resolve) => {
-    release = resolve;
-  });
-  const companyB = '10000000-0000-4000-8000-000000000002';
-  let holdRecovery = false,
-    held = false,
-    knowledgeReads = 0;
-  const freshA: ActorContext = {
-    ...knowledgeActor,
-    displayName: 'Fresh final A Reader',
-    activeCompany: {
-      ...knowledgeActor.activeCompany,
-      grants: withCompanyGrants(readerGrants, {
-        bundle: 'company_knowledge_evidence_reader',
-        version: 'v1',
-        assignmentId: '80000000-0000-4000-8000-000000001016',
-      }),
-    },
-  };
-  installParentServer(
-    () => knowledgeActor,
-    async (path, init) => {
-      if (path === '/api/companies')
-        return Response.json([
-          { id: knowledgeActor.activeCompany.id, displayName: 'Company DEMO' },
-          { id: companyB, displayName: 'Company B DEMO' },
-        ]);
-      if (path === '/api/knowledge/evidence/sources') {
-        knowledgeReads++;
-        if (knowledgeReads === 1) {
-          holdRecovery = true;
-          return new Response(null, { status: 403 });
-        }
-        return Response.json({ items: [], nextCursor: null });
-      }
-      if (path === '/api/access/current-actor' && holdRecovery) {
-        if (!held) {
-          held = true;
-          return delayed;
-        }
-        return Response.json(
-          new Headers(init?.headers).get('x-company-context-id') === companyB
-            ? {
-                ...freshA,
-                activeCompany: {
-                  grants: [],
-                  ...freshA.activeCompany,
-                  id: companyB,
-                  displayName: 'Company B DEMO',
-                },
-              }
-            : freshA,
+  beforeKnowledgeView();
+  fireEvent.click(within(views).getByRole('link', { name: 'Knowledge base' }));
+}
+
+describe.each(appInterfaces)(
+  'Knowledge evidence access in the %s interface',
+  (appInterface) => {
+    it.each([
+      {
+        capture: 'no Evidence Reader grant',
+        grants: withoutCompanyGrants(
+          readerGrants,
+          'company_knowledge_evidence_reader',
+        ),
+      },
+      {
+        capture: 'a non-native Evidence Reader assignment',
+        grants: withCompanyGrants(readerGrants, {
+          bundle: 'company_knowledge_evidence_reader',
+          version: 'v1',
+          assignmentId: 'not-a-native-uuid',
+        }),
+      },
+    ])(
+      'offers no navigation or evidence I/O for $capture through the actual App',
+      async ({ grants }) => {
+        const requests: string[] = [];
+        installParentServer(
+          () => ({
+            ...knowledgeActor,
+            activeCompany: { ...knowledgeActor.activeCompany, grants },
+          }),
+          async (path) => {
+            requests.push(path);
+            return undefined;
+          },
         );
-      }
-      return undefined;
-    },
-  );
-  const rejected = vi.fn(async () => undefined),
-    identity = { ...deterministicBrowserIdentity(), rejectSession: rejected };
-  render(<App identity={identity} />);
-  await waitFor(() => expect(held).toBe(true));
-  const picker = screen.getByRole('combobox', { name: 'Active Company' });
-  changeValue(picker, companyB);
-  await waitFor(() => expect(picker).toHaveTextContent('Company B DEMO'));
-  changeValue(picker, knowledgeActor.activeCompany.id);
-  await waitFor(() => expect(picker).toHaveTextContent('Company DEMO'));
-  await screen.findByText('No eligible evidence.');
-  fireEvent.change(screen.getByLabelText('Literal search'), {
-    target: { value: 'fresh final query' },
-  });
-  const count = knowledgeReads;
-  await act(async () => release(Response.json(knowledgeActor)));
-  expect(screen.getByLabelText('Literal search')).toHaveValue(
-    'fresh final query',
-  );
-  expect(knowledgeReads).toBe(count);
-  expect(rejected).not.toHaveBeenCalled();
-  expect(screen.getAllByText('Fresh final A Reader').length).toBeGreaterThan(0);
-});
+        const getToken = vi.fn(async () => 'synthetic');
+        const identity = {
+          ...deterministicBrowserIdentity(),
+          requestHeaders: undefined,
+          getToken,
+        };
+        renderInInterface(appInterface, <App identity={identity} />);
+        const navigation = await screen.findByRole('navigation', {
+          name: 'Primary navigation',
+        });
+        await waitFor(() =>
+          expect(screen.queryByText('Loading workspace access…')).toBeNull(),
+        );
+        expect(
+          screen.queryByRole('link', { name: 'Knowledge evidence' }),
+        ).toBeNull();
+        expect(
+          screen.queryByRole('link', { name: 'Knowledge base' }),
+        ).toBeNull();
+        expect(
+          within(navigation).getByRole('link', { name: 'Documents' }),
+        ).toBeVisible();
+        const baseline = getToken.mock.calls.length;
+        act(() => window.dispatchEvent(new HashChangeEvent('hashchange')));
+        await act(async () => undefined);
+        expect(getToken).toHaveBeenCalledTimes(baseline);
+        // The Documents entry offers only its register: no Knowledge base view.
+        fireEvent.click(
+          within(navigation).getByRole('link', { name: 'Documents' }),
+        );
+        await screen.findByRole('region', { name: 'Working Documents' });
+        expect(
+          screen.queryByRole('navigation', { name: 'Documents views' }),
+        ).toBeNull();
+        expect(
+          screen.queryByRole('link', { name: 'Knowledge base' }),
+        ).toBeNull();
+        expect(
+          requests.some(
+            (path) =>
+              path.includes('/knowledge/') || path.includes('/content/'),
+          ),
+        ).toBe(false);
+      },
+    );
+    it('mounts only on selection and reads fresh after departure', async () => {
+      window.history.replaceState(null, '', '/#overview');
+      const reads: string[] = [];
+      installParentServer(
+        () => knowledgeActor,
+        async (path) => {
+          if (path.startsWith('/api/knowledge/')) {
+            reads.push(path);
+            return Response.json({ items: [source], nextCursor: null });
+          }
+          return undefined;
+        },
+      );
+      renderInInterface(
+        appInterface,
+        <StrictMode>
+          <App identity={deterministicBrowserIdentity()} />
+        </StrictMode>,
+      );
+      await screen.findByRole('navigation', {
+        name: 'Primary navigation',
+      });
+      expect(reads).toHaveLength(0);
+      await openKnowledgeFromNavigation(() => expect(reads).toHaveLength(0));
+      await screen.findByText(source.title);
+      expect(reads).toHaveLength(1);
+      act(() => {
+        window.history.replaceState(null, '', '/#overview');
+        window.dispatchEvent(new HashChangeEvent('hashchange'));
+      });
+      expect(screen.queryByText(source.title)).toBeNull();
+      await openKnowledgeFromNavigation(() => expect(reads).toHaveLength(1));
+      await screen.findByText(source.title);
+      expect(reads).toHaveLength(2);
+    });
+    it('does not publish an older whole Actor after actual Company A→B→A and Reader regrant', async () => {
+      let release: (response: Response) => void = () => {
+        throw new Error('Recovery not started.');
+      };
+      const delayed = new Promise<Response>((resolve) => {
+        release = resolve;
+      });
+      const companyB = '10000000-0000-4000-8000-000000000002';
+      let holdRecovery = false,
+        held = false,
+        knowledgeReads = 0;
+      const freshA: ActorContext = {
+        ...knowledgeActor,
+        displayName: 'Fresh final A Reader',
+        activeCompany: {
+          ...knowledgeActor.activeCompany,
+          grants: withCompanyGrants(readerGrants, {
+            bundle: 'company_knowledge_evidence_reader',
+            version: 'v1',
+            assignmentId: '80000000-0000-4000-8000-000000001016',
+          }),
+        },
+      };
+      installParentServer(
+        () => knowledgeActor,
+        async (path, init) => {
+          if (path === '/api/companies')
+            return Response.json([
+              {
+                id: knowledgeActor.activeCompany.id,
+                displayName: 'Company DEMO',
+              },
+              { id: companyB, displayName: 'Company B DEMO' },
+            ]);
+          if (path === '/api/knowledge/evidence/sources') {
+            knowledgeReads++;
+            if (knowledgeReads === 1) {
+              holdRecovery = true;
+              return new Response(null, { status: 403 });
+            }
+            return Response.json({ items: [], nextCursor: null });
+          }
+          if (path === '/api/access/current-actor' && holdRecovery) {
+            if (!held) {
+              held = true;
+              return delayed;
+            }
+            return Response.json(
+              new Headers(init?.headers).get('x-company-context-id') ===
+                companyB
+                ? {
+                    ...freshA,
+                    activeCompany: {
+                      grants: [],
+                      ...freshA.activeCompany,
+                      id: companyB,
+                      displayName: 'Company B DEMO',
+                    },
+                  }
+                : freshA,
+            );
+          }
+          return undefined;
+        },
+      );
+      const rejected = vi.fn(async () => undefined),
+        identity = {
+          ...deterministicBrowserIdentity(),
+          rejectSession: rejected,
+        };
+      renderInInterface(appInterface, <App identity={identity} />);
+      await waitFor(() => expect(held).toBe(true));
+      const picker = screen.getByRole('combobox', { name: 'Active Company' });
+      changeValue(picker, companyB);
+      await waitFor(() => expect(picker).toHaveTextContent('Company B DEMO'));
+      changeValue(picker, knowledgeActor.activeCompany.id);
+      await waitFor(() => expect(picker).toHaveTextContent('Company DEMO'));
+      await screen.findByText('No eligible evidence.');
+      fireEvent.change(screen.getByLabelText('Literal search'), {
+        target: { value: 'fresh final query' },
+      });
+      const count = knowledgeReads;
+      await act(async () => release(Response.json(knowledgeActor)));
+      expect(screen.getByLabelText('Literal search')).toHaveValue(
+        'fresh final query',
+      );
+      expect(knowledgeReads).toBe(count);
+      expect(rejected).not.toHaveBeenCalled();
+      // Clarity names the Actor in its user menu.
+      fireEvent.click(screen.getByRole('button', { name: 'User menu' }));
+      expect(
+        screen.getAllByText('Fresh final A Reader').length,
+      ).toBeGreaterThan(0);
+    });
+  },
+);
 it.each([
   {
     field: 'documentPermissionAssignmentId',
