@@ -8,7 +8,6 @@ import {
   openTaskApp,
   projectTasks,
   taskInterfaces,
-  taskMenu,
   taskTitleInput,
 } from './task-interface';
 
@@ -114,12 +113,10 @@ for (const appInterface of taskInterfaces) {
         writes.push(path);
     });
     await openTaskApp(page, appInterface, '/#projects');
-    await taskMenu(page, appInterface, narrow, true);
     await selectOption(
       page.getByLabel('Active Company', { exact: true }),
       companyId,
     );
-    await taskMenu(page, appInterface, narrow, false);
     const projects = page.getByRole('region', {
       name: 'Projects',
       exact: true,
@@ -132,7 +129,7 @@ for (const appInterface of taskInterfaces) {
     await firstProject.click();
     const initialTask = await openProjectTask(tasks, appInterface, taskTitle);
     const draft = 'Unsaved fictional inventory review';
-    await (await taskTitleInput(initialTask, appInterface)).fill(draft);
+    await (await taskTitleInput(initialTask)).fill(draft);
     await closeTaskPanel(initialTask, appInterface);
 
     await navigateTaskApp(page, appInterface, narrow, 'My Tasks');
@@ -176,16 +173,12 @@ for (const appInterface of taskInterfaces) {
     }
     await page.screenshot({ path: info.outputPath('exact-assigned-task.png') });
 
-    if (appInterface === 'clarity')
-      await projects
-        .getByRole('button', { name: 'Back to Projects', exact: true })
-        .click();
+    await projects
+      .getByRole('button', { name: 'Back to Projects', exact: true })
+      .click();
     await firstProject.click();
-    const restored =
-      appInterface === 'clarity'
-        ? await openProjectTask(tasks, appInterface, taskTitle)
-        : tasks;
-    await expectValue(await taskTitleInput(restored, appInterface), draft);
+    const restored = await openProjectTask(tasks, appInterface, taskTitle);
+    await expectValue(await taskTitleInput(restored), draft);
     expect(writes).toEqual([]);
   });
 }

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 import { deterministicBrowserIdentity } from './access-composition';
 import { readCurrentActor } from './access/current-actor';
-import { InterfaceLocaleSelect } from './localization/InterfaceLocaleSelect';
+import { ClarityLocaleSelect } from './clarity/entry/ClarityLocaleSelect';
 import {
   act,
   fireEvent,
@@ -56,10 +56,7 @@ describe.each(appInterfaces)(
         name: 'Primary navigation',
       });
       // Clarity lists the view under its Tasks entry.
-      if (appInterface === 'clarity')
-        fireEvent.click(
-          within(navigation).getByRole('link', { name: 'Tasks' }),
-        );
+      fireEvent.click(within(navigation).getByRole('link', { name: 'Tasks' }));
       const link = taskViewLink(appInterface, 'Internal Tasks');
       expect(link).toBeVisible();
       expect(link).toHaveAttribute('href', '#internal-tasks');
@@ -71,15 +68,12 @@ describe.each(appInterfaces)(
         name: 'Internal inventory DEMO',
       });
       // Clarity creates an internal Task in a side panel.
-      let create = panel;
-      if (appInterface === 'clarity') {
-        fireEvent.click(
-          within(panel).getByRole('button', { name: 'Create internal Task' }),
-        );
-        create = await screen.findByRole('dialog', {
-          name: 'Create internal Task',
-        });
-      }
+      fireEvent.click(
+        within(panel).getByRole('button', { name: 'Create internal Task' }),
+      );
+      const create = await screen.findByRole('dialog', {
+        name: 'Create internal Task',
+      });
       expect(
         within(create).getByRole('textbox', { name: 'Task title' }),
       ).toBeVisible();
@@ -229,14 +223,14 @@ describe.each(appInterfaces)(
         if (retirement === 'identity') {
           app.view.rerender(
             <StrictMode>
-              <InterfaceLocaleSelect />
+              <ClarityLocaleSelect />
               <App identity={deterministicBrowserIdentity()} />
             </StrictMode>,
           );
           await screen.findByRole('region', { name: 'Internal Tasks' });
           app.view.rerender(
             <StrictMode>
-              <InterfaceLocaleSelect />
+              <ClarityLocaleSelect />
               <App identity={identity} />
             </StrictMode>,
           );
@@ -372,19 +366,15 @@ describe.each(appInterfaces)(
         const navigation = await screen.findByRole('navigation', {
           name: 'Primary navigation',
         });
-        if (
-          appInterface === 'clarity' &&
-          within(navigation).queryByRole('link', { name: 'Tasks' })
-        )
+        if (within(navigation).queryByRole('link', { name: 'Tasks' }))
           fireEvent.click(
             within(navigation).getByRole('link', {
               name: 'Tasks',
             }),
           );
-        const taskNavigation =
-          appInterface === 'clarity'
-            ? screen.queryByRole('navigation', { name: 'Tasks views' })
-            : navigation;
+        const taskNavigation = screen.queryByRole('navigation', {
+          name: 'Tasks views',
+        });
         expect(
           taskNavigation &&
             within(taskNavigation).queryByRole('link', {

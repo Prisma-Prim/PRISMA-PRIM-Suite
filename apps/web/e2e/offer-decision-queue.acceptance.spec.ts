@@ -7,7 +7,6 @@ import {
 } from './commercial-browser.fixture';
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
-import { selectOption } from './select-option';
 import {
   object,
   text,
@@ -31,8 +30,7 @@ for (const mode of commercialInterfaces) {
     }, testInfo) => {
       test.setTimeout(120_000);
       const narrow = testInfo.project.name.endsWith('narrow'),
-        suffix =
-          (narrow ? 'Narrow' : 'Desktop') + (mode === 'clarity' ? '-C' : '');
+        suffix = (narrow ? 'Narrow' : 'Desktop') + '-C';
       const f = await prepareOfferDecisionQueue(page, suffix);
       let queueReads = 0;
       page.on('request', (request) => {
@@ -69,7 +67,7 @@ for (const mode of commercialInterfaces) {
         queue.getByText(target.title, { exact: true }),
       ).toBeVisible();
       const readsBeforeLocale = queueReads;
-      const language = page.getByRole('combobox', {
+      page.getByRole('combobox', {
         name: /^(?:Interface language|Limba interfeței|Язык интерфейса|Langue de l’interface)$/u,
       });
       let previous: InterfaceLocale = 'en';
@@ -79,9 +77,7 @@ for (const mode of commercialInterfaces) {
         ['fr', 'Offres en attente de décision interne'],
         ['en', 'Offers awaiting an internal decision'],
       ] as const) {
-        if (mode === 'clarity')
-          await changeCommercialLocale(page, mode, previous, locale);
-        else await selectOption(language, { value: locale });
+        await changeCommercialLocale(page, mode, previous, locale);
         previous = locale;
         await expect(
           page
@@ -101,7 +97,7 @@ for (const mode of commercialInterfaces) {
           exact: true,
         })
         .click();
-      const review = mode === 'clarity' ? page.getByRole('dialog') : queue;
+      const review = page.getByRole('dialog');
       await expect(
         review.getByRole('button', { name: 'Run Quality Checks', exact: true }),
       ).toBeVisible();
@@ -140,7 +136,7 @@ for (const mode of commercialInterfaces) {
       ).toBeVisible();
       await expect(
         review.getByRole('button', {
-          name: mode === 'clarity' ? 'Close' : 'Back to pending Offers',
+          name: 'Close',
           exact: true,
         }),
       ).toBeDisabled();
@@ -184,7 +180,7 @@ for (const mode of commercialInterfaces) {
       });
       await review
         .getByRole('button', {
-          name: mode === 'clarity' ? 'Close' : 'Back to pending Offers',
+          name: 'Close',
           exact: true,
         })
         .click();

@@ -12,7 +12,7 @@ import { expect, type Page, type Route, type TestInfo } from '@playwright/test';
 import {
   installDossierFixture,
   dossierCompany,
-} from './prisme-dossier.fixture';
+} from './client-dossier.fixture';
 import { actorContextFixture } from './actor-context.fixture';
 import type { InterfaceLocale } from '../src/localization/interface-locale';
 import type { ClientContact } from '../src/client/ClientContactEditor';
@@ -154,21 +154,7 @@ async function chooseLocale(
   mode: BrowserInterface,
   reopenWith?: string,
 ) {
-  if (mode === 'clarity') return changeBrowserLocale(page, code, reopenWith);
-  const control = page.locator('#interface-locale');
-  await control.focus();
-  await page.keyboard.press('Space');
-  await page.keyboard.press('Home');
-  for (
-    let index = 0;
-    index < locales.findIndex((locale) => locale.code === code);
-    index += 1
-  )
-    await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('Enter');
-  await expect(control).toHaveAttribute('data-value', code);
-  await expect(control).toBeFocused();
-  await expect(page.locator('html')).toHaveAttribute('lang', code);
+  return changeBrowserLocale(page, code, reopenWith);
 }
 
 async function openLocalizedDossier(
@@ -186,14 +172,10 @@ async function openLocalizedDossier(
   await open.focus();
   await page.keyboard.press('Enter');
   await expect(
-    mode === 'clarity'
-      ? browserClientDossier(page, mode).locator('.clarity-client-identity h2')
-      : page.locator('#client-dossier-title'),
+    browserClientDossier(page).locator('.clarity-client-identity h2'),
   ).toHaveText(name);
   await expect(
-    mode === 'clarity'
-      ? browserClientDossier(page, mode).locator('.clarity-client-identity h2')
-      : page.locator('#client-dossier-title'),
+    browserClientDossier(page).locator('.clarity-client-identity h2'),
   ).toBeFocused();
 }
 
@@ -452,28 +434,9 @@ for (const locale of locales) {
     const beforeSwitch = allRequests;
     await chooseLocale(page, other.code, mode, other.form);
     form = page.getByRole('form', { name: other.form, exact: true });
-    if (mode === 'current') {
-      expect(
-        await nameNode.evaluate(
-          (node) => node === document.getElementById('dossier-displayName'),
-        ),
-      ).toBe(true);
-      expect(
-        await formNode.evaluate(
-          (node) => node === document.querySelector('#client-correction form'),
-        ),
-      ).toBe(true);
-      expect(
-        await nameNode.evaluate((node) =>
-          node instanceof HTMLInputElement
-            ? [node.selectionStart, node.selectionEnd]
-            : null,
-        ),
-      ).toEqual([3, 11]);
-    } else
-      await expect(
-        form.getByRole('textbox', { name: other.name, exact: true }),
-      ).toBeFocused();
+    await expect(
+      form.getByRole('textbox', { name: other.name, exact: true }),
+    ).toBeFocused();
     expect(
       await form.locator('input, textarea').evaluateAll((nodes) =>
         nodes.map((node) => {
@@ -503,9 +466,7 @@ for (const locale of locales) {
     await expect(
       form.getByRole('textbox', { name: locale.name, exact: true }),
     ).toHaveValue('  Cabinet {literal} Ș Я  ');
-    expect(await nameNode.evaluate((node) => node.isConnected)).toBe(
-      mode === 'current',
-    );
+    expect(await nameNode.evaluate((node) => node.isConnected)).toBe(false);
     expect(state.dossierReads).toBe(1);
     await form.getByRole('button', { name: locale.save, exact: true }).click();
     await expect.poll(() => commands.length).toBe(1);
@@ -541,11 +502,7 @@ for (const locale of locales) {
     await form.getByRole('button', { name: locale.save, exact: true }).click();
     await expect(page.getByText(locale.saved, { exact: true })).toBeVisible();
     await expect(
-      mode === 'clarity'
-        ? browserClientDossier(page, mode).locator(
-            '.clarity-client-identity h2',
-          )
-        : page.locator('#client-dossier-title'),
+      browserClientDossier(page).locator('.clarity-client-identity h2'),
     ).toHaveText('Cabinet {literal} Ș Я');
     await expect.poll(() => state.legalEntityReads).toBe(2);
     expect(commands).toHaveLength(2);
@@ -713,11 +670,7 @@ async function retireCorrectionOnAccessLoss(
       exact: true,
     }),
   ).toHaveCount(0);
-  await expect(
-    mode === 'clarity'
-      ? page.getByRole('dialog')
-      : page.locator('#client-correction'),
-  ).toHaveCount(0);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   await chooseLocale(page, 'ro', mode);
   await expect(
     page.getByRole('button', {
@@ -803,15 +756,9 @@ async function ignoreLateCorrection(
   if (!releaseHistory) throw new Error('Expected the pending history request.');
   await releaseHistory();
   await expect(
-    mode === 'clarity'
-      ? browserClientDossier(page, mode).locator('.clarity-client-identity h2')
-      : page.locator('#client-dossier-title'),
+    browserClientDossier(page).locator('.clarity-client-identity h2'),
   ).toHaveCount(0);
-  await expect(
-    mode === 'clarity'
-      ? page.getByRole('dialog')
-      : page.locator('#client-correction'),
-  ).toHaveCount(0);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(
     page.getByRole('button', { name: 'Ouvrir le dossier', exact: true }),
   ).toHaveCount(0);
@@ -826,11 +773,7 @@ async function ignoreLateCorrection(
   if (!releasePatch) throw new Error('Expected the pending correction.');
   await releasePatch();
   await chooseLocale(page, 'ro', mode);
-  await expect(
-    mode === 'clarity'
-      ? page.getByRole('dialog')
-      : page.locator('#client-correction'),
-  ).toHaveCount(0);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(
     page.getByText('PRIVATE late correction', { exact: true }),
   ).toHaveCount(0);

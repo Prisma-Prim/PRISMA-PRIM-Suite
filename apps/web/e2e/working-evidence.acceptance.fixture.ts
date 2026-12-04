@@ -80,9 +80,9 @@ function entries(bytes: Buffer) {
 export async function workingEvidenceJourney(
   page: Page,
   info: TestInfo,
-  browserInterface: DocumentInterface = 'current',
+  browserInterface: DocumentInterface = 'clarity',
 ) {
-  const browser = documentBrowser(page, browserInterface);
+  const browser = documentBrowser(page);
   const narrow = info.project.name.endsWith('narrow'),
     suffix = browserInterface + (narrow ? '-narrow' : '-desktop');
   const companyId = text(process.env.ACCEPTANCE_PRIMARY_COMPANY_ID),
@@ -184,7 +184,7 @@ export async function workingEvidenceJourney(
     await expect(
       documents.getByText('Version 1 is now official.'),
     ).toBeVisible();
-    if (browser.clarity) {
+    {
       await browser.closeDetail();
       const registration = documents.getByRole('dialog', {
         name: 'Register a Document',
@@ -196,9 +196,7 @@ export async function workingEvidenceJourney(
           .click();
     }
     await browser.navigate('Projects', 'Missions and audits');
-    const projects = page.locator(
-      browser.clarity ? 'section#projects' : '.project-workspace',
-    );
+    const projects = page.locator('section#projects');
     await projects
       .getByLabel('Find Projects', { exact: true })
       .fill(projectTitle);
@@ -337,11 +335,7 @@ export async function workingEvidenceJourney(
         url.pathname === '/' &&
         url.hash.startsWith(`#working-evidence/${caseId}/${revisionId}/`),
     );
-    const standaloneBrowser = documentBrowser(standalone, browserInterface);
-    if (standaloneBrowser.currentPhone)
-      await expect(
-        standalone.getByRole('button', { name: 'Open navigation' }),
-      ).toBeVisible();
+    const standaloneBrowser = documentBrowser(standalone);
     await standaloneBrowser.selectCompany({ label: 'PRISMA-PRIM' });
     const standaloneResolver = standalone.getByRole('region', {
       name: 'Open exact original PDF',
@@ -411,8 +405,7 @@ export async function workingEvidenceJourney(
     await browser.navigate('Projects', 'Missions and audits');
     await projects.getByRole('tab', { name: 'Working Evidence Cases' }).click();
     // Clarity lists the Cases and opens one in its own panel.
-    if (browser.clarity)
-      await cases.getByRole('button', { name: caseTitle, exact: true }).click();
+    await cases.getByRole('button', { name: caseTitle, exact: true }).click();
     await cases
       .getByRole('button', { name: 'Correct complete revision' })
       .click();
@@ -471,7 +464,7 @@ export async function workingEvidenceJourney(
       fullPage: true,
     });
     for (const locale of ['ro', 'ru', 'fr'] as const) {
-      if (browser.clarity) {
+      {
         // The previous Case panel covers the list actions.
         const panel = cases.getByRole('dialog');
         if (await panel.count())

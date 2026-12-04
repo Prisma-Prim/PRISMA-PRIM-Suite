@@ -182,6 +182,7 @@ async function serve({ prepared = false }: { prepared?: boolean } = {}) {
             stage: 'offer',
             marker: created ? 'done' : 'current',
             offer: {
+              versionId: source.version.sourceOfferVersionId,
               versionNumber: 1,
               decisionState: 'APPROVED',
               transmissionState: 'TRANSMITTED',

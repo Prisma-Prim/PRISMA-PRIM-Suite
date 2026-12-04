@@ -328,26 +328,20 @@ describe.each(appInterfaces)(
       fireEvent.click(
         await analysis.findByRole('button', { name: 'Open run' }),
       );
-      if (appInterface === 'clarity') {
-        fireEvent.click(
-          await analysis.findByRole('button', { name: 'Verify proposals' }),
-        );
-        fireEvent.click(
-          await analysis.findByRole('button', { name: /Example Works/ }),
-        );
-        const excerpt = await analysis.findByRole('figure', {
-          name: /Example registration/,
-        });
-        expect(excerpt.querySelector('mark')).toHaveTextContent(
-          'Example Works',
-        );
-        expect(excerpt).toHaveTextContent(passage.text);
-        expect(
-          within(excerpt).getByRole('button', { name: 'Open original' }),
-        ).toBeVisible();
-      } else {
-        expect(await analysis.findByText(passage.text)).toBeVisible();
-      }
+      fireEvent.click(
+        await analysis.findByRole('button', { name: 'Verify proposals' }),
+      );
+      fireEvent.click(
+        await analysis.findByRole('button', { name: /Example Works/ }),
+      );
+      const excerpt = await analysis.findByRole('figure', {
+        name: /Example registration/,
+      });
+      expect(excerpt.querySelector('mark')).toHaveTextContent('Example Works');
+      expect(excerpt).toHaveTextContent(passage.text);
+      expect(
+        within(excerpt).getByRole('button', { name: 'Open original' }),
+      ).toBeVisible();
     });
 
     it('searches the open run in each existing evidence mode', async () => {
@@ -392,25 +386,23 @@ describe.each(appInterfaces)(
       if (!upload) throw new Error('Missing proposal upload form.');
       fireEvent.click(within(upload).getByRole('button', { name: 'Submit' }));
       async function review(decision: 'Confirm' | 'Reject' | 'Correct') {
-        if (appInterface === 'clarity') {
-          const verify = analysis.queryByRole('button', {
-            name: 'Verify proposals',
-          });
-          if (verify) {
-            await waitFor(() => expect(verify).toBeEnabled());
-            fireEvent.click(verify);
-          }
-          const item = await analysis.findByRole('button', {
-            name: /Example Works/,
-          });
-          if (item.getAttribute('aria-expanded') === 'false')
-            fireEvent.click(item);
-          expect(
-            analysis
-              .getByRole('figure', { name: /registration.pdf/ })
-              .querySelector('mark'),
-          ).toHaveTextContent('Example Works');
+        const verify = analysis.queryByRole('button', {
+          name: 'Verify proposals',
+        });
+        if (verify) {
+          await waitFor(() => expect(verify).toBeEnabled());
+          fireEvent.click(verify);
         }
+        const item = await analysis.findByRole('button', {
+          name: /Example Works/,
+        });
+        if (item.getAttribute('aria-expanded') === 'false')
+          fireEvent.click(item);
+        expect(
+          analysis
+            .getByRole('figure', { name: /registration.pdf/ })
+            .querySelector('mark'),
+        ).toHaveTextContent('Example Works');
         if (decision === 'Correct')
           fireEvent.change(analysis.getByLabelText('Replacement value'), {
             target: { value: 'Corrected Works' },
@@ -437,17 +429,13 @@ describe.each(appInterfaces)(
           },
         ]),
       );
-      if (appInterface === 'clarity') {
-        // Confirm approves the original proposal, so both values stay visible.
-        const original = await analysis.findByText(
-          'Value originally proposed (Confirm approves this one)',
-        );
-        expect(original.nextElementSibling).toHaveTextContent('Example Works');
-        const corrected = analysis.getByText('Corrected value');
-        expect(corrected.nextElementSibling).toHaveTextContent(
-          'Corrected Works',
-        );
-      }
+      // Confirm approves the original proposal, so both values stay visible.
+      const original = await analysis.findByText(
+        'Value originally proposed (Confirm approves this one)',
+      );
+      expect(original.nextElementSibling).toHaveTextContent('Example Works');
+      const corrected = analysis.getByText('Corrected value');
+      expect(corrected.nextElementSibling).toHaveTextContent('Corrected Works');
     });
 
     it('imports a completed two-batch ChatGPT review as proposals for separate human verification', async () => {
@@ -481,25 +469,19 @@ describe.each(appInterfaces)(
       fireEvent.click(
         review.getByRole('button', { name: 'Import proposals for review' }),
       );
-      if (appInterface === 'clarity') {
-        fireEvent.click(
-          await analysis.findByRole('button', { name: 'Verify proposals' }),
-        );
-        fireEvent.click(
-          await analysis.findByRole('button', {
-            name: /Example Works.*Verbatim/,
-          }),
-        );
-        expect(
-          analysis
-            .getByRole('figure', { name: /registration.pdf/ })
-            .querySelector('mark'),
-        ).toHaveTextContent('Example Works');
-      } else {
-        expect(
-          await analysis.findByRole('button', { name: 'Confirm' }),
-        ).toBeVisible();
-      }
+      fireEvent.click(
+        await analysis.findByRole('button', { name: 'Verify proposals' }),
+      );
+      fireEvent.click(
+        await analysis.findByRole('button', {
+          name: /Example Works.*Verbatim/,
+        }),
+      );
+      expect(
+        analysis
+          .getByRole('figure', { name: /registration.pdf/ })
+          .querySelector('mark'),
+      ).toHaveTextContent('Example Works');
       expect(api.decisions).toEqual([]);
     });
   },

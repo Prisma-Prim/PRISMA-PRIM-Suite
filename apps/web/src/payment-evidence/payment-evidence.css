@@ -64,13 +64,6 @@
 .payment-evidence-party {
   margin-block: 1rem;
 }
-.prisme-shell .payment-evidence-registration {
-  grid-template-columns: minmax(0, 1fr);
-  align-items: start;
-}
-.prisme-shell .payment-evidence-inventory li {
-  grid-template-columns: minmax(0, 1fr);
-}
 @media (max-width: 600px) {
   .payment-evidence-inventory li {
     grid-template-columns: minmax(0, 1fr);

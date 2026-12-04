@@ -7,8 +7,11 @@ import {
 } from '../test/render-with-interface-locale';
 import { selectOptionByLabel, selectOptionLabels } from '../test/select-option';
 import type { ActorContext } from '../access-types';
-import { appInterfaces, renderInInterface } from '../test/app-interface';
-import type { InterfacePreference } from '../clarity/interface-preference';
+import {
+  appInterfaces,
+  renderInInterface,
+  type AppInterface,
+} from '../test/app-interface';
 import {
   caseHeading,
   showCaseSection,
@@ -25,7 +28,7 @@ import {
   teamMember,
 } from './certification.test-fixture';
 
-let appInterface: InterfacePreference;
+let appInterface: AppInterface;
 
 const TEAM = 'Audit team';
 const DECISION = 'Team decision';
@@ -89,9 +92,7 @@ function definition(container: HTMLElement, term: string) {
 }
 
 function nextStep() {
-  return appInterface === 'clarity'
-    ? clarityNextStep()
-    : definition(screen.getByRole('article'), 'Next step');
+  return clarityNextStep();
 }
 
 function timelineTitles() {

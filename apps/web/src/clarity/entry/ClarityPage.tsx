@@ -1,8 +1,7 @@
-import { useLayoutEffect, type ReactNode } from 'react';
-import { InterfaceLocaleSelect } from '../../localization/InterfaceLocaleSelect';
+import type { ReactNode } from 'react';
 import { ClarityLanguageChoice } from '../ClarityLanguageChoice';
 import { ClarityMark } from '../ClarityMark';
-import { useInterfacePreference } from '../InterfacePreferenceProvider';
+import { ClarityLocaleSelect } from './ClarityLocaleSelect';
 import '../clarity-tokens.css';
 import '../clarity-frame.css';
 import '../components/clarity-components.css';
@@ -21,11 +20,9 @@ export function ClarityPage({
   children: ReactNode;
   kind?: 'standard' | 'welcome' | 'invitation';
 }>) {
-  const { claimLanguageControl } = useInterfacePreference();
-  useLayoutEffect(() => claimLanguageControl(), [claimLanguageControl]);
   return (
     <main className={`clarity-frame clarity-page clarity-page--${kind}`}>
-      {kind === 'invitation' && <InterfaceLocaleSelect />}
+      {kind === 'invitation' && <ClarityLocaleSelect />}
       <div className="clarity-page-card">
         <p className="clarity-page-brand">
           <ClarityMark />

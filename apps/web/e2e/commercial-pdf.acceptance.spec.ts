@@ -29,7 +29,7 @@ for (const mode of commercialInterfaces) {
       const narrow = info.project.name.endsWith('narrow');
       const ready = await prepareModelContractCase(
         page,
-        `PDF965-${narrow ? 'Narrow' : 'Desktop'}${mode === 'clarity' ? 'C' : ''}`,
+        `PDF965-${narrow ? 'Narrow' : 'Desktop'}${'C'}`,
       );
       for (const bundle of [
         'company-contract-preparer',

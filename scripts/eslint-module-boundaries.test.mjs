@@ -599,9 +599,9 @@ test('legacy names stay allowed in tests, test support and fixtures, and the exi
 
 const frameParameterError = /The `frame` URL parameter is ignored since #1355/g;
 const frameUrls = [
-  "export const url = '/?frame=prisme#clients';",
+  "export const url = '/?frame=retired#clients';",
   "export const other = '/?source=preserved&frame=classic#companies';",
-  'export const templated = `/?frame=${"prisme"}#access`;',
+  'export const templated = `/?frame=${"retired"}#access`;',
   '',
 ].join('\n');
 
@@ -621,7 +621,6 @@ test('a new URL with the ignored frame parameter fails lint in browser specs, we
 test('the retired-link tests keep the frame parameter, a plain URL passes, and the existing restrictions still fire beside it', async () => {
   const allowed = await lintFiles({
     'apps/web/src/App.clients.test.tsx': frameUrls,
-    'apps/web/e2e/prisme-frame.spec.ts': frameUrls,
     'apps/web/e2e/clients.spec.ts':
       "export const url = '/#clients'; export const note = 'frame=1';\n",
   });
@@ -630,14 +629,13 @@ test('the retired-link tests keep the frame parameter, a plain URL passes, and t
   const reset =
     'export const reset = (page: { unrouteAll(): void }) => page.unrouteAll();\n';
   const together = await lintFiles({
-    'apps/web/e2e/clients.spec.ts': `${reset}export const url = '/?frame=prisme';\n`,
+    'apps/web/e2e/clients.spec.ts': `${reset}export const url = '/?frame=retired';\n`,
     'apps/web/src/offer.ts':
-      "export const controller = new AbortController();\nexport const url = '/?frame=prisme';\n",
-    'apps/web/src/offer.test.ts': "export const url = '/?frame=prisme';\n",
-    'apps/web/e2e/prisme-frame.spec.ts': reset,
+      "export const controller = new AbortController();\nexport const url = '/?frame=retired';\n",
+    'apps/web/src/offer.test.ts': "export const url = '/?frame=retired';\n",
   });
   assert.equal(together.status, lintErrors, together.output);
   assert.equal(together.output.match(frameParameterError)?.length, 3);
-  assert.equal(together.output.match(/removeRoute/g)?.length, 2);
+  assert.equal(together.output.match(/removeRoute/g)?.length, 1);
   assert.match(together.output, /useScopedOperation/);
 });

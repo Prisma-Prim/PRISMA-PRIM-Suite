@@ -619,9 +619,7 @@ describe.each(appInterfaces)(
       );
       // Clarity's week keeps its own earlier read until App leaves the session.
       expect(
-        (appInterface === 'clarity' ? within(panel()) : screen).queryByText(
-          'Task 00 — Literal',
-        ),
+        within(panel()).queryByText('Task 00 — Literal'),
       ).not.toBeInTheDocument();
       expect(within(panel()).queryAllByRole('listitem')).toHaveLength(0);
       view.rerender(<App identity={deterministicBrowserIdentity()} />);

@@ -6,7 +6,6 @@ import {
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
-import { selectOption } from './select-option';
 import { evidenceFixture } from './knowledge-evidence.acceptance.fixture';
 
 for (const browserInterface of documentInterfaces) {
@@ -15,7 +14,7 @@ for (const browserInterface of documentInterfaces) {
       page,
     }, testInfo) => {
       test.setTimeout(120_000);
-      const browser = documentBrowser(page, browserInterface);
+      const browser = documentBrowser(page);
       const fixture = await evidenceFixture(
         page.request,
         browserInterface + '-' + testInfo.project.name,
@@ -44,9 +43,7 @@ for (const browserInterface of documentInterfaces) {
         'Knowledge base',
       );
       const panel = page.locator('section#knowledge-evidence');
-      await expect(panel).toHaveAccessibleName(
-        browser.clarity ? 'Knowledge base' : 'Knowledge evidence',
-      );
+      await expect(panel).toHaveAccessibleName('Knowledge base');
       await expect(
         panel.getByText(fixture.sources[0]?.title ?? 'missing'),
       ).toBeVisible();
@@ -61,11 +58,12 @@ for (const browserInterface of documentInterfaces) {
         await panel
           .getByRole('button', { name: 'Search passages', exact: true })
           .click();
-        await expect(
-          panel.locator(browser.clarity ? 'blockquote' : 'pre'),
-        ).toHaveText(source.passageText, {
-          useInnerText: false,
-        });
+        await expect(panel.locator('blockquote')).toHaveText(
+          source.passageText,
+          {
+            useInnerText: false,
+          },
+        );
         await panel
           .getByRole('button', { name: 'Open passage', exact: true })
           .focus();
@@ -74,15 +72,13 @@ for (const browserInterface of documentInterfaces) {
         await expect(citation).toBeVisible();
         await expect(
           panel.getByRole('heading', {
-            name: browser.clarity ? source.title : 'Knowledge evidence',
+            name: source.title,
             exact: true,
           }),
         ).toBeFocused();
-        expect(
-          await citation
-            .locator(browser.clarity ? 'blockquote' : 'pre')
-            .textContent(),
-        ).toBe(source.passageText);
+        expect(await citation.locator('blockquote').textContent()).toBe(
+          source.passageText,
+        );
         const downloads = page.waitForEvent('download');
         const beforePdf = calls.length;
         await citation
@@ -111,11 +107,9 @@ for (const browserInterface of documentInterfaces) {
         const before = calls.length;
         for (const locale of ['ro', 'ru', 'fr', 'en'] as const) {
           await changeDocumentLocale(page, browserInterface, locale);
-          expect(
-            await citation
-              .locator(browser.clarity ? 'blockquote' : 'pre')
-              .textContent(),
-          ).toBe(source.passageText);
+          expect(await citation.locator('blockquote').textContent()).toBe(
+            source.passageText,
+          );
           await expect(query).toHaveValue(source.passageText);
           expect(
             await page.evaluate(
@@ -160,22 +154,13 @@ for (const browserInterface of documentInterfaces) {
           panel.getByText('Historical evidence', { exact: true }),
         ).toBeVisible();
         // Clarity shows the status as its own badge, not inside the note.
-        if (browser.clarity)
-          await expect(
-            panel.getByText('Superseded', { exact: true }),
-          ).toBeVisible();
-        else
-          await expect(
-            panel.getByText('Exact cited version · Superseded', {
-              exact: true,
-            }),
-          ).toBeVisible();
+        await expect(
+          panel.getByText('Superseded', { exact: true }),
+        ).toBeVisible();
         expect(calls.slice(beforeHistory)).toEqual([exactHistoryUrl]);
-        expect(
-          await panel
-            .locator(browser.clarity ? 'blockquote' : 'pre')
-            .textContent(),
-        ).toBe(source.passageText);
+        expect(await panel.locator('blockquote').textContent()).toBe(
+          source.passageText,
+        );
         const historicalDownload = page.waitForEvent('download');
         await panel
           .getByRole('button', { name: 'Download exact source PDF' })
@@ -215,7 +200,7 @@ for (const browserInterface of documentInterfaces) {
       page,
     }, testInfo) => {
       test.setTimeout(120_000);
-      const browser = documentBrowser(page, browserInterface);
+      const browser = documentBrowser(page);
       const fixture = await evidenceFixture(
         page.request,
         `no-reader-${browserInterface}-${testInfo.project.name}`,
@@ -226,38 +211,13 @@ for (const browserInterface of documentInterfaces) {
         if (request.url().includes('/api/knowledge/evidence/'))
           reads.push(request.url());
       });
-      if (browser.clarity) {
-        await browser.start('/#knowledge-evidence');
-        await browser.selectCompany({ label: fixture.companyName });
-        await browser.navigate('Working Documents', 'Documents');
-        await expect(browser.register).toBeVisible();
-        await expect(
-          page.getByRole('link', { name: 'Knowledge base', exact: true }),
-        ).toHaveCount(0);
-      } else {
-        await page.goto('/#knowledge-evidence');
-        const narrow = testInfo.project.name.endsWith('narrow');
-        if (narrow)
-          await page.getByRole('button', { name: 'Open navigation' }).click();
-        await selectOption(page.getByLabel('Active Company', { exact: true }), {
-          label: fixture.companyName,
-        });
-        const navigation = page.getByRole('navigation', {
-          name: 'Primary navigation',
-        });
-        await expect(
-          navigation.getByRole('link', {
-            name: 'Working Documents',
-            exact: true,
-          }),
-        ).toBeVisible();
-        await expect(
-          navigation.getByRole('link', {
-            name: 'Knowledge evidence',
-            exact: true,
-          }),
-        ).toHaveCount(0);
-      }
+      await browser.start('/#knowledge-evidence');
+      await browser.selectCompany({ label: fixture.companyName });
+      await browser.navigate('Working Documents', 'Documents');
+      await expect(browser.register).toBeVisible();
+      await expect(
+        page.getByRole('link', { name: 'Knowledge base', exact: true }),
+      ).toHaveCount(0);
       await expect(page.locator('section#knowledge-evidence')).toHaveCount(0);
       expect(reads).toEqual([]);
     });

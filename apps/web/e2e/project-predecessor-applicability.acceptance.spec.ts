@@ -1,7 +1,6 @@
 import { changeMissionLocale, missionInterfaces } from './clarity.fixture';
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
-import { selectOption } from './select-option';
 import { missionApplicabilityMessages } from '../src/project/mission-applicability.copy';
 import { resolveMessage } from '../src/localization/messages';
 import {
@@ -236,17 +235,10 @@ for (const mode of missionInterfaces) {
         await changeMissionLocale(page, mode, 'en', locale);
         const panel = page.locator('.mission-applicability');
         await expect(panel).toHaveAccessibleName(copy('title'));
-        if (mode === 'current') {
-          await selectOption(
-            panel.getByRole('combobox', { name: copy('select'), exact: true }),
-            subjectTaskId,
-          );
-        } else {
-          await panel
-            .getByRole('table', { name: copy('title'), exact: true })
-            .getByRole('button', { name: text(subject.title), exact: true })
-            .click();
-        }
+        await panel
+          .getByRole('table', { name: copy('title'), exact: true })
+          .getByRole('button', { name: text(subject.title), exact: true })
+          .click();
         const history = panel.getByRole('region', {
           name: copy('history'),
           exact: true,

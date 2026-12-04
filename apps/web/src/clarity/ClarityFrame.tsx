@@ -1,7 +1,6 @@
 import { Bell, Ellipsis, LogOut, Search } from 'lucide-react';
 import {
   useEffect,
-  useLayoutEffect,
   useRef,
   useState,
   type MouseEvent as ReactMouseEvent,
@@ -26,7 +25,7 @@ import { ClarityMark } from './ClarityMark';
 import {
   clarityEntries,
   clarityPhoneEntries,
-  renderCurrentScreen,
+  renderClarityScreen,
   type ClarityDestinationId,
   type ClarityEntry,
   type ClarityEntryViews,
@@ -35,14 +34,18 @@ import {
   type ClarityTabRenderer,
 } from './clarity-entries';
 import { useClarityFrameCopy } from './clarity-frame.copy';
+import {
+  ClarityPageActionsTarget,
+  ClarityPageIntroductionTarget,
+} from './components/ClarityPageActions';
 import { ClarityTabs } from './components/ClarityTabs';
-import { useInterfacePreference } from './InterfacePreferenceProvider';
 import './clarity-tokens.css';
 import './clarity-frame.css';
 import './components/clarity-components.css';
 
 export type ClarityFrameContext = Readonly<{
   actorName: string;
+  /** Shown beside the missing Company state, the only time the frame names it. */
   workspaceName: string;
   companyName: string | undefined;
 }>;
@@ -55,15 +58,13 @@ export type ClarityUser = Readonly<{
 
 export type ClarityFrameProps = Readonly<{
   context: ClarityFrameContext;
-  /** App's authorized section composition, the same list the current shell receives. */
+  /** App's authorized section composition. */
   sections: readonly ApplicationSection[];
   /** App's active Company selector, with its own remount and draft rules. */
   companyContext: ReactNode;
   user: ClarityUser;
-  /** Today's current screen: App's overview composition. */
+  /** Today's screen, composed by App. */
   overview: ReactNode;
-  /** Today's Clarity screen, once the Today slice composes one in App. */
-  clarityOverview?: ReactNode;
   /**
    * Destinations only Clarity shows, composed by App with the same gates as
    * its sections. They are selected, mounted and placed like sections.
@@ -130,18 +131,20 @@ export function ClarityFrame({
   companyContext,
   user,
   overview,
-  clarityOverview,
   clarityScreens = [],
   recentChanges,
   onNavigate,
   navigationProtected = false,
 }: ClarityFrameProps) {
   const copy = useClarityFrameCopy();
-  const { leave, claimLanguageControl } = useInterfacePreference();
   const [location, setLocation] = useState(() => window.location.href);
   const navigation = useRef({ protected: navigationProtected, href: location });
   navigation.current.protected = navigationProtected;
   const [openMenu, setOpenMenu] = useState<MenuId>();
+  const [actionTarget, setActionTarget] = useState<HTMLDivElement | null>(null);
+  const [introductionTarget, setIntroductionTarget] =
+    useState<HTMLDivElement | null>(null);
+  const mainRef = useRef<HTMLElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const jumpTrigger = useRef<HTMLButtonElement>(null);
   const recentTrigger = useRef<HTMLButtonElement>(null);
@@ -155,17 +158,11 @@ export function ClarityFrame({
   const url = new URL(location);
   // URL fragments only select from the destinations already authorized by App.
   const entered = useRef(new Set<ClarityDestinationId>());
-  const onlyClarity = clarityScreens.map((screen): ClarityScreen => ({
-    ...screen,
-    content: null,
-  }));
+  const onlyClarity: readonly ClarityScreen[] = clarityScreens;
   const selected = [...sections, ...onlyClarity].find(
     (section) => `#${section.id}` === url.hash,
   );
   if (selected) entered.current.add(selected.id);
-
-  // The frame offers the interface language in its user menu while mounted.
-  useLayoutEffect(() => claimLanguageControl(), [claimLanguageControl]);
 
   useEffect(() => {
     const onLocationChange = () => {
@@ -310,9 +307,9 @@ export function ClarityFrame({
   const overviewScreen: ClarityScreen = {
     id: 'overview',
     label: copy.entry('today'),
-    description: copy.greeting(context.actorName),
+    description:
+      context.companyName !== undefined ? '' : copy.greeting(context.actorName),
     content: overview,
-    clarityContent: clarityOverview,
   };
   const screens = new Map<ClarityDestinationId, ClarityScreen>([
     ['overview', overviewScreen],
@@ -348,9 +345,19 @@ export function ClarityFrame({
   );
   const renderScreen = (screen: ClarityScreen) => {
     const render = renderers.get(screen.id);
-    return render
-      ? render(screen)
-      : renderCurrentScreen(screen, { views: [], onNavigate: navigate });
+    return (
+      <ClarityPageActionsTarget
+        value={screen.id === selectedId ? actionTarget : null}
+      >
+        <ClarityPageIntroductionTarget
+          value={screen.id === selectedId ? introductionTarget : null}
+        >
+          {render
+            ? render(screen)
+            : renderClarityScreen(screen, { views: [], onNavigate: navigate })}
+        </ClarityPageIntroductionTarget>
+      </ClarityPageActionsTarget>
+    );
   };
   const jumpDestinations: ClarityJumpDestination[] = entries.flatMap(
     (offered) =>
@@ -397,7 +404,11 @@ export function ClarityFrame({
         onClick={(event) => {
           event.preventDefault();
           setOpenMenu(undefined);
-          titleRef.current?.focus();
+          // The page's own title replaces the frame's only once it is shown.
+          const ownTitle = mainRef.current?.querySelector<HTMLElement>(
+            '.clarity-section:not([hidden]) > [data-page-header="owned"] h1',
+          );
+          (ownTitle ?? titleRef.current)?.focus();
         }}
       >
         {copy.skipToContent}
@@ -498,17 +509,8 @@ export function ClarityFrame({
                   <strong>{user.name}</strong>
                   <span>{user.email}</span>
                 </p>
-                <ClarityLanguageChoice />
+                <ClarityLanguageChoice order={['fr', 'ro', 'ru', 'en']} />
                 <div className="clarity-user-actions">
-                  <button
-                    type="button"
-                    className="clarity-button clarity-button--secondary"
-                    // Leaving unmounts every section, with a protected write's owner.
-                    disabled={navigationProtected}
-                    onClick={leave}
-                  >
-                    {copy.leaveClarity}
-                  </button>
                   <button
                     type="button"
                     className="clarity-button clarity-button--quiet"
@@ -522,20 +524,31 @@ export function ClarityFrame({
             )}
           </div>
         </header>
-        <main className="clarity-content">
-          <div className="clarity-screen-head">
+        <main className="clarity-content" ref={mainRef}>
+          {context.companyName === undefined && (
             <p className="clarity-eyebrow">
               <span>{context.workspaceName}</span>
-              <span>{context.companyName ?? copy.noCompany}</span>
+              <span>{copy.noCompany}</span>
             </p>
-            <h1 id="clarity-screen-title" tabIndex={-1} ref={titleRef}>
-              {activeEntry?.label ?? overviewScreen.label}
-            </h1>
-            {!screenDrawsViews && (
-              <p className="clarity-screen-description">
-                {selectedScreen.description}
-              </p>
-            )}
+          )}
+          <div className="clarity-screen-head">
+            <div className="clarity-screen-title-row">
+              <div>
+                <h1 id="clarity-screen-title" tabIndex={-1} ref={titleRef}>
+                  {activeEntry?.label ?? overviewScreen.label}
+                </h1>
+                {!screenDrawsViews && selectedScreen.description && (
+                  <p className="clarity-screen-description">
+                    {selectedScreen.description}
+                  </p>
+                )}
+                <div
+                  className="clarity-screen-introduction"
+                  ref={setIntroductionTarget}
+                />
+              </div>
+              <div className="clarity-screen-actions" ref={setActionTarget} />
+            </div>
             {activeEntry &&
               !screenDrawsViews &&
               activeEntry.tabs.length > 1 && (

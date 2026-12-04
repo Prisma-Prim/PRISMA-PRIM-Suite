@@ -570,10 +570,7 @@ describe.each(appInterfaces)(
             : undefined,
       });
       // Clarity keeps the Project draft in the Projects session, read back below.
-      const draft =
-        appInterface === 'current'
-          ? within(projects).getByRole('textbox', { name: 'Project title' })
-          : undefined;
+      const draft = undefined;
       inspect.focus();
       fireEvent.click(inspect);
       await within(panel).findByText(

@@ -15,6 +15,7 @@
 
 .clarity-frame .clarity-case-findings .certification-findings > li > strong {
   font-family: var(--clarity-font-heading);
+  word-spacing: var(--clarity-heading-word-spacing);
   font-size: 15px;
 }
 

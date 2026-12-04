@@ -63,10 +63,7 @@ function sequenceAdapter(
   appInterface: MissionInterface,
 ): BrowserSequenceAdapter<Variant, Variant> {
   return {
-    caseId:
-      appInterface === 'current'
-        ? 'working-evidence'
-        : 'working-evidence-clarity',
+    caseId: 'working-evidence-clarity',
     initial: variants,
     values: variants,
     async open({ page, trial, initial }) {
@@ -143,13 +140,11 @@ function sequenceAdapter(
       let hasRecorder = true;
 
       async function chooseCompany(id: string) {
-        if (appInterface === 'clarity') {
-          const close = cases.getByRole('button', {
-            name: 'Close',
-            exact: true,
-          });
-          if (await close.first().isVisible()) await close.first().click();
-        }
+        const close = cases.getByRole('button', {
+          name: 'Close',
+          exact: true,
+        });
+        if (await close.first().isVisible()) await close.first().click();
         await chooseMissionCompany(page, appInterface, id);
       }
       async function openCase() {
@@ -441,5 +436,4 @@ function sequenceAdapter(
   };
 }
 
-export const workingEvidenceSequenceAdapter = sequenceAdapter('current');
 export const clarityWorkingEvidenceSequenceAdapter = sequenceAdapter('clarity');

@@ -46,12 +46,14 @@ withPostgres('Deal reads REST', () => {
    */
   async function dealAtContract() {
     const source = await fixture.prepare();
-    await fixture.command({
-      path: `/offers/opportunities/${source.opportunityId}/from-approved-estimate`,
-      companyId: source.companyId,
-      headers: ESTIMATE_OFFER_PREPARER,
-      body: estimateOfferIntent(source),
-    });
+    const offer = responseRecord(
+      await fixture.command({
+        path: `/offers/opportunities/${source.opportunityId}/from-approved-estimate`,
+        companyId: source.companyId,
+        headers: ESTIMATE_OFFER_PREPARER,
+        body: estimateOfferIntent(source),
+      }),
+    );
     await fixture.grant({
       path: '/company-contract-preparer-assignments',
       companyId: source.companyId,
@@ -73,6 +75,7 @@ withPostgres('Deal reads REST', () => {
     );
     return {
       ...source,
+      offerVersionId: responseString(responseRecord(offer.version), 'id'),
       contractId: responseString(contract, 'id'),
       contractVersionId: responseString(responseRecord(contract.version), 'id'),
     };
@@ -153,13 +156,18 @@ withPostgres('Deal reads REST', () => {
         },
         profitabilityEstimate: {
           readable: true,
-          value: { versionNumber: 1, decision: 'APPROVE' },
+          value: {
+            versionId: source.estimateVersionId,
+            versionNumber: 1,
+            decision: 'APPROVE',
+          },
         },
       }),
       {
         stage: 'offer',
         marker: 'done',
         offer: expect.objectContaining({
+          versionId: source.offerVersionId,
           versionNumber: 1,
           decisionState: 'PENDING',
           transmissionState: 'NOT_TRANSMITTED',

@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "runId": "9365ae03-c6be-4bc4-9c83-0fcb9ee33156:ac581c9e3071093b1",
+  "date": "2026-12-02",
+  "runType": "pull-request-proof",
+  "issue": 1675,
+  "pullRequest": 1687,
+  "harness": "claude-code-local",
+  "figuresSource": "claude-code-transcript",
+  "time": {
+    "start": "2026-12-02T10:58:29.719Z",
+    "end": "2026-12-03T23:05:57.675Z",
+    "durationSeconds": 130048
+  },
+  "tokens": {
+    "input": 362,
+    "output": 104585,
+    "cacheCreation": 1974481,
+    "cacheRead": 36690922
+  },
+  "models": [
+    {
+      "model": "claude-opus-5-5",
+      "tokens": {
+        "input": 362,
+        "output": 104585,
+        "cacheCreation": 1974481,
+        "cacheRead": 36690922
+      },
+      "estimatedPriceUsd": 19.303737
+    }
+  ],
+  "price": {
+    "estimatedUsd": 19.303737,
+    "priceTable": "2026-11-11"
+  },
+  "outcome": {
+    "result": "pass",
+    "findings": {
+      "P0": 0,
+      "P1": 0,
+      "P2": 0,
+      "P3": 0
+    },
+    "notes": "Fix, tests and PR by the first subagent; CI run 47224011456 green; visual check and PR update by a continuation subagent not counted."
+  }
+}

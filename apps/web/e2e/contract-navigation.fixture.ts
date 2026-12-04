@@ -11,11 +11,10 @@ import { resolveMessage } from '../src/localization/messages';
 import { companyContextMessages } from '../src/company/company-context.copy';
 import { dealDetailFor, dealSummaryFor } from '../src/test/deal-responses';
 import type { ProjectFact } from '../src/clarity/deals/deal-response';
-import { isPhoneLayout, openClarity } from './clarity.fixture';
+import { openClarity } from './clarity.fixture';
 import { selectOption } from './select-option';
 
 export const contractInterfaces = [
-  { mode: 'current', suffix: '' },
   { mode: 'clarity', suffix: ' [Clarity]' },
 ] as const;
 
@@ -27,31 +26,29 @@ export async function openInInterface(
   path = '/',
   locale: InterfaceLocale = 'en',
 ) {
-  if (mode === 'clarity') {
-    // The browser keeps the language of an earlier step, which a generated
-    // sequence may have changed: accept the jump control in any language.
-    await openClarity(page, path, locale).catch(async (error: unknown) => {
-      const names = interfaceLocales.map((code) =>
-        resolveMessage(clarityFrameMessages, code, 'jumpOpen'),
-      );
-      const any = page.getByRole('button', {
-        name: new RegExp(names.join('|'), 'u'),
-      });
-      if (!(await any.first().isVisible())) throw error;
+  // The browser keeps the language of an earlier step, which a generated
+  // sequence may have changed: accept the jump control in any language.
+  await openClarity(page, path, locale).catch(async (error: unknown) => {
+    const names = interfaceLocales.map((code) =>
+      resolveMessage(clarityFrameMessages, code, 'jumpOpen'),
+    );
+    const any = page.getByRole('button', {
+      name: new RegExp(names.join('|'), 'u'),
     });
-  } else await page.goto(path);
+    if (!(await any.first().isVisible())) throw error;
+  });
 }
 
 export async function openAgreement(
   page: Page,
   mode: ContractInterface,
-  { subject, title }: { subject: string; title: string },
+  { title }: { subject: string; title: string },
   locale: InterfaceLocale = 'en',
 ) {
   await page
     .getByRole('button')
     .filter({
-      has: page.getByText(mode === 'clarity' ? title : subject, {
+      has: page.getByText(title, {
         exact: true,
       }),
     })
@@ -65,10 +62,6 @@ export async function openDirectAgreement(
   deal: { subject: string; title: string },
   locale: InterfaceLocale = 'en',
 ) {
-  if (mode === 'current') {
-    await openAgreement(page, mode, deal, locale);
-    return;
-  }
   await page.goto('/#overview');
   const name = resolveMessage(clarityTodayMessages, locale, 'directContract');
   await page.getByRole('button', { name, exact: true }).click();
@@ -85,18 +78,14 @@ export async function selectContractCompany(
   label: string,
   locale: InterfaceLocale = 'en',
 ) {
-  const menu = mode === 'current' && isPhoneLayout(page);
-  if (menu) await page.getByRole('button', { name: 'Open navigation' }).click();
   // An open Clarity side panel covers the top bar that holds the selector.
-  if (mode === 'clarity') {
-    const layer = page.locator('.clarity-layer--side:visible');
-    if (await layer.count()) {
-      await layer
-        .getByRole('button', { name: 'Close', exact: true })
-        .first()
-        .click();
-      await expect(layer).toHaveCount(0);
-    }
+  const layer = page.locator('.clarity-layer--side:visible');
+  if (await layer.count()) {
+    await layer
+      .getByRole('button', { name: 'Close', exact: true })
+      .first()
+      .click();
+    await expect(layer).toHaveCount(0);
   }
   await selectOption(
     page.getByLabel(
@@ -107,8 +96,6 @@ export async function selectContractCompany(
     ),
     { label },
   );
-  if (menu)
-    await page.getByRole('button', { name: 'Close navigation' }).click();
 }
 
 export async function grantClarityContractBundles(
@@ -140,10 +127,6 @@ export async function selectContractLanguage(
   mode: ContractInterface,
   locale: InterfaceLocale,
 ) {
-  if (mode === 'current') {
-    await selectOption(page.locator('#interface-locale'), { value: locale });
-    return;
-  }
   const language = await page.locator('html').getAttribute('lang');
   const current = interfaceLocales.find((code) => code === language);
   if (!current) throw new Error(`Unexpected interface locale: ${language}`);
@@ -188,18 +171,9 @@ export async function navigateContractSection(
   mode: ContractInterface,
   name: string,
   hash: string,
-  narrow: boolean,
 ) {
-  if (mode === 'clarity') {
-    await page.goto(`/#${hash}`);
-    return;
-  }
-  if (narrow)
-    await page.getByRole('button', { name: 'Open navigation' }).click();
-  await page
-    .getByRole('navigation', { name: 'Primary navigation' })
-    .getByRole('link', { name, exact: true })
-    .click();
+  await page.goto(`/#${hash}`);
+  return;
 }
 
 export async function showAgreementStage(
@@ -208,7 +182,6 @@ export async function showAgreementStage(
   stage: 'contract' | 'delivery' | 'offer' | 'costing',
   locale: InterfaceLocale = 'en',
 ) {
-  if (mode === 'current') return;
   const stages = page.getByRole('list', {
     name: resolveMessage(dealMessages, locale, 'threadLabel'),
     exact: true,

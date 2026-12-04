@@ -7,8 +7,11 @@ import {
 } from '../test/render-with-interface-locale';
 import { selectOptionByLabel } from '../test/select-option';
 import type { ActorContext } from '../access-types';
-import { appInterfaces, renderInInterface } from '../test/app-interface';
-import type { InterfacePreference } from '../clarity/interface-preference';
+import {
+  appInterfaces,
+  renderInInterface,
+  type AppInterface,
+} from '../test/app-interface';
 import {
   caseHeading,
   registerPdfDownload,
@@ -30,7 +33,7 @@ import {
   stagePlan,
 } from './certification.test-fixture';
 
-let appInterface: InterfacePreference;
+let appInterface: AppInterface;
 
 const RECOMMENDATION = 'Team recommendation';
 const DOSSIER = 'Dossier review';
@@ -114,8 +117,7 @@ async function openSeededCase(reference: string) {
 }
 
 function region(name: string) {
-  if (appInterface === 'clarity' && name === 'Dossier register PDF')
-    return screen.getByRole('article');
+  if (name === 'Dossier register PDF') return screen.getByRole('article');
   showCaseSection(appInterface, name === DATA ? 'Certificate data' : name);
   return screen.getByRole('region', { name });
 }
@@ -128,7 +130,7 @@ function definition(container: HTMLElement, term: string) {
 
 function dossierItem(name: string) {
   const review = region(DOSSIER);
-  if (appInterface === 'current') return definition(review, name);
+
   const row = within(review).getByRole('rowheader', { name }).closest('tr');
   if (!row) throw new Error(`Missing dossier review row for ${name}`);
   return within(row)
@@ -139,9 +141,8 @@ function dossierItem(name: string) {
 }
 
 function caseDefinition(term: string) {
-  if (appInterface === 'clarity' && term === 'Next step')
-    return clarityNextStep();
-  if (appInterface === 'clarity' && term === 'Status') {
+  if (term === 'Next step') return clarityNextStep();
+  if (term === 'Status') {
     const article = screen.getByRole('article');
     return within(article).getByText(
       /^(Open|Certified|Closed — certification refused)$/u,
@@ -161,7 +162,7 @@ function caseCommands(sections: readonly string[], name: RegExp) {
     screen
       .queryAllByRole('button', { name })
       .map((button) => button.textContent);
-  if (appInterface === 'current') return buttonNames();
+
   const expectedSections = sections.flatMap((section) => {
     showCaseSection(appInterface, section);
     return buttonNames();
@@ -446,9 +447,7 @@ describe.each(appInterfaces)('Certificate decision (%s)', (mode) => {
     renderWorkspace(actor);
     await openSeededCase('CERT-DATA-FIRST');
     const labels = [
-      ...screen
-        .getByRole('list', { name: 'Steps' })
-        .querySelectorAll(appInterface === 'clarity' ? 'b' : 'strong'),
+      ...screen.getByRole('list', { name: 'Steps' }).querySelectorAll('b'),
     ].map((item) => item.textContent);
     expect(labels.indexOf('Certificate data')).toBe(
       labels.indexOf(RECOMMENDATION) + 1,
@@ -722,13 +721,9 @@ describe.each(appInterfaces)('Certificate decision (%s)', (mode) => {
       'Not provided',
     );
     expect(
-      appInterface === 'clarity'
-        ? within(decided)
-            .getAllByRole('rowheader')
-            .map((cell) => cell.textContent)
-        : within(decided)
-            .getAllByText('Language', { selector: 'dt' })
-            .map((term) => term.nextElementSibling?.textContent),
+      within(decided)
+        .getAllByRole('rowheader')
+        .map((cell) => cell.textContent),
     ).toEqual(['ro', 'en']);
     // While the Case is open, only its texts and references may be corrected.
     expect(within(decided).queryByRole('form')).not.toBeInTheDocument();
@@ -1321,13 +1316,13 @@ describe.each(appInterfaces)('Certificate decision (%s)', (mode) => {
     // The attached signed PDFs and the generated PDF carry distinct names.
     expect(
       within(region('Document archive')).getByText('Stage 1 plan — version 1', {
-        selector: appInterface === 'clarity' ? 'span' : 'strong',
+        selector: 'span',
       }),
     ).toBeVisible();
     expect(
       within(region('Dossier register PDF')).getByRole(
         'button',
-        registerPdfDownload(appInterface),
+        registerPdfDownload(),
       ),
     ).toBeVisible();
     expect(

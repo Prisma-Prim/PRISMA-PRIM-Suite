@@ -1,4 +1,4 @@
-import type { InterfacePreference } from '../clarity/interface-preference';
+import type { AppInterface } from '../test/app-interface';
 import {
   fireEvent,
   screen,
@@ -29,12 +29,7 @@ function escaped(text: string) {
  * reference. Clarity titles it with the standard, and its accessible
  * description, the header summary, starts with the reference.
  */
-export function caseHeading(
-  appInterface: InterfacePreference,
-  reference: string,
-) {
-  if (appInterface === 'current')
-    return { name: `Certification Case ${reference}` };
+export function caseHeading(appInterface: AppInterface, reference: string) {
   return {
     name: 'Certification Case · ISO 22000:2018',
     description: new RegExp(`^${escaped(reference)} · `, 'u'),
@@ -45,9 +40,7 @@ export function caseHeading(
  * The dossier register download. Clarity's short header action keeps the full
  * register help as its accessible description.
  */
-export function registerPdfDownload(appInterface: InterfacePreference) {
-  if (appInterface === 'current')
-    return { name: 'Download the dossier register (PDF)' };
+export function registerPdfDownload() {
   return {
     name: 'Register PDF',
     description:
@@ -56,18 +49,13 @@ export function registerPdfDownload(appInterface: InterfacePreference) {
 }
 
 /** The current page shows all sections. Clarity opens one at a time. */
-export function showCaseSection(
-  appInterface: InterfacePreference,
-  name: string,
-) {
-  if (appInterface === 'clarity') {
-    const button = caseSectionButton(name);
-    if (button.getAttribute('aria-current') !== 'true') fireEvent.click(button);
-  }
+export function showCaseSection(appInterface: AppInterface, name: string) {
+  const button = caseSectionButton(name);
+  if (button.getAttribute('aria-current') !== 'true') fireEvent.click(button);
 }
 
 export async function openCaseSection(
-  appInterface: InterfacePreference,
+  appInterface: AppInterface,
   reference: string,
   section: string,
 ) {
@@ -76,18 +64,10 @@ export async function openCaseSection(
   showCaseSection(appInterface, section);
 }
 
-export function caseStepState(appInterface: InterfacePreference, name: string) {
-  if (appInterface === 'clarity') {
-    return within(caseSectionButton(name)).getByText(/.+/, {
-      selector: 'small',
-    }).textContent;
-  }
-  const steps = screen.getByRole('list', { name: 'Steps' });
-  const label = within(steps).getByText(name, {
-    selector: 'strong',
-    exact: true,
-  });
-  return label.closest('li')?.textContent?.replace(name, '').trim();
+export function caseStepState(appInterface: AppInterface, name: string) {
+  return within(caseSectionButton(name)).getByText(/.+/, {
+    selector: 'small',
+  }).textContent;
 }
 
 /** Clarity's rail groups the actions of one Stage or of the Audit team. */
@@ -114,11 +94,11 @@ export function clarityNextStep() {
 
 /** Open a Stage before inspecting its plan, report and sendings together. */
 export function caseStage(
-  appInterface: InterfacePreference,
+  appInterface: AppInterface,
   name: 'Stage 1 audit' | 'Stage 2 audit',
 ) {
   showCaseSection(appInterface, name);
-  if (appInterface === 'current') return screen.getByRole('region', { name });
+
   const plan = screen.getByRole('region', { name: 'Audit plan' });
   if (!plan.parentElement) throw new Error(`Missing ${name} content`);
   return plan.parentElement;

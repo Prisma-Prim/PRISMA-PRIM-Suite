@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import {
   fireEvent,
@@ -9,7 +9,9 @@ import { ClarityBadge } from './ClarityBadge';
 import { ClarityButton } from './ClarityButton';
 import { ClarityCard } from './ClarityCard';
 import { ClarityConfirmDialog } from './ClarityConfirmDialog';
+import { ClarityDialog } from './ClarityDialog';
 import { ClarityField } from './ClarityField';
+import { ClarityPanelSections } from './ClarityPanelSections';
 import { ClaritySidePanel } from './ClaritySidePanel';
 import {
   ClarityEmptyState,
@@ -143,6 +145,7 @@ describe('Clarity confirmation dialog', () => {
       'The draft stays in its history.',
     );
     expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus();
+    expect(dialog).not.toHaveAttribute('tabindex');
     fireEvent.keyDown(dialog, { key: 'Escape' });
     expect(onCancel).toHaveBeenCalledOnce();
     fireEvent.click(screen.getByRole('button', { name: 'Withdraw draft' }));
@@ -161,6 +164,172 @@ describe('Clarity confirmation dialog', () => {
     expect(
       screen.getByRole('button', { name: 'Withdraw draft' }),
     ).toBeDisabled();
+    // Cancel stays usable while busy, so focus never needs the container.
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeEnabled();
+  });
+});
+
+it('gives a dialog focus when it opens with every control disabled', () => {
+  render(
+    <ClarityDialog
+      title="Edit fictional note"
+      onDismiss={vi.fn()}
+      actions={<ClarityButton disabled>Save note</ClarityButton>}
+    />,
+  );
+  expect(
+    screen.getByRole('dialog', { name: 'Edit fictional note' }),
+  ).toHaveFocus();
+});
+
+it('submits a short dialog form from its footer and keeps it open during a write', () => {
+  const onSubmit = vi.fn();
+  function FormHost() {
+    const [open, setOpen] = useState(false);
+    const [saving, setSaving] = useState(false);
+    return (
+      <>
+        <ClarityButton onClick={() => setOpen(true)}>Edit note</ClarityButton>
+        {open && (
+          <ClarityDialog
+            title="Edit fictional note"
+            dismissible={!saving}
+            onDismiss={() => setOpen(false)}
+            actions={
+              <>
+                <ClarityButton onClick={() => setOpen(false)} disabled={saving}>
+                  Cancel
+                </ClarityButton>
+                <ClarityButton
+                  type="submit"
+                  form="note"
+                  variant="primary"
+                  disabled={saving}
+                >
+                  Save note
+                </ClarityButton>
+              </>
+            }
+          >
+            <form
+              id="note"
+              onSubmit={(event) => {
+                event.preventDefault();
+                onSubmit(new FormData(event.currentTarget).get('note'));
+                setSaving(true);
+              }}
+            >
+              <label>
+                Note <input name="note" defaultValue="Fictional note" />
+              </label>
+              {saving && <p role="alert">The note needs another review.</p>}
+            </form>
+          </ClarityDialog>
+        )}
+      </>
+    );
+  }
+  render(<FormHost />);
+  const opener = screen.getByRole('button', { name: 'Edit note' });
+  opener.focus();
+  fireEvent.click(opener);
+  const dialog = screen.getByRole('dialog', { name: 'Edit fictional note' });
+  expect(screen.getByRole('textbox', { name: 'Note' })).toHaveFocus();
+  fireEvent.keyDown(dialog, { key: 'Escape' });
+  expect(opener).toHaveFocus();
+
+  fireEvent.click(opener);
+  fireEvent.click(screen.getByRole('button', { name: 'Save note' }));
+  expect(onSubmit).toHaveBeenCalledWith('Fictional note');
+  fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+  expect(screen.getByRole('alert')).toHaveTextContent(
+    'The note needs another review.',
+  );
+  expect(screen.getByRole('button', { name: 'Save note' })).toBeDisabled();
+});
+
+describe('Clarity panel sections', () => {
+  function SelectedParts() {
+    const [current, select] = useState<'facts' | 'log' | 'absent'>('facts');
+    const facts = useRef<HTMLHeadingElement>(null);
+    const log = useRef<HTMLHeadingElement>(null);
+    const absent = useRef<HTMLHeadingElement>(null);
+    return (
+      <>
+        <ClarityPanelSections
+          label="Fictional parts"
+          selection={{ current, select }}
+          sections={[
+            { id: 'facts', label: 'Facts', target: facts },
+            { id: 'log', label: 'Log', target: log },
+            { id: 'absent', label: 'Absent', target: absent },
+          ]}
+        />
+        <h3 ref={facts} tabIndex={-1}>
+          Fictional facts
+        </h3>
+        <h3 ref={log} tabIndex={-1}>
+          Fictional log
+        </h3>
+      </>
+    );
+  }
+
+  it('presses the chosen part, moves focus to it and ignores an absent one', () => {
+    render(<SelectedParts />);
+    const facts = screen.getByRole('button', { name: 'Facts' });
+    const log = screen.getByRole('button', { name: 'Log' });
+    const absent = screen.getByRole('button', { name: 'Absent' });
+    expect(facts).toHaveAttribute('aria-pressed', 'true');
+    expect(log).toHaveAttribute('aria-pressed', 'false');
+
+    fireEvent.click(log);
+    expect(facts).toHaveAttribute('aria-pressed', 'false');
+    expect(log).toHaveAttribute('aria-pressed', 'true');
+    expect(log).not.toHaveAttribute('aria-current');
+    expect(
+      screen.getByRole('heading', { name: 'Fictional log' }),
+    ).toHaveFocus();
+
+    fireEvent.click(absent);
+    expect(absent).toHaveAttribute('aria-pressed', 'false');
+    expect(log).toHaveAttribute('aria-pressed', 'true');
+    expect(
+      screen.getByRole('heading', { name: 'Fictional log' }),
+    ).toHaveFocus();
+  });
+
+  it('scrolls to a part without a pressed state or a focus move', async () => {
+    const onSelect = vi.fn();
+    const scrollIntoView = vi.fn();
+    function ScrolledParts() {
+      const versions = useRef<HTMLDivElement>(null);
+      return (
+        <>
+          <ClarityPanelSections
+            label="Fictional parts"
+            reveal="scroll"
+            sections={[
+              { id: 'versions', label: 'Versions', target: versions, onSelect },
+            ]}
+          />
+          <div ref={versions}>Fictional versions</div>
+        </>
+      );
+    }
+    render(<ScrolledParts />);
+    screen.getByText('Fictional versions').scrollIntoView = scrollIntoView;
+    const versions = screen.getByRole('button', { name: 'Versions' });
+    versions.focus();
+
+    fireEvent.click(versions);
+    expect(onSelect).toHaveBeenCalledOnce();
+    await vi.waitFor(() =>
+      expect(scrollIntoView).toHaveBeenCalledWith({ block: 'start' }),
+    );
+    expect(versions).toHaveFocus();
+    expect(versions).not.toHaveAttribute('aria-pressed');
+    expect(versions).not.toHaveAttribute('aria-current');
   });
 });
 

@@ -51,8 +51,7 @@ for (const mode of commercialInterfaces) {
     }, testInfo) => {
       test.setTimeout(120_000);
       const narrow = testInfo.project.name.endsWith('narrow');
-      const suffix =
-        (narrow ? 'Narrow' : 'Desktop') + (mode === 'clarity' ? '-C' : '');
+      const suffix = (narrow ? 'Narrow' : 'Desktop') + '-C';
       const companyName = `Offer History Company ${suffix}`;
       const membership = text(
         object(
@@ -96,16 +95,10 @@ for (const mode of commercialInterfaces) {
       await selectCommercialCompany(page, mode, companyName);
 
       // The authorized reader sees every recorded Offer event of the sequence.
-      const activity = page.locator(
-        mode === 'clarity' ? '#activity' : '.activity-log',
-      );
+      const activity = page.locator('#activity');
       const row = (description: string, target: string) =>
         activity
-          .locator(
-            mode === 'clarity'
-              ? '.clarity-activity-list > li'
-              : '.activity-log-list > li',
-          )
+          .locator('.clarity-activity-list > li')
           .filter({ hasText: `Ada Ionescu ${description}` })
           .filter({ hasText: `Target: ${target}` });
       const reference = `Illustrative Offer ${offer.illustrativeReference}`;
@@ -162,9 +155,7 @@ for (const mode of commercialInterfaces) {
         .getByRole('button', { name: 'Open Offer Version' })
         .click();
       expect((await versionRead).status()).toBe(200);
-      if (mode === 'current')
-        await expect(page.locator('#requests')).toBeFocused();
-      else await expect(page.locator('.clarity-deal-head h2')).toBeFocused();
+      await expect(page.locator('.clarity-deal-head h1')).toBeFocused();
       await expect(
         offerPanel.getByText('Historical version · read only'),
       ).toBeVisible();

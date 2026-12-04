@@ -41,14 +41,14 @@ const actor: ActorContext = {
   },
 };
 
-/** Prisme keeps the registration form behind its directory action. */
+/** The registration form sits behind its directory action. */
 function openRegistration() {
   const trigger = screen.getByRole('button', { name: 'New Client' });
   if (trigger.getAttribute('aria-expanded') !== 'true')
     fireEvent.click(trigger);
 }
 
-/** Prisme opens the dossier correction form from its own action. */
+/** The dossier correction form opens from its own action. */
 async function openCorrection() {
   fireEvent.click(
     await screen.findByRole('button', { name: 'Correct Client dossier' }),

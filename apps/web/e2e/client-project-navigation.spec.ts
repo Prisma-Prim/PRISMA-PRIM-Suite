@@ -188,7 +188,6 @@ async function navigateClientProjects(
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await openClientApp(page, mode);
   await selectBrowserCompany(page, mode, company.id);
-  if (mode === 'current') await page.goto('/#clients');
 
   await page
     .getByRole('listitem')
@@ -200,7 +199,7 @@ async function navigateClientProjects(
     })
     .getByRole('button', { name: 'Open dossier' })
     .click();
-  const dossierRegion = browserClientDossier(page, mode);
+  const dossierRegion = browserClientDossier(page);
   await expect(
     dossierRegion.getByRole('heading', {
       name: client.displayName,
@@ -224,7 +223,7 @@ async function navigateClientProjects(
     client.displayName,
   );
   await page
-    .getByRole(mode === 'clarity' ? 'table' : 'list', { name: 'Projects' })
+    .getByRole('table', { name: 'Projects' })
     .getByRole('button', {
       name: `${project.title} Client: ${client.displayName}`,
     })
@@ -234,12 +233,10 @@ async function navigateClientProjects(
   await page.getByRole('button', { name: 'Open Client dossier' }).click();
 
   await expect(
-    mode === 'clarity'
-      ? dossierRegion.getByRole('heading', {
-          name: client.displayName,
-          exact: true,
-        })
-      : page.locator('#clients'),
+    dossierRegion.getByRole('heading', {
+      name: client.displayName,
+      exact: true,
+    }),
   ).toBeFocused();
   await expect(
     dossierRegion.getByRole('heading', {
@@ -247,7 +244,7 @@ async function navigateClientProjects(
       exact: true,
     }),
   ).toBeVisible();
-  await showDirectory(page, mode);
+  await showDirectory(page);
   await page
     .getByRole('listitem')
     .filter({
@@ -274,12 +271,10 @@ async function navigateClientProjects(
   ).toBe(true);
   await page.getByRole('button', { name: 'Open Client dossier' }).click();
   await expect(
-    mode === 'clarity'
-      ? dossierRegion.getByRole('heading', {
-          name: client.displayName,
-          exact: true,
-        })
-      : page.locator('#clients'),
+    dossierRegion.getByRole('heading', {
+      name: client.displayName,
+      exact: true,
+    }),
   ).toBeFocused();
   await expect(
     dossierRegion.getByRole('heading', {
@@ -291,15 +286,12 @@ async function navigateClientProjects(
     .getByRole('button', { name: 'Open Client Projects' })
     .click();
   await expectRetainedTaskDraft(page, mode, taskDraft);
-  if (mode === 'clarity')
-    await page
-      .getByRole('button', { name: 'Back to Projects', exact: true })
-      .click();
+  await page
+    .getByRole('button', { name: 'Back to Projects', exact: true })
+    .click();
   await page.getByRole('searchbox', { name: 'Find Projects' }).fill('');
   await expect(
-    page
-      .getByRole(mode === 'clarity' ? 'table' : 'list', { name: 'Projects' })
-      .getByRole('button'),
+    page.getByRole('table', { name: 'Projects' }).getByRole('button'),
   ).toHaveCount(1);
   expect(projectReads).toBe(1);
   expect(
@@ -536,8 +528,8 @@ async function navigateUnionProjects(
       ? openProjects(page, mode)
       : openBrowserSection(page, mode, label);
   const openDossier = async (displayName: string) => {
-    await showDirectory(page, mode);
-    await browserClientDirectory(page, mode)
+    await showDirectory(page);
+    await browserClientDirectory(page)
       .getByRole('listitem')
       .filter({
         has: page.getByRole('heading', { name: displayName, exact: true }),
@@ -545,10 +537,10 @@ async function navigateUnionProjects(
       .getByRole('button', { name: 'Open dossier' })
       .click();
   };
-  const dossierRegion = browserClientDossier(page, mode);
+  const dossierRegion = browserClientDossier(page);
   const union = page.getByRole('region', { name: 'Governed Client union' });
   const projectsTarget = page.locator('#projects');
-  const projectList = page.getByRole(mode === 'clarity' ? 'table' : 'list', {
+  const projectList = page.getByRole('table', {
     name: 'Projects',
   });
   const search = page.getByRole('searchbox', { name: 'Find Projects' });
@@ -599,12 +591,10 @@ async function navigateUnionProjects(
   await expectRetainedTaskDraft(page, mode, taskDraft);
   await page.getByRole('button', { name: 'Open Client dossier' }).click();
   await expect(
-    mode === 'clarity'
-      ? dossierRegion.getByRole('heading', {
-          name: second.displayName,
-          exact: true,
-        })
-      : page.locator('#clients'),
+    dossierRegion.getByRole('heading', {
+      name: second.displayName,
+      exact: true,
+    }),
   ).toBeFocused();
   await expect(
     dossierRegion.getByRole('heading', {
@@ -981,8 +971,7 @@ async function openCompanySummaryRecords(
   });
 
   const narrow = testInfo.project.name === 'narrow';
-  const openHome = () =>
-    openBrowserSection(page, mode, mode === 'clarity' ? 'Today' : 'Overview');
+  const openHome = () => openBrowserSection(page, mode, 'Today');
   const summary = page.getByRole('region', {
     name: 'Company summary',
     exact: true,
@@ -1031,8 +1020,7 @@ async function openCompanySummaryRecords(
   const cardsBox = await clientsCard.boundingBox();
   if (!attentionBox || !cardsBox)
     throw new Error('Expected the attention queue and Company summary.');
-  if (mode === 'current' || narrow)
-    expect(attentionBox.y).toBeLessThan(cardsBox.y);
+  if (narrow) expect(attentionBox.y).toBeLessThan(cardsBox.y);
   else expect(attentionBox.x).toBeLessThan(cardsBox.x);
   await expect(summary).toContainText(
     `Counted on Sep 27, 2026 from the records you can open in ${company.displayName}.`,
@@ -1052,14 +1040,8 @@ async function openCompanySummaryRecords(
   );
   const [first, second, third] = boxes;
   if (!first || !second || !third) throw new Error('Expected three cards.');
-  if (narrow && mode === 'current') {
-    // One card per row in the current narrow layout.
-    expect(second.y).toBeGreaterThanOrEqual(first.y + first.height);
-    expect(third.y).toBeGreaterThanOrEqual(second.y + second.height);
-  } else {
-    expect(second.y).toBe(first.y);
-    expect(third.x).toBeGreaterThan(second.x);
-  }
+  expect(second.y).toBe(first.y);
+  expect(third.x).toBeGreaterThan(second.x);
   await expectNoHorizontalOverflow(page);
   await summary.scrollIntoViewIfNeeded();
   await page.screenshot({
@@ -1081,7 +1063,7 @@ async function openCompanySummaryRecords(
     .click();
   await expect(projectsTarget).toBeFocused();
   await expect(
-    openedProjectTasks(page, mode).getByRole('heading', {
+    openedProjectTasks(page).getByRole('heading', {
       name: signature.title,
       exact: true,
     }),
@@ -1091,7 +1073,7 @@ async function openCompanySummaryRecords(
   // Active Clients opens the Client directory it counts.
   await clientsCard.click();
   await expect(page.locator('#clients')).toBeFocused();
-  const clientRow = browserClientDirectory(page, mode)
+  const clientRow = browserClientDirectory(page)
     .getByRole('listitem')
     .filter({
       has: page.getByRole('heading', {
@@ -1104,9 +1086,7 @@ async function openCompanySummaryRecords(
   // A Client restriction App holds is cleared by Open Projects.
   await clientRow.getByRole('button', { name: 'Open dossier' }).click();
   await page
-    .locator(
-      mode === 'clarity' ? '.clarity-client-dossier' : '.client-dossier-detail',
-    )
+    .locator('.clarity-client-dossier')
     .getByRole('button', { name: 'Open Client Projects' })
     .click();
   await expect(projectsTarget).toBeFocused();
@@ -1117,7 +1097,7 @@ async function openCompanySummaryRecords(
   await expectValue(search, '');
   await expect(
     page
-      .getByRole(mode === 'clarity' ? 'table' : 'list', {
+      .getByRole('table', {
         name: 'Projects',
         exact: true,
       })
@@ -1171,15 +1151,14 @@ async function openCompanySummaryRecords(
       exact: true,
     })
     .click();
-  const projectTasks = openedProjectTasks(page, mode);
+  const projectTasks = openedProjectTasks(page);
   const openedTask = projectTasks.getByRole('heading', {
     name: collect.title,
     exact: true,
   });
   await expect(openedTask).toBeVisible();
   await expect(openedTask).toBeFocused();
-  const taskDetail =
-    mode === 'clarity' ? projectTasks.locator('.task-facts') : projectTasks;
+  const taskDetail = projectTasks.locator('.task-facts');
   const taskDueDate = taskDetail.locator(
     `dd time[datetime="${collect.dueDate}"]`,
   );
@@ -1215,12 +1194,10 @@ async function expectNoHorizontalOverflow(page: Page) {
 }
 
 async function openProjects(page: Page, mode: BrowserInterface) {
-  if (mode === 'current') await openBrowserSection(page, mode, 'Projects');
-  else await openBrowserSection(page, mode, 'Missions and audits');
+  await openBrowserSection(page, mode, 'Missions and audits');
 }
 
-async function showDirectory(page: Page, mode: BrowserInterface) {
-  if (mode === 'current') return;
+async function showDirectory(page: Page) {
   const back = page.getByRole('button', {
     name: 'Back to Clients',
     exact: true,
@@ -1233,15 +1210,13 @@ async function expectRetainedTaskDraft(
   mode: BrowserInterface,
   draft: string,
 ) {
-  if (mode === 'clarity') {
-    const back = page.getByRole('button', { name: /^Return to /u });
-    if (await back.isVisible()) await back.click();
-  }
+  const back = page.getByRole('button', { name: /^Return to /u });
+  if (await back.isVisible()) await back.click();
   await expectValue(page.getByLabel('Task title'), draft);
 }
 
-function openedProjectTasks(page: Page, mode: BrowserInterface) {
+function openedProjectTasks(page: Page) {
   return page
-    .locator(mode === 'clarity' ? '#projects' : '.project-workspace')
+    .locator('#projects')
     .getByRole('region', { name: 'Tasks', exact: true });
 }

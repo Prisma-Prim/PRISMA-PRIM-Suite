@@ -1,9 +1,12 @@
-import { appInterfaces, renderInInterface } from './test/app-interface';
+import {
+  appInterfaces,
+  renderInInterface,
+  type AppInterface,
+} from './test/app-interface';
 import {
   chooseInterfaceLanguage,
   registrationForm,
 } from './test/project-interface';
-import type { InterfacePreference } from './clarity/interface-preference';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   act,
@@ -16,7 +19,7 @@ import { App } from './App';
 import { deterministicBrowserIdentity } from './access-composition';
 import { changeValue } from './test/select-option';
 import { templateFixture } from './project/project-template.test-fixtures';
-import { InterfaceLocaleSelect } from './localization/InterfaceLocaleSelect';
+import { ClarityLocaleSelect } from './clarity/entry/ClarityLocaleSelect';
 
 import {
   companyGrants,
@@ -82,13 +85,12 @@ function openSection(section: 'projects' | 'project-templates') {
   });
 }
 
-async function openConfiguration(appInterface: InterfacePreference) {
-  if (appInterface === 'clarity' && location.hash !== '#project-templates')
-    openSection('project-templates');
+async function openConfiguration() {
+  if (location.hash !== '#project-templates') openSection('project-templates');
   const catalogue = await screen.findByRole('region', {
     name: 'Template Versions',
   });
-  if (appInterface === 'current') return catalogue;
+
   if (!screen.queryByRole('dialog', { name: templateFixture.title }))
     fireEvent.click(
       await within(catalogue).findByRole('button', {
@@ -109,17 +111,11 @@ async function openConfiguration(appInterface: InterfacePreference) {
 }
 
 function requestHeadReload(
-  appInterface: InterfacePreference,
+  appInterface: AppInterface,
   configuration: HTMLElement,
 ) {
-  if (appInterface === 'clarity')
-    fireEvent.click(
-      within(configuration).getByRole('button', { name: 'Close' }),
-    );
-  const detail =
-    appInterface === 'clarity'
-      ? screen.getByRole('dialog', { name: templateFixture.title })
-      : configuration;
+  fireEvent.click(within(configuration).getByRole('button', { name: 'Close' }));
+  const detail = screen.getByRole('dialog', { name: templateFixture.title });
   fireEvent.click(
     within(detail).getByRole('button', {
       name: 'Reload current Template head',
@@ -128,13 +124,11 @@ function requestHeadReload(
 }
 
 async function reloadHead(
-  appInterface: InterfacePreference,
+  appInterface: AppInterface,
   configuration: HTMLElement,
 ) {
   requestHeadReload(appInterface, configuration);
-  return appInterface === 'current'
-    ? configuration
-    : openConfiguration(appInterface);
+  return openConfiguration();
 }
 
 describe.each(appInterfaces)('in the %s interface', (appInterface) => {
@@ -220,8 +214,7 @@ describe.each(appInterfaces)('in the %s interface', (appInterface) => {
       <App identity={deterministicBrowserIdentity()} />,
     );
     const projects = await screen.findByRole('region', { name: 'Projects' });
-    if (appInterface === 'clarity')
-      await within(projects).findByRole('button', { name: 'New Project' });
+    await within(projects).findByRole('button', { name: 'New Project' });
     const form = () => registrationForm(appInterface, projects, 'template');
     const selector = await within(form()).findByRole('combobox', {
       name: 'Project template',
@@ -231,7 +224,7 @@ describe.each(appInterfaces)('in the %s interface', (appInterface) => {
       'data-value',
       'CONSULTING_PREPARATION_ILLUSTRATIVE:1',
     );
-    const configuration = await openConfiguration(appInterface);
+    const configuration = await openConfiguration();
     const publish = within(configuration).getByRole('button', {
       name: 'Publish successor Version',
     });
@@ -263,7 +256,7 @@ describe.each(appInterfaces)('in the %s interface', (appInterface) => {
       company: companyId,
     });
     await screen.findByText('Successor Version 2 published.');
-    if (appInterface === 'clarity') openSection('projects');
+    openSection('projects');
     const refreshedSelector = await within(form()).findByRole('combobox', {
       name: 'Project template',
     });
@@ -341,7 +334,7 @@ describe.each(appInterfaces)('in the %s interface', (appInterface) => {
       appInterface,
       <App identity={deterministicBrowserIdentity()} />,
     );
-    const configuration = await openConfiguration(appInterface);
+    const configuration = await openConfiguration();
     const title = await within(configuration).findByRole('textbox', {
       name: 'Required Task 1 title',
     });
@@ -459,11 +452,11 @@ describe.each(appInterfaces)('in the %s interface', (appInterface) => {
     renderInInterface(
       appInterface,
       <>
-        <InterfaceLocaleSelect />
+        <ClarityLocaleSelect />
         <App identity={deterministicBrowserIdentity()} />
       </>,
     );
-    const region = await openConfiguration(appInterface);
+    const region = await openConfiguration();
     const field = await within(region).findByRole('textbox', {
       name: 'Required Task 1 title',
     });
@@ -485,16 +478,9 @@ describe.each(appInterfaces)('in the %s interface', (appInterface) => {
     });
     expect(field).toHaveValue(literal);
     expect(field).toBeDisabled();
-    if (appInterface === 'current')
-      expect(
-        within(region).getByRole('button', {
-          name: 'Reload current Template head',
-        }),
-      ).toBeDisabled();
-    else
-      expect(
-        within(region).getByRole('button', { name: 'Close' }),
-      ).toBeDisabled();
+    expect(
+      within(region).getByRole('button', { name: 'Close' }),
+    ).toBeDisabled();
     const readCount = reads.length;
     for (const [locale, label, retry] of [
       ['fr', 'Titre de la Tâche requise 1', 'Réessayer la publication exacte'],
@@ -555,7 +541,7 @@ describe.each(appInterfaces)('in the %s interface', (appInterface) => {
       appInterface,
       <App identity={deterministicBrowserIdentity()} />,
     );
-    const region = await openConfiguration(appInterface);
+    const region = await openConfiguration();
     const field = await within(region).findByRole('textbox', {
       name: 'Required Task 1 title',
     });
@@ -597,7 +583,7 @@ describe.each(appInterfaces)('in the %s interface', (appInterface) => {
     });
     const identity = deterministicBrowserIdentity();
     const app = renderInInterface(appInterface, <App identity={identity} />);
-    const region = await openConfiguration(appInterface);
+    const region = await openConfiguration();
     changeValue(
       await within(region).findByRole('textbox', {
         name: 'Required Task 1 title',
@@ -675,7 +661,7 @@ describe.each(appInterfaces)('in the %s interface', (appInterface) => {
       appInterface,
       <App identity={deterministicBrowserIdentity()} />,
     );
-    const configuration = await openConfiguration(appInterface);
+    const configuration = await openConfiguration();
     changeValue(
       await within(configuration).findByRole('textbox', {
         name: 'Required Task 1 title',
@@ -688,7 +674,7 @@ describe.each(appInterfaces)('in the %s interface', (appInterface) => {
       screen.getByRole('combobox', { name: 'Active Company' }),
       secondCompany,
     );
-    if (appInterface === 'clarity') await openConfiguration(appInterface);
+    await openConfiguration();
     await waitFor(() =>
       expect(
         screen.getByRole('textbox', { name: 'Required Task 1 title' }),
@@ -730,7 +716,7 @@ describe.each(appInterfaces)('in the %s interface', (appInterface) => {
       appInterface,
       <App identity={deterministicBrowserIdentity()} />,
     );
-    const region = await openConfiguration(appInterface);
+    const region = await openConfiguration();
     changeValue(
       await within(region).findByRole('textbox', {
         name: 'Required Task 1 title',

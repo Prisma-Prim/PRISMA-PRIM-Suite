@@ -1,8 +1,5 @@
-import { interfacePreferences } from '../src/clarity/interface-preference';
-import {
-  useBrowserInterface,
-  chooseBrowserLocale,
-} from './access-interface.fixture';
+import { chooseBrowserLocale } from './access-interface.fixture';
+import { browserInterfaces } from './clarity.fixture';
 import { expect, test } from '@playwright/test';
 import { actorContextFixture } from './actor-context.fixture';
 
@@ -69,11 +66,8 @@ const cases = [
 
 test.use({ contextOptions: { reducedMotion: 'reduce' } });
 
-for (const appInterface of interfacePreferences) {
+for (const appInterface of browserInterfaces) {
   test.describe(appInterface, () => {
-    test.beforeEach(async ({ page }) =>
-      useBrowserInterface(page, appInterface),
-    );
     for (const locale of cases) {
       test(`${locale.locale}: preserves canonical session-revocation recovery through language changes and reload`, async ({
         page,

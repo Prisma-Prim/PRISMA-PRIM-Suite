@@ -1,5 +1,5 @@
 import { FinanceBrowser } from './finance-browser.fixture';
-import type { InterfacePreference } from '../src/clarity/interface-preference';
+import { type BrowserInterface } from './clarity.fixture';
 import { removeRoute } from './route-removal';
 import { randomUUID } from 'node:crypto';
 import {
@@ -36,7 +36,7 @@ export async function exerciseInvoiceRecordHistoryOwnership({
   page: Page;
   info: TestInfo;
   partyKind: 'PRIMARY' | 'ADDITIONAL';
-  interfaceMode: InterfacePreference;
+  interfaceMode: BrowserInterface;
 }) {
   const finance = new FinanceBrowser(page, interfaceMode);
   const suffix = `history-${interfaceMode}-${partyKind.toLowerCase()}-${info.project.name.endsWith('narrow') ? 'narrow' : 'desktop'}`;

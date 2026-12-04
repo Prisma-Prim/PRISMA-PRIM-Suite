@@ -25,8 +25,8 @@
 !apps/web/src/
 !apps/web/src/**
 !apps/web/public/
-!apps/web/public/prisme/
-!apps/web/public/prisme/**
+!apps/web/public/clarity/
+!apps/web/public/clarity/**
 !scripts/
 !scripts/railway-api.mjs
 !scripts/railway-config.mjs

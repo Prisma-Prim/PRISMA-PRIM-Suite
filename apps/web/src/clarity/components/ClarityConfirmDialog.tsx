@@ -1,7 +1,7 @@
-import { useId, useRef } from 'react';
+import { useRef } from 'react';
 import { ClarityButton } from './ClarityButton';
+import { ClarityDialog } from './ClarityDialog';
 import { useClarityComponentCopy } from './clarity-components.copy';
-import { useModalFocus } from './use-modal-focus';
 
 /**
  * Asks before a consequential action. Focus starts on Cancel, Escape cancels,
@@ -27,29 +27,16 @@ export function ClarityConfirmDialog({
   onCancel: () => void;
 }>) {
   const copy = useClarityComponentCopy();
-  const dialog = useRef<HTMLDivElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
-  const titleId = useId();
-  const descriptionId = useId();
-  const handleKeyDown = useModalFocus({
-    container: dialog,
-    initialFocus: cancel,
-    onDismiss: onCancel,
-  });
   return (
-    <div className="clarity-layer clarity-layer--center">
-      <div
-        ref={dialog}
-        className="clarity-dialog"
-        role="alertdialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        aria-describedby={descriptionId}
-        onKeyDown={handleKeyDown}
-      >
-        <h2 id={titleId}>{title}</h2>
-        <p id={descriptionId}>{description}</p>
-        <div className="clarity-dialog-actions">
+    <ClarityDialog
+      role="alertdialog"
+      title={title}
+      description={description}
+      initialFocus={cancel}
+      onDismiss={onCancel}
+      actions={
+        <>
           <ClarityButton ref={cancel} onClick={onCancel}>
             {cancelLabel ?? copy.cancel}
           </ClarityButton>
@@ -61,8 +48,8 @@ export function ClarityConfirmDialog({
           >
             {confirmLabel}
           </ClarityButton>
-        </div>
-      </div>
-    </div>
+        </>
+      }
+    />
   );
 }

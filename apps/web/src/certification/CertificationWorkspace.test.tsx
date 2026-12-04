@@ -8,8 +8,11 @@ import {
 import { selectOption } from '../test/select-option';
 import { assertMessageCoverage } from '../localization/messages';
 import type { ActorContext } from '../access-types';
-import { appInterfaces, renderInInterface } from '../test/app-interface';
-import type { InterfacePreference } from '../clarity/interface-preference';
+import {
+  appInterfaces,
+  renderInInterface,
+  type AppInterface,
+} from '../test/app-interface';
 import {
   caseHeading,
   showCaseSection,
@@ -25,7 +28,7 @@ import {
   reviewCriteria,
 } from './certification.test-fixture';
 
-let appInterface: InterfacePreference;
+let appInterface: AppInterface;
 
 const criteria = {
   scopeCertifiable:
@@ -106,12 +109,10 @@ function answer(
 
 /** Waits for visible text in one Case section; the timeline repeats values. */
 async function expectInRegion(name: string, text: string | RegExp) {
-  if (appInterface === 'clarity') {
-    await screen.findByRole('navigation', {
-      name: 'Steps of the Certification Case',
-    });
-    showCaseSection(appInterface, name);
-  }
+  await screen.findByRole('navigation', {
+    name: 'Steps of the Certification Case',
+  });
+  showCaseSection(appInterface, name);
   await waitFor(() =>
     expect(
       within(screen.getByRole('region', { name })).getByText(text),
@@ -399,19 +400,11 @@ describe.each(appInterfaces)('Certification Case workspace (%s)', (mode) => {
         },
       },
     });
-    if (appInterface === 'clarity') {
-      expect(
-        within(screen.getByRole('article')).getByText(
-          'Closed — application rejected',
-        ),
-      ).toBeVisible();
-    } else {
-      await waitFor(() =>
-        expect(
-          screen.getAllByText('Closed — application rejected').length,
-        ).toBeGreaterThanOrEqual(2),
-      );
-    }
+    expect(
+      within(screen.getByRole('article')).getByText(
+        'Closed — application rejected',
+      ),
+    ).toBeVisible();
     showCaseSection(appInterface, 'Application');
     expect(
       screen.queryByRole('button', { name: 'Correct the application' }),
@@ -419,14 +412,12 @@ describe.each(appInterfaces)('Certification Case workspace (%s)', (mode) => {
     expect(
       screen.queryByRole('form', { name: 'Record the review' }),
     ).not.toBeInTheDocument();
-    if (appInterface === 'clarity') {
-      fireEvent.click(
-        screen.getByRole('button', { name: 'Back to Certification Cases' }),
-      );
-      expect(
-        await screen.findByText('Closed — application rejected'),
-      ).toBeVisible();
-    }
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Back to Certification Cases' }),
+    );
+    expect(
+      await screen.findByText('Closed — application rejected'),
+    ).toBeVisible();
   });
 
   it('refuses an acceptance with a "no" answer before any request, like the server', async () => {

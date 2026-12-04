@@ -181,7 +181,7 @@ function ClarityInvoiceTable(
       )}
       {items.length > 0 && (
         <div className="clarity-table-wrap">
-          <table className="clarity-table clarity-finance-table">
+          <table className="clarity-table clarity-finance-table clarity-table--phone-fields">
             <thead>
               <tr>
                 <th scope="col">{finance.text('invoiceColumn')}</th>

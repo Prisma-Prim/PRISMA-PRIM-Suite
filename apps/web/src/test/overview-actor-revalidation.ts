@@ -42,7 +42,7 @@ export function withOfferDecisionQueue(actor: ActorContext): ActorContext {
 }
 
 /**
- * Prisme mounts the overview owners only while no section is selected. A
+ * Today mounts the overview owners while no section is selected. A
  * refused refresh of the overview's Offer decision queue re-reads the Actor
  * while they all stay mounted. The test server refuses the next queue read in
  * `refuse`.
