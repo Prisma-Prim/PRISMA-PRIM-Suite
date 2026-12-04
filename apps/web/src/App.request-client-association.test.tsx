@@ -411,7 +411,7 @@ describe.each(appInterfaces)(
       fireEvent.click(
         screen.getByRole('button', { name: copy.cancelNextAction }),
       );
-      leaveRequestInInterface(shownInterface);
+      leaveRequestInInterface();
       const reopened = await openRequestInInterface(shownInterface, {
         subject: detail.subject,
         title: detail.initialOpportunity.title,
