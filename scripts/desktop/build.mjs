@@ -1,0 +1,214 @@
+import { execFile } from 'node:child_process';
+import { createWriteStream } from 'node:fs';
+import { cp, mkdir, readdir, stat, writeFile } from 'node:fs/promises';
+import { basename, join, resolve } from 'node:path';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+import { runtimeSources, verifyArchive } from './runtime.mjs';
+
+const execute = promisify(execFile);
+const project = fileURLToPath(new URL('../..', import.meta.url));
+const windows = process.platform === 'win32';
+
+async function run(command, args) {
+  const { stdout, stderr } = await execute(command, args, {
+    maxBuffer: 32 * 1024 * 1024,
+  });
+  if (stdout) process.stdout.write(stdout);
+  if (stderr) process.stderr.write(stderr);
+}
+
+async function download(source, destination) {
+  const response = await fetch(source.url, {
+    signal: AbortSignal.timeout(240_000),
+  });
+  if (!response.ok || !response.body)
+    throw new Error(`Could not download ${source.url} (${response.status}).`);
+  await pipeline(
+    Readable.fromWeb(response.body),
+    createWriteStream(destination, { flags: 'wx' }),
+  );
+  await verifyArchive(destination, source.sha256);
+}
+
+async function assembleRuntime(scratch, payload) {
+  const sources = runtimeSources(process.platform, process.arch);
+  const nodeArchive = join(scratch, basename(sources.node.url));
+  const pgArchive = join(scratch, basename(sources.postgres.url));
+  await Promise.all([
+    download(sources.node, nodeArchive),
+    download(sources.postgres, pgArchive),
+  ]);
+
+  await run('tar', ['-xf', nodeArchive, '-C', scratch]);
+  const nodeRoot = join(scratch, sources.node.name);
+  const node = join(payload, 'node');
+  await mkdir(node);
+  await cp(
+    windows ? join(nodeRoot, 'node.exe') : join(nodeRoot, 'bin', 'node'),
+    join(node, windows ? 'node.exe' : 'node'),
+  );
+  await cp(join(nodeRoot, 'LICENSE'), join(node, 'LICENSE'));
+
+  await run('tar', ['-xf', pgArchive, '-C', scratch]);
+  const pgSource = join(scratch, basename(sources.postgres.url, '.tar.bz2'));
+  const pgBuild = join(scratch, 'postgres-build');
+  const pgPrefix = join(payload, 'postgres');
+  const targetOptions = windows
+    ? [
+        '--vsenv',
+        '-DBISON=win_bison',
+        '-DFLEX=win_flex',
+        '-Db_vscrt=static_from_buildtype',
+      ]
+    : [];
+  await run('meson', [
+    'setup',
+    pgBuild,
+    pgSource,
+    `--prefix=${pgPrefix}`,
+    '--buildtype=release',
+    '-Dauto_features=disabled',
+    ...targetOptions,
+  ]);
+  await run('meson', ['compile', '-C', pgBuild]);
+  await run('meson', ['install', '-C', pgBuild, '--no-rebuild']);
+  await cp(join(pgSource, 'COPYRIGHT'), join(pgPrefix, 'COPYRIGHT'));
+}
+
+async function signMacExecutables(directory) {
+  for (const entry of await readdir(directory, { withFileTypes: true })) {
+    const path = join(directory, entry.name);
+    if (entry.isDirectory()) {
+      await signMacExecutables(path);
+      continue;
+    }
+    if (!entry.isFile() || !((await stat(path)).mode & 0o111)) continue;
+    const { stdout } = await execute('/usr/bin/file', ['-b', path]);
+    if (stdout.includes('Mach-O'))
+      await run('/usr/bin/codesign', ['--force', '--sign', '-', path]);
+  }
+}
+
+async function packageMac(staging, payload, output) {
+  const app = join(staging, 'PRISMA.app');
+  const bin = join(app, 'Contents', 'MacOS');
+  await mkdir(bin, { recursive: true });
+  await cp(
+    join(project, 'desktop', 'macos', 'Info.plist'),
+    join(app, 'Contents', 'Info.plist'),
+  );
+  const cpu = process.arch === 'arm64' ? 'arm64' : 'x86_64';
+  await run('swiftc', [
+    '-target',
+    `${cpu}-apple-macosx13.0`,
+    join(project, 'desktop', 'macos', 'PRISMA.swift'),
+    '-o',
+    join(bin, 'PRISMA'),
+  ]);
+  await signMacExecutables(payload);
+  await run('/usr/bin/codesign', ['--force', '--sign', '-', app]);
+  await run('/usr/bin/codesign', ['--verify', '--deep', '--strict', app]);
+  await run('ln', ['-s', '/Applications', join(staging, 'Applications')]);
+  await run('hdiutil', [
+    'create',
+    '-volname',
+    'PRISMA',
+    '-srcfolder',
+    staging,
+    '-format',
+    'UDZO',
+    output,
+  ]);
+}
+
+async function packageWindows(payload, output) {
+  const csc = join(
+    process.env.SystemRoot || 'C:\\Windows',
+    'Microsoft.NET',
+    'Framework64',
+    'v4.0.30319',
+    'csc.exe',
+  );
+  await run(csc, [
+    '/nologo',
+    '/target:winexe',
+    '/platform:x64',
+    '/codepage:65001',
+    '/reference:System.Windows.Forms.dll',
+    `/out:${join(payload, 'PRISMA.exe')}`,
+    join(project, 'desktop', 'windows', 'PRISMA.cs'),
+  ]);
+  const nsis = join(
+    process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)',
+    'NSIS',
+    'makensis.exe',
+  );
+  await run(nsis, [
+    `/DOUTPUT=${output}`,
+    `/DPAYLOAD=${payload}`,
+    join(project, 'desktop', 'windows', 'installer.nsi'),
+  ]);
+}
+
+const [workDirectory, deployedApi] = process.argv.slice(2);
+if (!workDirectory || !deployedApi)
+  throw new Error(
+    'Provide a fresh native work directory and the deployed API directory.',
+  );
+const work = resolve(workDirectory);
+await mkdir(work);
+const scratch = join(work, 'build');
+const staging = join(work, 'package');
+const payload = windows
+  ? staging
+  : join(staging, 'PRISMA.app', 'Contents', 'Resources');
+await mkdir(scratch);
+await mkdir(payload, { recursive: true });
+await mkdir(join(payload, 'api'));
+await cp(
+  resolve(deployedApi, 'apps', 'api', 'package.json'),
+  join(payload, 'api', 'package.json'),
+);
+await cp(
+  resolve(deployedApi, 'node_modules'),
+  join(payload, 'api', 'node_modules'),
+  {
+    recursive: true,
+    filter: (source) =>
+      !['.bin', '.modules.yaml', '.pnpm-workspace-state-v1.json'].includes(
+        basename(source),
+      ),
+  },
+);
+await cp(join(project, 'apps', 'api', 'dist'), join(payload, 'api', 'dist'), {
+  recursive: true,
+});
+await cp(
+  join(project, 'apps', 'api', 'drizzle'),
+  join(payload, 'api', 'drizzle'),
+  { recursive: true },
+);
+await cp(join(project, 'apps', 'web', 'dist'), join(payload, 'web'), {
+  recursive: true,
+});
+await mkdir(join(payload, 'desktop'));
+for (const name of ['launch.mjs', 'postgres.mjs'])
+  await cp(
+    join(project, 'scripts', 'desktop', name),
+    join(payload, 'desktop', name),
+  );
+await assembleRuntime(scratch, payload);
+const filename = windows
+  ? 'PRISMA-Windows-x64.exe'
+  : `PRISMA-macOS-${process.arch}.dmg`;
+const output = join(work, filename);
+if (windows) await packageWindows(payload, output);
+else await packageMac(staging, payload, output);
+
+await writeFile(
+  join(work, 'postgres-bin.txt'),
+  join(payload, 'postgres', 'bin'),
+);
