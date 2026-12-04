@@ -22,14 +22,13 @@ const { launchDesktop } = await import(
 const temporary = await mkdtemp(join(tmpdir(), 'PRISMA installation smoke '));
 const profile = join(temporary, 'original');
 
-async function verifyScanner() {
+async function waitForLocalSignatures() {
   const signatures = join(profile, 'scanner-signatures');
-  const { DesktopDocumentScanner, desktopVirusDefinitionsPresent } =
-    await import(
-      pathToFileURL(
-        join(root, 'api', 'dist', 'desktop', 'desktop-document-scanner.js'),
-      )
-    );
+  const { desktopVirusDefinitionsPresent } = await import(
+    pathToFileURL(
+      join(root, 'api', 'dist', 'desktop', 'desktop-document-scanner.js'),
+    )
+  );
   const deadline = Date.now() + 240_000;
   while (
     Date.now() < deadline &&
@@ -51,24 +50,6 @@ async function verifyScanner() {
       `The bundled scanner did not obtain its official definitions. ${diagnostic}`,
     );
   }
-  const require = createRequire(join(root, 'api', 'package.json'));
-  const { PDFDocument } = require('pdf-lib');
-  const pdf = await PDFDocument.create();
-  pdf.addPage();
-  const executable = join(
-    root,
-    'scanner',
-    process.platform === 'win32' ? 'clamscan.exe' : join('bin', 'clamscan'),
-  );
-  const valid = await new DesktopDocumentScanner({
-    executable,
-    signatures,
-  }).scan(Buffer.from(await pdf.save()));
-  assert.equal(
-    valid?.outcome,
-    'clean',
-    'The bundled ClamAV must scan with current official definitions.',
-  );
 }
 
 async function inApp(profile, useApplication) {
@@ -113,6 +94,9 @@ async function inApp(profile, useApplication) {
 
 let companyId;
 let ownerId;
+let contentPath;
+let documentBytes;
+const sourceFile = join(temporary, 'original-work-file.pdf');
 try {
   await inApp(profile, async (request, headers, actor) => {
     ownerId = actor.internalUserId;
@@ -129,15 +113,96 @@ try {
     assert.equal(created.status, 201);
     companyId = (await created.json()).id;
     assert.ok(companyId);
-    await verifyScanner();
+    const company = { ...headers, 'X-Company-Context-Id': companyId };
+    const register = async (path, body, requestHeaders) => {
+      const response = await request(`/api${path}`, {
+        method: 'POST',
+        headers: {
+          ...requestHeaders,
+          'Content-Type': 'application/json',
+          'Idempotency-Key': randomUUID(),
+        },
+        body: JSON.stringify(body),
+      });
+      assert.equal(response.status, 201, path);
+      return response.json();
+    };
+    for (const grant of [
+      'document-registrar',
+      'document-content-reader',
+      'document-content-uploader',
+    ]) {
+      await register(
+        `/company-${grant}-assignments`,
+        {
+          companyId,
+          workspaceMembershipId: actor.workspaceMembershipId,
+        },
+        headers,
+      );
+    }
+    const client = await register(
+      '/clients',
+      { displayName: 'Local test client' },
+      company,
+    );
+    const document = await register(
+      '/documents',
+      {
+        clientId: client.id,
+        title: 'Local test questionnaire',
+        purpose: 'Qualification of local PDF import',
+        url: 'https://example.test/fixture',
+      },
+      company,
+    );
+    const versionsPath = `/api/documents/${document.id}/versions`;
+    contentPath = `${versionsPath}/${document.version.id}/content`;
+
+    const require = createRequire(join(root, 'api', 'package.json'));
+    const { PDFDocument } = require('pdf-lib');
+    const pdf = await PDFDocument.create();
+    pdf.addPage();
+    documentBytes = Buffer.from(await pdf.save());
+    await writeFile(sourceFile, documentBytes);
+    await waitForLocalSignatures();
+    const upload = await request(
+      `${contentPath}?expectedRevision=1&fileName=original-work-file.pdf`,
+      {
+        method: 'POST',
+        headers: {
+          ...company,
+          'Content-Type': 'application/pdf',
+          'Idempotency-Key': randomUUID(),
+        },
+        body: await readFile(sourceFile),
+      },
+    );
+    assert.equal(
+      upload.status,
+      201,
+      'The installed API accepts a PDF after a native local scan.',
+    );
+    const versions = await request(versionsPath, { headers: company });
+    assert.equal(versions.status, 200);
+    const preserved = (await versions.json()).versions.find(
+      (version) => version.id === document.version.id,
+    );
+    assert.equal(preserved.pdfContent.scan.engine, 'ClamAV (local)');
+    assert.deepEqual(await readFile(sourceFile), documentBytes);
   });
-  async function checkCompany(request, headers, actor) {
+  async function checkRestoredContent(request, headers, actor) {
     assert.equal(actor.internalUserId, ownerId);
     const reopened = await request(`/api/companies/${companyId}`, { headers });
     assert.equal(reopened.status, 200);
     assert.equal((await reopened.json()).displayName, 'First local Company');
+    const pdf = await request(contentPath, {
+      headers: { ...headers, 'X-Company-Context-Id': companyId },
+    });
+    assert.equal(pdf.status, 200);
+    assert.deepEqual(Buffer.from(await pdf.arrayBuffer()), documentBytes);
   }
-  await inApp(profile, checkCompany);
+  await inApp(profile, checkRestoredContent);
 
   const backup = join(temporary, 'cold-copy');
   const restored = join(temporary, 'restored');
@@ -159,7 +224,7 @@ try {
       force: false,
     });
   }
-  await inApp(restored, checkCompany);
+  await inApp(restored, checkRestoredContent);
   await assert.rejects(
     cp(join(backup, 'installation-id'), join(restored, 'installation-id'), {
       errorOnExist: true,
@@ -181,7 +246,7 @@ try {
     /belongs to a different installation identity/,
   );
   console.log(
-    'The installed runtime admits the local owner and preserves a real Company across restart and cold restore.',
+    'The installed runtime imports a PDF with the local scanner and reopens its exact bytes after restart and cold restore.',
   );
 } finally {
   await rm(temporary, { recursive: true, force: true });
