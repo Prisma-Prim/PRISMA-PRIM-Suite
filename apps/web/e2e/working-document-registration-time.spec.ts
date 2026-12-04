@@ -80,7 +80,7 @@ for (const browserInterface of documentInterfaces) {
       );
 
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    const browser = documentBrowser(page, browserInterface);
+    const browser = documentBrowser(page);
     await browser.start('/#documents');
     await browser.selectCompany(company.id);
 
@@ -89,56 +89,29 @@ for (const browserInterface of documentInterfaces) {
       workspace.getByRole('button', { name: firstDocument.title }),
     ).toBeVisible();
     const listTimes = workspace.locator('li time');
-    if (browser.clarity) {
-      await expect(listTimes).toHaveCount(2);
-      await expect(listTimes.nth(0)).toHaveAttribute(
-        'title',
-        await applicationDateTime(firstDocument.createdAt),
-      );
-      await expect(listTimes.nth(1)).toHaveAttribute(
-        'title',
-        await applicationDateTime(secondDocument.createdAt),
-      );
-      await expect(listTimes.last()).toBeVisible();
-      expect(
-        await listTimes
-          .last()
-          .evaluate(
-            (element) =>
-              element.getBoundingClientRect().right <= window.innerWidth,
-          ),
-      ).toBe(true);
-      expect(
-        await listTimes.evaluateAll((elements) =>
-          elements.map((element) => element.getAttribute('datetime')),
+    await expect(listTimes).toHaveCount(2);
+    await expect(listTimes.nth(0)).toHaveAttribute(
+      'title',
+      await applicationDateTime(firstDocument.createdAt),
+    );
+    await expect(listTimes.nth(1)).toHaveAttribute(
+      'title',
+      await applicationDateTime(secondDocument.createdAt),
+    );
+    await expect(listTimes.last()).toBeVisible();
+    expect(
+      await listTimes
+        .last()
+        .evaluate(
+          (element) =>
+            element.getBoundingClientRect().right <= window.innerWidth,
         ),
-      ).toEqual([firstDocument.createdAt, secondDocument.createdAt]);
-    } else {
-      await expect(workspace.getByRole('term')).toHaveText([
-        'Registration time',
-        'Registration time',
-      ]);
-      await expect(workspace.getByRole('definition')).toHaveText([
-        await applicationDateTime(firstDocument.createdAt),
-        await applicationDateTime(secondDocument.createdAt),
-      ]);
-      expect(
-        await workspace
-          .locator('li time')
-          .evaluateAll((elements) =>
-            elements.map((element) => element.getAttribute('datetime')),
-          ),
-      ).toEqual([firstDocument.createdAt, secondDocument.createdAt]);
-      expect(
-        await workspace
-          .getByRole('definition')
-          .last()
-          .evaluate(
-            (element) =>
-              element.getBoundingClientRect().right <= window.innerWidth,
-          ),
-      ).toBe(true);
-    }
+    ).toBe(true);
+    expect(
+      await listTimes.evaluateAll((elements) =>
+        elements.map((element) => element.getAttribute('datetime')),
+      ),
+    ).toEqual([firstDocument.createdAt, secondDocument.createdAt]);
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= window.innerWidth,
@@ -160,16 +133,12 @@ for (const browserInterface of documentInterfaces) {
     const term = detail
       .getByRole('term')
       .filter({ hasText: /^Registration time$/u });
-    const definition = browser.clarity
-      ? detail.getByRole('definition').filter({
-          has: page.locator('time').filter({
-            hasText: await applicationDateTime(secondDocument.createdAt),
-          }),
-        })
-      : detail.getByRole('definition');
-    await expect(browser.clarity ? term : detail.getByRole('term')).toHaveText(
-      'Registration time',
-    );
+    const definition = detail.getByRole('definition').filter({
+      has: page.locator('time').filter({
+        hasText: await applicationDateTime(secondDocument.createdAt),
+      }),
+    });
+    await expect(term).toHaveText('Registration time');
     await expect(definition).toHaveText(
       await applicationDateTime(secondDocument.createdAt),
     );

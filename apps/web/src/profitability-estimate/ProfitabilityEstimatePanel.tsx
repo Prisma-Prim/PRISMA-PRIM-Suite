@@ -16,6 +16,7 @@ import {
   type ApiResult,
 } from '../api/authenticated-api-client';
 import { useInterfaceLocale } from '../localization/interface-locale';
+import type { VersionOpening } from '../presentation/version-opening';
 import { ProfitabilityForm } from './ProfitabilityForm';
 import { ProfitabilityVersionDetail } from './ProfitabilityVersionDetail';
 import {
@@ -35,19 +36,29 @@ type Props = {
   actor: ActorContext;
   identity: BrowserIdentity;
   opportunityId: string;
-  requestedVersionId?: string;
   /** Lays the decision out beside the exact version it decides. */
   besideVersion?: boolean;
-  /** Opens the latest version once the history is read. */
-  openLatest?: boolean;
   /** After a confirmed version or decision. */
   onChanged?: () => void;
   onProtectedWorkChange?: (protectedWork: boolean) => void;
+  onVersionOpenBlocked?: (blocked: boolean) => void;
   onProtectedAccessRejected?: () => void;
   onCompanyContextRejected: (companyContextId: string) => void;
   onActorRevalidated?: (actor: ActorContext) => Promise<void> | void;
   onWorkspaceAccessRejected?: () => Promise<void> | void;
-};
+} & (
+  | {
+      requestedVersionId?: never;
+      /** Opens the latest version once the history is read. */
+      openLatest?: boolean;
+      /**
+       * Opens an exact version in place, as the history does, with the
+       * history and editor available. The version on screen stays untouched.
+       */
+      openVersion?: VersionOpening;
+    }
+  | { requestedVersionId: string; openLatest?: never; openVersion?: never }
+);
 type View =
   | { kind: 'loading' | 'error' | 'denied' }
   | { kind: 'ready'; history: EstimateHistory };
@@ -92,8 +103,10 @@ function ProfitabilityEstimateOwner({
   requestedVersionId,
   besideVersion = false,
   openLatest = false,
+  openVersion,
   onChanged,
   onProtectedWorkChange,
+  onVersionOpenBlocked,
   onProtectedAccessRejected,
   company,
   authority,
@@ -156,13 +169,18 @@ function ProfitabilityEstimateOwner({
   const busy = reading || mutation.kind === 'sending';
   const locked =
     busy || mutation.kind === 'uncertain' || mutation.kind === 'stale';
+  const writeProtected =
+    mutation.kind === 'sending' || mutation.kind === 'uncertain';
   const decisionProtected =
-    (mutation.kind === 'sending' || mutation.kind === 'uncertain') &&
-    mutation.command.kind === 'decision';
+    writeProtected && mutation.command.kind === 'decision';
   useLayoutEffect(() => {
     onProtectedWorkChange?.(decisionProtected);
     return () => onProtectedWorkChange?.(false);
   }, [decisionProtected, onProtectedWorkChange]);
+  useLayoutEffect(() => {
+    onVersionOpenBlocked?.(writeProtected);
+    return () => onVersionOpenBlocked?.(false);
+  }, [writeProtected, onVersionOpenBlocked]);
 
   const request = useCallback(
     async (
@@ -215,77 +233,87 @@ function ProfitabilityEstimateOwner({
     [company.id, identity],
   );
 
-  const load = useCallback(async () => {
-    const controller = reads.beginLatest();
-    if (!controller) return;
-    histories.retire();
-    details.retire();
-    const recover = rejection.current;
-    setView({ kind: 'loading' });
-    setSelected(undefined);
-    setConfirmationRevision((current) => current + 1);
-    setMutation({ kind: 'idle' });
-    setReadError(false);
-    try {
-      const result = await request(basePath, controller.signal);
-      if (
-        !result ||
-        controller.signal.aborted ||
-        (await reject(result, controller.signal, recover))
-      )
-        return;
-      if (result.status !== 'ok') {
-        setView({ kind: 'error' });
-        return;
-      }
-      const history = parseEstimateHistory(result.value, {
-        workspaceId: actor.workspaceId,
-        companyId: company.id,
-        opportunityId,
-      });
-      if (requestedVersionId) {
-        const exact = await request(
-          `${basePath}/versions/${encodeURIComponent(requestedVersionId)}`,
-          controller.signal,
-        );
+  const load = useCallback(
+    async (exactVersionId = requestedVersionId) => {
+      const controller = reads.beginLatest();
+      if (!controller) return;
+      histories.retire();
+      details.retire();
+      const recover = rejection.current;
+      setView({ kind: 'loading' });
+      setSelected(undefined);
+      setConfirmationRevision((current) => current + 1);
+      setMutation({ kind: 'idle' });
+      setReadError(false);
+      try {
+        const result = await request(basePath, controller.signal);
         if (
-          !exact ||
+          !result ||
           controller.signal.aborted ||
-          (await reject(exact, controller.signal, recover))
+          (await reject(result, controller.signal, recover))
         )
           return;
-        if (exact.status !== 'ok')
-          throw new Error('Exact estimate unavailable.');
-        const version = parseEstimateVersion(exact.value, {
+        if (result.status !== 'ok') {
+          setView({ kind: 'error' });
+          return;
+        }
+        const history = parseEstimateHistory(result.value, {
           workspaceId: actor.workspaceId,
           companyId: company.id,
           opportunityId,
         });
-        if (version.id !== requestedVersionId)
-          throw new Error('Unexpected exact profitability Version.');
-        setSelected(version);
-      } else if (openLatest) setSelected(history.items[0]);
-      setView({ kind: 'ready', history });
-    } catch {
-      if (!controller.signal.aborted) setView({ kind: 'error' });
-    } finally {
-      controller.release();
-      if (!controller.signal.aborted)
-        setReading(histories.isPending() || details.isPending());
-    }
-  }, [
-    actor.workspaceId,
-    basePath,
-    company.id,
-    opportunityId,
-    requestedVersionId,
-    openLatest,
-    reject,
-    request,
-  ]);
+        if (exactVersionId) {
+          const exact = await request(
+            `${basePath}/versions/${encodeURIComponent(exactVersionId)}`,
+            controller.signal,
+          );
+          if (
+            !exact ||
+            controller.signal.aborted ||
+            (await reject(exact, controller.signal, recover))
+          )
+            return;
+          if (exact.status !== 'ok')
+            throw new Error('Exact estimate unavailable.');
+          const version = parseEstimateVersion(exact.value, {
+            workspaceId: actor.workspaceId,
+            companyId: company.id,
+            opportunityId,
+          });
+          if (version.id !== exactVersionId)
+            throw new Error('Unexpected exact profitability Version.');
+          setSelected(version);
+        } else if (openLatest) setSelected(history.items[0]);
+        setView({ kind: 'ready', history });
+      } catch {
+        if (!controller.signal.aborted) setView({ kind: 'error' });
+      } finally {
+        controller.release();
+        if (!controller.signal.aborted)
+          setReading(histories.isPending() || details.isPending());
+      }
+    },
+    [
+      actor.workspaceId,
+      basePath,
+      company.id,
+      opportunityId,
+      requestedVersionId,
+      openLatest,
+      reject,
+      request,
+    ],
+  );
 
+  const latestOpening = useRef(openVersion);
+  const startedOpening = useRef<VersionOpening | undefined>(undefined);
+  useLayoutEffect(() => {
+    latestOpening.current = openVersion;
+  });
   useEffect(() => {
-    void load();
+    const opening = latestOpening.current;
+    startedOpening.current = opening;
+    void load(opening?.versionId);
     return () => {
       reads.retire();
       histories.retire();
@@ -293,6 +321,38 @@ function ProfitabilityEstimateOwner({
       writes.retire();
     };
   }, [load]);
+  useEffect(() => {
+    if (!openVersion || view.kind === 'loading' || reading) return;
+    // The request never waits for a write: later, it could replace newer work.
+    if (
+      selected?.id === openVersion.versionId ||
+      startedOpening.current === openVersion ||
+      writeProtected
+    ) {
+      openVersion.end();
+      return;
+    }
+    startedOpening.current = openVersion;
+    const { versionId } = openVersion;
+    // A stale or failed history needs the full reload its own button makes.
+    if (view.kind !== 'ready' || mutation.kind === 'stale')
+      void load(versionId);
+    else
+      void read(
+        `${basePath}/versions/${encodeURIComponent(versionId)}`,
+        'detail',
+        versionId,
+      );
+  }, [
+    openVersion,
+    view.kind,
+    reading,
+    selected?.id,
+    mutation.kind,
+    writeProtected,
+    basePath,
+    load,
+  ]);
 
   async function read(
     path: string,

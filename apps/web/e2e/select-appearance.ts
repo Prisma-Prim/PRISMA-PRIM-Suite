@@ -1,9 +1,14 @@
 import { expect, test, type Locator } from '@playwright/test';
 
-/** Checks the real field in its feature layout, including inherited action CSS. */
+/**
+ * Checks the real field in its feature layout, including inherited action CSS.
+ * `minHeight` names a layout's own touch target, such as Clarity's 44 px
+ * form controls on a narrow screen.
+ */
 export async function expectSelectAppearance(
   select: Locator,
   outlineWidth?: string,
+  minHeight?: string,
 ): Promise<void> {
   const trigger = select.and(select.page().getByRole('combobox'));
   await expect(trigger).toBeVisible();
@@ -31,11 +36,12 @@ export async function expectSelectAppearance(
       .count()) > 0;
   await expect(trigger).toHaveCSS(
     'min-height',
-    clarityCompany
-      ? layout.narrow
-        ? '44px'
-        : '40px'
-      : `${layout.rootFontSize * (layout.narrow ? 3 : 2.75)}px`,
+    minHeight ??
+      (clarityCompany
+        ? layout.narrow
+          ? '44px'
+          : '40px'
+        : `${layout.rootFontSize * (layout.narrow ? 3 : 2.75)}px`),
   );
   await expect(trigger).toHaveCSS(
     'padding-top',
@@ -64,7 +70,7 @@ export async function expectSelectAppearance(
   await trigger.press('ArrowLeft');
   await expect(trigger).toBeFocused();
   await expect(trigger).toHaveCSS('outline-style', 'solid');
-  // Clarity's focus ring is 2 px (clarity-tokens.css), Prisme's is 3 px.
+  // The focus ring is 2 px inside the Clarity frame (clarity-tokens.css), 3 px outside it.
   const inClarity =
     (await trigger
       .locator('xpath=ancestor::*[contains(@class, "clarity-frame")]')

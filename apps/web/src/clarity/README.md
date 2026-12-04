@@ -1,43 +1,40 @@
 # Clarity interface
 
-[#1530](https://github.com/Prisma-Prim/PRISMA-PRIM-Suite/issues/1530) lays the foundation of the Clarity interface chosen in [#1528](https://github.com/Prisma-Prim/PRISMA-PRIM-Suite/issues/1528): the tester switch, the design tokens and base components, and the frame that reaches every existing section. [ADR 0011](../../../../docs/adr/0011-clarity-interface-replaces-the-previous-design.md) records the decision. The current interface stays the default until the switch-over [#1548](https://github.com/Prisma-Prim/PRISMA-PRIM-Suite/issues/1548).
+Clarity is the web application's only interface. [#1528](https://github.com/Prisma-Prim/PRISMA-PRIM-Suite/issues/1528) chose it, [ADR 0011](../../../../docs/adr/0011-clarity-interface-replaces-the-previous-design.md) records the decision, [#1530](https://github.com/Prisma-Prim/PRISMA-PRIM-Suite/issues/1530) laid its tokens, base components and frame, and the switch-over [#1548](https://github.com/Prisma-Prim/PRISMA-PRIM-Suite/issues/1548) moved everyone to it and deleted the previous design. `scripts/verify-retired-interface.mjs`, in the required `quality` check, refuses any trace of that design in `apps/web`.
 
-## Rules for every Clarity slice
+## Rules for every Clarity screen
 
-- Import nothing from `src/production-shell/prisme/` or `public/prisme/`. Clarity owns its fonts, tokens, mark and components, so the switch-over can delete Prisme.
-- Light background only. Scope every selector under `.clarity-frame` or a `clarity-` class; the current interface must render exactly as before.
+- Clarity owns its fonts, tokens, mark and components. Do not bring back a file, class, custom-property prefix, copy key or asset of the retired design, nor the Three.js packages: the check above names them.
+- Light background only. Scope every selector under `.clarity-frame` or a `clarity-` class.
 - Every text lives in a `*.copy.ts` catalogue with Romanian, Russian, French and English; the catalogue coverage tests find it by file name.
 - App keeps the permission gates, keys, drafts and callbacks. A Clarity screen reuses the existing transports and never decides authority.
 
-## The switch
+## The frame
 
-`interface-preference.ts` reads, sets and clears the browser choice (`prisma-prim.interface`); unavailable storage means the current interface. `InterfacePreferenceProvider` (mounted by `ApplicationRoot`) applies `?interface=clarity` or `?interface=current` once, removes the parameter and gives App the preference. App renders `ClarityFrame` instead of the current shell with the same composition. The frame's user menu offers the interface language and "Leave the Clarity interface"; the floating language selector steps aside while the frame is mounted.
+`ApplicationRoot` renders the entry screens and App; App renders `ClarityFrame` around its authorized composition, for every admitted user and without any opt-in. A leftover `?interface=` parameter or `prisma-prim.interface` stored value from the former tester switch is ignored. The frame's user menu offers the interface language and Sign out.
 
-## Replace a tab renderer
+## Add a screen
 
-`clarity-entries.ts` maps each App section to one entry and tab. Until a slice migrates it, a tab uses `renderCurrentScreen`, which shows the current component. To migrate your tab:
+`clarity-entries.ts` maps each App section to one entry and tab; each tab renders the `content` App composed for its section with `renderClarityScreen`. To add a screen:
 
 1. Build the screen under `src/clarity/<area>/` with the base components below.
-2. In `App.tsx`, give the section a `clarityContent` next to its unchanged `content`, composed with the same gates, key and callbacks:
+2. In `App.tsx`, push the section with its gates, key and callbacks:
 
    ```tsx
    sections.push({
      id: 'clients',
-     ...prismeCopy.sections.clients,
-     content: <ClientWorkspace key={key} {...props} />,
-     clarityContent: <ClarityClients key={key} {...props} />,
+     ...sectionCopy.clients,
+     content: <ClarityClients key={key} {...props} />,
    });
    ```
 
-3. In `clarity-entries.ts`, change only your own tab: `{ destination: 'clients', render: renderClarityScreen }`. Do not touch `ClarityFrame.tsx` or another slice's tab.
+3. In `clarity-entries.ts`, add its tab to its entry: `{ destination: 'clients', render: renderClarityScreen }`. Do not touch `ClarityFrame.tsx` or another screen's tab.
 
-Today is not an App section: pass your screen as `clarityOverview` to `ClarityFrame` in App, then set the `overview` tab to `renderClarityScreen`.
+Today is not an App section: App passes it to `ClarityFrame` as `overview`.
 
-A view that exists only in Clarity, such as Finance › Payment proofs (#1544), is a section App pushes only while the preference is `clarity`, with `content: null`, its own id in `ApplicationSection['id']` and a tab in its entry. The current interface never receives it.
+A destination that is not an App section is a `ClarityOnlyScreen` that App passes in `clarityScreens`, composed with the same gates as its sections, as the Settings console's home and Language and region are; add its id to `ClarityOnlyDestinationId`. The frame selects, mounts and places it like a section. An entry with `viewNavigation: 'screen'` draws its own list of views: the frame shows only its title, and each tab renderer receives the entry's offered views and the frame's link handler as its second argument.
 
-A Clarity-only destination can also be a `ClarityOnlyScreen` that App passes in `clarityScreens`, composed with the same gates as its sections, as the Settings console's home and Language and region are; add its id to `ClarityOnlyDestinationId`. The frame selects, mounts and places it like a section. An entry with `viewNavigation: 'screen'` draws its own list of views: the frame shows only its title, and each tab renderer receives the entry's offered views and the frame's link handler as its second argument.
-
-The frame keeps the screen title, the row of views, mounting (hidden sections stay mounted, `mountWhenSelected` and `retainAfterSelection` as today), focus on the destination, Escape, the jump list and the protected-write hold. The section's `id` is the URL fragment and the focus destination, as in the current shell.
+The frame keeps the screen title, the row of views, mounting (hidden sections stay mounted, `mountWhenSelected` and `retainAfterSelection`), focus on the destination, Escape, the jump list and the protected-write hold. The section's `id` is the URL fragment and the focus destination.
 
 ## Settings
 
@@ -46,22 +43,21 @@ Settings is a console ([#1546](https://github.com/Prisma-Prim/PRISMA-PRIM-Suite/
 To add or migrate a Settings section, change one row of `settingsSections`:
 
 ```ts
-{ destination: 'catalogue', group: 'commercial', icon: ListChecks, screen: 'clarity' },
+{ destination: 'catalogue', group: 'commercial', icon: ListChecks },
 ```
 
 - `destination`: the App section id, or a Clarity-only screen App passes in `clarityScreens`.
 - `group`: where the console lists it; add a group to `settingsGroups` and its name to `settings-console.copy.ts`.
-- `screen`: `current` shows the current component with its own title until a slice migrates it; `clarity` shows the `clarityContent` App composed, under the console's section title (the section's label and description), so the screen starts with its content.
 
 Language and region and the console's home are Clarity-only screens from `useSettingsConsoleScreens`.
 
-The configuration sections of [#1547](https://github.com/Prisma-Prim/PRISMA-PRIM-Suite/issues/1547) live in `settings-config/`. Sales stages, Project templates (with the Mission Plans) and Procedure deadlines sit inside Requests, Projects and a Certification Case in the current interface; in Clarity they are sections App pushes only while the preference is `clarity`, with `content: null`, the same gates as their current place, `mountWhenSelected` and `retainAfterSelection`, and Projects drops its configuration there. Each screen reuses its owner's hook (`useSalesStageSettings`, `useServiceCatalogue`, `usePricingRules`, `useTariffVersions`, `useCompanyModel`, `useTemplateConfiguration`, `useDeadlineAdministration`), so both interfaces send the same commands.
+The configuration sections of [#1547](https://github.com/Prisma-Prim/PRISMA-PRIM-Suite/issues/1547) live in `settings-config/`. Sales stages, Project templates (with the Mission Plans) and Procedure deadlines are Settings sections App pushes with the same gates as their owners, `mountWhenSelected` and `retainAfterSelection`. Each screen reuses its owner's hook (`useSalesStageSettings`, `useServiceCatalogue`, `usePricingRules`, `useTariffVersions`, `useCompanyModel`, `useTemplateConfiguration`, `useDeadlineAdministration`), so every command stays the existing one.
 
 ## Missions and the mission space
 
-Missions and audits ([#1540](https://github.com/Prisma-Prim/PRISMA-PRIM-Suite/issues/1540)) is `missions/ClarityMissions.tsx`: the Project list, its creation panels and the mission space of the opened Project. It renders the Projects session the current interface renders too (`project/use-project-workspace.ts`), so the directory, registration drafts and commands, requested opens and their lifetimes keep one owner. The mission space header keeps the existing lifecycle, owner and next-action owners in side panels that stay mounted while closed.
+Missions and audits ([#1540](https://github.com/Prisma-Prim/PRISMA-PRIM-Suite/issues/1540)) is `missions/ClarityMissions.tsx`: the Project list, its creation panels and the mission space of the opened Project. It renders the Projects session of `project/use-project-workspace.ts`, so the directory, registration drafts and commands, requested opens and their lifetimes keep one owner. The mission space header keeps the existing lifecycle, owner and next-action owners in side panels that stay mounted while closed.
 
-The mission space's views come from one table, `missions/mission-tabs.tsx`. Each row names the view (`id`, also its `project-<id>-tab` and `project-<id>-panel`), when it is offered (`available`), how it mounts and its `render`, which receives the opened Project, its copied Template plan, `openTask` and the section's callbacks. A view no slice migrated yet renders its current component. To migrate one, as #1541 does for Work, Applicability, Evidence and Review, replace only its row's `render`:
+The mission space's views come from one table, `missions/mission-tabs.tsx`. Each row names the view (`id`, also its `project-<id>-tab` and `project-<id>-panel`), when it is offered (`available`), how it mounts and its `render`, which receives the opened Project, its copied Template plan, `openTask` and the section's callbacks. A view without its own Clarity screen renders its existing component. To give one a screen, as #1541 does for Work, Applicability, Evidence and Review, replace only its row's `render`:
 
 ```tsx
 {
@@ -72,11 +68,11 @@ The mission space's views come from one table, `missions/mission-tabs.tsx`. Each
 },
 ```
 
-Tasks has no `render`: the screen keeps the Project Tasks mounted across Projects, as the current interface does, so their drafts survive opening another Project. `src/test/project-interface.tsx` holds the App test steps that differ between the two interfaces on these screens.
+Tasks has no `render`: the screen keeps the Project Tasks mounted across Projects, so their drafts survive opening another Project. `src/test/project-interface.tsx` holds the App test steps of these screens.
 
 ## Certification Case page
 
-The Certification Cases live inside a Project, so their screen ([#1538](https://github.com/Prisma-Prim/PRISMA-PRIM-Suite/issues/1538)) has no tab of its own: `CertificationWorkspace` keeps the gate and the owner key and chooses `certification/ClarityCertification` while the preference is `clarity`, wherever the Project's Certification tab mounts it. Both interfaces share one owner, `useCertificationRegistry`, with every read, command, draft, retry and access recovery.
+The Certification Cases live inside a Project, so their screen ([#1538](https://github.com/Prisma-Prim/PRISMA-PRIM-Suite/issues/1538)) has no tab of its own: `CertificationWorkspace` keeps the gate and the owner key and renders `certification/ClarityCertification`, wherever the Project's Certification tab mounts it. Its owner, `useCertificationRegistry`, holds every read, command, draft, retry and access recovery.
 
 The page shows one Case: its header, the steps on the left and one step at a time beside them. `certification/case-steps.tsx` is the step registry, in the server's next-step order:
 
@@ -94,28 +90,26 @@ The page shows one Case: its header, the steps on the left and one step at a tim
 ```
 
 - `covers` marks the step current when the Case's next step is one of them; earlier steps are done and later ones upcoming. On a closed Case, `recorded` marks a step done or never reached.
-- `render` draws the step's body under the page's step heading, or returns `null` while the step waits for earlier ones. Findings and closing steps share their commands and drafts with the current interface.
+- `render` draws the step's body under the page's step heading, or returns `null` while the step waits for earlier ones. Findings and closing steps keep their existing commands and drafts.
 - `caseRegisters` gives the document archive, exchanges, deadlines, re-verification items, dossier consistency and timeline their own views. The mission space supplies the Project's source list and exact PDF selection to the document archive.
 
 ## Render App in Clarity in a test
 
-`src/test/app-interface.tsx` renders App through the real preference provider:
+`src/test/app-interface.tsx` keeps `appInterfaces` (only `clarity` since the switch-over) for the App-level tests written for both interfaces, so their titles, which the slices' acceptance proofs cite, are unchanged; `renderInInterface` renders App in the explicit English interface locale. A new test renders App directly:
 
 ```tsx
-import { appInterfaces, renderInInterface } from './test/app-interface';
+import { render } from './test/render-with-interface-locale';
 
-describe.each(appInterfaces)('Clients in the %s interface', (appInterface) => {
-  it('registers a Client', async () => {
-    renderInInterface(appInterface, <App identity={identity} />);
-  });
+it('registers a Client', async () => {
+  render(<App identity={identity} />);
 });
 ```
 
-Until the switch-over, an App-level test of your functions runs in both interfaces; the switch-over removes `current` from `appInterfaces`. What differs in Clarity: the left menu `Primary navigation` lists entries, not sections; a screen with several views has a `<Entry> views` navigation; "Sign out" and the interface language (a group of four radio buttons, not the floating Select) are inside the `User menu` disclosure; the jump list opens with Ctrl K and is a dialog named "Go to a screen". A URL fragment (`/#clients`) selects a section in both interfaces.
+In Clarity the left menu `Primary navigation` lists entries, not sections; a screen with several views has a `<Entry> views` navigation; "Sign out" and the interface language (a group of four radio buttons) are inside the `User menu` disclosure; the jump list opens with Ctrl K and is a dialog named "Go to a screen". A URL fragment (`/#clients`) selects a section.
 
 ## Open Clarity in a Playwright journey
 
-`e2e/clarity.fixture.ts` opens a path with the opt-in parameter and waits for the frame:
+`e2e/clarity.fixture.ts` opens a path and waits for the frame:
 
 ```ts
 import {
@@ -148,7 +142,7 @@ The page shows the header, the seven-stage thread, the Next step card and the se
 - `deals/CostingStage.tsx`: the stage's facts at a glance, then `ProfitabilityEstimatePanel` and `PricingSnapshotPanel`.
 - `deals/OfferStage.tsx`: the Offer path from the deal read, then `offer/OfferWorkspace.tsx`, the one owner of the cover message preparation, the exact PDF and `OfferPanel` that the current Request detail renders too. It opens the exact Offer version an Activity Log event names.
 
-Optional props make an owner fit a stage without changing the current interface: `onChanged`, called after each confirmed command so the page rereads the deal; `besideVersion`, which lays a decision out beside the exact version it decides (the estimate figures and profitability gauge beside the Director's decision; the Offer's exact representation, then its decision, simulated records and checks, then its facts); and `openLatest`, which opens the latest estimate version first. When the current stage awaits a decision the actor may take, `pending-decision.ts` gives the Next step card a command that leads to that stage. `deals/commercial-stages.css` tones them with the tokens under the stage's own class. `deals/commercial-stages.test-fixture.ts` is the fictional API of `App.clarity-deal-offer.test.tsx` and the `clarity-deal-offer` journey.
+Optional props make an owner fit a stage without changing its other callers: `onChanged`, called after each confirmed command so the page rereads the deal; `besideVersion`, which lays a decision out beside the exact version it decides (the estimate figures and profitability gauge beside the Director's decision; the Offer's exact representation, then its decision, simulated records and checks, then its facts); `openLatest`, which opens the latest estimate version first; `openVersion`, one request to open an exact version in place (`presentation/version-opening.ts`); and `onVersionOpenBlocked` (estimate), `onProtectedWorkChange` and `onWorkChange` (Offer), which tell the page when a write or an open Offer form holds the Next step command. When the current stage awaits a decision the actor may take, `pending-decision.ts` gives the Next step card a command that opens that stage at the exact version the deal read names, by its version identifier. The version already on screen keeps its drafts and downloads. Another version replaces one opened from the history or pinned by an Activity Log event, but never an open Offer form: the command waits until the form closes. A request ends once used, so returning to the stage opens the latest version, never the replaced pin. `deals/commercial-stages.css` tones them with the tokens under the stage's own class. `deals/commercial-stages.test-fixture.ts` is the fictional API of `App.clarity-deal-offer.test.tsx` and the `clarity-deal-offer` journey.
 
 The Contract and Delivery entries (#1535) share `deals/AgreementStage.tsx`. It retains one `ContractPanel` owner across stage changes, showing the exact document beside the internal decision in Contract and the Project commands in Delivery. Validated receipts reread the deal through `context.onDealChanged()`. Contract Activity Log links open the exact version in Contract. The Linked Contracts view of a Project opens the linked agreement in that stage.
 
@@ -162,11 +156,11 @@ The dossier page shows its identity, legal entities and status, then its views. 
 
 ## Today
 
-[#1532](https://github.com/Prisma-Prim/PRISMA-PRIM-Suite/issues/1532) renders Today with `today/ClarityToday.tsx`, passed as `clarityOverview`. It renders the existing owners, each once: the Company summary through `useCompanySummary` (shared with the current overview), the three decision queues through their `present` prop, `MyAttention`, `UpcomingDeadlines`, `OverdueTasksPanel`, `MultiCompanySummary`, the Request capture through `CommercialIntakeWorkspace`'s `requestCapture` presentation and the direct Contract through `ContractPanel`. A decision opens its existing review in a side panel. `today/work-order.ts` documents the order of work in order; it presents the lists the server returned and adds no priority rule. `today/clarity-today.test-fixture.ts` is the fictional API of the App tests and the `clarity-today` journey.
+[#1532](https://github.com/Prisma-Prim/PRISMA-PRIM-Suite/issues/1532) renders Today with `today/ClarityToday.tsx`, passed as `overview`. It renders the existing owners, each once: the Company summary through `useCompanySummary`, the three decision queues through their `present` prop, `MyAttention`, `UpcomingDeadlines`, `OverdueTasksPanel`, `MultiCompanySummary`, the Request capture through `CommercialIntakeWorkspace`'s `requestCapture` presentation and the direct Contract through `ContractPanel`. A decision opens its existing review in a side panel. `today/work-order.ts` documents the order of work in order; it presents the lists the server returned and adds no priority rule. `today/clarity-today.test-fixture.ts` is the fictional API of the App tests and the `clarity-today` journey.
 
 ## Tasks
 
-[#1542](https://github.com/Prisma-Prim/PRISMA-PRIM-Suite/issues/1542) renders the five Tasks views with `tasks/ClarityTaskViews.tsx` and `tasks/ClarityInternalTasks.tsx`. Each view keeps the current interface's read owner, now a hook both interfaces call: `useAssignedTasks` (My Tasks), `useTaskDiscovery` (Unassigned and Blocked), `useTeamTasks` (Team) and `useInternalTaskWorkspace` (Internal). A row's title opens `tasks/ClarityTaskPanel.tsx`; its Open button opens the Task in its Project as before.
+[#1542](https://github.com/Prisma-Prim/PRISMA-PRIM-Suite/issues/1542) renders the five Tasks views with `tasks/ClarityTaskViews.tsx` and `tasks/ClarityInternalTasks.tsx`. Each view keeps its read owner, a hook: `useAssignedTasks` (My Tasks), `useTaskDiscovery` (Unassigned and Blocked), `useTeamTasks` (Team) and `useInternalTaskWorkspace` (Internal). A row's title opens `tasks/ClarityTaskPanel.tsx`; its Open button opens the Task in its Project as before.
 
 The panel mounts `useProjectTaskOwner` (`project/use-project-task-owner.ts`), the owner `ProjectTasks` renders inside a Project, on the Task's Project with the Task requested: the same reads, drafts, commands, exact retries and access recovery. Its tabs show the Task with its moves and edit form, the existing `TaskResults`, the history, and the Project part, which creates a Task in that Project and holds the existing `TaskPlanning`. The Mission space slice ([#1541](https://github.com/Prisma-Prim/PRISMA-PRIM-Suite/issues/1541)) can present a Project's Tasks from the same owner. `tasks/clarity-tasks.test-fixture.ts` is the fictional API of the App tests and the `clarity-tasks` journey; `src/test/task-views-interface.ts` opens a Tasks view in either interface.
 
@@ -190,7 +184,7 @@ Screens not migrated yet keep their own markup; zero-specificity rules in `clari
 
 ## Screens outside the frame
 
-The public welcome, the access states, the invitation entry and the ChatGPT callback window ([#1531](https://github.com/Prisma-Prim/PRISMA-PRIM-Suite/issues/1531)) come before the frame. Their owners keep the behaviour (`ApplicationRoot`, App's access states, `access-composition.tsx`, `WorkspaceInvitationEntry`, `WorkspaceInvitationAcceptance`, `ChatGptCallback`) and choose the `entry/` renderer when the preference is `clarity`. Each renders inside `ClarityPage`: one card on a light page whose root carries `clarity-frame` for the tokens and base components and `clarity-page` instead of the frame's layout. The page offers the four interface languages and claims the language control, so the floating selector steps aside. `src/test/entry-interface.tsx` holds the steps that differ between the two interfaces on these screens.
+The public welcome, the access states, the invitation entry and the ChatGPT callback window ([#1531](https://github.com/Prisma-Prim/PRISMA-PRIM-Suite/issues/1531)) come before the frame. Their owners keep the behaviour (`ApplicationRoot`, App's access states, `access-composition.tsx`, `WorkspaceInvitationEntry`, `WorkspaceInvitationAcceptance`, `ChatGptCallback`) and render the `entry/` screen. Each renders inside `ClarityPage`: one card on a light page whose root carries `clarity-frame` for the tokens and base components and `clarity-page` instead of the frame's layout. The page offers the four interface languages; the invitation pages, whose card holds the identity provider's form, offer them as the compact `ClarityLocaleSelect` above the card. `src/test/entry-interface.tsx` holds the steps these screens share in tests.
 
 ## Fonts
 

@@ -47,22 +47,13 @@ const views = [
 ];
 
 async function changeLanguage(page: Page, clarity: boolean, name: string) {
-  if (clarity) {
-    await page.locator('.clarity-avatar-button').click();
-    const radio = page.getByRole('radio', { name, exact: true });
-    await radio.check();
-    await radio.press('Escape');
-    return;
-  }
-
-  const phone = isPhoneLayout(page);
-  const toggle = page.locator('.production-menu-button');
-  if (phone) await toggle.click();
-  await selectOption(page.locator('#interface-locale'), { label: name });
-  if (phone) await toggle.click();
+  await page.locator('.clarity-avatar-button').click();
+  const radio = page.getByRole('radio', { name, exact: true });
+  await radio.check();
+  await radio.press('Escape');
 }
 
-for (const appInterface of ['current', 'clarity']) {
+for (const appInterface of ['clarity'] as const) {
   for (const view of views) {
     test(`${appInterface}: ${view.titles.en} fits in all four languages`, async ({
       page,
@@ -80,9 +71,7 @@ for (const appInterface of ['current', 'clarity']) {
       });
 
       const path = `/#${view.route}`;
-      const clarity = appInterface === 'clarity';
-      if (clarity) await openClarity(page, path);
-      else await page.goto(path);
+      await openClarity(page, path);
 
       const english = page.getByRole('region', {
         name: view.titles.en,
@@ -93,7 +82,7 @@ for (const appInterface of ['current', 'clarity']) {
       ).toBeVisible();
 
       if (view.route === 'team-tasks') {
-        if (clarity && isPhoneLayout(page))
+        if (isPhoneLayout(page))
           await english.getByRole('button', { name: 'Show filters' }).click();
         await selectOption(
           english.getByRole('combobox', {
@@ -114,7 +103,7 @@ for (const appInterface of ['current', 'clarity']) {
 
       for (const { code, name } of languages) {
         await test.step(name, async () => {
-          await changeLanguage(page, clarity, name);
+          await changeLanguage(page, true, name);
           const region = page.getByRole('region', {
             name: view.titles[code],
             exact: true,

@@ -42,8 +42,7 @@ async function continueClientDeal(
 ) {
   test.setTimeout(120_000);
   const narrow = testInfo.project.name.endsWith('narrow');
-  const suffix =
-    (narrow ? 'Narrow' : 'Desktop') + (mode === 'clarity' ? '-Clarity' : '');
+  const suffix = (narrow ? 'Narrow' : 'Desktop') + '-Clarity';
   const companyName = `Client commercial DEMO ${suffix}`;
   const clientName = `Client dossier DEMO ${suffix}`;
   const subject = `Oldest Client affair DEMO ${suffix} — synthetic consulting preparation`;
@@ -164,7 +163,7 @@ async function continueClientDeal(
   await selectBrowserCompany(page, mode, { label: companyName });
   async function openDossier() {
     await openBrowserSection(page, mode, 'Clients');
-    await browserClientDirectory(page, mode)
+    await browserClientDirectory(page)
       .getByRole('listitem')
       .filter({
         has: page.getByRole('heading', { name: clientName, exact: true }),
@@ -180,15 +179,11 @@ async function continueClientDeal(
   await expect(
     commercial.locator('.client-commercial-affairs-list > li'),
   ).toHaveCount(25);
-  if (mode === 'clarity') {
-    const dossier = browserClientDossier(page, mode);
-    await expect(
-      dossier.locator('.clarity-client-part:visible:empty'),
-    ).toHaveCount(0);
-    await expect(dossier.getByRole('tab', { name: 'Documents' })).toHaveCount(
-      0,
-    );
-  }
+  const dossier = browserClientDossier(page);
+  await expect(
+    dossier.locator('.clarity-client-part:visible:empty'),
+  ).toHaveCount(0);
+  await expect(dossier.getByRole('tab', { name: 'Documents' })).toHaveCount(0);
   await expect(
     commercial.getByText(companyName, { exact: true }),
   ).toBeVisible();
@@ -251,41 +246,31 @@ async function continueClientDeal(
   });
   await openExact.focus();
   await openExact.press('Enter');
-  const intake = page.locator(
-    mode === 'clarity' ? '#requests' : '.commercial-intake-workspace',
-  );
+  const intake = page.locator('#requests');
   const stage = (label: 'Request' | 'Costing') =>
     intake
       .getByRole('list', { name: 'Deal stages' })
       .getByRole('button', { name: new RegExp(label, 'u') });
 
-  const title =
-    mode === 'clarity'
-      ? intake.locator('.clarity-deal-head h2')
-      : intake.locator('#commercial-intake-detail-title');
+  const title = intake.locator('.clarity-deal-head h1');
   const original = intake.getByText(`Synthetic original source: ${subject}`, {
     exact: true,
   });
   // Clarity opens the deal at the stage that owns the requested Estimate.
-  if (mode === 'current') await expect(original).toBeVisible();
+
   await expect(title).toBeFocused();
   await page.evaluate(() => {
     window.dispatchEvent(new Event('test-release-section-frames'));
   });
   await expect(title).toBeFocused();
-  if (mode === 'clarity') {
-    await stage('Request').click();
-    await expect(original).toBeVisible();
-    await stage('Costing').click();
-  }
+  await stage('Request').click();
+  await expect(original).toBeVisible();
+  await stage('Costing').click();
   const economics = intake.getByRole('region', {
     name: 'Profitability Estimate',
     exact: true,
   });
-  if (mode === 'current')
-    await economics
-      .getByRole('button', { name: 'Open version 1', exact: true })
-      .click();
+
   await expect(
     economics.getByRole('article', { name: 'Version 1', exact: true }),
   ).toBeVisible();
@@ -314,9 +299,9 @@ async function continueClientDeal(
   await commercial
     .getByRole('button', { name: `Open Request: ${subject}`, exact: true })
     .click();
-  if (mode === 'clarity') await stage('Request').click();
+  await stage('Request').click();
   await expect(original).toBeVisible();
-  if (mode === 'clarity') await stage('Costing').click();
+  await stage('Costing').click();
   await expect(
     intake.getByRole('region', {
       name: 'Profitability Estimate',
@@ -330,7 +315,7 @@ async function continueClientDeal(
     page.getByRole('region', { name: 'Commercial affairs', exact: true }),
   ).toHaveCount(0);
   await expect(
-    browserClientDossier(page, mode).getByRole('heading', {
+    browserClientDossier(page).getByRole('heading', {
       name: clientName,
       exact: true,
     }),

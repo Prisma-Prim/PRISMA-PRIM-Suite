@@ -45,8 +45,7 @@ for (const mode of commercialInterfaces) {
     }, testInfo) => {
       test.setTimeout(180_000);
       const narrow = testInfo.project.name.endsWith('narrow');
-      const suffix =
-        (narrow ? 'Narrow' : 'Desktop') + (mode === 'clarity' ? '-C' : '');
+      const suffix = (narrow ? 'Narrow' : 'Desktop') + '-C';
       const companyName = `Generated-model Company DEMO ${suffix}`;
       const subject = `Generated-model Request DEMO ${suffix}`;
       async function command(
@@ -408,23 +407,19 @@ for (const mode of commercialInterfaces) {
       expect(transmissionAttempts).toHaveLength(2);
       expect(transmissionAttempts[0]).toEqual(transmissionAttempts[1]);
       const successor = await fillPreparation(offer, '9007199254740993.00');
-      if (mode === 'current' && narrow)
-        await page.getByRole('button', { name: 'Open navigation' }).click();
-      const draftLanguage = page.getByRole('combobox', {
+
+      page.getByRole('combobox', {
         name: /^(?:Interface language|Limba interfeței|Язык интерфейса|Langue de l’interface)$/u,
       });
       // Clarity changes the language from its account menu.
       const chooseLanguage = (from: 'en' | 'fr', to: 'en' | 'fr') =>
-        mode === 'current'
-          ? selectOption(draftLanguage, { value: to })
-          : changeCommercialLocale(page, mode, from, to);
+        changeCommercialLocale(page, mode, from, to);
       await chooseLanguage('en', 'fr');
       await expect(successor).toContainText(
         `${new Intl.NumberFormat('fr').format(9007199254741118n)},00 EUR`,
       );
       await chooseLanguage('fr', 'en');
-      if (mode === 'current' && narrow)
-        await page.getByRole('button', { name: 'Close navigation' }).click();
+
       await expect(
         successor.getByLabel('Declared tax amount (same currency)'),
       ).toHaveValue('9007199254740993.00');
@@ -472,21 +467,17 @@ for (const mode of commercialInterfaces) {
           () => document.documentElement.scrollWidth <= window.innerWidth + 1,
         ),
       ).toBe(true);
-      if (mode === 'current' && narrow)
-        await page.getByRole('button', { name: 'Open navigation' }).click();
-      const language = page.getByRole('combobox', {
+
+      page.getByRole('combobox', {
         name: /^(?:Interface language|Limba interfeței|Язык интерфейса|Langue de l’interface)$/u,
       });
-      if (mode === 'current') await selectOption(language, { value: 'fr' });
-      else await changeCommercialLocale(page, mode, 'en', 'fr');
+      await changeCommercialLocale(page, mode, 'en', 'fr');
       await expect(offer.locator('iframe')).toHaveAttribute(
         'srcdoc',
         firstHtml ?? '',
       );
-      if (mode === 'current') await selectOption(language, { value: 'en' });
-      else await changeCommercialLocale(page, mode, 'fr', 'en');
-      if (mode === 'current' && narrow)
-        await page.getByRole('button', { name: 'Close navigation' }).click();
+      await changeCommercialLocale(page, mode, 'fr', 'en');
+
       let releaseSource: (() => void) | undefined;
       let retiredSource = false;
       await page.route(
@@ -505,13 +496,10 @@ for (const mode of commercialInterfaces) {
         .click();
       await expect.poll(() => releaseSource !== undefined).toBe(true);
 
-      if (mode === 'current' && narrow)
-        await page.getByRole('button', { name: 'Open navigation' }).click();
       await selectOption(page.getByLabel('Active Company', { exact: true }), {
         label: 'PRISMA-PRIM',
       });
-      if (mode === 'current' && narrow)
-        await page.getByRole('button', { name: 'Close navigation' }).click();
+
       await expect(page.locator('.model-offer-details')).toHaveCount(0);
       releaseSource?.();
       await expect.poll(() => retiredSource).toBe(true);

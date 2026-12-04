@@ -1,4 +1,3 @@
-import type { InterfacePreference } from './clarity/interface-preference';
 import {
   companyGrantControl,
   findActorName,
@@ -28,7 +27,6 @@ import {
 import {
   internalTaskActor,
   installInternalTaskApp,
-  publishInternalActor,
 } from './test/internal-task-app';
 import {
   invoiceUiActor,
@@ -116,16 +114,15 @@ function link(name: string) {
     screen.getByRole('navigation', { name: 'Primary navigation' }),
   ).getByRole('link', { name });
 }
-async function openFinancial(appInterface: InterfacePreference) {
+async function openFinancial() {
   fireEvent.click(
     await screen.findByRole('button', {
       name: invoiceUiDocument.title,
     }),
   );
-  if (appInterface === 'clarity')
-    fireEvent.click(
-      await screen.findByRole('button', { name: 'Show version details' }),
-    );
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Show version details' }),
+  );
   await screen.findByRole('button', {
     name: 'Download Version 1 PDF',
   });
@@ -327,7 +324,7 @@ describe.each(appInterfaces)(
           appInterface,
           <App identity={identity} />,
         );
-        await openFinancial(appInterface);
+        await openFinancial();
         let focus: HTMLElement | undefined;
         function focusProjectDraft() {
           const projects = screen.getByRole('region', { name: 'Projects' });
@@ -342,7 +339,7 @@ describe.each(appInterfaces)(
           focus.focus();
         }
         async function navigateAway() {
-          fireEvent.click(link(projectsMenuLabel(appInterface)));
+          fireEvent.click(link(projectsMenuLabel()));
           // Observe the navigation's hashchange before releasing old work.
           await waitFor(() => expect(window.location.hash).toBe('#projects'));
           await waitFor(() =>
@@ -392,7 +389,7 @@ describe.each(appInterfaces)(
               name: invoiceUiDocument.title,
             });
             rendered.rerender(<App identity={identity} />);
-            await openFinancial(appInterface);
+            await openFinancial();
             focus = screen.getByLabelText('Choose the PDF file');
             focus.focus();
           } else if (retirement === 'Company A→B→A') {
@@ -410,7 +407,7 @@ describe.each(appInterfaces)(
               screen.getByRole('combobox', { name: 'Active Company' }),
               companyId,
             );
-            await openFinancial(appInterface);
+            await openFinancial();
             focus = screen.getByLabelText('Choose the PDF file');
             focus.focus();
           } else {
@@ -457,7 +454,7 @@ describe.each(appInterfaces)(
             );
             await findActorName(appInterface, 'Financial capture B');
             relatedDenied = false;
-            await openFinancial(appInterface);
+            await openFinancial();
             current = {
               ...financialActor,
               displayName: 'Financial capture A restored',
@@ -470,7 +467,7 @@ describe.each(appInterfaces)(
             );
             await findActorName(appInterface, 'Financial capture A restored');
             relatedDenied = false;
-            await openFinancial(appInterface);
+            await openFinancial();
             focus = screen.getByLabelText('Choose the PDF file');
             focus.focus();
           }
@@ -582,10 +579,9 @@ describe.each(appInterfaces)(
       fireEvent.click(
         await screen.findByRole('button', { name: ordinaryTitle }),
       );
-      if (appInterface === 'clarity')
-        fireEvent.click(
-          await screen.findByRole('button', { name: 'Show version details' }),
-        );
+      fireEvent.click(
+        await screen.findByRole('button', { name: 'Show version details' }),
+      );
 
       const file = new File(
         ['%PDF-1.4\nOrdinary DEMO\n%%EOF\n'],
@@ -599,25 +595,19 @@ describe.each(appInterfaces)(
       await screen.findByRole('button', {
         name: 'Retry the same PDF',
       });
-      if (appInterface === 'current') {
-        await publishInternalActor('grant', 'mission-result-reviewer');
-      } else {
-        const access = await openCompanyAccessSection(appInterface);
-        const grant = await companyGrantControl(appInterface, access, {
-          member: {
-            id: internalTaskActor.workspaceMembershipId,
-            name: internalTaskActor.displayName,
-          },
-          company: { id: companyId, name: 'Company DEMO' },
-          bundle: 'mission-result-reviewer',
-        });
-        fireEvent.click(grant);
-        await screen.findByText('Access granted. Server state refreshed.');
-      }
+      const access = await openCompanyAccessSection();
+      const grant = await companyGrantControl(appInterface, access, {
+        member: {
+          id: internalTaskActor.workspaceMembershipId,
+          name: internalTaskActor.displayName,
+        },
+        company: { id: companyId, name: 'Company DEMO' },
+        bundle: 'mission-result-reviewer',
+      });
+      fireEvent.click(grant);
+      await screen.findByText('Access granted. Server state refreshed.');
       await findActorName(appInterface, 'Financially changed Actor');
-      fireEvent.click(
-        link(appInterface === 'current' ? 'Working Documents' : 'Documents'),
-      );
+      fireEvent.click(link('Documents'));
       fireEvent.click(
         await screen.findByRole('button', {
           name: 'Retry the same PDF',

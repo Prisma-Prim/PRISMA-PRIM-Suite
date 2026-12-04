@@ -269,11 +269,7 @@ for (const mode of commercialInterfaces) {
         await selectCommercialCompany(page, mode, company.displayName);
         await openCommercialSection(page, mode, 'Client Requests', 'requests');
         await changeCommercialLocale(page, mode, 'en', locale.code);
-        const intake = page.locator(
-          mode === 'clarity'
-            ? '.commercial-intake-request-stage:visible'
-            : '.commercial-intake-workspace',
-        );
+        const intake = page.locator('.commercial-intake-request-stage:visible');
         await openCommercialRequest(page, mode, {
           subject: 'Source {original}',
           stage: 'request',

@@ -15,7 +15,6 @@ import {
 import { deterministicBrowserIdentity } from './access-composition';
 import type { ActorContext } from './access-types';
 import type { ClientRequest } from './commercial-intake/CommercialIntakeWorkspace';
-import type { InterfacePreference } from './clarity/interface-preference';
 import {
   buildClientRequest,
   requestListItemFor,
@@ -27,7 +26,11 @@ import {
   openRequestInInterface,
   publishAccessInInterface,
 } from './test/deal-interface';
-import { appInterfaces, renderInInterface } from './test/app-interface';
+import {
+  appInterfaces,
+  renderInInterface,
+  type AppInterface,
+} from './test/app-interface';
 import { changeValue } from './test/select-option';
 import { commercialIntakeCopy as copy } from './commercial-intake/commercial-intake.copy';
 
@@ -248,7 +251,7 @@ function transport() {
   };
 }
 // Each test runs in both interfaces until the Clarity switch-over (#1548).
-let shownInterface: InterfacePreference = 'current';
+let shownInterface: AppInterface = 'clarity';
 function navigate(label: string) {
   navigateInInterface(shownInterface, label);
 }
@@ -367,10 +370,56 @@ describe.each(appInterfaces)(
       fireEvent.click(
         screen.getByRole('button', { name: copy.cancelNextAction }),
       );
-      leaveRequestInInterface(appInterface);
+      leaveRequestInInterface();
       expect(
         screen.queryByText(new RegExp(client.displayName)),
       ).not.toBeInTheDocument();
+      expect(api.unexpected).toEqual([]);
+    });
+
+    it('keeps the Request, its draft and a withheld Client when the Client reread after an access change fails, until the Request is opened again', async () => {
+      const api = transport();
+      api.loadAssociated();
+      const request = await openRequest();
+      expect(within(request).getByText(client.displayName)).toBeVisible();
+      fireEvent.click(
+        screen.getByRole('button', { name: copy.editNextAction }),
+      );
+      changeValue(screen.getByLabelText(copy.nextAction), 'Preserved draft');
+      let failedReads = 0;
+      api.detailWith(() => {
+        failedReads += 1;
+        api.detailWith(() =>
+          Promise.resolve(Response.json(associated.request)),
+        );
+        return Promise.resolve(Response.json({}, { status: 500 }));
+      });
+      api.replaceAssignment();
+      await revalidate();
+      await waitFor(() => expect(failedReads).toBe(1));
+      const shown = screen.getByRole('article', { name: detail.subject });
+      expect(
+        within(shown).queryByText(client.displayName),
+      ).not.toBeInTheDocument();
+      expect(
+        within(shown).getByText(copy.clientAssociationHidden),
+      ).toBeVisible();
+      expect(within(shown).getByText(detail.originalText)).toBeVisible();
+      expect(screen.getByLabelText(copy.nextAction)).toHaveValue(
+        'Preserved draft',
+      );
+      fireEvent.click(
+        screen.getByRole('button', { name: copy.cancelNextAction }),
+      );
+      leaveRequestInInterface();
+      const reopened = await openRequestInInterface(shownInterface, {
+        subject: detail.subject,
+        title: detail.initialOpportunity.title,
+      });
+      expect(
+        await within(reopened).findByText(client.displayName),
+      ).toBeVisible();
+      expect(failedReads).toBe(1);
       expect(api.unexpected).toEqual([]);
     });
 

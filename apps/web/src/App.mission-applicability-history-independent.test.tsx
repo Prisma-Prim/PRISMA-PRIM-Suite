@@ -135,10 +135,7 @@ describe.each(appInterfaces)(
         });
         // The current interface keeps the Project draft on screen; Clarity
         // keeps it in the Projects session, read back below.
-        const projectDraft =
-          appInterface === 'current'
-            ? within(projects).getByRole('textbox', { name: 'Project title' })
-            : undefined;
+        const projectDraft = undefined;
         showProjectView(appInterface, projects, 'Tasks');
         const taskRegion = await within(projects).findByRole('region', {
           name: 'Tasks',
@@ -205,12 +202,11 @@ describe.each(appInterfaces)(
           expect(projectDraft).toHaveValue('Independent Project literal DEMO');
         await openApplicabilityView(appInterface, projects);
         expect(inspection).toBeVisible();
-        if (appInterface === 'clarity')
-          expect(
-            await within(
-              registrationForm(appInterface, projects, 'preparatory'),
-            ).findByRole('textbox', { name: 'Project title' }),
-          ).toHaveValue('Independent Project literal DEMO');
+        expect(
+          await within(
+            registrationForm(appInterface, projects, 'preparatory'),
+          ).findByRole('textbox', { name: 'Project title' }),
+        ).toHaveValue('Independent Project literal DEMO');
       },
     );
   },

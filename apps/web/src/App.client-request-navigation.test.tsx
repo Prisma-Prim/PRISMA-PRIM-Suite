@@ -1,11 +1,14 @@
-import { appInterfaces, renderInInterface } from './test/app-interface';
+import {
+  appInterfaces,
+  renderInInterface,
+  type AppInterface,
+} from './test/app-interface';
 import {
   goToSection,
   showClientDirectory,
   showDossierView,
 } from './test/client-interface';
 import { dealDetailFor, dealSummaryFor } from './test/deal-responses';
-import type { InterfacePreference } from './clarity/interface-preference';
 import { changeValue } from './test/select-option';
 import {
   act,
@@ -387,66 +390,46 @@ function installTransport(
   return state;
 }
 
-let shown: InterfacePreference = 'current';
+let shown: AppInterface = 'clarity';
 function navigateTo(label: string) {
-  goToSection(
-    shown,
-    shown === 'clarity' && label === 'Client Requests' ? 'Deals' : label,
-  );
+  goToSection(shown, label === 'Client Requests' ? 'Deals' : label);
 }
 function requestsRegion() {
-  if (shown === 'current')
-    return screen.getByRole('region', { name: 'Client Requests' });
   const section = document.getElementById('requests');
   if (!section) throw new Error('The Deals destination is absent.');
   return section;
 }
 function listedRequests(): string[] {
   const region = within(requestsRegion());
-  if (shown === 'clarity') {
-    const table = region.queryByRole('table');
-    if (!table) return [];
-    return within(table)
-      .getAllByRole('row')
-      .slice(1)
-      .map(
-        (row) =>
-          within(row)
-            .getByRole('button')
-            .textContent?.replace(/ Opportunity$/u, '') ?? '',
-      );
-  }
-  const list = region.queryByRole('list', { name: 'Client Requests' });
-  if (!list) return [];
-  return within(list)
-    .queryAllByRole('listitem')
-    .map((item) => item.querySelector('strong')?.textContent ?? '');
+  const table = region.queryByRole('table');
+  if (!table) return [];
+  return within(table)
+    .getAllByRole('row')
+    .slice(1)
+    .map(
+      (row) =>
+        within(row)
+          .getByRole('button')
+          .textContent?.replace(/ Opportunity$/u, '') ?? '',
+    );
 }
 function restrictionScope() {
-  return shown === 'clarity'
-    ? within(requestsRegion()).queryByRole('button', { name: 'Show all deals' })
-    : within(requestsRegion()).queryByRole('group', {
-        name: `Loaded Client Requests for ${sharedName}`,
-      });
+  return within(requestsRegion()).queryByRole('button', {
+    name: 'Show all deals',
+  });
 }
 function requestRowButton(subject: string) {
   return within(requestsRegion()).getByRole('button', {
-    name:
-      shown === 'clarity'
-        ? `${subject} Opportunity`
-        : new RegExp(`^${subject}`, 'u'),
+    name: `${subject} Opportunity`,
   });
 }
 function selectRequestView(view: 'all' | 'mine_open') {
   const region = within(requestsRegion());
-  if (shown === 'current')
-    changeValue(region.getByRole('combobox', { name: 'Request view' }), view);
-  else
-    fireEvent.click(
-      region.getByRole('button', {
-        name: view === 'all' ? 'All deals' : 'My open dossiers',
-      }),
-    );
+  fireEvent.click(
+    region.getByRole('button', {
+      name: view === 'all' ? 'All deals' : 'My open dossiers',
+    }),
+  );
 }
 async function openLoadedRequests(count = 3) {
   await screen.findByRole('navigation', { name: 'Primary navigation' });
@@ -457,7 +440,7 @@ async function openLoadedRequests(count = 3) {
 async function openDossier(clientId: string, contactName: string) {
   await screen.findByRole('navigation', { name: 'Primary navigation' });
   navigateTo('Clients');
-  showClientDirectory(shown);
+  showClientDirectory();
   await screen.findByText(`Client ID: ${clientId}`);
   openDirectoryRow(clientId);
   return dossierShowing(contactName);
@@ -466,13 +449,7 @@ function dossierShowing(contactName: string): Promise<HTMLElement> {
   return waitFor(() => {
     const dossier = screen
       .getAllByText(contactName, { selector: 'strong' })
-      .map((contact) =>
-        contact.closest(
-          shown === 'clarity'
-            ? 'section.clarity-client-dossier'
-            : 'section.client-dossier-detail',
-        ),
-      )
+      .map((contact) => contact.closest('section.clarity-client-dossier'))
       .find((section) => section instanceof HTMLElement);
     if (!(dossier instanceof HTMLElement))
       throw new Error(`Expected the dossier of ${contactName}`);
@@ -480,7 +457,7 @@ function dossierShowing(contactName: string): Promise<HTMLElement> {
   });
 }
 function openDirectoryRow(clientId: string) {
-  showClientDirectory(shown);
+  showClientDirectory();
   const row = screen.getByText(`Client ID: ${clientId}`).closest('li');
   if (!row) throw new Error(`Expected a directory row for ${clientId}`);
   fireEvent.click(within(row).getByRole('button', { name: 'Open dossier' }));
@@ -606,10 +583,7 @@ describe.each(appInterfaces)(
         if (ordering === 'detail-first') await flushFrames();
         expect(
           within(requestsRegion()).getByRole('heading', {
-            name:
-              shown === 'clarity'
-                ? 'First Client Request Opportunity'
-                : 'First Client Request',
+            name: 'First Client Request Opportunity',
           }),
         ).toHaveFocus();
         expect(transport.mutations).toEqual([]);
@@ -648,10 +622,7 @@ describe.each(appInterfaces)(
       );
       expect(
         within(requestsRegion()).getByRole('heading', {
-          name:
-            shown === 'clarity'
-              ? 'First Client Request Opportunity'
-              : 'First Client Request',
+          name: 'First Client Request Opportunity',
         }),
       ).toHaveFocus();
     });
@@ -795,59 +766,35 @@ describe.each(appInterfaces)(
       expect(
         await region.findByText('Original source of First Client Request'),
       ).toBeVisible();
-      if (shown === 'clarity') {
-        // Clarity puts the view controls on the list. The dossier's exact
-        // shortcut still opens a deal missing from that selected view.
-        fireEvent.click(region.getByRole('button', { name: 'Back to deals' }));
-        selectRequestView('mine_open');
-        await waitFor(() => expect(transport.requestListReads).toBe(2));
-        expect(
-          await region.findByText('You have no open dossier.'),
-        ).toBeVisible();
-        const dossier = await openDossier(firstClient.id, 'Alex');
-        fireEvent.click(
-          await within(dossier).findByRole('button', {
-            name: 'Open Request: First Client Request',
-          }),
-        );
-        expect(
-          await region.findByText('Original source of First Client Request'),
-        ).toBeVisible();
-        expect(
-          region.queryByRole('button', { name: /^Edit next action$/u }),
-        ).not.toBeInTheDocument();
-        fireEvent.click(region.getByRole('button', { name: 'Back to deals' }));
-        expect(
-          await region.findByText('You have no open dossier.'),
-        ).toBeVisible();
-        selectRequestView('all');
-        await waitFor(() => expect(listedRequests()).toHaveLength(3));
-        expect(transport.requestListReads).toBe(3);
-        expect(transport.mutations).toEqual([]);
-        return;
-      }
+      // Clarity puts the view controls on the list. The dossier's exact
+      // shortcut still opens a deal missing from that selected view.
+      fireEvent.click(region.getByRole('button', { name: 'Back to deals' }));
       selectRequestView('mine_open');
       await waitFor(() => expect(transport.requestListReads).toBe(2));
       expect(
-        region.getByText('Original source of First Client Request'),
+        await region.findByText('You have no open dossier.'),
       ).toBeVisible();
-      expect(
-        region.queryByRole('button', { name: 'Edit next action' }),
-      ).not.toBeInTheDocument();
-      expect(transport.mutations).toEqual([]);
-      fireEvent.click(region.getByRole('button', { name: 'Back to Requests' }));
-      expect(
-        await region.findByText(
-          'No open cases are assigned to you in Company A.',
-        ),
-      ).toBeVisible();
-      changeValue(
-        region.getByRole('combobox', { name: 'Request view' }),
-        'all',
+      const dossier = await openDossier(firstClient.id, 'Alex');
+      fireEvent.click(
+        await within(dossier).findByRole('button', {
+          name: 'Open Request: First Client Request',
+        }),
       );
+      expect(
+        await region.findByText('Original source of First Client Request'),
+      ).toBeVisible();
+      expect(
+        region.queryByRole('button', { name: /^Edit next action$/u }),
+      ).not.toBeInTheDocument();
+      fireEvent.click(region.getByRole('button', { name: 'Back to deals' }));
+      expect(
+        await region.findByText('You have no open dossier.'),
+      ).toBeVisible();
+      selectRequestView('all');
       await waitFor(() => expect(listedRequests()).toHaveLength(3));
       expect(transport.requestListReads).toBe(3);
       expect(transport.mutations).toEqual([]);
+      return;
     });
 
     it('opens one dossier its loaded Requests by identity and returns to that dossier', async () => {
@@ -870,10 +817,7 @@ describe.each(appInterfaces)(
 
       fireEvent.click(
         within(requestsRegion()).getByRole('button', {
-          name:
-            shown === 'clarity'
-              ? 'Show all deals'
-              : 'Show loaded Requests for every Client',
+          name: 'Show all deals',
         }),
       );
       expect(listedRequests()).toEqual([
@@ -1088,7 +1032,7 @@ describe.each(appInterfaces)(
       await waitFor(() =>
         expect(
           within(navigation).queryByRole('link', {
-            name: shown === 'clarity' ? 'Deals' : 'Client Requests',
+            name: 'Deals',
           }),
         ).not.toBeInTheDocument(),
       );

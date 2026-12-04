@@ -66,8 +66,8 @@ const documentRegistrationAdapters = [
 
 // The `frame` URL parameter selects nothing since the Classic frame was retired
 // (#1355), so no test or source opens a URL carrying it (#1401). The test that
-// proves a retired `?frame=classic` link opens Prisme, and its browser
-// counterpart, keep the link on purpose (frameParameterExemptFiles). Spread into
+// proves a retired `?frame=classic` link opens Clients keeps the link on
+// purpose (frameParameterExemptFiles). Spread into
 // every `no-restricted-syntax` block covering apps/web/e2e or apps/web/src,
 // because a later block replaces an earlier one's options for the same files.
 const frameParameterMessage =
@@ -82,10 +82,7 @@ const frameParameterRestrictions = [
     message: frameParameterMessage,
   },
 ];
-const frameParameterExemptFiles = [
-  'apps/web/e2e/prisme-frame.spec.ts',
-  'apps/web/src/App.clients.test.tsx',
-];
+const frameParameterExemptFiles = ['apps/web/src/App.clients.test.tsx'];
 const unrouteRestriction = {
   selector: 'CallExpression[callee.property.name=/^unroute(All)?$/]',
   message:
@@ -245,14 +242,6 @@ export default tseslint.config(
         unrouteRestriction,
         ...frameParameterRestrictions,
       ],
-    },
-  },
-  {
-    // The browser counterpart of the retired `?frame=classic` link test keeps
-    // that link (#1401) and still refuses a hand-rolled route removal.
-    files: ['apps/web/e2e/prisme-frame.spec.ts'],
-    rules: {
-      'no-restricted-syntax': ['error', unrouteRestriction],
     },
   },
   {

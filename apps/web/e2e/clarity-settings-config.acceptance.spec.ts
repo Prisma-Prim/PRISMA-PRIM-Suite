@@ -282,10 +282,34 @@ async function serveConfigurator(page: Page) {
       return route.fulfill({ json: { items: [offering] } });
     if (path === '/api/pricing-configuration/rule-scope')
       return route.fulfill({
-        json: { current: null, headVersionNumber: null, provisional: true },
+        json: { current: null, headVersionNumber: 1, provisional: true },
       });
     if (path === '/api/pricing-configuration/rule-versions')
-      return route.fulfill({ json: { items: [], provisional: true } });
+      return route.fulfill({
+        json: {
+          items: [
+            {
+              id: 'synthetic-rule',
+              versionNumber: 1,
+              label: 'Demo pricing rule',
+              effectiveFrom: '2030-01-01T08:00:00.000Z',
+              effectiveTo: null,
+              ruleShape: 'UNIT_PRICE_TIMES_QUANTITY',
+              roundingMode: 'HALF_UP',
+              roundingScale: 2,
+              taxApplication: 'PER_LINE',
+              provenance: 'ILLUSTRATIVE',
+              provisional: true,
+              state: 'SCHEDULED',
+              supersession: null,
+              createdByWorkspaceMembershipId:
+                actorContextFixture.workspaceMembershipId,
+              createdAt: attribution.recordedAt,
+            },
+          ],
+          provisional: true,
+        },
+      });
     const tariffRoot = `/api/pricing-configuration/offerings/${offering.id}`;
     if (path === `${tariffRoot}/tariff-scope`)
       return route.fulfill({
@@ -553,6 +577,14 @@ test('configures sales stages, catalogue, pricing, models, plans and deadlines f
 
   // Pricing: publish a Tariff version for an Offering.
   const pricing = await openSection(page, 'Pricing Configuration', '#pricing');
+  const rule = pricing
+    .getByRole('table', { name: 'Pricing Rule Versions' })
+    .getByRole('row')
+    .filter({ has: page.getByText('Version 1', { exact: true }) });
+  await expect(rule.getByText('Scheduled')).toBeVisible();
+  await expect(
+    rule.getByText(/^Takes over from/u).locator('time'),
+  ).toHaveAttribute('datetime', '2030-01-01T08:00:00.000Z');
   const tariffs = pricing.getByRole('region', { name: 'Tariff Versions' });
   await tariffs.getByLabel('Company Service Offering').click();
   await page

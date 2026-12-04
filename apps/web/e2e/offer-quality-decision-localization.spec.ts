@@ -44,12 +44,6 @@ import type {
 test.use({ timezoneId: 'America/New_York' });
 
 type Locale = (typeof offerDecisionLocales)[number];
-const backToRequests = {
-  ro: 'Înapoi la Solicitări',
-  ru: 'Назад к Запросам',
-  fr: 'Retour aux Demandes',
-  en: 'Back to Requests',
-} satisfies Record<Locale['code'], string>;
 const company = {
   id: '00000000-0000-4000-8000-000000000699',
   displayName: 'Synthetic Offer Company / Компания',
@@ -375,25 +369,7 @@ async function chooseLanguage(
   current: Locale,
   next: Locale,
 ) {
-  if (mode === 'clarity')
-    return changeCommercialLocale(page, mode, current.code, next.code);
-  const select = page.getByRole('combobox', {
-    name: current.language,
-    exact: true,
-  });
-  await select.focus();
-  await page.keyboard.press('Enter');
-  await page.keyboard.press('Home');
-  const index = offerDecisionLocales.findIndex(
-    (locale) => locale.code === next.code,
-  );
-  for (let position = 0; position < index; position += 1)
-    await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('Enter');
-  await expect(
-    page.getByRole('combobox', { name: next.language, exact: true }),
-  ).toBeFocused();
-  await expect(page.locator('html')).toHaveAttribute('lang', next.code);
+  return changeCommercialLocale(page, mode, current.code, next.code);
 }
 
 async function openInitial(page: Page, mode: CommercialInterface) {
@@ -410,29 +386,19 @@ async function openRequest(
 ) {
   if (typeof request.subject !== 'string')
     throw new Error('Synthetic Request must have a subject.');
-  const workspace = page.locator('.commercial-intake-workspace');
-  if (mode === 'current' && (await workspace.getByRole('article').count()))
-    await workspace
-      .getByRole('button', { name: backToRequests[locale.code], exact: true })
-      .click();
+  page.locator('.commercial-intake-workspace');
+
   const reply = page.waitForResponse(
     (response) =>
       response.request().method() === 'GET' &&
       new URL(response.url()).pathname ===
         `/api/offers/opportunities/${request.initialOpportunity.id}`,
   );
-  if (mode === 'clarity')
-    await openCommercialRequest(page, mode, {
-      subject: request.subject,
-      stage: 'offer',
-      locale: locale.code,
-    });
-  else
-    await page
-      .locator('.commercial-intake-workspace')
-      .getByRole('button')
-      .filter({ has: page.getByText(request.subject, { exact: true }) })
-      .click();
+  await openCommercialRequest(page, mode, {
+    subject: request.subject,
+    stage: 'offer',
+    locale: locale.code,
+  });
   const result = await reply;
   await expect(
     page

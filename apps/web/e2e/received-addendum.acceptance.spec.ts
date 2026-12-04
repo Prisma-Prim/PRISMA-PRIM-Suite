@@ -4,7 +4,6 @@ import {
 } from './contract-navigation.fixture';
 import { expect, test } from '@playwright/test';
 import { selectOption } from './select-option';
-import { prismeMessages } from '../src/production-shell/prisme/prisme-localized.copy';
 import { companyContextMessages } from '../src/company/company-context.copy';
 import { resolveMessage } from '../src/localization/messages';
 import {
@@ -25,9 +24,7 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
   }, info) => {
     test.setTimeout(180_000);
     const narrow = info.project.name.endsWith('narrow'),
-      suffix =
-        (narrow ? 'narrow' : 'desktop') +
-        (mode === 'clarity' ? '-clarity' : '');
+      suffix = (narrow ? 'narrow' : 'desktop') + '-clarity';
     const ready = await prepareReceivedAddendumCase(page, suffix);
     const identity = modelContractIdentities.preparer;
     await page.route('**/api/**', (route) =>
@@ -41,10 +38,9 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
       narrow,
       mode,
     );
-    if (mode === 'clarity')
-      await documents
-        .getByRole('button', { name: 'Register a Document', exact: true })
-        .click();
+    await documents
+      .getByRole('button', { name: 'Register a Document', exact: true })
+      .click();
     await selectOption(documents.getByLabel('Document family'), {
       value: 'received-addendum',
     });
@@ -119,7 +115,7 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
         sourceText,
       );
       await page.screenshot({
-        path: info.outputPath(`addendum-${suffix}-${locale}-prisme.png`),
+        path: info.outputPath(`addendum-${suffix}-${locale}.png`),
         fullPage: true,
       });
     }
@@ -169,13 +165,7 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
     await expect(documents.getByLabel('Title', { exact: true })).toBeDisabled();
     await expect(documents.getByLabel('Document family')).toBeDisabled();
     const protectedUrl = page.url();
-    if (mode === 'current' && narrow)
-      await page
-        .getByRole('button', {
-          name: resolveMessage(prismeMessages, 'en', 'openNavigation'),
-          exact: true,
-        })
-        .click();
+
     await expect(
       page.getByRole('combobox', {
         name: resolveMessage(companyContextMessages, 'en', 'activeCompany'),
@@ -188,13 +178,7 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
         exact: true,
       }),
     ).toBeDisabled();
-    if (mode === 'current' && narrow)
-      await page
-        .getByRole('button', {
-          name: resolveMessage(prismeMessages, 'en', 'closeNavigation'),
-          exact: true,
-        })
-        .click();
+
     expect(page.url()).toBe(protectedUrl);
     await documents
       .getByRole('button', {
@@ -216,7 +200,7 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
     await expect(
       documents.getByText('Contract 1 · Version 2', { exact: true }),
     ).toBeVisible();
-    await openReceivedVersionDetails(page, mode);
+    await openReceivedVersionDetails(page);
     async function upload(name: string, buffer: Buffer) {
       await documents
         .getByLabel('Choose the PDF file')
@@ -301,7 +285,7 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
     await documents
       .getByRole('button', { name: title + ' corrected', exact: true })
       .click();
-    await openReceivedVersionDetails(page, mode);
+    await openReceivedVersionDetails(page);
     await expect(
       documents.getByText(
         'The declared parent and source are unavailable under your current access.',
@@ -333,7 +317,7 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
       documents.locator('.working-document-registration-time'),
     ).toHaveCount(0);
     await page.screenshot({
-      path: info.outputPath(`addendum-parent-unavailable-${suffix}-prisme.png`),
+      path: info.outputPath(`addendum-parent-unavailable-${suffix}.png`),
       fullPage: true,
     });
     const native = await page.request.get(
@@ -356,7 +340,7 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
     await documents
       .getByRole('button', { name: title + ' corrected', exact: true })
       .click();
-    await openReceivedVersionDetails(page, mode);
+    await openReceivedVersionDetails(page);
     await expect(
       documents.getByRole('button', { name: /Download Version/u }),
     ).toHaveCount(0);

@@ -278,14 +278,13 @@ describe.each(appInterfaces)(
             fireEvent.click(checkbox);
           fireEvent.submit(form);
           await screen.findByRole('region', { name: canonical.displayName });
-          await openProjectsSection(appInterface);
+          await openProjectsSection();
         }
         panel = await open();
         // Clarity keeps the opened Project mounted behind the Projects list,
         // where the registration panel opens.
         const projectsRegion = screen.getByRole('region', { name: 'Projects' });
-        if (appInterface === 'clarity')
-          await showProjectsList(appInterface, projectsRegion);
+        await showProjectsList(appInterface, projectsRegion);
         const currentInput = within(
           registrationForm(appInterface, projectsRegion, 'preparatory'),
         ).getByRole('textbox', { name: 'Project title' });

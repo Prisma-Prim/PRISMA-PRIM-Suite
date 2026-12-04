@@ -13,12 +13,15 @@ import {
 } from './test/render-with-interface-locale';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { publishAccessInInterface } from './test/deal-interface';
-import { appInterfaces, renderInInterface } from './test/app-interface';
+import {
+  appInterfaces,
+  renderInInterface,
+  type AppInterface,
+} from './test/app-interface';
 import {
   openClientDossierInInterface,
   showDossierView,
 } from './test/client-interface';
-import type { InterfacePreference } from './clarity/interface-preference';
 import { App } from './App';
 import {
   isLifecycleRead,
@@ -269,17 +272,9 @@ function installTransport(options: { united?: boolean } = {}) {
   );
   return state;
 }
-
-function navigation() {
-  return screen.getByRole('navigation', { name: 'Primary navigation' });
-}
 /** The interface the running parameterized test renders. */
-let shown: InterfacePreference = 'current';
+let shown: AppInterface = 'clarity';
 function navigateTo(label: string) {
-  if (shown === 'current') {
-    fireEvent.click(within(navigation()).getByRole('link', { name: label }));
-    return;
-  }
   // Clarity groups sections under entries; its jump list reaches any of them.
   // The overview is Clarity's Today.
   fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
@@ -291,28 +286,17 @@ function navigateTo(label: string) {
 }
 /** Chooses the All or open-only view: a select, or two buttons in Clarity. */
 function chooseView(view: 'all' | 'mine_open') {
-  if (shown === 'current')
-    changeValue(
-      within(projectsRegion()).getByRole('combobox', { name: 'Project view' }),
-      view,
-    );
-  else
-    fireEvent.click(
-      within(projectsRegion()).getByRole('button', {
-        name: view === 'all' ? 'All Projects' : 'My open Projects',
-      }),
-    );
+  fireEvent.click(
+    within(projectsRegion()).getByRole('button', {
+      name: view === 'all' ? 'All Projects' : 'My open Projects',
+    }),
+  );
 }
 /** Whether the named view is the chosen one. */
 function expectView(label: 'All Projects' | 'My open Projects') {
-  if (shown === 'current')
-    expect(
-      within(projectsRegion()).getByRole('combobox', { name: 'Project view' }),
-    ).toHaveTextContent(label);
-  else
-    expect(
-      within(projectsRegion()).getByRole('button', { name: label }),
-    ).toHaveAttribute('aria-pressed', 'true');
+  expect(
+    within(projectsRegion()).getByRole('button', { name: label }),
+  ).toHaveAttribute('aria-pressed', 'true');
 }
 function projectsRegion() {
   return screen.getByRole('region', { name: 'Projects' });
@@ -321,7 +305,7 @@ function projectsRegion() {
 /** The listed Projects' row names, as the member sees them. */
 function projectRows() {
   return within(
-    within(projectsRegion()).getByRole(shown === 'current' ? 'list' : 'table', {
+    within(projectsRegion()).getByRole('table', {
       name: 'Projects',
     }),
   )
@@ -341,7 +325,7 @@ function taskTitle() {
   const back = within(projectsRegion()).queryByRole('button', {
     name: /^Return to /u,
   });
-  if (shown === 'clarity' && back) fireEvent.click(back);
+  if (back) fireEvent.click(back);
   return within(
     within(projectsRegion()).getByRole('region', { name: 'Tasks' }),
   ).getByLabelText('Task title');
@@ -540,10 +524,7 @@ describe.each(appInterfaces)('in the %s interface', (appInterface) => {
         } else {
           if (recovery === 'company') {
             // Clarity names the member inside its user menu.
-            if (shown === 'clarity')
-              fireEvent.click(
-                screen.getByRole('button', { name: 'User menu' }),
-              );
+            fireEvent.click(screen.getByRole('button', { name: 'User menu' }));
             await screen.findAllByText('Current Client recovery Actor');
             expect(
               within(missions).queryByRole('region', {

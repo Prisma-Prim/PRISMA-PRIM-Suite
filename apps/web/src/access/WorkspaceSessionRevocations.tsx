@@ -15,10 +15,7 @@ export function WorkspaceSessionRevocations(
   const { allowed: canManage, state, load } = useSessionRevocations(props);
   if (!canManage) return null;
   return (
-    <section
-      aria-label={copy.title}
-      className="session-revocations session-revocations--prisme"
-    >
+    <section aria-label={copy.title} className="session-revocations">
       <h3>{copy.title}</h3>
       <p>{copy.description}</p>
       <button

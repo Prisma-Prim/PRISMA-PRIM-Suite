@@ -53,9 +53,7 @@ for (const mode of missionInterfaces) {
         const taskCopy = (key: (typeof projectTaskMessages.keys)[number]) =>
           resolveMessage(projectTaskMessages, locale, key);
         async function captureViewport(name: string) {
-          const skip = page.locator(
-            mode === 'current' ? '.prisme-skip-link' : '.clarity-skip-link',
-          );
+          const skip = page.locator('.clarity-skip-link');
           if (await skip.count()) {
             await expect(skip).not.toBeFocused();
             const box = await skip.boundingBox();
@@ -124,29 +122,17 @@ for (const mode of missionInterfaces) {
         await openMissionInterface(page, mode);
         await chooseMissionCompany(page, mode, companyId);
         await openMissionSection(page, mode, 'Clients');
-        if (mode === 'clarity') {
-          await page
-            .getByRole('listitem')
-            .filter({
-              has: page.getByRole('heading', { name: clientName, exact: true }),
-            })
-            .getByRole('button', { name: 'Open dossier', exact: true })
-            .click();
-          await page.getByRole('tab', { name: 'Missions' }).click();
-          await page
-            .getByRole('button', { name: 'Open Client Projects', exact: true })
-            .click();
-        } else {
-          await page
-            .locator('.client-directory li')
-            .filter({ has: page.getByText(clientName, { exact: true }) })
-            .getByRole('button', { name: 'Open dossier', exact: true })
-            .click();
-          await page
-            .getByRole('region', { name: clientName, exact: true })
-            .getByRole('button', { name: 'Open Client Projects', exact: true })
-            .click();
-        }
+        await page
+          .getByRole('listitem')
+          .filter({
+            has: page.getByRole('heading', { name: clientName, exact: true }),
+          })
+          .getByRole('button', { name: 'Open dossier', exact: true })
+          .click();
+        await page.getByRole('tab', { name: 'Missions' }).click();
+        await page
+          .getByRole('button', { name: 'Open Client Projects', exact: true })
+          .click();
         const englishProjects = missionProjects(page, mode),
           search = englishProjects.getByRole('searchbox', {
             name: 'Find Projects',
@@ -378,7 +364,7 @@ for (const mode of missionInterfaces) {
         await panel.screenshot({
           path: info.outputPath(`older-history-${suffix}.png`),
         });
-        if (mode === 'clarity') await page.keyboard.press('Escape');
+        await page.keyboard.press('Escape');
         await expect(taskTitle).toHaveValue(independentTaskTitle);
         await projects
           .getByRole('button', { name: taskCopy('create'), exact: true })
@@ -425,7 +411,7 @@ for (const mode of missionInterfaces) {
           },
         );
         expect(closure.status()).toBe(200);
-        if (mode === 'clarity') await openNextAction();
+        await openNextAction();
         await panel
           .getByRole('button', { name: copy('refresh'), exact: true })
           .click();

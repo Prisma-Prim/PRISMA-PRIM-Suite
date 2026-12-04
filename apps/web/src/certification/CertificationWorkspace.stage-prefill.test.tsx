@@ -6,8 +6,11 @@ import {
   within,
 } from '../test/render-with-interface-locale';
 import { selectOption } from '../test/select-option';
-import { appInterfaces, renderInInterface } from '../test/app-interface';
-import type { InterfacePreference } from '../clarity/interface-preference';
+import {
+  appInterfaces,
+  renderInInterface,
+  type AppInterface,
+} from '../test/app-interface';
 import {
   caseHeading,
   caseStage,
@@ -22,7 +25,7 @@ import {
   stage1Report,
 } from './certification.test-fixture';
 
-let appInterface: InterfacePreference;
+let appInterface: AppInterface;
 
 afterEach(() => {
   vi.unstubAllGlobals();

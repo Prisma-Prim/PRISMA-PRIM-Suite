@@ -1,6 +1,26 @@
 import { parseChaosSeed } from './ui-chaos.mjs';
 import { pathToFileURL } from 'node:url';
 
+/**
+ * Cases whose test the switch-over (#1548) removed with the previous
+ * interface: the current-interface variant of a journey that now runs only in
+ * Clarity. They stay registered so earlier weekly inspection comments and
+ * evidence remain readable.
+ */
+export const RETIRED_BROWSER_SEQUENCE_CASES = new Set([
+  'certification-recommendation',
+  'working-evidence',
+  'operational-risk',
+  'project-task',
+  'workspace-access',
+  'company-context',
+  'document-version',
+  'document-pdf',
+  'payment-evidence',
+  'contract-signing',
+  'mission-task-result',
+]);
+
 export const BROWSER_SEQUENCE_CASES = [
   {
     id: 'certification-recommendation',
@@ -54,6 +74,14 @@ export const BROWSER_SEQUENCE_CASES = [
     fixture: 'project-task-browser-sequences.fixture',
     adapter: 'projectTaskSequenceAdapter',
     title: 'explores generated native Project and Task action sequences',
+  },
+  {
+    id: 'project-task-clarity',
+    journey: 'project-task-action-sequences',
+    fixture: 'project-task-browser-sequences.fixture',
+    adapter: 'clarityProjectTaskSequenceAdapter',
+    title:
+      'explores generated native Project and Task action sequences [Clarity]',
   },
   {
     id: 'payment-observation',

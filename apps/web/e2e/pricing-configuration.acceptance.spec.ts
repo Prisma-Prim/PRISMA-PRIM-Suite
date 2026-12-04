@@ -62,47 +62,39 @@ for (const mode of commercialInterfaces) {
     }, testInfo) => {
       const revocations: Parameters<typeof changeAssignment>[1][] = [];
       try {
-        let field: Locator;
-        if (mode === 'current') {
-          await page.setContent(
-            '<label>Effective from <input type="datetime-local" step="1"></label>',
-          );
-          field = page.getByLabel('Effective from', { exact: true });
-        } else {
-          // Clarity fills the same examples into the real Settings publication
-          // field, a datetime-local input with step 1 like the current one.
-          test.setTimeout(120_000);
-          const narrow = testInfo.project.name.endsWith('narrow');
-          const suffix = (narrow ? 'narrow' : 'desktop') + '-C';
-          const companyName = `Pricing datetimes ${suffix} ${crypto.randomUUID().slice(0, 8)}`;
-          const target = {
-            workspaceMembershipId: requiredEnvironment(
-              'ACCEPTANCE_PRIMARY_MEMBERSHIP_ID',
-            ),
-            companyId: await createCompany(page, companyName),
-          };
-          for (const bundle of [
-            'company-context',
-            'company-pricing-configuration',
-          ] as const) {
-            await changeAssignment(page, {
-              operation: 'grant',
-              bundle,
-              ...target,
-            });
-            revocations.push({ operation: 'revoke', bundle, ...target });
-          }
-          await openPricingConfiguration(page, mode, companyName, narrow);
-          await openRuleForm(page, mode);
-          const zone = await page.evaluate(
-            () => Intl.DateTimeFormat().resolvedOptions().timeZone,
-          );
-          field = ruleForm(page, mode).getByLabel(`Effective from (${zone})`, {
-            exact: true,
+        // Clarity fills the same examples into the real Settings publication
+        // field, a datetime-local input with step 1 like the current one.
+        test.setTimeout(120_000);
+        const narrow = testInfo.project.name.endsWith('narrow');
+        const suffix = (narrow ? 'narrow' : 'desktop') + '-C';
+        const companyName = `Pricing datetimes ${suffix} ${crypto.randomUUID().slice(0, 8)}`;
+        const target = {
+          workspaceMembershipId: requiredEnvironment(
+            'ACCEPTANCE_PRIMARY_MEMBERSHIP_ID',
+          ),
+          companyId: await createCompany(page, companyName),
+        };
+        for (const bundle of [
+          'company-context',
+          'company-pricing-configuration',
+        ] as const) {
+          await changeAssignment(page, {
+            operation: 'grant',
+            bundle,
+            ...target,
           });
-          await expect(field).toHaveAttribute('type', 'datetime-local');
-          await expect(field).toHaveAttribute('step', '1');
+          revocations.push({ operation: 'revoke', bundle, ...target });
         }
+        await openPricingConfiguration(page, mode, companyName);
+        await openRuleForm(page);
+        const zone = await page.evaluate(
+          () => Intl.DateTimeFormat().resolvedOptions().timeZone,
+        );
+        const field = ruleForm(page).getByLabel(`Effective from (${zone})`, {
+          exact: true,
+        });
+        await expect(field).toHaveAttribute('type', 'datetime-local');
+        await expect(field).toHaveAttribute('step', '1');
 
         for (const example of [
           {
@@ -142,8 +134,7 @@ for (const mode of commercialInterfaces) {
       test.setTimeout(240_000);
       const activationDeadline = performance.now() + 240_000;
       const narrow = testInfo.project.name.endsWith('narrow');
-      const suffix =
-        (narrow ? 'narrow' : 'desktop') + (mode === 'clarity' ? '-C' : '');
+      const suffix = (narrow ? 'narrow' : 'desktop') + '-C';
       // Each viewport configures its own synthetic Company so both runs start
       // from an empty rule scope in the shared acceptance database.
       const companyName = `Pricing ${suffix} ${crypto.randomUUID().slice(0, 8)}`;
@@ -176,24 +167,21 @@ for (const mode of commercialInterfaces) {
         const offeringB = await createOffering(page, companyId, `B-${suffix}`);
         await page.emulateMedia({ reducedMotion: 'reduce' });
         await openCommercialApp(page, mode);
-        const companySelect = page.getByLabel('Active Company', {
+        page.getByLabel('Active Company', {
           exact: true,
         });
-        const navigation = page.getByRole('navigation', {
+        page.getByRole('navigation', {
           name: 'Primary navigation',
         });
-        await chooseCompany(page, mode, companyName, narrow);
-        if (mode === 'current')
-          await navigate(page, navigation, 'Pricing Configuration', narrow);
-        else
-          await openCommercialSection(
-            page,
-            mode,
-            'Pricing Configuration',
-            'pricing',
-          );
-        const configuration = ruleSection(page, mode);
-        const ruleDraft = ruleForm(page, mode);
+        await chooseCompany(page, mode, companyName);
+        await openCommercialSection(
+          page,
+          mode,
+          'Pricing Configuration',
+          'pricing',
+        );
+        const configuration = ruleSection(page);
+        const ruleDraft = ruleForm(page);
         await expect(
           configuration.getByText(marker, { exact: true }),
         ).toBeVisible();
@@ -201,12 +189,9 @@ for (const mode of commercialInterfaces) {
           () => Intl.DateTimeFormat().resolvedOptions().timeZone,
         );
         await expect(
-          configuration.getByText(
-            mode === 'clarity'
-              ? `Browser time zone: ${zone}`
-              : `Instants are entered and shown in your browser time zone: ${zone}.`,
-            { exact: true },
-          ),
+          configuration.getByText(`Browser time zone: ${zone}`, {
+            exact: true,
+          }),
         ).toBeVisible();
         await expect(
           configuration.getByText(/^No current version/u),
@@ -219,14 +204,13 @@ for (const mode of commercialInterfaces) {
         });
 
         // 2. M publishes rule A a short time ahead: no version is current yet.
-        await openRuleForm(page, mode);
-        if (mode === 'clarity')
-          await expect(
-            ruleDraft.getByText(
-              'The new version will be the first for this Company.',
-              { exact: true },
-            ),
-          ).toBeVisible();
+        await openRuleForm(page);
+        await expect(
+          ruleDraft.getByText(
+            'The new version will be the first for this Company.',
+            { exact: true },
+          ),
+        ).toBeVisible();
         await ruleDraft
           .getByRole('button', { name: 'Publish version' })
           .click();
@@ -239,51 +223,31 @@ for (const mode of commercialInterfaces) {
           ruleDraft.getByLabel('Label', { exact: true }),
           'Illustrative rule A',
         );
-        expect(await publish(page, mode)).toBe(201);
+        expect(await publish(page)).toBe(201);
         await expect(
           configuration.getByText('Version 1 published.', { exact: true }),
         ).toBeVisible();
-        const versions =
-          mode === 'clarity'
-            ? configuration.getByRole('table', {
-                name: 'Pricing Rule Versions',
-                exact: true,
-              })
-            : configuration.getByRole('list', {
-                name: 'Pricing Rule Versions',
-              });
-        const versionItems =
-          mode === 'clarity'
-            ? versions.locator('tbody tr')
-            : versions.getByRole('listitem');
-        if (mode === 'current') {
-          await expect(
-            configuration.getByText(/^No current version/u),
-          ).toBeVisible();
-          await expect(
-            configuration.getByText(
-              'Head: version 1. A new publication follows this version.',
-              { exact: true },
-            ),
-          ).toBeVisible();
-        } else {
-          // Clarity states each version's state and the head as row badges.
-          await expect(
-            versions.getByText('Current', { exact: true }),
-          ).toHaveCount(0);
-          await expect(
-            versionRow(versionItems, 1).getByText('Head', { exact: true }),
-          ).toBeVisible();
-        }
+        const versions = configuration.getByRole('table', {
+          name: 'Pricing Rule Versions',
+          exact: true,
+        });
+        const versionItems = versions.locator('tbody tr');
+        // Clarity states each version's state and the head as row badges.
+        await expect(
+          versions.getByText('Current', { exact: true }),
+        ).toHaveCount(0);
+        await expect(
+          versionRow(versionItems, 1).getByText('Head', { exact: true }),
+        ).toBeVisible();
         await expect(versionItems).toHaveCount(1);
         await expect(versionItems.first()).toContainText('Scheduled');
 
         // A second tab opened now still displays head 1.
         const secondTab = await page.context().newPage();
         await openCommercialApp(secondTab, mode, '/#pricing');
-        const secondConfiguration = ruleSection(secondTab, mode);
-        const secondDraft = ruleForm(secondTab, mode);
-        await openRuleForm(secondTab, mode);
+        const secondConfiguration = ruleSection(secondTab);
+        const secondDraft = ruleForm(secondTab);
+        await openRuleForm(secondTab);
         await expect(
           secondDraft.getByText('The new version will follow head version 1.', {
             exact: true,
@@ -292,59 +256,38 @@ for (const mode of commercialInterfaces) {
 
         // 3. M publishes v2 with expected head 1 and a later start.
         const startB = await localDateTime(page, 2 * 60 * 60 * 1000);
-        await openRuleForm(page, mode);
+        await openRuleForm(page);
         await fillDraft(ruleDraft, zone, 'Illustrative rule B', startB.local);
-        expect(await publish(page, mode)).toBe(201);
+        expect(await publish(page)).toBe(201);
         await expect(
           configuration.getByText('Version 2 published.', { exact: true }),
         ).toBeVisible();
         await expect(versionItems).toHaveCount(2);
-        if (mode === 'current')
-          await expect(
-            configuration.getByText(
-              'Head: version 2. A new publication follows this version.',
-              { exact: true },
-            ),
-          ).toBeVisible();
-        else {
-          await expect(
-            versionRow(versionItems, 2).getByText('Head', { exact: true }),
-          ).toBeVisible();
-          await expect(
-            versionRow(versionItems, 1).getByText('Head', { exact: true }),
-          ).toHaveCount(0);
-        }
-        const scheduled =
-          mode === 'clarity'
-            ? stateRows(versionItems, 'Scheduled')
-            : configuration
-                .getByRole('list', {
-                  name: 'Scheduled successors',
-                })
-                .getByRole('listitem');
+        await expect(
+          versionRow(versionItems, 2).getByText('Head', { exact: true }),
+        ).toBeVisible();
+        await expect(
+          versionRow(versionItems, 1).getByText('Head', { exact: true }),
+        ).toHaveCount(0);
+        const scheduled = stateRows(versionItems, 'Scheduled');
         await expect(scheduled).toHaveCount(2);
         await expect(scheduled.nth(0)).toContainText('Version 1');
-        if (mode === 'current')
-          await expect(scheduled.nth(1)).toContainText('Takes over from');
-        else {
-          // The successor's row states its own start, from which it takes over.
-          await expect(scheduled.nth(1)).toContainText('Version 2');
-          await expect(scheduled.nth(1)).toContainText('from');
-        }
+        await expect(scheduled.nth(1)).toContainText('Version 2');
+        await expect(scheduled.nth(1)).toContainText('Takes over from');
 
         // 4. The second tab still expecting head 1 gets a stale conflict.
         const startC = await localDateTime(secondTab, 3 * 60 * 60 * 1000);
         await fillDraft(secondDraft, zone, 'Second tab rule', startC.local);
-        expect(await publish(secondTab, mode)).toBe(409);
+        expect(await publish(secondTab)).toBe(409);
         await expect(secondDraft.getByRole('alert')).toHaveText(
           'The configuration changed: version 2 is now the head. Reload before publishing again.',
         );
         // Clarity's reload sits on the card behind the modal publication panel.
-        if (mode === 'clarity') await closeClarityForm(secondDraft);
+        await closeClarityForm(secondDraft);
         await secondConfiguration
           .getByRole('button', { name: 'Reload Pricing Rule Versions' })
           .click();
-        await openRuleForm(secondTab, mode);
+        await openRuleForm(secondTab);
         await expect(
           secondDraft.getByText('The new version will follow head version 2.', {
             exact: true,
@@ -357,9 +300,9 @@ for (const mode of commercialInterfaces) {
         await secondTab.close();
 
         // 5. Resubmitting v2's content unchanged allocates no version.
-        await openRuleForm(page, mode);
+        await openRuleForm(page);
         await fillDraft(ruleDraft, zone, 'Illustrative rule B', startB.local);
-        expect(await publish(page, mode)).toBe(201);
+        expect(await publish(page)).toBe(201);
         await expect(
           configuration.getByText(
             'Version 2 already has this content. Nothing changed.',
@@ -375,8 +318,8 @@ for (const mode of commercialInterfaces) {
 
         // Tariff Versions, one offering at a time, in the same section.
         // 8. M chooses offering A: nothing is published for it yet.
-        const tariffs = tariffSection(page, mode);
-        const tariffDraft = tariffForm(page, mode);
+        const tariffs = tariffSection(page);
+        const tariffDraft = tariffForm(page);
         await expect(
           tariffs.getByText(tariffMarker, { exact: true }),
         ).toBeVisible();
@@ -388,33 +331,21 @@ for (const mode of commercialInterfaces) {
           }),
         );
         // Clarity's Currency field lives in the publication panel: checked below.
-        if (mode === 'current')
-          await expectSelectAppearance(
-            tariffs.getByLabel('Currency', { exact: true }),
-          );
+
         await expect(tariffs.getByText(/^No current version/u)).toBeVisible();
-        if (mode === 'current')
-          await expect(
-            tariffs.getByText(
-              'No Tariff Version has been published for this offering yet.',
-              { exact: true },
-            ),
-          ).toBeVisible();
-        else await expect(tariffs.getByRole('table')).toHaveCount(0);
+        await expect(tariffs.getByRole('table')).toHaveCount(0);
 
         // 9. M publishes tariff v1 a short time ahead: none is current yet.
-        await openTariffForm(page, mode);
-        if (mode === 'clarity') {
-          await expect(
-            tariffDraft.getByText(
-              'The new version will be the first for this offering.',
-              { exact: true },
-            ),
-          ).toBeVisible();
-          await expectSelectAppearance(
-            tariffDraft.getByLabel('Currency', { exact: true }),
-          );
-        }
+        await openTariffForm(page);
+        await expect(
+          tariffDraft.getByText(
+            'The new version will be the first for this offering.',
+            { exact: true },
+          ),
+        ).toBeVisible();
+        await expectSelectAppearance(
+          tariffDraft.getByLabel('Currency', { exact: true }),
+        );
         await tariffDraft
           .getByRole('button', { name: 'Publish Tariff Version' })
           .click();
@@ -430,63 +361,37 @@ for (const mode of commercialInterfaces) {
         await expect(
           tariffs.getByText('Tariff Version 1 published.', { exact: true }),
         ).toBeVisible();
-        const tariffVersions =
-          mode === 'clarity'
-            ? tariffs.getByRole('table', {
-                name: 'All Tariff Versions of this offering',
-                exact: true,
-              })
-            : tariffs.getByRole('list', {
-                name: 'Tariff Versions',
-              });
-        const tariffItems =
-          mode === 'clarity'
-            ? tariffVersions.locator('tbody tr')
-            : tariffVersions.getByRole('listitem');
-        if (mode === 'current') {
-          await expect(tariffs.getByText(/^No current version/u)).toBeVisible();
-          await expect(
-            tariffs.getByText(
-              'Head: version 1. A new publication follows this version.',
-              { exact: true },
-            ),
-          ).toBeVisible();
-        } else {
-          await expect(
-            tariffVersions.getByText('Current', { exact: true }),
-          ).toHaveCount(0);
-          await expect(
-            versionRow(tariffItems, 1).getByText('Head', { exact: true }),
-          ).toBeVisible();
-        }
+        const tariffVersions = tariffs.getByRole('table', {
+          name: 'All Tariff Versions of this offering',
+          exact: true,
+        });
+        const tariffItems = tariffVersions.locator('tbody tr');
+        await expect(
+          tariffVersions.getByText('Current', { exact: true }),
+        ).toHaveCount(0);
+        await expect(
+          versionRow(tariffItems, 1).getByText('Head', { exact: true }),
+        ).toBeVisible();
         await expect(tariffItems).toHaveCount(1);
         const firstTariff = tariffItems.first();
-        for (const text of mode === 'clarity'
-          ? [
-              'Scheduled',
-              '123.4500 EUR per illustrative-unit',
-              // Clarity sets the fiscal-validity note on its own line.
-              'Tax 12.34% (Illustrative tax)',
-              'no fiscal validity',
-              'Illustrative',
-              'Provisional',
-            ]
-          : [
-              'Scheduled',
-              '123.4500 EUR per illustrative-unit',
-              'Tax 12.34% (Illustrative tax), no fiscal validity',
-              'Illustrative',
-              'Provisional',
-            ])
+        for (const text of [
+          'Scheduled',
+          '123.4500 EUR per illustrative-unit',
+          // Clarity sets the fiscal-validity note on its own line.
+          'Tax 12.34% (Illustrative tax)',
+          'no fiscal validity',
+          'Illustrative',
+          'Provisional',
+        ])
           await expect(firstTariff).toContainText(text);
 
         // A second tab opened now still displays head 1 of offering A.
         const tariffTab = await page.context().newPage();
         await openCommercialApp(tariffTab, mode, '/#pricing');
-        const secondTariffs = tariffSection(tariffTab, mode);
-        const secondTariffDraft = tariffForm(tariffTab, mode);
+        const secondTariffs = tariffSection(tariffTab);
+        const secondTariffDraft = tariffForm(tariffTab);
         await chooseOffering(tariffTab, mode, offeringA);
-        await openTariffForm(tariffTab, mode);
+        await openTariffForm(tariffTab);
         await expect(
           secondTariffDraft.getByText(
             'The new version will follow head version 1 of this offering.',
@@ -496,7 +401,7 @@ for (const mode of commercialInterfaces) {
 
         // 10. M publishes tariff v2 with expected head 1 and a later start.
         const tariffStartB = await localDateTime(page, 2 * 60 * 60 * 1000);
-        await openTariffForm(page, mode);
+        await openTariffForm(page);
         await fillTariffDraft(tariffDraft, zone, {
           unitAmount: '123.4500',
           currency: 'RON',
@@ -508,9 +413,9 @@ for (const mode of commercialInterfaces) {
         ).toBeVisible();
         await expect(tariffItems).toHaveCount(2);
         // The current list shows the newest first; Clarity orders the schedule.
-        await expect(
-          mode === 'clarity' ? versionRow(tariffItems, 2) : tariffItems.first(),
-        ).toContainText('123.4500 RON per illustrative-unit');
+        await expect(versionRow(tariffItems, 2)).toContainText(
+          '123.4500 RON per illustrative-unit',
+        );
 
         // 11. The second tab still expecting head 1 gets a stale conflict.
         const tariffStartC = await localDateTime(tariffTab, 3 * 60 * 60 * 1000);
@@ -522,11 +427,11 @@ for (const mode of commercialInterfaces) {
         await expect(secondTariffDraft.getByRole('alert')).toHaveText(
           'The offering changed: version 2 is now the head. Reload before publishing again.',
         );
-        if (mode === 'clarity') await closeClarityForm(secondTariffDraft);
+        await closeClarityForm(secondTariffDraft);
         await secondTariffs
           .getByRole('button', { name: 'Reload Tariff Versions' })
           .click();
-        await openTariffForm(tariffTab, mode);
+        await openTariffForm(tariffTab);
         await expect(
           secondTariffDraft.getByText(
             'The new version will follow head version 2 of this offering.',
@@ -541,7 +446,7 @@ for (const mode of commercialInterfaces) {
 
         // 12. Resubmitting v2's content with 123.45 changes nothing: amounts
         // compare by numeric value.
-        await openTariffForm(page, mode);
+        await openTariffForm(page);
         await fillTariffDraft(tariffDraft, zone, {
           unitAmount: '123.45',
           currency: 'RON',
@@ -558,17 +463,8 @@ for (const mode of commercialInterfaces) {
 
         // 13. Offering B still has no version.
         await chooseOffering(page, mode, offeringB);
-        if (mode === 'current')
-          await expect(
-            tariffs.getByText(
-              'No Tariff Version has been published for this offering yet.',
-              { exact: true },
-            ),
-          ).toBeVisible();
-        else {
-          await expect(tariffs.getByText(/^No current version/u)).toBeVisible();
-          await expect(tariffs.getByRole('table')).toHaveCount(0);
-        }
+        await expect(tariffs.getByText(/^No current version/u)).toBeVisible();
+        await expect(tariffs.getByRole('table')).toHaveCount(0);
         await chooseOffering(page, mode, offeringA);
         await expect(tariffItems).toHaveCount(2);
         await expectNoHorizontalOverflow(page);
@@ -589,21 +485,11 @@ for (const mode of commercialInterfaces) {
         await configuration
           .getByRole('button', { name: 'Reload Pricing Rule Versions' })
           .click();
-        const current =
-          mode === 'clarity'
-            ? versionRow(versionItems, 1)
-            : configuration.getByRole('region', {
-                name: 'Current Pricing Rule Version',
-              });
+        const current = versionRow(versionItems, 1);
         await expect(current).toContainText('Version 1');
-        if (mode === 'current')
-          await expect(
-            current.locator('.pricing-configuration-state'),
-          ).toHaveText('Current');
-        else
-          await expect(
-            current.getByText('Current', { exact: true }),
-          ).toBeVisible();
+        await expect(
+          current.getByText('Current', { exact: true }),
+        ).toBeVisible();
         await expect(scheduled).toHaveCount(1);
         await expect(scheduled.first()).toContainText('Version 2');
         await page.screenshot({
@@ -617,32 +503,15 @@ for (const mode of commercialInterfaces) {
         await tariffs
           .getByRole('button', { name: 'Reload Tariff Versions' })
           .click();
-        const currentTariff =
-          mode === 'clarity'
-            ? versionRow(tariffItems, 1)
-            : tariffs.getByRole('region', {
-                name: 'Current Tariff Version',
-              });
+        const currentTariff = versionRow(tariffItems, 1);
         await expect(currentTariff).toContainText('Version 1');
         await expect(currentTariff).toContainText(
           '123.4500 EUR per illustrative-unit',
         );
-        if (mode === 'current')
-          await expect(
-            currentTariff.locator('.tariff-versions-state'),
-          ).toHaveText('Current');
-        else
-          await expect(
-            currentTariff.getByText('Current', { exact: true }),
-          ).toBeVisible();
-        const scheduledTariffs =
-          mode === 'clarity'
-            ? stateRows(tariffItems, 'Scheduled')
-            : tariffs
-                .getByRole('list', {
-                  name: 'Scheduled Tariff successors',
-                })
-                .getByRole('listitem');
+        await expect(
+          currentTariff.getByText('Current', { exact: true }),
+        ).toBeVisible();
+        const scheduledTariffs = stateRows(tariffItems, 'Scheduled');
         await expect(scheduledTariffs).toHaveCount(1);
         await expect(scheduledTariffs.first()).toContainText('Version 2');
         await tariffs.screenshot({
@@ -659,31 +528,12 @@ for (const mode of commercialInterfaces) {
 
         // 7. A Catalogue-only member sees no configuration screen, and a member of
         // another Company sees nothing of this one.
-        if (mode === 'current') {
-          await selectCompany(page, companySelect, 'PRISMA-PRIM', narrow);
-          if (narrow)
-            await page.getByRole('button', { name: 'Open navigation' }).click();
-          await expect(
-            navigation.getByRole('link', {
-              name: 'Service Catalogue',
-              exact: true,
-            }),
-          ).toHaveCount(1);
-          await expect(
-            navigation.getByRole('link', {
-              name: 'Pricing Configuration',
-              exact: true,
-            }),
-          ).toHaveCount(0);
-          await expect(page.locator('.tariff-versions')).toHaveCount(0);
-        } else {
-          // Clarity lists configuration sections in Settings, not the menu.
-          await chooseCompany(page, mode, 'PRISMA-PRIM', narrow);
-          const settings = await claritySettingsSections(page);
-          await expect(settings.locator('a[href="#catalogue"]')).toHaveCount(1);
-          await expect(settings.locator('a[href="#pricing"]')).toHaveCount(0);
-          await expect(tariffs).toHaveCount(0);
-        }
+        // Clarity lists configuration sections in Settings, not the menu.
+        await chooseCompany(page, mode, 'PRISMA-PRIM');
+        const settings = await claritySettingsSections(page);
+        await expect(settings.locator('a[href="#catalogue"]')).toHaveCount(1);
+        await expect(settings.locator('a[href="#pricing"]')).toHaveCount(0);
+        await expect(tariffs).toHaveCount(0);
         for (const otherCompanyId of [
           companyId,
           requiredEnvironment('ACCEPTANCE_OTHER_COMPANY_ID'),
@@ -732,8 +582,7 @@ for (const mode of commercialInterfaces) {
     }, testInfo) => {
       test.setTimeout(180_000);
       const narrow = testInfo.project.name.endsWith('narrow');
-      const suffix =
-        (narrow ? 'narrow' : 'desktop') + (mode === 'clarity' ? '-C' : '');
+      const suffix = (narrow ? 'narrow' : 'desktop') + '-C';
       const companyName = `Pricing user ${suffix} ${crypto.randomUUID().slice(0, 8)}`;
       const target = {
         workspaceMembershipId: requiredEnvironment(
@@ -809,88 +658,54 @@ for (const mode of commercialInterfaces) {
         await page.waitForTimeout(Math.max(0, startA - Date.now() + 1_500));
         await page.emulateMedia({ reducedMotion: 'reduce' });
         await openCommercialApp(page, mode);
-        const companySelect = page.getByLabel('Active Company', {
+        page.getByLabel('Active Company', {
           exact: true,
         });
-        const navigation = page.getByRole('navigation', {
+        page.getByRole('navigation', {
           name: 'Primary navigation',
         });
-        await chooseCompany(page, mode, companyName, narrow);
-        if (mode === 'current')
-          await navigate(page, navigation, 'Pricing Configuration', narrow);
-        else
-          await openCommercialSection(
-            page,
-            mode,
-            'Pricing Configuration',
-            'pricing',
-          );
-        const configuration = ruleSection(page, mode);
+        await chooseCompany(page, mode, companyName);
+        await openCommercialSection(
+          page,
+          mode,
+          'Pricing Configuration',
+          'pricing',
+        );
+        const configuration = ruleSection(page);
         await expect(
           configuration.getByText(marker, { exact: true }),
         ).toBeVisible();
-        const versionItems =
-          mode === 'clarity'
-            ? configuration
-                .getByRole('table', {
-                  name: 'Pricing Rule Versions',
-                  exact: true,
-                })
-                .locator('tbody tr')
-            : configuration
-                .getByRole('list', { name: 'Pricing Rule Versions' })
-                .getByRole('listitem');
-        const current =
-          mode === 'clarity'
-            ? versionRow(versionItems, 1)
-            : configuration.getByRole('region', {
-                name: 'Current Pricing Rule Version',
-              });
+        const versionItems = configuration
+          .getByRole('table', {
+            name: 'Pricing Rule Versions',
+            exact: true,
+          })
+          .locator('tbody tr');
+        const current = versionRow(versionItems, 1);
         await expect(current).toContainText('Version 1');
         await expect(current).toContainText('Illustrative rule A');
-        if (mode === 'current')
-          await expect(
-            current.locator('.pricing-configuration-state'),
-          ).toHaveText('Current');
-        else
-          await expect(
-            current.getByText('Current', { exact: true }),
-          ).toBeVisible();
-        const scheduled =
-          mode === 'clarity'
-            ? stateRows(versionItems, 'Scheduled')
-            : configuration
-                .getByRole('list', {
-                  name: 'Scheduled successors',
-                })
-                .getByRole('listitem');
+        await expect(
+          current.getByText('Current', { exact: true }),
+        ).toBeVisible();
+        const scheduled = stateRows(versionItems, 'Scheduled');
         await expect(scheduled).toHaveCount(1);
         await expect(scheduled.first()).toContainText('Version 2');
-        if (mode === 'current')
-          await expect(
-            configuration.getByText(
-              'Head: version 2. A new publication follows this version.',
-              { exact: true },
-            ),
-          ).toBeVisible();
-        else
-          await expect(
-            versionRow(versionItems, 2).getByText('Head', { exact: true }),
-          ).toBeVisible();
+        await expect(
+          versionRow(versionItems, 2).getByText('Head', { exact: true }),
+        ).toBeVisible();
         await expect(versionItems).toHaveCount(2);
         await expect(
           configuration.getByRole('button', { name: 'Publish version' }),
         ).toHaveCount(0);
-        if (mode === 'clarity')
-          await expect(
-            configuration.getByRole('button', {
-              name: 'Publish a Pricing Rule Version',
-              exact: true,
-            }),
-          ).toHaveCount(0);
+        await expect(
+          configuration.getByRole('button', {
+            name: 'Publish a Pricing Rule Version',
+            exact: true,
+          }),
+        ).toHaveCount(0);
         // Clarity's publication field would be in a panel outside the card.
         await expect(
-          ruleForm(page, mode).getByLabel('Label', { exact: true }),
+          ruleForm(page).getByLabel('Label', { exact: true }),
         ).toHaveCount(0);
         // The read-only screen stays operable from the keyboard.
         const reload = configuration.getByRole('button', {
@@ -920,23 +735,10 @@ for (const mode of commercialInterfaces) {
           ...target,
         });
         await page.reload();
-        if (mode === 'current') {
-          await selectCompany(page, companySelect, companyName, narrow);
-          if (narrow)
-            await page.getByRole('button', { name: 'Open navigation' }).click();
-          await expect(
-            navigation.getByRole('link', {
-              name: 'Pricing Configuration',
-              exact: true,
-            }),
-          ).toHaveCount(0);
-          await expect(page.locator('.pricing-configuration')).toHaveCount(0);
-        } else {
-          await chooseCompany(page, mode, companyName, narrow);
-          const settings = await claritySettingsSections(page);
-          await expect(settings.locator('a[href="#pricing"]')).toHaveCount(0);
-          await expect(configuration).toHaveCount(0);
-        }
+        await chooseCompany(page, mode, companyName);
+        const settings = await claritySettingsSections(page);
+        await expect(settings.locator('a[href="#pricing"]')).toHaveCount(0);
+        await expect(configuration).toHaveCount(0);
         await page.screenshot({
           path: testInfo.outputPath(`pricing-user-revoked-${suffix}.png`),
           fullPage: true,
@@ -995,8 +797,7 @@ for (const mode of commercialInterfaces) {
       }, testInfo) => {
         test.setTimeout(240_000);
         const narrow = testInfo.project.name.endsWith('narrow');
-        const suffix =
-          (narrow ? 'narrow' : 'desktop') + (mode === 'clarity' ? '-C' : '');
+        const suffix = (narrow ? 'narrow' : 'desktop') + '-C';
         const companyName = `Pricing snapshot ${suffix} ${crypto.randomUUID().slice(0, 8)}`;
         const target = {
           workspaceMembershipId: requiredEnvironment(
@@ -1083,41 +884,26 @@ for (const mode of commercialInterfaces) {
         );
         await page.emulateMedia({ reducedMotion: 'reduce' });
         await openCommercialApp(page, mode);
-        const companySelect = page.getByLabel('Active Company', {
+        page.getByLabel('Active Company', {
           exact: true,
         });
-        const navigation = page.getByRole('navigation', {
+        page.getByRole('navigation', {
           name: 'Primary navigation',
         });
         // Clarity keeps the Request, Costing and Offer owners in the deal's stages.
         const requests = page.locator(
-          mode === 'clarity'
-            ? '.commercial-intake-request-stage:visible'
-            : '.commercial-intake-workspace',
+          '.commercial-intake-request-stage:visible',
         );
-        if (mode === 'current') {
-          await selectCompany(page, companySelect, companyName, narrow);
-          await navigate(page, navigation, 'Client Requests', narrow);
-          await requests
-            .getByRole('button', { name: new RegExp(request.subject, 'u') })
-            .click();
-        } else {
-          await chooseCompany(page, mode, companyName, narrow);
-          await openCommercialSection(
-            page,
-            mode,
-            'Client Requests',
-            'requests',
-          );
-          await openCommercialRequest(page, mode, {
-            subject: request.subject,
-            stage: 'request',
-          });
-        }
+        await chooseCompany(page, mode, companyName);
+        await openCommercialSection(page, mode, 'Client Requests', 'requests');
+        await openCommercialRequest(page, mode, {
+          subject: request.subject,
+          stage: 'request',
+        });
         // After a reload, Clarity reopens the deal at one of its stages.
         async function reopenStage(stage: 'costing' | 'offer'): Promise<void> {
           await page.reload();
-          await chooseCompany(page, mode, companyName, narrow);
+          await chooseCompany(page, mode, companyName);
           await openCommercialSection(
             page,
             mode,
@@ -1155,10 +941,7 @@ for (const mode of commercialInterfaces) {
           'Client associated.',
         );
         await showDealStage(page, mode, 'costing');
-        const panel =
-          mode === 'clarity'
-            ? page.locator('.pricing-snapshot-panel:visible')
-            : requests.locator('.pricing-snapshot-panel');
+        const panel = page.locator('.pricing-snapshot-panel:visible');
         await expect(
           panel.getByText('Illustrative pricing', { exact: true }),
         ).toBeVisible();
@@ -1324,20 +1107,8 @@ for (const mode of commercialInterfaces) {
         await panel.getByRole('button', { name: 'Calculate and save' }).click();
         expect((await ordinarySnapshotResponse).status()).toBe(201);
 
-        if (mode === 'current') {
-          await page.reload();
-          await selectCompany(page, companySelect, companyName, narrow);
-          await navigate(page, navigation, 'Client Requests', narrow);
-          await page
-            .locator('.commercial-intake-workspace')
-            .getByRole('button', { name: new RegExp(request.subject, 'u') })
-            .click();
-        } else await reopenStage('costing');
-        const reloadedPanel = page.locator(
-          mode === 'clarity'
-            ? '.pricing-snapshot-panel:visible'
-            : '.pricing-snapshot-panel',
-        );
+        await reopenStage('costing');
+        const reloadedPanel = page.locator('.pricing-snapshot-panel:visible');
         await reloadedPanel
           .getByRole('button', { name: /Reopen snapshot: 337\.03 EUR/u })
           .click();
@@ -1376,9 +1147,7 @@ for (const mode of commercialInterfaces) {
         });
 
         await showDealStage(page, mode, 'offer');
-        const offer = page.locator(
-          mode === 'clarity' ? '.offer-panel:visible' : '.offer-panel',
-        );
+        const offer = page.locator('.offer-panel:visible');
         await expect(
           offer.getByText('Illustrative Offer', { exact: true }),
         ).toBeVisible();
@@ -1593,24 +1362,12 @@ for (const mode of commercialInterfaces) {
           fullPage: true,
         });
 
-        if (mode === 'current') {
-          await page.reload();
-          await selectCompany(page, companySelect, companyName, narrow);
-          await navigate(page, navigation, 'Client Requests', narrow);
-          await page
-            .locator('.commercial-intake-workspace')
-            .getByRole('button', { name: new RegExp(request.subject, 'u') })
-            .click();
-        } else await reopenStage('offer');
+        await reopenStage('offer');
         const reopenedOffer = page.locator(
-          mode === 'clarity'
-            ? '.offer-panel:visible .offer-summary'
-            : '.offer-panel .offer-summary',
+          '.offer-panel:visible .offer-summary',
         );
         const reopenedQuality = page.locator(
-          mode === 'clarity'
-            ? '.offer-panel:visible .offer-quality'
-            : '.offer-panel .offer-quality',
+          '.offer-panel:visible .offer-quality',
         );
         await expect(
           reopenedQuality.getByText('Checks completed with warnings.', {
@@ -1696,17 +1453,8 @@ for (const mode of commercialInterfaces) {
           bundle: 'company-offer-approver',
           ...target,
         });
-        if (mode === 'current') {
-          await page.reload();
-          await selectCompany(page, companySelect, companyName, narrow);
-          await navigate(page, navigation, 'Client Requests', narrow);
-          await requests
-            .getByRole('button', { name: new RegExp(request.subject, 'u') })
-            .click();
-        } else await reopenStage('offer');
-        const adjustedOffer = page.locator(
-          mode === 'clarity' ? '.offer-panel:visible' : '.offer-panel',
-        );
+        await reopenStage('offer');
+        const adjustedOffer = page.locator('.offer-panel:visible');
         await adjustedOffer
           .getByRole('button', { name: 'Prepare a new version', exact: true })
           .click();
@@ -1917,34 +1665,21 @@ for (const mode of commercialInterfaces) {
           'srcdoc',
           createdHtml,
         );
-        if (mode === 'current') {
-          await requests
-            .getByRole('button', { name: 'Open Client dossier' })
-            .click();
-          await expect(page.locator('#clients')).toBeFocused();
-          await expect(
-            page.locator('.client-dossier-detail').getByRole('heading', {
-              name: `${clientDisplayName} corrected`,
-              exact: true,
-            }),
-          ).toBeVisible();
-        } else {
-          // The same Request control sits in the deal's Request stage; Clarity's
-          // dossier moves focus to the Client's name once it is read.
-          await showDealStage(page, mode, 'request');
-          await requests
-            .getByRole('button', { name: 'Open Client dossier' })
-            .click();
-          await expect(page).toHaveURL(/#clients$/u);
-          const dossierName = page
-            .locator('.clarity-client-dossier')
-            .getByRole('heading', {
-              name: `${clientDisplayName} corrected`,
-              exact: true,
-            });
-          await expect(dossierName).toBeVisible();
-          await expect(dossierName).toBeFocused();
-        }
+        // The same Request control sits in the deal's Request stage; Clarity's
+        // dossier moves focus to the Client's name once it is read.
+        await showDealStage(page, mode, 'request');
+        await requests
+          .getByRole('button', { name: 'Open Client dossier' })
+          .click();
+        await expect(page).toHaveURL(/#clients$/u);
+        const dossierName = page
+          .locator('.clarity-client-dossier')
+          .getByRole('heading', {
+            name: `${clientDisplayName} corrected`,
+            exact: true,
+          });
+        await expect(dossierName).toBeVisible();
+        await expect(dossierName).toBeFocused();
         await expectNoHorizontalOverflow(page);
         await page.screenshot({
           path: testInfo.outputPath(
@@ -1963,8 +1698,7 @@ for (const mode of commercialInterfaces) {
       const clockFile = requiredEnvironment('ACCEPTANCE_CLOCK_OFFSET_FILE');
       expect(await readFile(clockFile, 'utf8')).toBe('0');
       const narrow = testInfo.project.name.endsWith('narrow');
-      const suffix =
-        (narrow ? 'narrow' : 'desktop') + (mode === 'clarity' ? '-C' : '');
+      const suffix = (narrow ? 'narrow' : 'desktop') + '-C';
       const companyName = `Offer decision ${suffix} ${crypto.randomUUID().slice(0, 8)}`;
       const companyId = await createCompany(page, companyName);
       const workspaceMembershipId = requiredEnvironment(
@@ -2061,45 +1795,18 @@ for (const mode of commercialInterfaces) {
       const expiredRequest = await prepare(`expired-${suffix}`);
       await page.emulateMedia({ reducedMotion: 'reduce' });
       async function open(subject: string) {
-        if (mode === 'clarity') {
-          // Clarity opens the deal at its Offer stage, beside the deal thread.
-          await openCommercialApp(page, mode);
-          await chooseCompany(page, mode, companyName, narrow);
-          await openCommercialSection(
-            page,
-            mode,
-            'Client Requests',
-            'requests',
-          );
-          await openCommercialRequest(page, mode, { subject, stage: 'offer' });
-          return;
-        }
-        await page.goto('/');
-        await selectCompany(
-          page,
-          page.getByLabel('Active Company', { exact: true }),
-          companyName,
-          narrow,
-        );
-        await navigate(
-          page,
-          page.getByRole('navigation', { name: 'Primary navigation' }),
-          'Client Requests',
-          narrow,
-        );
-        await page
-          .locator('.commercial-intake-workspace')
-          .getByRole('button', { name: new RegExp(subject, 'u') })
-          .click();
+        // Clarity opens the deal at its Offer stage, beside the deal thread.
+        await openCommercialApp(page, mode);
+        await chooseCompany(page, mode, companyName);
+        await openCommercialSection(page, mode, 'Client Requests', 'requests');
+        await openCommercialRequest(page, mode, { subject, stage: 'offer' });
+        return;
       }
       await open(approvedRequest.subject);
-      const offer = page.locator(
-        mode === 'clarity' ? '.offer-panel:visible' : '.offer-panel',
-      );
+      const offer = page.locator('.offer-panel:visible');
       // Clarity also recaps the latest Quality Check outcome beside the
       // version's commands, so its outcome is read in the Quality Check panel.
-      const qualityOutcome =
-        mode === 'clarity' ? offer.locator('.offer-quality') : offer;
+      const qualityOutcome = offer.locator('.offer-quality');
       await expect(
         offer.getByText('Draft — not approved', { exact: true }),
       ).toBeVisible();
@@ -2921,10 +2628,9 @@ async function chooseOffering(
   mode: CommercialInterface,
   offering: SyntheticOffering,
 ): Promise<void> {
-  const select = tariffSection(page, mode).getByLabel(
-    'Company Service Offering',
-    { exact: true },
-  );
+  const select = tariffSection(page).getByLabel('Company Service Offering', {
+    exact: true,
+  });
   await selectOption(select, { label: offering.label });
   await expect(select).toHaveText(offering.label);
 }
@@ -2965,7 +2671,7 @@ async function publishTariff(
       `/api/pricing-configuration/offerings/${offeringId}/tariff-versions`,
     ),
   );
-  await tariffForm(page, mode)
+  await tariffForm(page)
     .getByRole('button', { name: 'Publish Tariff Version' })
     .click();
   return (await response).status();
@@ -3009,71 +2715,56 @@ async function fillDateTimeLocal(field: Locator, value: string): Promise<void> {
   await field.fill(canonicalDateTimeLocalValue(value));
 }
 
-async function publish(page: Page, mode: CommercialInterface): Promise<number> {
+async function publish(page: Page): Promise<number> {
   const response = page.waitForResponse(
     mutationResponse('POST', '/api/pricing-configuration/rule-versions'),
   );
-  await ruleForm(page, mode)
-    .getByRole('button', { name: 'Publish version' })
-    .click();
+  await ruleForm(page).getByRole('button', { name: 'Publish version' }).click();
   return (await response).status();
 }
 
 // The Pricing Rule versions: the current section, or Clarity's Settings card.
-function ruleSection(page: Page, mode: CommercialInterface): Locator {
-  return mode === 'clarity'
-    ? page.getByRole('region', { name: 'Pricing Rule Versions', exact: true })
-    : page.locator('.pricing-configuration');
+function ruleSection(page: Page): Locator {
+  return page.getByRole('region', {
+    name: 'Pricing Rule Versions',
+    exact: true,
+  });
 }
 
 // The current section holds its form; Clarity publishes from a side panel.
-function ruleForm(page: Page, mode: CommercialInterface): Locator {
-  return mode === 'clarity'
-    ? page.getByRole('dialog', {
-        name: 'Publish a Pricing Rule Version',
-        exact: true,
-      })
-    : page.locator('.pricing-configuration');
+function ruleForm(page: Page): Locator {
+  return page.getByRole('dialog', {
+    name: 'Publish a Pricing Rule Version',
+    exact: true,
+  });
 }
 
-async function openRuleForm(
-  page: Page,
-  mode: CommercialInterface,
-): Promise<void> {
-  if (mode === 'current') return;
-  await ruleSection(page, mode)
+async function openRuleForm(page: Page): Promise<void> {
+  await ruleSection(page)
     .getByRole('button', {
       name: 'Publish a Pricing Rule Version',
       exact: true,
     })
     .click();
-  await expect(ruleForm(page, mode)).toBeVisible();
+  await expect(ruleForm(page)).toBeVisible();
 }
 
-function tariffSection(page: Page, mode: CommercialInterface): Locator {
-  return mode === 'clarity'
-    ? page.getByRole('region', { name: 'Tariff Versions', exact: true })
-    : page.locator('.tariff-versions');
+function tariffSection(page: Page): Locator {
+  return page.getByRole('region', { name: 'Tariff Versions', exact: true });
 }
 
-function tariffForm(page: Page, mode: CommercialInterface): Locator {
-  return mode === 'clarity'
-    ? page.getByRole('dialog', {
-        name: 'Publish a Tariff Version',
-        exact: true,
-      })
-    : page.locator('.tariff-versions');
+function tariffForm(page: Page): Locator {
+  return page.getByRole('dialog', {
+    name: 'Publish a Tariff Version',
+    exact: true,
+  });
 }
 
-async function openTariffForm(
-  page: Page,
-  mode: CommercialInterface,
-): Promise<void> {
-  if (mode === 'current') return;
-  await tariffSection(page, mode)
+async function openTariffForm(page: Page): Promise<void> {
+  await tariffSection(page)
     .getByRole('button', { name: 'Publish a Tariff Version', exact: true })
     .click();
-  await expect(tariffForm(page, mode)).toBeVisible();
+  await expect(tariffForm(page)).toBeVisible();
 }
 
 // Clarity's modal publication panel covers the card's reload control.
@@ -3098,17 +2789,7 @@ async function chooseCompany(
   page: Page,
   mode: CommercialInterface,
   label: string,
-  narrow: boolean,
 ): Promise<void> {
-  if (mode === 'current') {
-    await selectCompany(
-      page,
-      page.getByLabel('Active Company', { exact: true }),
-      label,
-      narrow,
-    );
-    return;
-  }
   await selectCommercialCompany(page, mode, label);
   await expect(page.getByLabel('Active Company', { exact: true })).toHaveText(
     label,
@@ -3119,19 +2800,10 @@ async function openPricingConfiguration(
   page: Page,
   mode: CommercialInterface,
   companyName: string,
-  narrow: boolean,
 ): Promise<void> {
   await openCommercialApp(page, mode);
-  await chooseCompany(page, mode, companyName, narrow);
-  if (mode === 'current')
-    await navigate(
-      page,
-      page.getByRole('navigation', { name: 'Primary navigation' }),
-      'Pricing Configuration',
-      narrow,
-    );
-  else
-    await openCommercialSection(page, mode, 'Pricing Configuration', 'pricing');
+  await chooseCompany(page, mode, companyName);
+  await openCommercialSection(page, mode, 'Pricing Configuration', 'pricing');
 }
 
 // Clarity lists the configuration sections an actor may open in Settings.
@@ -3154,31 +2826,6 @@ function requiredEnvironment(name: string): string {
   const value = process.env[name];
   if (!value) throw new Error(`${name} is required.`);
   return value;
-}
-
-async function selectCompany(
-  page: Page,
-  company: ReturnType<Page['getByLabel']>,
-  label: string,
-  narrow: boolean,
-): Promise<void> {
-  if (narrow)
-    await page.getByRole('button', { name: 'Open navigation' }).click();
-  await selectOption(company, { label });
-  await expect(company).toHaveText(label);
-  if (narrow)
-    await page.getByRole('button', { name: 'Close navigation' }).click();
-}
-
-async function navigate(
-  page: Page,
-  navigation: ReturnType<Page['getByRole']>,
-  label: string,
-  narrow: boolean,
-): Promise<void> {
-  if (narrow)
-    await page.getByRole('button', { name: 'Open navigation' }).click();
-  await navigation.getByRole('link', { name: label, exact: true }).click();
 }
 
 function mutationResponse(method: string, pathname: string) {

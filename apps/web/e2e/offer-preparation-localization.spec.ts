@@ -377,23 +377,7 @@ async function chooseLanguage(
   current: Locale,
   next: Locale,
 ) {
-  if (mode === 'clarity')
-    return changeCommercialLocale(page, mode, current.code, next.code);
-  const control = page.getByRole('combobox', {
-    name: current.language,
-    exact: true,
-  });
-  await control.focus();
-  await page.keyboard.press('Enter');
-  await page.keyboard.press('Home');
-  const index = locales.findIndex((locale) => locale.code === next.code);
-  for (let position = 0; position < index; position += 1)
-    await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('Enter');
-  await expect(
-    page.getByRole('combobox', { name: next.language, exact: true }),
-  ).toBeFocused();
-  await expect(page.locator('html')).toHaveAttribute('lang', next.code);
+  return changeCommercialLocale(page, mode, current.code, next.code);
 }
 
 async function evidence(
@@ -611,11 +595,7 @@ for (const mode of commercialInterfaces) {
           html,
         );
         await expect(
-          offer.locator(
-            mode === 'clarity'
-              ? '.offer-version-details .offer-summary'
-              : '.offer-summary',
-          ),
+          offer.locator('.offer-version-details .offer-summary'),
         ).toContainText(conditions.trim());
         const historicalReadCount = observed.reads.length;
         await chooseLanguage(page, mode, locale, alternate);

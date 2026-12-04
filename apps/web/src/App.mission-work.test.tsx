@@ -66,8 +66,7 @@ async function openView(
   name: string,
   region: string,
 ) {
-  if (appInterface === 'clarity' || name === 'Working Evidence Cases')
-    fireEvent.click(await screen.findByRole('tab', { name }));
+  fireEvent.click(await screen.findByRole('tab', { name }));
   return within(await screen.findByRole('region', { name: region }));
 }
 
@@ -81,12 +80,11 @@ describe.each(appInterfaces)('Mission work in %s', (appInterface) => {
         'Applicability',
         'Mission activity applicability',
       );
-      if (appInterface === 'clarity')
-        fireEvent.click(
-          await applicability.findByRole('button', {
-            name: missionWorkActivity.title,
-          }),
-        );
+      fireEvent.click(
+        await applicability.findByRole('button', {
+          name: missionWorkActivity.title,
+        }),
+      );
       changeValue(
         await applicability.findByRole('textbox', { name: /Proposal reason/u }),
         'Outside the workshop scope',
@@ -270,10 +268,9 @@ describe.each(appInterfaces)('Mission work in %s', (appInterface) => {
       'Results review',
       'Mission result review',
     );
-    if (appInterface === 'clarity')
-      fireEvent.click(
-        await review.findByRole('button', { name: 'Add a results review' }),
-      );
+    fireEvent.click(
+      await review.findByRole('button', { name: 'Add a results review' }),
+    );
     const activity = await review.findByRole('checkbox', {
       name: `Select activity — ${missionWorkActivity.key}`,
     });

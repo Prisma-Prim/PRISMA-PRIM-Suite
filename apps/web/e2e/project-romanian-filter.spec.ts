@@ -5,7 +5,7 @@ import {
   missionInterfaces,
   openMissionInterface,
 } from './clarity.fixture';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import {
   actorContextFixture,
   operationalHomeFixture,
@@ -108,7 +108,7 @@ for (const mode of missionInterfaces) {
       await chooseMissionCompany(page, mode, company.id);
       await openMissionInterface(page, mode, '/#projects');
       const workspace = page.locator('#projects');
-      const list = workspace.getByRole(mode === 'current' ? 'list' : 'table');
+      const list = workspace.getByRole('table');
       await expect(list.getByRole('button')).toHaveCount(4);
       const search = workspace.getByRole('searchbox');
       await search.fill('  STEFAN  ');
@@ -119,23 +119,7 @@ for (const mode of missionInterfaces) {
 
       let previousLocale: InterfaceLocale = 'en';
       for (const locale of ['ro', 'ru', 'fr', 'en'] as const) {
-        if (mode === 'clarity')
-          await changeMissionLocale(page, mode, previousLocale, locale);
-        else {
-          await navigation(page, testInfo.project.name, 'open');
-          const picker = page.locator('#interface-locale');
-          await picker.focus();
-          await picker.press('Home');
-          for (
-            let step = 0;
-            step < ['ro', 'ru', 'fr', 'en'].indexOf(locale);
-            step += 1
-          )
-            await picker.press('ArrowDown');
-          await picker.press('Enter');
-          await expect(page.locator('html')).toHaveAttribute('lang', locale);
-          await navigation(page, testInfo.project.name, 'close');
-        }
+        await changeMissionLocale(page, mode, previousLocale, locale);
         previousLocale = locale;
         await expect(search).toHaveValue('  STEFAN  ');
         await expect(list.getByRole('button')).toHaveCount(2);
@@ -174,7 +158,7 @@ for (const mode of missionInterfaces) {
             const label = node.parentElement;
             if (clarity && label) return getComputedStyle(label).boxShadow;
             return getComputedStyle(node).outlineStyle;
-          }, mode === 'clarity'),
+          }, true),
         ).not.toBe('none');
       }
 
@@ -200,21 +184,5 @@ for (const mode of missionInterfaces) {
         true,
       );
     });
-
-    async function navigation(
-      page: Page,
-      projectName: string,
-      action: 'open' | 'close',
-    ) {
-      if (projectName !== 'narrow') return;
-      await page
-        .getByRole('button', {
-          name:
-            action === 'open'
-              ? /Deschideți navigarea|Открыть навигацию|Ouvrir la navigation|Open navigation/u
-              : /Închideți navigarea|Закрыть навигацию|Fermer la navigation|Close navigation/u,
-        })
-        .click();
-    }
   });
 }

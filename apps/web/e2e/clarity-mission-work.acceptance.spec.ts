@@ -311,7 +311,7 @@ test('works through readiness, Task filters, applicability, frozen evidence and 
   if (!(await mission.isVisible())) await openMission();
   await mission.getByRole('tab', { name: 'Results review' }).click();
   const results = mission.locator('.mission-result-review');
-  const review = await openMissionReviewForm(results, 'clarity');
+  const review = await openMissionReviewForm(results);
   await expect(review.getByRole('checkbox')).toHaveCount(13);
   await review
     .getByRole('checkbox', {

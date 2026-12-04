@@ -70,14 +70,12 @@ describe.each(appInterfaces)(
         }),
       );
       const exactTask = await screen.findByDisplayValue('Current Task 26');
-      if (appInterface === 'clarity') {
-        expect(exactTask).toBeVisible();
-        const projects = screen.getByRole('region', { name: 'Projects' });
-        const task = within(projects).queryByRole('dialog');
-        if (task)
-          fireEvent.click(within(task).getByRole('button', { name: 'Close' }));
-        showProjectView(appInterface, projects, 'Current work');
-      }
+      expect(exactTask).toBeVisible();
+      const projects = screen.getByRole('region', { name: 'Projects' });
+      const task = within(projects).queryByRole('dialog');
+      if (task)
+        fireEvent.click(within(task).getByRole('button', { name: 'Close' }));
+      showProjectView(appInterface, projects, 'Current work');
       expect(within(panel).getByText('Activities 26–26 of 26')).toBeVisible();
       fireEvent.click(
         within(panel).getByRole('button', {
@@ -388,7 +386,7 @@ describe.each(appInterfaces)(
         );
         await waitFor(() => expect(state.reads).toBe(2));
         state.held = undefined;
-        const access = await openCompanyAccess(appInterface);
+        const access = await openCompanyAccess();
         const grant = await currentWorkGrant(
           appInterface,
           access,
@@ -451,7 +449,7 @@ describe.each(appInterfaces)(
           view.rerender(<App identity={identity} />);
           panel = await open(appInterface);
         } else {
-          let access = await openCompanyAccess(appInterface);
+          let access = await openCompanyAccess();
           let grant = await currentWorkGrant(
             appInterface,
             access,
@@ -471,8 +469,7 @@ describe.each(appInterfaces)(
             if (!active) {
               // Clarity drops the Missions entry with the Project read; the
               // current work retires with it either way.
-              if (appInterface === 'current' || kind !== 'project')
-                await navigateToProjects(appInterface);
+              if (kind !== 'project') await navigateToProjects();
               await waitFor(() =>
                 expect(
                   screen.queryByRole('region', {
@@ -480,7 +477,7 @@ describe.each(appInterfaces)(
                   }),
                 ).toBeNull(),
               );
-              access = await openCompanyAccess(appInterface);
+              access = await openCompanyAccess();
               grant = await currentWorkGrant(
                 appInterface,
                 access,
@@ -531,7 +528,7 @@ describe.each(appInterfaces)(
         changeValue(title, 'Protected connected native Task');
         const result = await screen.findByLabelText('Result declaration');
         changeValue(result, 'Protected connected result under source grant');
-        const access = await openCompanyAccess(appInterface);
+        const access = await openCompanyAccess();
         const grant = await currentWorkGrant(appInterface, access, bundle);
         if (bundle === 'mission-plan-user') state.planId = id(90);
         if (bundle === 'document-registrar') state.metadataId = id(90);
@@ -570,7 +567,7 @@ describe.each(appInterfaces)(
         );
         await waitFor(() => expect(state.reads).toBe(2));
         state.held = undefined;
-        const access = await openCompanyAccess(appInterface);
+        const access = await openCompanyAccess();
         const grant = await currentWorkGrant(
           appInterface,
           access,

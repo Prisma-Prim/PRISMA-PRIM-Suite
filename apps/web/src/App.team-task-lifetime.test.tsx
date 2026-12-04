@@ -27,8 +27,6 @@ import {
   CurrentWorkLocaleProbe,
   deferred,
   installCurrentWorkApp,
-  openCompanyAccess,
-  openCurrentWork as openCurrentWorkInCurrent,
   resetCurrentWorkApp,
   restoreCurrentWorkApp,
 } from './mission-plan/current-work-app.test-support';
@@ -111,7 +109,6 @@ describe.each(appInterfaces)(
     const navigate = (name: string) => navigateIn(appInterface, name);
 
     async function openCurrentWork() {
-      if (appInterface === 'current') return openCurrentWorkInCurrent();
       await screen.findByRole('navigation', { name: 'Primary navigation' });
       navigate('Projects');
       const projects = await screen.findByRole('region', { name: 'Projects' });
@@ -138,10 +135,7 @@ describe.each(appInterfaces)(
         );
       return fields.findByRole('textbox', { name: 'Task title' });
     }
-    const createProject =
-      appInterface === 'clarity'
-        ? 'Create preparatory Project'
-        : 'Create Project';
+    const createProject = 'Create preparatory Project';
 
     async function team() {
       await screen.findByRole('navigation', { name: 'Primary navigation' });
@@ -151,30 +145,13 @@ describe.each(appInterfaces)(
       return region;
     }
     async function grant(bundle: AssignmentBundle) {
-      if (appInterface === 'clarity') {
-        await changeCompanyRight({
-          member: 'Ada DEMO',
-          company: company.displayName,
-          bundle,
-          operation: 'grant',
-        });
-        return;
-      }
-      const access = await openCompanyAccess();
-      changeValue(within(access).getByLabelText('Workspace member'), id(9));
-      changeValue(
-        within(access).getByLabelText('Company', { exact: true }),
-        company.id,
-      );
-      changeValue(within(access).getByLabelText('Access bundle'), bundle);
-      fireEvent.click(
-        within(access).getByRole('button', { name: 'Grant access' }),
-      );
-      await waitFor(() =>
-        expect(
-          within(access).getByRole('button', { name: 'Grant access' }),
-        ).toBeEnabled(),
-      );
+      await changeCompanyRight({
+        member: 'Ada DEMO',
+        company: company.displayName,
+        bundle,
+        operation: 'grant',
+      });
+      return;
     }
     it.each(['pending', 'uncertain', 'confirmed'] as const)(
       'keeps connected native Task %s intent through workboard Apply/read failure and fresh return',

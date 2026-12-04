@@ -9,6 +9,10 @@ import {
 } from './clarity.fixture';
 import { expect, test } from '@playwright/test';
 import { prepareDossier } from './dossier-analysis.acceptance-fixture';
+import {
+  openClarityProposal,
+  returnToClarityAnalysis,
+} from './dossier-proposal-review.fixture';
 import { openSelect, selectOption } from './select-option';
 
 for (const mode of missionInterfaces) {
@@ -16,11 +20,6 @@ for (const mode of missionInterfaces) {
     test('an editor uses a subscription harness inside PRISMA and reviews exact native evidence', async ({
       page,
     }, info) => {
-      // Clarity reviews proposals in its verification screens (#1661).
-      test.fixme(
-        mode === 'clarity',
-        'The Clarity proposal review steps are converted in #1661.',
-      );
       test.setTimeout(180_000);
       const narrow = info.project.name.endsWith('narrow');
       const fixture = await prepareDossier(
@@ -123,12 +122,16 @@ for (const mode of missionInterfaces) {
           { exact: true },
         ),
       ).toBeVisible();
+      const analysis = page.getByRole('region', {
+        name: 'Dossier analysis',
+        exact: true,
+      });
+      if (mode === 'clarity')
+        await openClarityProposal(analysis, 'Проверить документ');
       await expect(
-        (mode === 'current'
-          ? page.locator('.dossier-analysis')
-          : page.getByRole('tabpanel', { name: 'Dossier analysis' })
-        ).getByRole('button', { name: 'Confirm', exact: true }),
+        analysis.getByRole('button', { name: 'Confirm', exact: true }),
       ).toBeVisible();
+      if (mode === 'clarity') await returnToClarityAnalysis(analysis);
       await changeMissionLocale(page, mode, 'en', narrow ? 'ru' : 'ro');
       await expect(
         panel.getByText(
@@ -147,11 +150,11 @@ for (const mode of missionInterfaces) {
         ),
         fullPage: true,
       });
-      expect(
-        await page.evaluate(
-          () => document.documentElement.scrollWidth <= window.innerWidth,
-        ),
-      ).toBe(true);
+      const { documentWidth, viewportWidth } = await page.evaluate(() => ({
+        documentWidth: document.documentElement.scrollWidth,
+        viewportWidth: window.innerWidth,
+      }));
+      expect(documentWidth).toBeLessThanOrEqual(viewportWidth);
     });
   });
 }

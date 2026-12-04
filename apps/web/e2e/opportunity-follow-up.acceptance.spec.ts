@@ -18,11 +18,7 @@ import {
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { selectOption } from './select-option';
 import { clarityJumpField } from './clarity.fixture';
-import {
-  activate,
-  openRequestCase,
-  waitForRequestPage,
-} from './opportunity-follow-up-case';
+import { activate, waitForRequestPage } from './opportunity-follow-up-case';
 import { formatMessage, resolveMessage } from '../src/localization/messages';
 import { companyAssignmentMessages } from '../src/access/company-assignment-localization.copy';
 import {
@@ -84,35 +80,15 @@ async function chooseCompany(
   page: Page,
   mode: CommercialInterface,
   companyId: string,
-  companyName: string,
 ) {
-  if (mode === 'clarity') {
-    // Clarity names the active Company only in its picker.
-    await selectOption(page.getByLabel('Active Company', { exact: true }), {
-      value: companyId,
-    });
-    await expect(
-      page.getByRole('combobox', { name: 'Active Company', exact: true }),
-    ).toHaveAttribute('data-value', companyId);
-    return;
-  }
-  await expect(page.locator('.production-shell')).toBeVisible();
-  const open = page.getByRole('button', {
-    name: 'Open navigation',
-    exact: true,
-  });
-  if (await open.isVisible()) await activate(open);
+  // Clarity names the active Company only in its picker.
   await selectOption(page.getByLabel('Active Company', { exact: true }), {
     value: companyId,
   });
-  await expect(page.locator('.commercial-intake-heading')).toContainText(
-    companyName,
-  );
-  const close = page.getByRole('button', {
-    name: 'Close navigation',
-    exact: true,
-  });
-  if (await close.isVisible()) await activate(close);
+  await expect(
+    page.getByRole('combobox', { name: 'Active Company', exact: true }),
+  ).toHaveAttribute('data-value', companyId);
+  return;
 }
 function panelIn(page: Page) {
   return page.locator('.opportunity-follow-up').filter({
@@ -145,7 +121,7 @@ const accessCopy = (
  * follow-up discovery stay mounted while a deal page shows, hidden.
  */
 async function showClarityDealList(browserPage: Page) {
-  const back = commercialWorkspace(browserPage, 'clarity').getByRole('button', {
+  const back = commercialWorkspace(browserPage).getByRole('button', {
     name: dealCopy('backToList'),
     exact: true,
   });
@@ -154,7 +130,7 @@ async function showClarityDealList(browserPage: Page) {
 /** Clarity's discovery is the collapsed follow-up banner of the Deals list. */
 async function showClarityDiscovery(browserPage: Page) {
   await showClarityDealList(browserPage);
-  const banner = commercialWorkspace(browserPage, 'clarity').locator(
+  const banner = commercialWorkspace(browserPage).locator(
     'details.clarity-deals-follow-ups',
   );
   await expect(banner).toBeVisible();
@@ -168,7 +144,7 @@ async function showClarityDiscovery(browserPage: Page) {
  * current list does.
  */
 async function openClarityCase(browserPage: Page, target: NativeCase) {
-  const workspace = commercialWorkspace(browserPage, 'clarity');
+  const workspace = commercialWorkspace(browserPage);
   await showClarityDealList(browserPage);
   const row = workspace
     .locator('.clarity-row-link')
@@ -261,11 +237,10 @@ for (const mode of commercialInterfaces) {
     }, info) => {
       // One complete native journey per project, with the four locales in
       // the same live owner. Public fixture commands supply bounded page depth.
-      test.setTimeout(mode === 'current' ? 240_000 : 360_000);
+      test.setTimeout(360_000);
       // Both interfaces share one database: Clarity names carry their own mark.
       const suffix =
-        (info.project.name.endsWith('narrow') ? 'narrow' : 'desktop') +
-        (mode === 'clarity' ? '-C' : '');
+        (info.project.name.endsWith('narrow') ? 'narrow' : 'desktop') + '-C';
       const membershipId = text(process.env.ACCEPTANCE_PRIMARY_MEMBERSHIP_ID);
       const forbidden = new Set<string>([
         date,
@@ -515,59 +490,20 @@ for (const mode of commercialInterfaces) {
         'opportunityFollowUpCoordinatorBundle',
       );
       async function administer(action: 'grant' | 'revoke') {
-        if (mode === 'clarity') {
-          await openCommercialApp(adminPage, mode, '/#access');
-          await adminPage.reload();
-          await expect(clarityJumpField(adminPage)).toBeVisible();
-          await showEnglish(adminPage);
-          const dialog = await openClarityRights(
-            adminPage,
-            ada['x-test-display-name'],
-            companyName,
-          );
-          const control = await armClarityRight(
-            dialog,
-            coordinatorBundle,
-            action === 'grant',
-          );
-          const response = adminPage.waitForResponse(
-            (reply) =>
-              new URL(reply.url()).pathname ===
-                '/api/company-opportunity-follow-up-coordinator-assignments' +
-                  (action === 'grant' ? '' : `/${membershipId}/${companyId}`) &&
-              reply.request().method() ===
-                (action === 'grant' ? 'POST' : 'DELETE'),
-          );
-          await control.click();
-          expect((await response).status()).toBe(
-            action === 'grant' ? 201 : 200,
-          );
-          await expectClarityRight(adminPage, dialog, {
-            bundle: coordinatorBundle,
-            granted: action === 'grant',
-            version: 'v1',
-          });
-          return;
-        }
-        await adminPage.goto('/#access');
+        await openCommercialApp(adminPage, mode, '/#access');
         await adminPage.reload();
-        await selectOption(adminPage.locator('#interface-locale'), {
-          value: 'en',
-        });
-        const admin = adminPage.locator('.company-access');
-        await expect(admin).toBeVisible();
-        await selectOption(
-          admin.getByLabel('Workspace member', { exact: true }),
-          {
-            value: membershipId,
-          },
+        await expect(clarityJumpField(adminPage)).toBeVisible();
+        await showEnglish(adminPage);
+        const dialog = await openClarityRights(
+          adminPage,
+          ada['x-test-display-name'],
+          companyName,
         );
-        await selectOption(admin.getByLabel('Company', { exact: true }), {
-          value: companyId,
-        });
-        await selectOption(admin.getByLabel('Access bundle', { exact: true }), {
-          value: 'opportunity-follow-up-coordinator',
-        });
+        const control = await armClarityRight(
+          dialog,
+          coordinatorBundle,
+          action === 'grant',
+        );
         const response = adminPage.waitForResponse(
           (reply) =>
             new URL(reply.url()).pathname ===
@@ -576,21 +512,14 @@ for (const mode of commercialInterfaces) {
             reply.request().method() ===
               (action === 'grant' ? 'POST' : 'DELETE'),
         );
-        await activate(
-          admin.getByRole('button', {
-            name: action === 'grant' ? 'Grant access' : 'Revoke access',
-            exact: true,
-          }),
-        );
+        await control.click();
         expect((await response).status()).toBe(action === 'grant' ? 201 : 200);
-        await expect(
-          admin.getByText(
-            action === 'grant'
-              ? 'Granted — captured version v1'
-              : 'Not granted',
-            { exact: true },
-          ),
-        ).toBeVisible();
+        await expectClarityRight(adminPage, dialog, {
+          bundle: coordinatorBundle,
+          granted: action === 'grant',
+          version: 'v1',
+        });
+        return;
       }
       await administer('grant');
       const granted = object(
@@ -623,54 +552,24 @@ for (const mode of commercialInterfaces) {
 
       // The current Requests workspace; Clarity's Deals screen, whose Request
       // stage shows the same Commercial Intake detail.
-      const intake = commercialWorkspace(page, mode);
+      const intake = commercialWorkspace(page);
       async function openWorkspace() {
-        if (mode === 'clarity') {
-          await openCommercialApp(page, mode, '/#requests');
-          await chooseCompany(page, mode, companyId, companyName);
-          await openCommercialSection(
-            page,
-            mode,
-            'Client Requests',
-            'requests',
-          );
-          await expect(intake).toBeVisible();
-          return;
-        }
-        await page.goto('/#requests');
-        await chooseCompany(page, mode, companyId, companyName);
-        const open = page.getByRole('button', {
-          name: 'Open navigation',
-          exact: true,
-        });
-        if (await open.isVisible()) await activate(open);
-        await activate(
-          page
-            .getByRole('navigation', { name: 'Primary navigation' })
-            .getByRole('link', { name: 'Client Requests', exact: true }),
-        );
-        const close = page.getByRole('button', {
-          name: 'Close navigation',
-          exact: true,
-        });
-        if (await close.isVisible()) await activate(close);
+        await openCommercialApp(page, mode, '/#requests');
+        await chooseCompany(page, mode, companyId);
+        await openCommercialSection(page, mode, 'Client Requests', 'requests');
         await expect(intake).toBeVisible();
+        return;
       }
       async function openCase(target: NativeCase) {
-        if (mode === 'clarity') await openClarityCase(page, target);
-        else await openRequestCase(intake, target);
+        await openClarityCase(page, target);
       }
       /** Shows the discovery; the current workspace always shows it. */
       async function showDiscovery(browserPage = page) {
-        if (mode === 'clarity') await showClarityDiscovery(browserPage);
+        await showClarityDiscovery(browserPage);
       }
       let shownLocale: Locale = 'en';
       async function chooseLocale(locale: Locale) {
-        if (mode === 'current')
-          await selectOption(page.locator('#interface-locale'), {
-            value: locale,
-          });
-        else await changeCommercialLocale(page, mode, shownLocale, locale);
+        await changeCommercialLocale(page, mode, shownLocale, locale);
         shownLocale = locale;
       }
       const panel = panelIn(page);
@@ -990,14 +889,12 @@ for (const mode of commercialInterfaces) {
       await expect(
         discovery.getByText(copy('discoveryEmpty'), { exact: true }),
       ).toBeVisible();
-      if (mode === 'clarity') {
-        // Clarity's discovery lives on the Deals list: the case reopens, and
-        // its stale confirmation is the server's, not the closed page's.
-        await openCase(alpha);
-        await expect(
-          panel.getByText(copy('stale'), { exact: true }),
-        ).toBeVisible();
-      }
+      // Clarity's discovery lives on the Deals list: the case reopens, and
+      // its stale confirmation is the server's, not the closed page's.
+      await openCase(alpha);
+      await expect(
+        panel.getByText(copy('stale'), { exact: true }),
+      ).toBeVisible();
       await activate(
         panel.getByRole('button', { name: copy('edit'), exact: true }),
       );
@@ -1167,9 +1064,9 @@ for (const mode of commercialInterfaces) {
       ).toBeVisible();
       const afterRetiredCommand = commands.length;
       await privacy();
-      await chooseCompany(page, mode, otherCompanyId, otherCompanyName);
+      await chooseCompany(page, mode, otherCompanyId);
       await expect(page.locator('.opportunity-follow-up')).toHaveCount(0);
-      await chooseCompany(page, mode, companyId, companyName);
+      await chooseCompany(page, mode, companyId);
       await openCase(alpha);
       await expect(
         panel.getByRole('button', { name: copy('edit'), exact: true }),
@@ -1386,30 +1283,28 @@ for (const mode of commercialInterfaces) {
         discovery.getByRole('button', { name: copy('restart'), exact: true }),
       );
       await expect(results).toHaveCount(25);
-      if (mode === 'clarity') {
-        // The current workspace keeps the discovered Request open beside the
-        // discovery; Clarity reopens it through the same continuation, since
-        // the Deals list keeps the rows it first read.
-        await activate(
-          discovery.getByRole('button', { name: copy('next'), exact: true }),
-        );
-        await expect(results).toHaveCount(3);
-        await activate(
-          results
-            .first()
-            .getByRole('button', { name: copy('openRequest'), exact: true }),
-        );
-        await showDealStage(page, mode, 'request');
-        await expect(
-          intake.getByRole('article', {
-            name: selectedCase.subject,
-            exact: true,
-          }),
-        ).toBeVisible();
-        await expect(
-          panel.locator(`time[datetime="${through}"]`).first(),
-        ).toBeVisible();
-      }
+      // The current workspace keeps the discovered Request open beside the
+      // discovery; Clarity reopens it through the same continuation, since
+      // the Deals list keeps the rows it first read.
+      await activate(
+        discovery.getByRole('button', { name: copy('next'), exact: true }),
+      );
+      await expect(results).toHaveCount(3);
+      await activate(
+        results
+          .first()
+          .getByRole('button', { name: copy('openRequest'), exact: true }),
+      );
+      await showDealStage(page, mode, 'request');
+      await expect(
+        intake.getByRole('article', {
+          name: selectedCase.subject,
+          exact: true,
+        }),
+      ).toBeVisible();
+      await expect(
+        panel.locator(`time[datetime="${through}"]`).first(),
+      ).toBeVisible();
 
       // Workspace Owner's company.manage path keeps Date's consumed context
       // stable when an independently captured Company Client grant changes.
@@ -1480,50 +1375,20 @@ for (const mode of commercialInterfaces) {
       );
 
       async function ownerNavigate(label: 'Team & access' | 'Client Requests') {
-        if (mode === 'clarity') {
-          // Clarity keeps every section mounted: Deals keeps its open deal page.
-          await openCommercialSection(
-            adminPage,
-            mode,
-            label,
-            label === 'Team & access' ? 'access' : 'requests',
-          );
-          return;
-        }
-        const open = adminPage.getByRole('button', {
-          name: 'Open navigation',
-          exact: true,
-        });
-        if (await open.isVisible()) await activate(open);
-        await activate(
-          adminPage
-            .getByRole('navigation', { name: 'Primary navigation' })
-            .getByRole('link', { name: label, exact: true }),
+        // Clarity keeps every section mounted: Deals keeps its open deal page.
+        await openCommercialSection(
+          adminPage,
+          mode,
+          label,
+          label === 'Team & access' ? 'access' : 'requests',
         );
-        const close = adminPage.getByRole('button', {
-          name: 'Close navigation',
-          exact: true,
-        });
-        if (await close.isVisible()) await activate(close);
+        return;
       }
       await openCommercialApp(adminPage, mode, '/#requests');
-      await chooseCompany(adminPage, mode, companyId, companyName);
+      await chooseCompany(adminPage, mode, companyId);
       const ownerPanel = panelIn(adminPage);
       const ownerDiscovery = discoveryIn(adminPage);
-      if (mode === 'clarity') await openClarityCase(adminPage, linked);
-      else {
-        const ownerIntake = adminPage.locator('.commercial-intake-workspace');
-        const linkedRow = ownerIntake
-          .locator('.commercial-intake-list > li')
-          .filter({ hasText: linked.subject });
-        await activate(linkedRow.getByRole('button').first());
-        await expect(
-          ownerIntake.getByRole('article', {
-            name: linked.subject,
-            exact: true,
-          }),
-        ).toBeVisible();
-      }
+      await openClarityCase(adminPage, linked);
       async function findOwnerProjection() {
         await showDiscovery(adminPage);
         await ownerDiscovery
@@ -1542,59 +1407,16 @@ for (const mode of commercialInterfaces) {
       const directorClientBundle = accessCopy('directorClientBundle');
       async function administerOwnerClient(action: 'grant' | 'revoke') {
         await ownerNavigate('Team & access');
-        if (mode === 'clarity') {
-          const dialog = await openClarityRights(
-            adminPage,
-            owner['x-test-display-name'],
-            companyName,
-          );
-          const control = await armClarityRight(
-            dialog,
-            directorClientBundle,
-            action === 'grant',
-          );
-          const actorResponse = adminPage.waitForResponse(
-            (response) =>
-              new URL(response.url()).pathname === '/api/access/current-actor',
-          );
-          const command = adminPage.waitForResponse(
-            (response) =>
-              new URL(response.url()).pathname ===
-                '/api/company-director-client-assignments' +
-                  (action === 'grant'
-                    ? ''
-                    : `/${ownerMembershipId}/${companyId}`) &&
-              response.request().method() ===
-                (action === 'grant' ? 'POST' : 'DELETE'),
-          );
-          await control.click();
-          expect((await command).status()).toBe(action === 'grant' ? 201 : 200);
-          const actorBody: unknown = await (await actorResponse).json();
-          const capture = object(object(actorBody).activeCompany);
-          expect(capture.opportunityFollowUpReadCapture).toBe(
-            stableDateCapture,
-          );
-          await expectClarityRight(adminPage, dialog, {
-            bundle: directorClientBundle,
-            granted: action === 'grant',
-            version: 'v2',
-          });
-          await ownerNavigate('Client Requests');
-          return capture;
-        }
-        const admin = adminPage.locator('.company-access');
-        await selectOption(
-          admin.getByLabel('Workspace member', { exact: true }),
-          {
-            value: ownerMembershipId,
-          },
+        const dialog = await openClarityRights(
+          adminPage,
+          owner['x-test-display-name'],
+          companyName,
         );
-        await selectOption(admin.getByLabel('Company', { exact: true }), {
-          value: companyId,
-        });
-        await selectOption(admin.getByLabel('Access bundle', { exact: true }), {
-          value: 'director-client',
-        });
+        const control = await armClarityRight(
+          dialog,
+          directorClientBundle,
+          action === 'grant',
+        );
         const actorResponse = adminPage.waitForResponse(
           (response) =>
             new URL(response.url()).pathname === '/api/access/current-actor',
@@ -1609,24 +1431,16 @@ for (const mode of commercialInterfaces) {
             response.request().method() ===
               (action === 'grant' ? 'POST' : 'DELETE'),
         );
-        await activate(
-          admin.getByRole('button', {
-            name: action === 'grant' ? 'Grant access' : 'Revoke access',
-            exact: true,
-          }),
-        );
+        await control.click();
         expect((await command).status()).toBe(action === 'grant' ? 201 : 200);
         const actorBody: unknown = await (await actorResponse).json();
         const capture = object(object(actorBody).activeCompany);
         expect(capture.opportunityFollowUpReadCapture).toBe(stableDateCapture);
-        await expect(
-          admin.getByText(
-            action === 'grant'
-              ? 'Granted — captured version v2'
-              : 'Not granted',
-            { exact: true },
-          ),
-        ).toBeVisible();
+        await expectClarityRight(adminPage, dialog, {
+          bundle: directorClientBundle,
+          granted: action === 'grant',
+          version: 'v2',
+        });
         await ownerNavigate('Client Requests');
         return capture;
       }
@@ -1671,7 +1485,7 @@ for (const mode of commercialInterfaces) {
       await oldProjection.ready.promise;
       // While the old projection is held, Clarity opens the deal page over the
       // hidden list; the current workspace shows both side by side.
-      if (mode === 'clarity') await openClarityCase(adminPage, linked);
+      await openClarityCase(adminPage, linked);
       const independentReason =
         'Date draft survives only native Client capture replacement ' + suffix;
       forbidden.add(independentReason);

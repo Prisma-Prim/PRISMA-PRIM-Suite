@@ -116,7 +116,7 @@ for (const browserInterface of documentInterfaces) {
     test('filters loaded Working Documents locally and resets at the Company boundary', async ({
       page,
     }, testInfo) => {
-      const browser = documentBrowser(page, browserInterface);
+      const browser = documentBrowser(page);
       const listReads: string[] = [];
       const mutationRequests: string[] = [];
       await interceptApplication(page, listReads, mutationRequests);
@@ -127,14 +127,12 @@ for (const browserInterface of documentInterfaces) {
 
       const workspace = page.getByRole('region', { name: 'Working Documents' });
       const filter = workspace.getByLabel('Filter working Documents');
-      const documentButtons = (
-        browser.clarity
-          ? workspace.getByRole('list', {
-              name: 'Working Documents',
-              exact: true,
-            })
-          : workspace.locator('ul')
-      ).getByRole('button');
+      const documentButtons = workspace
+        .getByRole('list', {
+          name: 'Working Documents',
+          exact: true,
+        })
+        .getByRole('button');
       await expect(documentButtons).toHaveText([
         firstDocument.title,
         'Supplier evidence checklist',
@@ -143,7 +141,7 @@ for (const browserInterface of documentInterfaces) {
       expect(listReads).toEqual([firstCompany.id]);
 
       await filter.focus();
-      await expectFilterFocus(filter, browser.clarity);
+      await expectFilterFocus(filter, true);
       await filter.fill('ALPHA advisory');
       await expect(documentButtons).toHaveText(['Supplier evidence checklist']);
       expect(listReads).toEqual([firstCompany.id]);
@@ -204,13 +202,11 @@ for (const browserInterface of documentInterfaces) {
         'Unsaved title',
       );
       await filter.focus();
-      await expectFilterFocus(filter, browser.clarity);
+      await expectFilterFocus(filter, true);
 
-      if (browser.clarity) {
+      {
         const company = page.getByLabel('Active Company', { exact: true });
-        await selectDocumentCompany(company, secondCompany.id, true);
-      } else {
-        await browser.selectCompany(secondCompany.id);
+        await selectDocumentCompany(company, secondCompany.id);
       }
       await expect(
         page.getByRole('button', { name: secondCompanyDocument.title }),
@@ -229,7 +225,7 @@ for (const browserInterface of documentInterfaces) {
     test('matches Romanian Document spelling through all interface languages without I/O', async ({
       page,
     }, testInfo) => {
-      const browser = documentBrowser(page, browserInterface);
+      const browser = documentBrowser(page);
       const listReads: string[] = [];
       const mutationRequests: string[] = [];
       await interceptApplication(page, listReads, mutationRequests);
@@ -242,23 +238,21 @@ for (const browserInterface of documentInterfaces) {
         name: 'Filter working Documents',
       });
       await expect(
-        (browser.clarity
-          ? firstWorkspace.getByRole('list', {
-              name: 'Working Documents',
-              exact: true,
-            })
-          : firstWorkspace.locator('ul')
-        ).getByRole('button'),
+        firstWorkspace
+          .getByRole('list', {
+            name: 'Working Documents',
+            exact: true,
+          })
+          .getByRole('button'),
       ).toHaveCount(3);
       await initialFilter.fill('t\u0327ara');
       await expect(
-        (browser.clarity
-          ? firstWorkspace.getByRole('list', {
-              name: 'Working Documents',
-              exact: true,
-            })
-          : firstWorkspace.locator('ul')
-        ).getByRole('button'),
+        firstWorkspace
+          .getByRole('list', {
+            name: 'Working Documents',
+            exact: true,
+          })
+          .getByRole('button'),
       ).toHaveText([firstDocument.title]);
       await initialFilter.fill(' SEDINTA ');
       await initialFilter.press('Tab');
@@ -268,7 +262,6 @@ for (const browserInterface of documentInterfaces) {
           exact: true,
         }),
       ).toBeFocused();
-      let previousLanguageLabel = 'Interface language';
       for (const locale of [
         {
           code: 'ro',
@@ -299,37 +292,20 @@ for (const browserInterface of documentInterfaces) {
           filter: 'Filter working Documents',
         },
       ] as const) {
-        if (browser.clarity) {
-          await changeDocumentLocale(page, browserInterface, locale.code);
-          await expect(page.locator('.clarity-avatar-button')).toBeFocused();
-        } else {
-          const languageControl = page.getByRole('combobox', {
-            name: previousLanguageLabel,
-            exact: true,
-          });
-          await languageControl.focus();
-          await languageControl.press('Enter');
-          await languageControl.press('Home');
-          for (let index = 0; index < locale.index; index += 1)
-            await languageControl.press('ArrowDown');
-          await languageControl.press('Enter');
-          await expect(
-            page.getByRole('combobox', { name: locale.language, exact: true }),
-          ).toBeFocused();
-        }
+        await changeDocumentLocale(page, browserInterface, locale.code);
+        await expect(page.locator('.clarity-avatar-button')).toBeFocused();
         const workspace = page.getByRole('region', { name: locale.region });
         const filter = workspace.getByRole('searchbox', {
           name: locale.filter,
         });
         await expectValue(filter, ' SEDINTA ');
         await expect(
-          (browser.clarity
-            ? workspace.getByRole('list', { name: locale.region, exact: true })
-            : workspace.locator('ul')
-          ).getByRole('button'),
+          workspace
+            .getByRole('list', { name: locale.region, exact: true })
+            .getByRole('button'),
         ).toHaveText([firstDocument.title]);
         await filter.focus();
-        await expectFilterFocus(filter, browser.clarity);
+        await expectFilterFocus(filter, true);
         expect(
           await page.evaluate(
             () => document.documentElement.scrollWidth <= window.innerWidth,
@@ -344,17 +320,15 @@ for (const browserInterface of documentInterfaces) {
         });
         expect(listReads).toEqual([firstCompany.id]);
         expect(mutationRequests).toEqual([]);
-        previousLanguageLabel = locale.language;
       }
       await initialFilter.fill('');
       await expect(
-        (browser.clarity
-          ? firstWorkspace.getByRole('list', {
-              name: 'Working Documents',
-              exact: true,
-            })
-          : firstWorkspace.locator('ul')
-        ).getByRole('button'),
+        firstWorkspace
+          .getByRole('list', {
+            name: 'Working Documents',
+            exact: true,
+          })
+          .getByRole('button'),
       ).toHaveText([
         firstDocument.title,
         'Supplier evidence checklist',

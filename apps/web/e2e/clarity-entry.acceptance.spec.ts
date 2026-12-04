@@ -75,7 +75,7 @@ test('welcomes a signed-out visitor in Clarity and continues to sign-in', async 
     return route.fulfill({ status: 500 });
   });
 
-  await page.goto('/?interface=clarity');
+  await page.goto('/');
 
   await expect(
     page.getByRole('heading', {
@@ -97,7 +97,7 @@ test('welcomes a signed-out visitor in Clarity and continues to sign-in', async 
     page.getByRole('link', { name: 'Continuați pentru autentificare' }),
   ).toBeVisible();
   await page.getByRole('radio', { name: 'English' }).check();
-  // A later visit without the opt-in parameter keeps the tester's choice.
+  // A later visit shows the Clarity welcome again.
   await page.goto('/');
   await expect(
     page.getByRole('heading', { name: 'PRISMA-PRIM Suite' }),
@@ -150,7 +150,7 @@ test('shows the access check, inactive access, access error and signed-out state
     pendingActor = route;
   });
 
-  await page.goto('/?interface=clarity');
+  await page.goto('/');
   await expect(page.getByRole('status')).toHaveText('Verifying your access…');
   await expectClarityPage(page);
   await screenshot(page, 'clarity-entry-checking');
@@ -199,7 +199,7 @@ test('refuses an invalid invitation ticket in Clarity without entering the Works
   });
 
   await page.goto(
-    `/accept-invitation?invitation=${invitationId}&__clerk_ticket=invalid_ticket&interface=clarity`,
+    `/accept-invitation?invitation=${invitationId}&__clerk_ticket=invalid_ticket`,
   );
   await expect(
     page.getByRole('heading', { level: 1, name: 'Join your Workspace' }),
@@ -268,7 +268,7 @@ test('accepts an invitation in Clarity after an uncertain attempt and opens the 
   });
 
   await page.goto(
-    `/accept-invitation?invitation=${invitationId}&__clerk_ticket=opaque_ticket&interface=clarity`,
+    `/accept-invitation?invitation=${invitationId}&__clerk_ticket=opaque_ticket`,
   );
   await page.getByRole('button', { name: 'Accept invitation' }).click();
   await expect(page.getByRole('alert')).toHaveText(
@@ -295,7 +295,7 @@ test('returns the ChatGPT consent code to the opening window from a Clarity call
 }) => {
   await signedOut(page);
   await page.route('**/api/**', (route) => route.fulfill({ status: 500 }));
-  await page.goto('/?interface=clarity');
+  await page.goto('/');
   await expectClarityPage(page);
   const openerUrl = page.url();
   // The fixture plays the window that asked for consent.

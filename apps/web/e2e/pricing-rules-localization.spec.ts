@@ -10,7 +10,6 @@ import {
 import { withoutCompanyGrants } from '../src/access/company-grants.test-fixture';
 import { expect, test, type Page } from '@playwright/test';
 import { actorContextFixture } from './actor-context.fixture';
-import { selectOption } from './select-option';
 import { companyGrants } from '../src/access/company-grants.test-fixture';
 
 test.use({ timezoneId: 'Europe/Chisinau' });
@@ -187,19 +186,6 @@ async function installRoutes(page: Page) {
   return { commands, reads };
 }
 
-async function chooseLocale(page: Page, language: string) {
-  const control = page.getByRole('combobox', {
-    name: /^(Limba interfeței|Язык интерфейса|Langue de l’interface|Interface language)$/u,
-  });
-  const index = locales.findIndex((locale) => locale.language === language);
-  if (index < 0) throw new Error(`Unknown interface language: ${language}`);
-  await control.press('Home');
-  for (let position = 0; position < index; position += 1)
-    await control.press('ArrowDown');
-  await control.press('Enter');
-  await expect(control).toHaveAttribute('title', language);
-}
-
 for (const mode of commercialInterfaces) {
   test.describe(mode, () => {
     for (const locale of locales) {
@@ -208,68 +194,43 @@ for (const mode of commercialInterfaces) {
       }, testInfo) => {
         const calls = await installRoutes(page);
         await page.emulateMedia({ reducedMotion: 'reduce' });
-        if (mode === 'current') {
-          await page.goto('/');
-          if (testInfo.project.name === 'narrow')
-            await page.getByRole('button', { name: 'Open navigation' }).click();
-          await selectOption(
-            page.getByLabel('Active Company', { exact: true }),
-            {
-              label: company.displayName,
-            },
-          );
-          await chooseLocale(page, locale.language);
-          await page
-            .getByRole('navigation')
-            .getByRole('link', { name: locale.navigation, exact: true })
-            .press('Enter');
-        } else {
-          await openCommercialApp(page, mode);
-          await selectCommercialCompany(page, mode, company.displayName);
-          await openCommercialSection(
-            page,
-            mode,
-            'Pricing Configuration',
-            'pricing',
-          );
-          await changeCommercialLocale(page, mode, 'en', locale.code);
-        }
-        const configuration =
-          mode === 'clarity'
-            ? page.getByRole('region', { name: locale.history, exact: true })
-            : page.locator('.pricing-configuration');
+        await openCommercialApp(page, mode);
+        await selectCommercialCompany(page, mode, company.displayName);
+        await openCommercialSection(
+          page,
+          mode,
+          'Pricing Configuration',
+          'pricing',
+        );
+        await changeCommercialLocale(page, mode, 'en', locale.code);
+        const configuration = page.getByRole('region', {
+          name: locale.history,
+          exact: true,
+        });
         await expect(
-          (mode === 'clarity' ? page : configuration).getByRole('heading', {
-            name: mode === 'clarity' ? locale.navigation : locale.title,
+          page.getByRole('heading', {
+            name: locale.navigation,
             exact: true,
           }),
         ).toBeVisible();
         await expect(
-          configuration.locator(
-            mode === 'clarity'
-              ? '.clarity-config-notice'
-              : '.pricing-configuration-notice',
-          ),
+          configuration.locator('.clarity-config-notice'),
         ).toContainText(locale.warning);
-        await expect(
-          mode === 'clarity'
-            ? page.getByRole('banner')
-            : configuration.locator('header'),
-        ).toContainText(company.displayName);
+        await expect(page.getByRole('banner')).toContainText(
+          company.displayName,
+        );
         await expect.poll(() => calls.reads.length).toBe(2);
-        if (mode === 'clarity')
-          await configuration
-            .getByRole('button', {
-              name: resolveMessage(
-                pricingConfigurationMessages,
-                locale.code,
-                'publishTitle',
-              ),
-              exact: true,
-            })
-            .click();
-        const form =
-          mode === 'clarity' ? page.getByRole('dialog') : configuration;
+        await configuration
+          .getByRole('button', {
+            name: resolveMessage(
+              pricingConfigurationMessages,
+              locale.code,
+              'publishTitle',
+            ),
+            exact: true,
+          })
+          .click();
+        const form = page.getByRole('dialog');
         await form.getByLabel(locale.label, { exact: true }).fill(literalLabel);
         await form
           .getByLabel(locale.from, { exact: true })
@@ -277,13 +238,8 @@ for (const mode of commercialInterfaces) {
         await form
           .getByLabel(locale.until, { exact: true })
           .fill('2029-08-01T12:00');
-        const alternate =
-          mode === 'clarity'
-            ? locale
-            : locale.code === 'en'
-              ? locales[0]
-              : locales[3];
-        if (mode === 'current') await chooseLocale(page, alternate.language);
+        const alternate = locale;
+
         await expect(
           form.getByLabel(alternate.label, { exact: true }),
         ).toHaveValue(literalLabel);
@@ -301,7 +257,7 @@ for (const mode of commercialInterfaces) {
         await expect(form.getByRole('alert')).toContainText(
           alternate.uncertain,
         );
-        if (mode === 'current') await chooseLocale(page, locale.language);
+
         await expect(form.getByRole('alert')).toContainText(locale.uncertain);
         expect(calls.reads).toHaveLength(2);
         expect(calls.commands).toHaveLength(1);
@@ -329,7 +285,7 @@ for (const mode of commercialInterfaces) {
         expect(calls.commands[0]?.key).toBeTruthy();
         await expect(
           configuration
-            .getByRole(mode === 'clarity' ? 'table' : 'list', {
+            .getByRole('table', {
               name: locale.history,
               exact: true,
             })
@@ -337,14 +293,14 @@ for (const mode of commercialInterfaces) {
         ).toBeVisible();
         await page.reload();
         await expect(
-          (mode === 'clarity' ? page : configuration).getByRole('heading', {
-            name: mode === 'clarity' ? locale.navigation : locale.title,
+          page.getByRole('heading', {
+            name: locale.navigation,
             exact: true,
           }),
         ).toBeVisible();
         await expect(
           configuration
-            .getByRole(mode === 'clarity' ? 'table' : 'list', {
+            .getByRole('table', {
               name: locale.history,
               exact: true,
             })
@@ -354,19 +310,15 @@ for (const mode of commercialInterfaces) {
           configuration.getByText('Regulă originală 1 {label}', {
             exact: true,
           }),
-        ).toHaveCount(mode === 'clarity' ? 1 : 2);
+        ).toHaveCount(1);
         await expect(
           configuration.getByText('Regulă originală 2 {label}', {
             exact: true,
           }),
-        ).toHaveCount(mode === 'clarity' ? 1 : 2);
+        ).toHaveCount(1);
         expect(calls.commands).toHaveLength(2);
         await expect(
-          configuration.locator(
-            mode === 'clarity'
-              ? '.clarity-config-notice'
-              : '.pricing-configuration-notice',
-          ),
+          configuration.locator('.clarity-config-notice'),
         ).toContainText(locale.warning);
         expect(
           await page.evaluate(

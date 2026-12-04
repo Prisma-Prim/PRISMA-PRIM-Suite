@@ -41,7 +41,7 @@ const validListedClient = {
   relatedToActiveCompany: true,
 };
 
-/** Prisme keeps the registration form behind its directory action. */
+/** The registration form sits behind its directory action. */
 function openRegistration() {
   fireEvent.click(screen.getByRole('button', { name: 'New Client' }));
 }
@@ -521,7 +521,7 @@ describe('ClientWorkspace response contract', () => {
       target: { value: 'Shared' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Search Clients' }));
-    // Prisme lists search results in the same directory as the Company list.
+    // Search results appear in the same directory as the Company list.
     expect(
       await screen.findByRole('heading', { name: 'Shared Client', level: 3 }),
     ).toBeInTheDocument();

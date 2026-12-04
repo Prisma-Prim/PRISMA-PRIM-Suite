@@ -246,16 +246,14 @@ for (const browserInterface of documentInterfaces) {
         return route.fulfill({ status: 404 });
       });
       await page.emulateMedia({ reducedMotion: 'reduce' });
-      const browser = documentBrowser(page, browserInterface);
+      const browser = documentBrowser(page);
       await browser.start('/#documents');
       await browser.selectCompany(company.id);
       await expect(
         page.getByText('No working references registered yet.'),
       ).toBeVisible();
       const workspace = page.getByRole('region', { name: 'Working Documents' });
-      if (browser.clarity)
-        await expect(workspace).toHaveClass(/clarity-documents/);
-      else await expect(workspace).toHaveClass(/working-documents--prisme/);
+      await expect(workspace).toHaveClass(/clarity-documents/);
       expect(
         await page.evaluate(
           () =>
@@ -268,10 +266,7 @@ for (const browserInterface of documentInterfaces) {
       });
       await browser.openRegistration();
       const clientSelect = page.getByLabel('Client', { exact: true });
-      await expectSelectAppearance(
-        clientSelect,
-        browser.clarity ? '2px' : '3px',
-      );
+      await expectSelectAppearance(clientSelect, '2px');
       const registrationForm = clientSelect.locator('xpath=ancestor::form');
       expect(
         await registrationForm.evaluate((form: HTMLFormElement) =>
@@ -304,10 +299,7 @@ for (const browserInterface of documentInterfaces) {
         ),
       ).toBe('solid');
       // The focus ring colour may still be transitioning when focus lands.
-      await expect(register).toHaveCSS(
-        'outline-color',
-        browser.clarity ? 'rgb(107, 78, 255)' : 'rgb(121, 98, 237)',
-      );
+      await expect(register).toHaveCSS('outline-color', 'rgb(107, 78, 255)');
       await register.click();
       await expect(
         page.getByRole('heading', { name: document.title }),
@@ -329,9 +321,7 @@ for (const browserInterface of documentInterfaces) {
         .getByLabel('Title', { exact: true })
         .fill('Corrected assessment questionnaire');
       await page
-        .locator(
-          browser.clarity ? '[role="dialog"] textarea' : 'article textarea',
-        )
+        .locator('[role="dialog"] textarea')
         .fill('Prepare the corrected assessment');
       await page
         .getByLabel('External HTTPS link')
@@ -875,7 +865,7 @@ for (const browserInterface of documentInterfaces) {
         return route.fulfill({ status: 404 });
       });
       await page.emulateMedia({ reducedMotion: 'reduce' });
-      const browser = documentBrowser(page, browserInterface);
+      const browser = documentBrowser(page);
       await browser.start('/#documents');
       await browser.selectCompany(company.id);
       await browser.openRegistration();

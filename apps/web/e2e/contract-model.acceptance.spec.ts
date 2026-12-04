@@ -42,14 +42,8 @@ async function decideHead(
   mode: ContractInterface,
   basis: string,
 ) {
-  if (mode === 'clarity')
-    await workspace
-      .getByRole('button', { name: 'Decide', exact: true })
-      .click();
-  const panel =
-    mode === 'clarity'
-      ? page.getByRole('dialog', { name: 'Awaiting model approval' })
-      : workspace;
+  await workspace.getByRole('button', { name: 'Decide', exact: true }).click();
+  const panel = page.getByRole('dialog', { name: 'Awaiting model approval' });
   await panel.getByLabel('Decision basis', { exact: true }).fill(basis);
   await panel
     .getByRole('button', { name: 'Approve this exact version', exact: true })
@@ -61,32 +55,24 @@ async function withdrawActive(
   mode: ContractInterface,
   reason: string,
 ) {
-  if (mode === 'clarity')
-    await workspace
-      .getByRole('button', { name: 'Withdraw the active version', exact: true })
-      .click();
-  const panel =
-    mode === 'clarity'
-      ? page.getByRole('dialog', { name: 'Withdraw the active version' })
-      : workspace;
+  await workspace
+    .getByRole('button', { name: 'Withdraw the active version', exact: true })
+    .click();
+  const panel = page.getByRole('dialog', {
+    name: 'Withdraw the active version',
+  });
   await panel.getByLabel('Withdrawal reason', { exact: true }).fill(reason);
   await panel
     .getByRole('button', { name: 'Withdraw the active version', exact: true })
     .click();
 }
 // Clarity shows the exact head version in a reading panel.
-async function readHead(
-  page: Page,
-  workspace: Locator,
-  mode: ContractInterface,
-) {
-  if (mode === 'current') return workspace;
+async function readHead(page: Page, workspace: Locator) {
   await workspace.getByRole('button', { name: 'Read', exact: true }).click();
   return page.getByRole('dialog', { name: 'Latest submitted version' });
 }
-async function closeReading(reading: Locator, mode: ContractInterface) {
-  if (mode === 'clarity')
-    await reading.getByRole('button', { name: 'Close', exact: true }).click();
+async function closeReading(reading: Locator) {
+  await reading.getByRole('button', { name: 'Close', exact: true }).click();
 }
 
 for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
@@ -95,8 +81,7 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
   }, info) => {
     test.setTimeout(180_000);
     const narrow = info.project.name.endsWith('narrow');
-    const suffix =
-      (narrow ? 'Narrow' : 'Desktop') + (mode === 'clarity' ? '-clarity' : '');
+    const suffix = (narrow ? 'Narrow' : 'Desktop') + '-clarity';
     const companyName = `Contract Model DEMO ${suffix}`;
     async function command(path: string, body: unknown) {
       const response = await page.request.post(`${apiOrigin}${path}`, {
@@ -133,37 +118,12 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
       }),
     );
     await openInInterface(page, mode, '/#access');
-    if (mode === 'clarity') {
-      await grantClarityContractBundles(
-        page,
-        companyName,
-        ['Company Contract Model Editor', 'Company Contract Model Approver'],
-        'v1',
-      );
-    } else {
-      const admin = page.locator('.company-access');
-      await expect(
-        admin.getByRole('heading', { name: 'Company access', exact: true }),
-      ).toBeVisible();
-      await selectOption(admin.getByLabel('Workspace member'), {
-        value: memberId,
-      });
-      await selectOption(admin.getByLabel('Company', { exact: true }), {
-        label: companyName,
-      });
-      for (const role of [
-        'Company Contract Model Editor',
-        'Company Contract Model Approver',
-      ]) {
-        await selectOption(admin.getByLabel('Access bundle'), { label: role });
-        await admin
-          .getByRole('button', { name: 'Grant access', exact: true })
-          .click();
-        await expect(
-          admin.getByText('Granted — captured version v1', { exact: true }),
-        ).toBeVisible();
-      }
-    }
+    await grantClarityContractBundles(
+      page,
+      companyName,
+      ['Company Contract Model Editor', 'Company Contract Model Approver'],
+      'v1',
+    );
     browserIdentity = modeller;
     await openInInterface(page, mode, '/');
     await selectContractCompany(page, mode, companyName);
@@ -172,7 +132,6 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
       mode,
       'Consulting Contract model',
       'contract-models',
-      narrow,
     );
     const workspace = page.locator('.contract-model-workspace');
     await expect(
@@ -241,19 +200,12 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
       workspace.getByLabel('Intitulé du service en roumain', { exact: true }),
     ).toHaveValue(syntheticContent.serviceTitle);
     await selectContractLanguage(page, mode, 'en');
-    await navigateContractSection(
-      page,
-      mode,
-      'Activity Log',
-      'activity',
-      narrow,
-    );
+    await navigateContractSection(page, mode, 'Activity Log', 'activity');
     await navigateContractSection(
       page,
       mode,
       'Consulting Contract model',
       'contract-models',
-      narrow,
     );
     await expect(
       workspace.getByLabel('Full provider requisites wording', { exact: true }),
@@ -357,7 +309,7 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
     expect(attempts).toHaveLength(3);
     expect(attempts[0]).toEqual(attempts[1]);
     expect(attempts[1]).toEqual(attempts[2]);
-    const headReading = await readHead(page, workspace, mode);
+    const headReading = await readHead(page, workspace);
     await expect(
       headReading.getByRole('heading', {
         name: 'Version 1: Serviciu sintetic de consultanță',
@@ -369,7 +321,7 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
         .locator('..')
         .locator('p'),
     ).toHaveText(syntheticContent.sections.subject);
-    await closeReading(headReading, mode);
+    await closeReading(headReading);
     await decideHead(
       page,
       workspace,
@@ -382,11 +334,11 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
     await expect(
       workspace.getByText('Available approved version: 1', { exact: true }),
     ).toBeVisible();
-    const approvedReading = await readHead(page, workspace, mode);
+    const approvedReading = await readHead(page, workspace);
     await expect(
       approvedReading.getByText('Illustrative content', { exact: true }),
     ).toBeVisible();
-    await closeReading(approvedReading, mode);
+    await closeReading(approvedReading);
     await page.evaluate(() => window.scrollTo(0, 0));
     await page.screenshot({
       path: info.outputPath(`contract-model-approved-${suffix}.png`),
@@ -582,7 +534,6 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
       mode,
       'Consulting Contract model',
       'contract-models',
-      narrow,
     );
     await expect(
       workspace.getByLabel('Romanian service title', { exact: true }),
@@ -608,7 +559,7 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
   }, info) => {
     test.setTimeout(90_000);
     const narrow = info.project.name.endsWith('narrow');
-    const companyName = `Literal Contract Model DEMO ${narrow ? 'Narrow' : 'Desktop'}${mode === 'clarity' ? '-clarity' : ''}`;
+    const companyName = `Literal Contract Model DEMO ${narrow ? 'Narrow' : 'Desktop'}${'-clarity'}`;
     async function command(path: string, body: unknown, companyId?: string) {
       const response = await page.request.post(`${apiOrigin}${path}`, {
         headers: {
@@ -680,10 +631,9 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
       mode,
       'Consulting Contract model',
       'contract-models',
-      narrow,
     );
     const workspace = page.locator('.contract-model-workspace');
-    const reading = await readHead(page, workspace, mode);
+    const reading = await readHead(page, workspace);
     const version = reading.locator('.company-model-version').first();
     await expect(version.locator('h3')).toBeVisible();
     expect(await version.locator('h3').innerText()).toBe(
@@ -699,15 +649,12 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
       'Etapă unu\nEtapă doi',
     );
     expect(
-      await (
-        mode === 'clarity'
-          ? workspace.locator('p.clarity-config-literal')
-          : workspace.locator(':scope > p')
-      )
+      await workspace
+        .locator('p.clarity-config-literal')
         .filter({ hasText: 'Titlu unu' })
         .innerText(),
     ).toContain('Titlu unu\nTitlu doi');
-    await closeReading(reading, mode);
+    await closeReading(reading);
     await workspace
       .getByRole('button', { name: 'Version history', exact: true })
       .click();
@@ -739,7 +686,7 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
       .getByRole('button', { name: 'Submit complete version' })
       .click();
     await expect(workspace.getByText('Version 2 saved.')).toBeVisible();
-    const successorReading = await readHead(page, workspace, mode);
+    const successorReading = await readHead(page, workspace);
     expect(
       await successorReading
         .locator('.company-model-version h3')
@@ -753,8 +700,7 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
   }, info) => {
     test.setTimeout(90_000);
     const narrow = info.project.name.endsWith('narrow');
-    const suffix =
-      (narrow ? 'Narrow' : 'Desktop') + (mode === 'clarity' ? '-clarity' : '');
+    const suffix = (narrow ? 'Narrow' : 'Desktop') + '-clarity';
     const companyName = `Late Contract Owner DEMO ${suffix}`;
     async function command({
       path,
@@ -818,19 +764,17 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
       mode,
       'Consulting Contract model',
       'contract-models',
-      narrow,
     );
     const workspace = page.locator('.contract-model-workspace');
     await expect(
       workspace.getByRole('button', {
-        name: mode === 'clarity' ? 'Decide' : 'Approve this exact version',
+        name: 'Decide',
         exact: true,
       }),
     ).toBeVisible();
-    const decision =
-      mode === 'clarity'
-        ? page.getByRole('dialog', { name: 'Awaiting model approval' })
-        : workspace;
+    const decision = page.getByRole('dialog', {
+      name: 'Awaiting model approval',
+    });
     let releaseHistory: (() => void) | undefined;
     const heldHistory = new Promise<void>((resolve) => {
       releaseHistory = resolve;
@@ -908,19 +852,12 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
       await expect(
         decision.getByLabel('Decision basis', { exact: true }),
       ).toBeDisabled();
-      await navigateContractSection(
-        page,
-        mode,
-        'Activity Log',
-        'activity',
-        narrow,
-      );
+      await navigateContractSection(page, mode, 'Activity Log', 'activity');
       await navigateContractSection(
         page,
         mode,
         'Consulting Contract model',
         'contract-models',
-        narrow,
       );
       await expect(
         decision.getByRole('button', {
@@ -959,7 +896,7 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
       await expect(
         workspace.getByText('Available approved version: 1', { exact: true }),
       ).toBeVisible();
-      const retainedReading = await readHead(page, workspace, mode);
+      const retainedReading = await readHead(page, workspace);
       await expect(
         retainedReading.getByText(
           ' Literal synthetic review retained through delayed navigation ',

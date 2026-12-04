@@ -1,18 +1,12 @@
 import { appInterfaces } from './test/app-interface';
-import {
-  expectEntryInterface,
-  storeInterfacePreference,
-} from './test/entry-interface';
+import { expectEntryInterface } from './test/entry-interface';
 import { render, screen } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { deterministicBrowserIdentity } from './access-composition';
 import { ApplicationRoot } from './ApplicationRoot';
 import { interfaceLocaleStorageKey } from './localization/interface-locale';
 
-describe.each(appInterfaces)('Application entry (%s)', (appInterface) => {
-  beforeEach(() => {
-    storeInterfacePreference(appInterface);
-  });
+describe.each(appInterfaces)('Application entry (%s)', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     localStorage.clear();
@@ -37,14 +31,11 @@ describe.each(appInterfaces)('Application entry (%s)', (appInterface) => {
     );
     expect(
       await screen.findByRole('heading', {
-        name:
-          appInterface === 'clarity'
-            ? 'PRISMA-PRIM Suite'
-            : 'Make every decision traceable.',
+        name: 'PRISMA-PRIM Suite',
       }),
     ).toBeInTheDocument();
     expect(screen.getByText('Make every decision traceable.')).toBeVisible();
-    expectEntryInterface(appInterface);
+    expectEntryInterface();
     expect(sessionStorage.getItem('prisma-workspace-context')).toBeNull();
   });
 });

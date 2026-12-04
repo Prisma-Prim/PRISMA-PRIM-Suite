@@ -1,5 +1,5 @@
 .company-model-workspace {
-  color: var(--prisme-ink, #15233b);
+  color: var(--clarity-ink, #15233b);
   max-width: 75rem;
 }
 
@@ -16,7 +16,7 @@
 }
 
 .company-model-workspace fieldset {
-  border: 1px solid var(--prisme-border, #dce1eb);
+  border: 1px solid var(--clarity-line, #dce1eb);
   border-radius: 0.75rem;
   padding: 1rem;
   margin-block: 1rem;
@@ -33,7 +33,7 @@
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
-  border: 1px solid var(--prisme-border, #dce1eb);
+  border: 1px solid var(--clarity-line, #dce1eb);
   border-radius: 0.5rem;
   padding: 0.65rem;
   font: inherit;
@@ -59,7 +59,7 @@
   overflow-wrap: anywhere;
 }
 .company-model-version {
-  border-top: 1px solid var(--prisme-border, #dce1eb);
+  border-top: 1px solid var(--clarity-line, #dce1eb);
   margin-block: 1.5rem;
   padding-block: 1rem;
 }
@@ -69,7 +69,7 @@
 }
 .company-model-provenance {
   font-weight: 600;
-  color: var(--prisme-accent, #6750a4);
+  color: var(--clarity-accent, #6750a4);
 }
 .company-model-version li {
   overflow-wrap: anywhere;

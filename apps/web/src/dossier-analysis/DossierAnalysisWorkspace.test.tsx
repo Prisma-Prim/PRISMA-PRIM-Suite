@@ -282,7 +282,7 @@ it.each(appInterfaces)(
       <DossierAnalysisWorkspace
         {...props}
         actor={editor}
-        presentation={appInterface === 'clarity' ? 'clarity' : undefined}
+        presentation={'clarity'}
       />,
     );
     const selector = await screen.findByLabelText('Document and version');
@@ -512,7 +512,7 @@ it.each(appInterfaces)(
       <DossierAnalysisWorkspace
         {...props}
         actor={editor}
-        presentation={appInterface === 'clarity' ? 'clarity' : undefined}
+        presentation={'clarity'}
       />,
     );
     const selector = await screen.findByLabelText('Document and version');

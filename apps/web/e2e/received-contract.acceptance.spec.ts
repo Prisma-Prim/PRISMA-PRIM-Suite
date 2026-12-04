@@ -24,9 +24,7 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
   }, info) => {
     test.setTimeout(180_000);
     const narrow = info.project.name.endsWith('narrow'),
-      suffix =
-        (narrow ? 'narrow' : 'desktop') +
-        (mode === 'clarity' ? '-clarity' : '');
+      suffix = (narrow ? 'narrow' : 'desktop') + '-clarity';
     const ready = await prepareReceivedContractCase(page, suffix);
     let identity = modelContractIdentities.owner;
     await page.route('**/api/**', (route) =>
@@ -35,31 +33,12 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
       }),
     );
     await openInInterface(page, mode, '/#access');
-    if (mode === 'clarity') {
-      await grantClarityContractBundles(
-        page,
-        ready.companyName,
-        ['Company Received Contract Access'],
-        'v1',
-      );
-    } else {
-      const admin = page.locator('.company-access');
-      await selectOption(admin.getByLabel('Workspace member'), {
-        value: ready.preparerId,
-      });
-      await selectOption(admin.getByLabel('Company', { exact: true }), {
-        label: ready.companyName,
-      });
-      await selectOption(admin.getByLabel('Access bundle'), {
-        value: 'received-contract-access',
-      });
-      await admin
-        .getByRole('button', { name: 'Grant access', exact: true })
-        .click();
-      await expect(
-        admin.getByText('Granted — captured version v1', { exact: true }),
-      ).toBeVisible();
-    }
+    await grantClarityContractBundles(
+      page,
+      ready.companyName,
+      ['Company Received Contract Access'],
+      'v1',
+    );
     identity = modelContractIdentities.preparer;
     let documents = await openReceivedDocuments(
       page,
@@ -67,10 +46,9 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
       narrow,
       mode,
     );
-    if (mode === 'clarity')
-      await documents
-        .getByRole('button', { name: 'Register a Document', exact: true })
-        .click();
+    await documents
+      .getByRole('button', { name: 'Register a Document', exact: true })
+      .click();
     await selectOption(documents.getByLabel('Document family'), {
       value: 'received-contract',
     });
@@ -199,7 +177,7 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
     await expect(
       documents.getByRole('button', { name: 'Add reference', exact: true }),
     ).toHaveCount(0);
-    await openReceivedVersionDetails(page, mode);
+    await openReceivedVersionDetails(page);
     await documents.getByLabel('Choose the PDF file').setInputFiles({
       name: 'received-original-a.pdf',
       mimeType: 'application/pdf',
@@ -296,7 +274,7 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
     await documents
       .getByRole('button', { name: title + ' corrected', exact: true })
       .click();
-    await openReceivedVersionDetails(page, mode);
+    await openReceivedVersionDetails(page);
     await expect(documents.getByText('Superseded by Version 2')).toBeVisible();
     await exactReceivedDownload(
       page,
@@ -333,7 +311,7 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
     await documents
       .getByRole('button', { name: title + ' corrected', exact: true })
       .click();
-    await openReceivedVersionDetails(page, mode);
+    await openReceivedVersionDetails(page);
     await expect(
       documents.getByText('received-original-a.pdf', { exact: true }),
     ).toHaveCount(0);
@@ -371,10 +349,7 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
   }, info) => {
     test.setTimeout(180_000);
     const narrow = info.project.name.endsWith('narrow'),
-      suffix =
-        (narrow ? 'narrow' : 'desktop') +
-        (mode === 'clarity' ? '-clarity' : '') +
-        '-retirement';
+      suffix = (narrow ? 'narrow' : 'desktop') + '-clarity' + '-retirement';
     const ready = await prepareReceivedContractCase(page, suffix),
       identity = modelContractIdentities.preparer;
     await ready.command('/company-received-contract-access-assignments', {
@@ -415,7 +390,7 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
       mode,
     );
     await documents.getByRole('button', { name: title, exact: true }).click();
-    await openReceivedVersionDetails(page, mode);
+    await openReceivedVersionDetails(page);
     await expect(documents.getByText(source, { exact: true })).toBeVisible();
     const uploads: Array<{ key: string | undefined; body: Buffer | null }> = [];
     await page.route(
@@ -520,10 +495,9 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
         mode,
         'Working Documents',
         'documents',
-        narrow,
       );
       await documents.getByRole('button', { name: title, exact: true }).click();
-      await openReceivedVersionDetails(page, mode);
+      await openReceivedVersionDetails(page);
       await expect(
         documents.getByRole('button', {
           name: 'Retry the same PDF',

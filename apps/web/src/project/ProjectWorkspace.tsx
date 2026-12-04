@@ -119,11 +119,11 @@ export function ProjectWorkspace(props: ProjectWorkspaceProps) {
     <section
       id="projects"
       tabIndex={-1}
-      className="project-workspace project-workspace--prisme"
+      className="project-workspace"
       aria-labelledby="project-title"
     >
       <header className="project-workspace-heading">
-        <p className="prisme-eyebrow">{copy.eyebrow}</p>
+        <p>{copy.eyebrow}</p>
         <h2 id="project-title">{copy.title}</h2>
         <p>
           {copy.companyPrefix} {actor.activeCompany?.displayName}
