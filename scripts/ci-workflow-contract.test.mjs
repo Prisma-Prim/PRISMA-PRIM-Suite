@@ -202,7 +202,7 @@ test('application CI uses Ubuntu 24.04 and isolated worktree proof uses native W
 });
 
 // The literal graph is the issue's required coverage, independent of the gate implementation.
-test('independent test families and packaging share only the fast prerequisite and the scope', async () => {
+test('acceptance starts after its image is ready while quality still requires all checks', async () => {
   const jobs = jobsIn(await readWorkflow());
   assert.deepEqual(Object.keys(jobs), [
     'checks',
@@ -231,7 +231,8 @@ test('independent test families and packaging share only the fast prerequisite a
     jobs.postgres_image,
     /^ {4}if: \$\{\{ needs\.scope\.outputs\.docs_only != 'true' \}\}$/m,
   );
-  for (const job of ['api', 'acceptance', 'packaging'])
+  assert.match(jobs.acceptance, /^ {4}needs: \[scope, postgres_image\]$/m);
+  for (const job of ['api', 'packaging'])
     assert.match(jobs[job], /^ {4}needs: \[checks, scope, postgres_image\]$/m);
   for (const job of ['web_unit', 'browser', 'build'])
     assert.match(jobs[job], /^ {4}needs: \[checks, scope\]$/m);
