@@ -229,6 +229,9 @@ for (const mode of missionInterfaces) {
         activity.getByText(`Target: Project: ${project.title}`),
       ).toBeVisible();
       await openMissionInterface(page, mode, '/#projects');
+      // A hash-only navigation keeps the Project opened above; on narrow
+      // screens it replaces the list, so go back to the list first.
+      await showMissionList(missionProjects(page, mode), mode);
       await page
         .getByRole('button', {
           name: `${project.title} Client: ${project.clientDisplayName}`,
