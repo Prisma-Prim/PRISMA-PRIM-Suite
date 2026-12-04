@@ -13,6 +13,7 @@ import {
   object,
   text,
 } from './external-invoice-source.acceptance.fixture';
+import { expectClarityActiveCompany } from './active-company.fixture';
 import { selectOption } from './select-option';
 import { removeRoute } from './route-removal';
 import { replaceScopeBeforeFinancialReply } from './financial-held-read.fixture';
@@ -497,9 +498,10 @@ export function invoiceSequenceAdapter(
                 ? state.root
                 : state.root;
           await expect(workspace).toBeVisible();
-          await expect(page.locator('.clarity-screen-head')).toContainText(
-            ready.companyName,
-          );
+          await expectClarityActiveCompany(page, {
+            locale,
+            company: { id: ready.companyId, name: ready.companyName },
+          });
           if (state.kind === 'draft' || state.kind === 'uncertain') {
             await expect(
               form.getByLabel(copy.system, { exact: true }),

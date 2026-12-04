@@ -34,6 +34,10 @@ import {
   type ClarityTabRenderer,
 } from './clarity-entries';
 import { useClarityFrameCopy } from './clarity-frame.copy';
+import {
+  ClarityPageActionsTarget,
+  ClarityPageIntroductionTarget,
+} from './components/ClarityPageActions';
 import { ClarityTabs } from './components/ClarityTabs';
 import './clarity-tokens.css';
 import './clarity-frame.css';
@@ -41,6 +45,7 @@ import './components/clarity-components.css';
 
 export type ClarityFrameContext = Readonly<{
   actorName: string;
+  /** Shown beside the missing Company state, the only time the frame names it. */
   workspaceName: string;
   companyName: string | undefined;
 }>;
@@ -136,6 +141,10 @@ export function ClarityFrame({
   const navigation = useRef({ protected: navigationProtected, href: location });
   navigation.current.protected = navigationProtected;
   const [openMenu, setOpenMenu] = useState<MenuId>();
+  const [actionTarget, setActionTarget] = useState<HTMLDivElement | null>(null);
+  const [introductionTarget, setIntroductionTarget] =
+    useState<HTMLDivElement | null>(null);
+  const mainRef = useRef<HTMLElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const jumpTrigger = useRef<HTMLButtonElement>(null);
   const recentTrigger = useRef<HTMLButtonElement>(null);
@@ -298,7 +307,8 @@ export function ClarityFrame({
   const overviewScreen: ClarityScreen = {
     id: 'overview',
     label: copy.entry('today'),
-    description: copy.greeting(context.actorName),
+    description:
+      context.companyName !== undefined ? '' : copy.greeting(context.actorName),
     content: overview,
   };
   const screens = new Map<ClarityDestinationId, ClarityScreen>([
@@ -335,9 +345,19 @@ export function ClarityFrame({
   );
   const renderScreen = (screen: ClarityScreen) => {
     const render = renderers.get(screen.id);
-    return render
-      ? render(screen)
-      : renderClarityScreen(screen, { views: [], onNavigate: navigate });
+    return (
+      <ClarityPageActionsTarget
+        value={screen.id === selectedId ? actionTarget : null}
+      >
+        <ClarityPageIntroductionTarget
+          value={screen.id === selectedId ? introductionTarget : null}
+        >
+          {render
+            ? render(screen)
+            : renderClarityScreen(screen, { views: [], onNavigate: navigate })}
+        </ClarityPageIntroductionTarget>
+      </ClarityPageActionsTarget>
+    );
   };
   const jumpDestinations: ClarityJumpDestination[] = entries.flatMap(
     (offered) =>
@@ -384,7 +404,11 @@ export function ClarityFrame({
         onClick={(event) => {
           event.preventDefault();
           setOpenMenu(undefined);
-          titleRef.current?.focus();
+          // The page's own title replaces the frame's only once it is shown.
+          const ownTitle = mainRef.current?.querySelector<HTMLElement>(
+            '.clarity-section:not([hidden]) > [data-page-header="owned"] h1',
+          );
+          (ownTitle ?? titleRef.current)?.focus();
         }}
       >
         {copy.skipToContent}
@@ -485,7 +509,7 @@ export function ClarityFrame({
                   <strong>{user.name}</strong>
                   <span>{user.email}</span>
                 </p>
-                <ClarityLanguageChoice />
+                <ClarityLanguageChoice order={['fr', 'ro', 'ru', 'en']} />
                 <div className="clarity-user-actions">
                   <button
                     type="button"
@@ -500,20 +524,31 @@ export function ClarityFrame({
             )}
           </div>
         </header>
-        <main className="clarity-content">
-          <div className="clarity-screen-head">
+        <main className="clarity-content" ref={mainRef}>
+          {context.companyName === undefined && (
             <p className="clarity-eyebrow">
               <span>{context.workspaceName}</span>
-              <span>{context.companyName ?? copy.noCompany}</span>
+              <span>{copy.noCompany}</span>
             </p>
-            <h1 id="clarity-screen-title" tabIndex={-1} ref={titleRef}>
-              {activeEntry?.label ?? overviewScreen.label}
-            </h1>
-            {!screenDrawsViews && (
-              <p className="clarity-screen-description">
-                {selectedScreen.description}
-              </p>
-            )}
+          )}
+          <div className="clarity-screen-head">
+            <div className="clarity-screen-title-row">
+              <div>
+                <h1 id="clarity-screen-title" tabIndex={-1} ref={titleRef}>
+                  {activeEntry?.label ?? overviewScreen.label}
+                </h1>
+                {!screenDrawsViews && selectedScreen.description && (
+                  <p className="clarity-screen-description">
+                    {selectedScreen.description}
+                  </p>
+                )}
+                <div
+                  className="clarity-screen-introduction"
+                  ref={setIntroductionTarget}
+                />
+              </div>
+              <div className="clarity-screen-actions" ref={setActionTarget} />
+            </div>
             {activeEntry &&
               !screenDrawsViews &&
               activeEntry.tabs.length > 1 && (

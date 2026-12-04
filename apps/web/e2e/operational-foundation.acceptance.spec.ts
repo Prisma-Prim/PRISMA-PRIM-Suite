@@ -1,3 +1,4 @@
+import { companyAccessAdministrationResponse } from '../src/access/company-access-administration-response';
 import { openClarityEntry } from './clarity.fixture';
 import {
   openToday,
@@ -324,7 +325,8 @@ for (const appInterface of todayInterfaces) {
       await expectNoHorizontalOverflow(page);
 
       await navigate(page, navigation, 'Working Documents');
-      await workingDocuments
+      await page
+        .locator('.clarity-screen-head')
         .getByRole('button', { name: 'Register a Document', exact: true })
         .click();
       await selectOption(
@@ -870,6 +872,39 @@ const apiAdministratorHeaders = {
 async function regrantProjectAccess(page: Page): Promise<void> {
   const membershipId = requiredEnvironment('ACCEPTANCE_PRIMARY_MEMBERSHIP_ID');
   const companyId = requiredEnvironment('ACCEPTANCE_PRIMARY_COMPANY_ID');
+  // The template journeys grant the same fixture member Plan access. This
+  // journey verifies the default Tasks view for a member without that grant.
+  const administration = await page.request.get(
+    'http://127.0.0.1:4174/api/company-context-assignments/administration',
+    { headers: apiAdministratorHeaders },
+  );
+  expect(administration.status()).toBe(200);
+  const { assignments } = companyAccessAdministrationResponse(
+    await administration.json(),
+  );
+  const templateAccess = assignments.find(
+    (assignment) =>
+      assignment.workspaceMembershipId === membershipId &&
+      assignment.companyId === companyId &&
+      assignment.bundle === 'Company Project Template User' &&
+      assignment.active,
+  );
+  if (templateAccess) {
+    const revokedTemplate = await page.request.delete(
+      `http://127.0.0.1:4174/api/company-project-template-user-assignments/${membershipId}/${companyId}`,
+      {
+        headers: {
+          ...apiAdministratorHeaders,
+          'idempotency-key': `acceptance-revoke-template-${crypto.randomUUID()}`,
+        },
+      },
+    );
+    expect(revokedTemplate.status()).toBe(200);
+    expect(await revokedTemplate.json()).toMatchObject({
+      id: templateAccess.id,
+      active: false,
+    });
+  }
   const revoked = await page.request.delete(
     `http://127.0.0.1:4174/api/company-project-assignments/${membershipId}/${companyId}`,
     {

@@ -110,8 +110,9 @@ for (const mode of missionInterfaces) {
         await expect(show.or(hide)).toBeVisible();
         if (await show.isVisible()) await show.click();
       }
-      async function openRegistration(documents: Locator) {
-        await documents
+      async function openRegistration() {
+        await page
+          .locator('.clarity-screen-head')
           .getByRole('button', { name: 'Register a Document', exact: true })
           .click();
       }
@@ -135,7 +136,7 @@ for (const mode of missionInterfaces) {
         });
         expect(project.status()).toBe(201);
         let documents = await openDocuments();
-        await openRegistration(documents);
+        await openRegistration();
         await selectOption(documents.getByLabel('Document family'), {
           value: 'mission-deliverable',
         });
@@ -332,7 +333,7 @@ for (const mode of missionInterfaces) {
         await expect(
           documents.getByRole('button', { name: title, exact: true }),
         ).toHaveCount(0);
-        await openRegistration(documents);
+        await openRegistration();
         const families = await openSelect(
           documents.getByLabel('Document family'),
         );

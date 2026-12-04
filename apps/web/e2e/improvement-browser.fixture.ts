@@ -18,10 +18,14 @@ export function improvementView(page: Page, options: { view: View }) {
     exact: true,
   });
   const panel = workspace.getByRole('dialog');
-  const recordButton = register.getByRole('button', {
+  const recordAction = {
     name: ideas ? 'Propose an Idea' : 'Record a risk',
     exact: true,
-  });
+  };
+  const recordButton = page
+    .locator('.clarity-screen-head')
+    .getByRole('button', recordAction);
+  const everyRecordButton = page.getByRole('button', recordAction);
   const rows = register.getByRole('row').getByRole('button');
 
   return {
@@ -29,6 +33,7 @@ export function improvementView(page: Page, options: { view: View }) {
     register,
     panel,
     recordButton,
+    everyRecordButton,
     async start() {
       await openClarity(page);
     },

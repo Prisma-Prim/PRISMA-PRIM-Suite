@@ -113,6 +113,31 @@ afterEach(() => {
 });
 
 describe('Clarity entries and tabs', () => {
+  it('shows the missing Company state without adding context above an active screen', () => {
+    const active = renderFrame();
+    expect(
+      screen.queryByText('PRISMA-PRIM', { exact: true }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText('PRISMA Workspace')).not.toBeInTheDocument();
+    expect(screen.queryByText('No active Company')).not.toBeInTheDocument();
+    active.unmount();
+
+    renderFrame({
+      context: {
+        actorName: 'Ada Ionescu',
+        workspaceName: 'PRISMA Workspace',
+        companyName: undefined,
+      },
+    });
+    expect(screen.getByText('PRISMA Workspace')).toBeVisible();
+    expect(screen.getByText('No active Company')).toBeVisible();
+    // Without a Company the Today welcome card is absent, so the frame greets.
+    expect(screen.getByText('Hello, Ada Ionescu.')).toBeVisible();
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Today' }),
+    ).toBeVisible();
+  });
+
   it('places every section of the composition under its entry and tab in order', () => {
     renderFrame();
 
@@ -249,7 +274,8 @@ describe('Clarity entries and tabs', () => {
       screen.getByRole('heading', { level: 1, name: 'Today' }),
     ).toBeInTheDocument();
     expect(screen.getByText('Overview content')).toBeVisible();
-    expect(screen.getByText('Hello, Ada Ionescu.')).toBeInTheDocument();
+    // The Clarity Today screen greets in its own welcome card.
+    expect(screen.queryByText('Hello, Ada Ionescu.')).not.toBeInTheDocument();
   });
 
   it('keeps hidden sections mounted and follows the mounting rules of the current shell', () => {
@@ -308,6 +334,33 @@ describe('Clarity-only screens and screens that draw their own views', () => {
         .getAllByRole('option')
         .map((option) => option.textContent),
     ).toEqual(['Today', 'Clients', 'LanguageSettings', 'Activity LogSettings']);
+  });
+
+  it.each([
+    'requests',
+    'clients',
+    'projects',
+    'my-tasks',
+    'unassigned-tasks',
+    'blocked-tasks',
+    'team-tasks',
+    'internal-tasks',
+    'documents',
+    'knowledge-evidence',
+    'invoice-records',
+    'payments',
+    'payment-proofs',
+    'ideas',
+    'operational-risks',
+  ] as const)('renders the frame description of the %s screen', (id) => {
+    window.history.replaceState(null, '', `/#${id}`);
+    renderFrame();
+
+    expect(
+      screen.getByText(`${sectionLabels[id]} description`, {
+        selector: '.clarity-screen-description',
+      }),
+    ).toBeVisible();
   });
 
   it('hands the offered views to a screen-drawn entry and draws neither its row of views nor its description', () => {
@@ -376,6 +429,30 @@ describe('Clarity navigation', () => {
     ).toHaveFocus();
   });
 
+  it.each([
+    ['its own title once shown', true, 'Fictional deal'],
+    ['the frame title while it has none', false, 'Deals'],
+  ])(
+    'moves focus from the skip link of a page that owns its header to %s',
+    (_case, shown, title) => {
+      window.history.replaceState(null, '', '/#requests');
+      const page = (
+        <div data-page-header="owned" tabIndex={-1}>
+          {shown ? <h1 tabIndex={-1}>Fictional deal</h1> : 'Loading the deal…'}
+        </div>
+      );
+      renderFrame({
+        sections: [section('requests', { content: page })],
+      });
+
+      fireEvent.click(screen.getByRole('link', { name: 'Skip to content' }));
+
+      expect(
+        screen.getByRole('heading', { level: 1, name: title }),
+      ).toHaveFocus();
+    },
+  );
+
   it('closes each open menu with Escape and returns focus to its trigger', () => {
     renderFrame({
       recentChanges: {
@@ -413,7 +490,7 @@ describe('Clarity navigation', () => {
       within(languages)
         .getAllByRole('radio')
         .map((radio) => radio.closest('label')?.textContent),
-    ).toEqual(['Română', 'Русский', 'Français', 'English']);
+    ).toEqual(['Français', 'Română', 'Русский', 'English']);
     expect(
       within(languages).getByRole('radio', { name: 'English' }),
     ).toBeChecked();

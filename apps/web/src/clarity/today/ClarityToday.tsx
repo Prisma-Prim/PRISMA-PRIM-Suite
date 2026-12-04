@@ -20,6 +20,7 @@ import {
 import { OverdueTasksPanel } from '../../operational-home/OverdueTasksPanel';
 import { readCompanyOverdueTasks } from '../../operational-home/operational-home-response';
 import { readUpcomingDeadlines } from '../../operational-home/upcoming-deadlines-response';
+import { useClarityFrameCopy } from '../clarity-frame.copy';
 import { ClarityButton } from '../components/ClarityButton';
 import { ClaritySidePanel } from '../components/ClaritySidePanel';
 import { ClarityEmptyState } from '../components/ClarityState';
@@ -122,6 +123,7 @@ function TodayScreen({
   directContract,
 }: Omit<ClarityTodayProps, 'summary'> & { summary: SummaryOwner | undefined }) {
   const copy = useClarityTodayCopy();
+  const { greeting } = useClarityFrameCopy();
   const { locale } = useInterfaceLocale();
   const company = actor.activeCompany;
   const companyId = company?.id ?? '';
@@ -342,6 +344,9 @@ function TodayScreen({
             <time dateTime={date}>{longDate(locale, date)}</time>
             <span aria-hidden="true"> · </span>
             <span>{company.displayName}</span>
+          </p>
+          <p className="clarity-today-hero-greeting">
+            {greeting(actor.displayName)}
           </p>
           <p className="clarity-today-hero-lead">{copy.message('heroLead')}</p>
           <div className="clarity-today-hero-actions">

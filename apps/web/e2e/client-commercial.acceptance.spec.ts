@@ -252,7 +252,7 @@ async function continueClientDeal(
       .getByRole('list', { name: 'Deal stages' })
       .getByRole('button', { name: new RegExp(label, 'u') });
 
-  const title = intake.locator('.clarity-deal-head h2');
+  const title = intake.locator('.clarity-deal-head h1');
   const original = intake.getByText(`Synthetic original source: ${subject}`, {
     exact: true,
   });

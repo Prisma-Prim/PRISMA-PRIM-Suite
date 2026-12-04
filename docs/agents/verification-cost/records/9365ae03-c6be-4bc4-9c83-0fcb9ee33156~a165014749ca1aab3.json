@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "runId": "9365ae03-c6be-4bc4-9c83-0fcb9ee33156:a165014749ca1aab3",
+  "date": "2026-11-29",
+  "runType": "pull-request-proof",
+  "issue": 1644,
+  "pullRequest": "not reported",
+  "harness": "claude-code-local",
+  "figuresSource": "claude-code-transcript",
+  "time": {
+    "start": "2026-11-29T18:01:20.588Z",
+    "end": "2026-11-29T18:44:10.880Z",
+    "durationSeconds": 2570
+  },
+  "tokens": {
+    "input": 128,
+    "output": 16156,
+    "cacheCreation": 87425,
+    "cacheRead": 6333823
+  },
+  "models": [
+    {
+      "model": "claude-sonnet-5-5",
+      "tokens": {
+        "input": 128,
+        "output": 16156,
+        "cacheCreation": 87425,
+        "cacheRead": 6333823
+      },
+      "estimatedPriceUsd": 1.013761
+    }
+  ],
+  "price": {
+    "estimatedUsd": 1.013761,
+    "priceTable": "2026-11-11"
+  },
+  "outcome": {
+    "result": "pass",
+    "findings": {
+      "P0": 0,
+      "P1": 0,
+      "P2": 0,
+      "P3": 0
+    },
+    "notes": "Prepared before the pull request exists; Codex patch reviewed, red and green proven, checks run through the shared lock."
+  }
+}

@@ -42,9 +42,12 @@ export function documentBrowser(page: Page) {
       return;
     },
     async openRegistration() {
-      await register
-        .getByRole('button', { name: 'Register a Document', exact: true })
-        .click();
+      const action = page
+        .locator('.clarity-screen-head')
+        .getByRole('button', { name: 'Register a Document', exact: true });
+      await action.waitFor();
+      await expect(action).toHaveCount(1);
+      await action.click();
     },
     closeDetail() {
       return detail.getByRole('button', { name: 'Close', exact: true }).click();

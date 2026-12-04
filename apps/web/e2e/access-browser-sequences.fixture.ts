@@ -16,6 +16,7 @@ import type {
 } from './browser-sequences.fixture';
 import { expect, expectApiFailure } from './ui-chaos.fixture';
 import { removeRoute } from './route-removal';
+import { expectClarityActiveCompany } from './active-company.fixture';
 import { expectValue, selectOption } from './select-option';
 import { replaceCompanyBeforeActivityReply } from './access-held-activity.fixture';
 import {
@@ -690,9 +691,10 @@ function createAccessSequenceAdapter(
           expect(accessObject(actor.activeCompany).id).toBe(
             ready.companies[activeCompany].id,
           );
-          await expect(
-            page.locator('.clarity-eyebrow span:last-child'),
-          ).toHaveText(ready.companies[activeCompany].name);
+          await expectClarityActiveCompany(page, {
+            locale,
+            company: ready.companies[activeCompany],
+          });
         },
         async settle() {
           await page.waitForLoadState('networkidle');

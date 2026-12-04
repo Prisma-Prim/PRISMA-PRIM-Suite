@@ -584,15 +584,21 @@ for (const mode of commercialInterfaces) {
               exact: true,
             }),
           ).toBeVisible();
-          // The Deals list has no Sales Stage column: each prior deal's Request
-          // stage shows that it has none.
           await expect(
             priorDetail.getByText('Sales Stage: No Sales Stage', {
               exact: true,
             }),
           ).toBeVisible();
         }
-
+        // Reload the Deals list to read rows persisted by the Today captures.
+        await page.reload();
+        await showRequestList(page);
+        for (const priorSubject of priorSubjects) {
+          const priorRow = requestRow(page, mode, intake, priorSubject);
+          await expect(
+            priorRow.locator('.clarity-deal-sales-stage-cell'),
+          ).toHaveText('No Sales Stage');
+        }
         await capture(
           page,
           testInfo,
@@ -658,10 +664,13 @@ for (const mode of commercialInterfaces) {
         await expect(current(qualification)).toBeVisible();
 
         // The stage survives a reload, in the list row and the detail; Clarity
-        // shows it in the deal header instead of a list column.
+        // also shows it in the deal header.
         await page.reload();
         await showRequestList(page);
         const row = requestRow(page, mode, intake, subject);
+        await expect(row.locator('.clarity-deal-sales-stage-cell')).toHaveText(
+          qualification,
+        );
         await openRequestRow(page, mode, row, subject);
         await expect(page.locator('.clarity-deal-kicker')).toContainText(
           `Sales Stage: ${qualification}`,
@@ -1348,6 +1357,64 @@ const apiAdministratorHeaders = {
   'x-test-email': 'owner@example.test',
 };
 
+/**
+ * Registers a Company of its own for this run and grants the primary member
+ * its context and Commercial Intake; `revoke` withdraws both grants again.
+ */
+async function registerEmptyCommercialCompany(
+  page: Page,
+  suffix: string,
+): Promise<{ displayName: string; revoke: () => Promise<void> }> {
+  const api = 'http://127.0.0.1:4174/api';
+  const membershipId = requiredEnvironment('ACCEPTANCE_PRIMARY_MEMBERSHIP_ID');
+  const displayName = `Empty deals ${suffix} ${crypto.randomUUID().slice(0, 8)}`;
+  const registered = await page.request.post(`${api}/companies`, {
+    headers: {
+      ...apiAdministratorHeaders,
+      'content-type': 'application/json',
+      'idempotency-key': `acceptance-empty-company-${crypto.randomUUID()}`,
+    },
+    data: { displayName },
+  });
+  expect(registered.status()).toBe(201);
+  const company: unknown = await registered.json();
+  if (!isRecord(company) || typeof company.id !== 'string')
+    throw new Error('Expected the registered Company.');
+  const companyId = company.id;
+  const nouns = ['context', 'commercial-intake'] as const;
+  for (const noun of nouns) {
+    const granted = await page.request.post(
+      `${api}/company-${noun}-assignments`,
+      {
+        headers: {
+          ...apiAdministratorHeaders,
+          'content-type': 'application/json',
+          'idempotency-key': `acceptance-empty-grant-${crypto.randomUUID()}`,
+        },
+        data: { workspaceMembershipId: membershipId, companyId },
+      },
+    );
+    expect(granted.status(), noun).toBe(201);
+  }
+  return {
+    displayName,
+    revoke: async () => {
+      for (const noun of [...nouns].reverse()) {
+        const revoked = await page.request.delete(
+          `${api}/company-${noun}-assignments/${membershipId}/${companyId}`,
+          {
+            headers: {
+              ...apiAdministratorHeaders,
+              'idempotency-key': `acceptance-empty-revoke-${crypto.randomUUID()}`,
+            },
+          },
+        );
+        expect(revoked.status(), noun).toBe(200);
+      }
+    },
+  };
+}
+
 async function seedRequestsPastListBound(
   page: Page,
   suffix: string,
@@ -1725,7 +1792,7 @@ async function expectRequestOpened(
 ): Promise<void> {
   await expect(
     page.getByRole('heading', {
-      level: 2,
+      level: 1,
       name: opportunityTitle,
       exact: true,
     }),
@@ -1829,9 +1896,23 @@ async function clarityCaptureJourney(
     .filter({ has: page.getByRole('term').filter({ hasText: /^Client$/u }) })
     .getByRole('definition');
 
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await openCommercialApp(page, 'clarity');
-  await selectCommercialCompany(page, 'clarity', 'PRISMA-PRIM');
+  // A fresh Company has no deal, so its Deals list shows the empty state;
+  // the shared acceptance Company already holds rows from other journeys.
+  const emptyCompany = await registerEmptyCommercialCompany(page, suffix);
+  try {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await openCommercialApp(page, 'clarity');
+    await selectCommercialCompany(page, 'clarity', emptyCompany.displayName);
+    await showClarityDeals(page);
+    await expect(
+      page.locator('#requests').getByText('No deal yet.', { exact: true }),
+    ).toBeVisible();
+    await expect(rows).toHaveCount(0);
+    await shot('clarity-deals-empty-company');
+    await selectCommercialCompany(page, 'clarity', 'PRISMA-PRIM');
+  } finally {
+    await emptyCompany.revoke();
+  }
 
   let panel = await openClarityCapture(page);
   await shot('commercial-intake-form');
@@ -2064,8 +2145,17 @@ async function clarityCaptureJourney(
   await filter.click();
   await page.keyboard.type(linkedSubject);
   await expect(rows).toHaveCount(1);
-  await filter.fill('');
+  await page.keyboard.press('Tab');
+  await expect(
+    page
+      .locator('#requests')
+      .getByRole('button', { name: 'Clear filter', exact: true }),
+  ).toBeFocused();
+  await shot('clarity-deals-clear-filter');
+  await page.keyboard.press('Enter');
   await expect(rows).toHaveCount(loadedBeforeFilter);
+  await expect(filter).toBeFocused();
+  await expectValue(filter, '');
   await expectNoHorizontalOverflow(page);
 
   const activity = page.locator('.clarity-activity-list');
@@ -2307,6 +2397,7 @@ async function clarityDossierNavigation(
   await expect(rows).toHaveCount(1);
   await clearScope.focus();
   await page.keyboard.press('Enter');
+  await expect(filter).toBeFocused();
   await expect(scope).toHaveCount(0);
   await expect(rowFor(unlinkedSubject)).toHaveCount(1);
   expect(

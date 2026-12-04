@@ -1236,7 +1236,7 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
     ).toBeVisible();
     await expect(field).toHaveValue('My stale intention');
     await expect(field).toBeDisabled();
-    await reloadTemplateHead(page, mode, configuration);
+    await reloadTemplateHead(page, configuration);
     await expect(field).toHaveValue('Concurrent later literal');
     const beforePaginationB = {
       source: await read(`/projects/${projectB}/template`),
@@ -1308,7 +1308,7 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
       ),
     ).toEqual(beforePaginationB.histories);
     await openTemplateConfiguration(page);
-    await reloadTemplateHead(page, mode, configuration);
+    await reloadTemplateHead(page, configuration);
     await expect(field).toHaveValue(`Pagination literal Version 21 ${suffix}`);
     await page.goto('/#projects');
     await openTemplateCreation(page);
@@ -1545,17 +1545,33 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
     await detail.getByRole('button', { name: title, exact: true }).click();
   }
 
-  async function reloadTemplateHead(
-    page: Page,
-    mode: ContractInterface,
-    configuration: Locator,
-  ) {
+  async function reloadTemplateHead(page: Page, configuration: Locator) {
+    const reload = configuration.getByRole('button', {
+      name: 'Reload current Template head',
+    });
     await configuration
       .getByRole('button', { name: 'Close', exact: true })
       .click();
-    await configuration
-      .getByRole('button', { name: 'Reload current Template head' })
-      .click();
+    // Clarity hides the detail panel before this read starts and shows it again
+    // over the list once the read is done. Looking for the panel in between
+    // finds none, and the list button is then covered.
+    const head = page.waitForRequest((request) => {
+      const { pathname, search } = new URL(request.url());
+      return (
+        request.method() === 'GET' &&
+        pathname === '/api/project-templates' &&
+        search === ''
+      );
+    });
+    await reload.click();
+    const response = await (await head).response();
+    expect(response?.status()).toBe(200);
+    await expect(
+      configuration.getByRole('button', {
+        name: 'Publish a Template successor',
+        exact: true,
+      }),
+    ).toBeVisible();
     await openTemplateConfiguration(page);
   }
 

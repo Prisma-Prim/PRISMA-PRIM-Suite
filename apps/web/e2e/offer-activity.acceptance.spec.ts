@@ -155,7 +155,7 @@ for (const mode of commercialInterfaces) {
         .getByRole('button', { name: 'Open Offer Version' })
         .click();
       expect((await versionRead).status()).toBe(200);
-      await expect(page.locator('.clarity-deal-head h2')).toBeFocused();
+      await expect(page.locator('.clarity-deal-head h1')).toBeFocused();
       await expect(
         offerPanel.getByText('Historical version · read only'),
       ).toBeVisible();

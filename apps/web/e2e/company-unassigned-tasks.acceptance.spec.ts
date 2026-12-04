@@ -16,6 +16,7 @@ import {
   type APIRequestContext,
   type Page,
 } from '@playwright/test';
+import { expectClarityActiveCompany } from './active-company.fixture';
 import { expectValue, selectOption } from './select-option';
 
 function object(value: unknown): Record<string, unknown> {
@@ -242,11 +243,10 @@ for (const appInterface of taskInterfaces) {
       await expect(companyControl).toBeEnabled();
       await expectValue(companyControl, companyId);
       await expect(companyControl).toHaveText(companyName);
-      await expect(
-        page
-          .locator('.clarity-eyebrow')
-          .getByText(companyName, { exact: true }),
-      ).toHaveText(companyName);
+      await expectClarityActiveCompany(page, {
+        locale: 'en',
+        company: { id: companyId, name: companyName },
+      });
       const firstRead = page.waitForResponse(
         (response) =>
           response.request().method() === 'GET' &&

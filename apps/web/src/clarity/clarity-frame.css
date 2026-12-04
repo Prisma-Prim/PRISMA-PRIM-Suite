@@ -426,6 +426,41 @@
   margin-bottom: 18px;
 }
 
+.clarity-content:has(
+    > .clarity-sections
+      > .clarity-section:not([hidden])
+      > [data-page-header='owned']
+      h1
+  )
+  > .clarity-screen-head {
+  display: none;
+}
+
+.clarity-content:has(
+    > .clarity-sections
+      > .clarity-section:not([hidden])
+      > [data-page-description='owned']
+  )
+  .clarity-screen-description {
+  display: none;
+}
+
+.clarity-screen-title-row,
+.clarity-screen-actions {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.clarity-screen-title-row {
+  justify-content: space-between;
+}
+
+.clarity-screen-actions:empty {
+  display: none;
+}
+
 .clarity-eyebrow {
   display: flex;
   flex-wrap: wrap;
@@ -455,11 +490,21 @@
   outline: 2px solid var(--clarity-accent);
 }
 
-.clarity-screen-description {
+.clarity-screen-description,
+.clarity-screen-introduction {
   max-width: 72ch;
   margin: 4px 0 0;
   color: var(--clarity-muted);
   font-size: 14.5px;
+}
+
+/* A screen's own introduction takes the description's place and look. */
+.clarity-screen-introduction:empty {
+  display: none;
+}
+
+.clarity-screen-introduction > * {
+  margin: 0;
 }
 
 .clarity-tabs {
@@ -838,6 +883,15 @@
     right: 12px;
     left: 12px;
     width: auto;
+  }
+
+  .clarity-popover-panel.clarity-user-panel {
+    left: auto;
+    width: min(300px, calc(100vw - 24px));
+  }
+
+  .clarity-screen-title-row {
+    flex-direction: column;
   }
 
   .clarity-jump-layer {

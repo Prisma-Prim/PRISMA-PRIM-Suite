@@ -197,7 +197,7 @@ async function ideaJourney(page: Page, testInfo: TestInfo) {
     await page.reload();
     await view.openRecord(title);
     await expect(historyRows).toHaveCount(2 + filingRows);
-    await expect(view.recordButton).toHaveCount(0);
+    await expect(view.everyRecordButton).toHaveCount(0);
     await expect(ideas.getByLabel('Description', { exact: true })).toHaveCount(
       0,
     );
