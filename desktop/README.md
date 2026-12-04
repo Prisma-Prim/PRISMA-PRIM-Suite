@@ -9,7 +9,9 @@ The desktop package uses the current Clarity browser application, a bundled API 
 
 Close PRISMA through its sign-out action to shut down the private server and database. Closing the browser alone keeps PRISMA running. The icon reopens the browser when the app is already running. A Windows or macOS policy set by the computer's administrator can restrict private software installation.
 
-Document scanning runs on the computer. The first import needs current ClamAV signatures, which PRISMA downloads in the background. Core records can open while signatures are downloading. Imported content stays on the computer. PRISMA waits for a successful scan before it preserves an import. [ClamAV signature updates](https://docs.clamav.net/manual/Usage/SignatureManagement.html)
+Choose a file using the normal file picker, including from a NAS folder the computer already has permission to open. PRISMA scans it on the computer and preserves a copy in its local database. The original remains on the NAS. Desktop installation requires neither NAS credentials nor AWS credentials for PRISMA.
+
+The first import needs current ClamAV signatures, which PRISMA downloads in the background. Core records can open while signatures are downloading. The launcher filters inherited cloud configuration and the desktop scanner has no GuardDuty fallback. If it cannot scan a file locally, PRISMA refuses the import. [ClamAV signature updates](https://docs.clamav.net/manual/Usage/SignatureManagement.html)
 
 ## Data and cold recovery
 

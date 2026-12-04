@@ -63,7 +63,7 @@ test('refuses incomplete or unprotected profile state without resetting it', asy
   }
 });
 
-test('the bundled database cannot inherit an unrelated PostgreSQL target', () => {
+test('desktop processes cannot inherit PostgreSQL targets or AWS credentials', () => {
   assert.deepEqual(
     postgresEnvironment({
       Path: '/runtime',
@@ -72,6 +72,12 @@ test('the bundled database cannot inherit an unrelated PostgreSQL target', () =>
       pgport: '5432',
       PGSERVICEFILE: '/another/workspace',
       DATABASE_URL: 'postgres://foreign.example',
+      AWS_ACCESS_KEY_ID: 'EXAMPLE-ACCESS-KEY',
+      AWS_SECRET_ACCESS_KEY: 'example-not-a-secret',
+      AWS_PROFILE: 'example-profile',
+      AWS_SHARED_CREDENTIALS_FILE: '/account/another-application/credentials',
+      DOCUMENT_MALWARE_SCANNER_ENGINE: 'guardduty',
+      DOCUMENT_MALWARE_SCANNER_GUARDDUTY_BUCKET: 'example-shared-bucket',
       NODE_OPTIONS: '--inspect',
     }),
     { Path: '/runtime', HOME: '/account' },
