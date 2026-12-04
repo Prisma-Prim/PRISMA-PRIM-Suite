@@ -1761,14 +1761,52 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
       predecessorVersion.representation,
     );
     expect(object(c6Old.version).decision).toEqual(predecessorVersion.decision);
+    // PROOF-1690 only: hold the exact Version 2 read for 1.5 s.
+    const proofSecondId = text(object((await readC6()).version).id);
+    const proofStart = Date.now();
+    const proofLog = (event: string) =>
+      console.log(
+        'PROOF-1690 ' +
+          testInfo.project.name +
+          ' ' +
+          mode +
+          ' +' +
+          String(Date.now() - proofStart) +
+          ' ms ' +
+          event,
+      );
+    await page.route(
+      '**/api' + c6VersionPath + '/' + proofSecondId,
+      async (route) => {
+        if (route.request().method() === 'GET') {
+          proofLog('version 2 read held');
+          await new Promise((resolve) => setTimeout(resolve, 1500));
+          proofLog('version 2 read released');
+        }
+        await route.continue();
+      },
+    );
+    page.on('request', (request) => {
+      if (request.url().includes('/quality-checks'))
+        proofLog('request ' + request.method() + ' ' + request.url());
+      if (request.url().includes('/representation'))
+        proofLog('representation requested');
+    });
+    page.on('response', (response) => {
+      if (response.url().includes('/representation'))
+        proofLog('representation answered');
+    });
     await history
       .getByRole('button', { name: 'Open Contract Version 2', exact: true })
       .focus();
     await page.keyboard.press('Enter');
+    proofLog('run click starts');
     await checks
       .getByRole('button', { name: 'Run Contract Quality Checks', exact: true })
       .click();
+    proofLog('run click done');
     await expect(decision.getByRole('checkbox')).toHaveCount(2);
+    await removeRoute(page, '**/api' + c6VersionPath + '/' + proofSecondId);
     for (const box of await decision.getByRole('checkbox').all())
       await box.check();
     await decision
