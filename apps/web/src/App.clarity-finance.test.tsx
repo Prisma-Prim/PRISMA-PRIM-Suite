@@ -1144,9 +1144,12 @@ describe('Clarity Finance › Collections', () => {
         within(dialog).queryByRole('region', { name: 'Record observation' }),
       ).not.toBeInTheDocument(),
     );
-    expect(
-      screen.getByRole('combobox', { name: 'Active Company' }),
-    ).toBeEnabled();
+    // The App releases the Company switch one render after the region goes.
+    await waitFor(() =>
+      expect(
+        screen.getByRole('combobox', { name: 'Active Company' }),
+      ).toBeEnabled(),
+    );
     expect(sourceReads).toBe(2);
     expect(http.posts()).toHaveLength(1);
   });
@@ -1475,12 +1478,13 @@ describe('Clarity Finance › Payment proofs', () => {
     const dialog = await screen.findByRole('dialog', {
       name: 'Fictional notice',
     });
-    // The panel title and the native detail heading name the same proof.
-    expect(
-      await within(dialog).findAllByRole('heading', {
-        name: 'Fictional notice',
-      }),
-    ).toHaveLength(2);
+    // The panel title and the native detail heading name the same proof; the
+    // detail heading can render after the panel title.
+    await waitFor(() =>
+      expect(
+        within(dialog).getAllByRole('heading', { name: 'Fictional notice' }),
+      ).toHaveLength(2),
+    );
     expect(
       await within(dialog).findByRole('button', { name: 'Version 1' }),
     ).toBeInTheDocument();
