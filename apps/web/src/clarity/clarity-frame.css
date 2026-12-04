@@ -105,7 +105,7 @@
   color: var(--clarity-ink-soft);
   font-weight: 600;
   text-decoration: none;
-  transition: background-color 0.12s;
+  transition: background-color var(--clarity-transition-duration-fast);
 }
 
 .clarity-menu a svg {
@@ -170,8 +170,8 @@
   text-align: left;
   cursor: pointer;
   transition:
-    border-color 0.15s,
-    box-shadow 0.15s;
+    border-color var(--clarity-transition-duration-standard),
+    box-shadow var(--clarity-transition-duration-standard);
 }
 
 .clarity-jump-trigger:hover {

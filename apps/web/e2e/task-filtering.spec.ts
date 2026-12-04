@@ -53,14 +53,10 @@ const ionRadu = {
   displayLabel: 'Ion Radu',
 };
 
-/**
- * Keyboard focus and the primary action colours. Finding: Clarity's Project
- * Task filters still draw the shared focus ring colour; its Task panel form
- * draws Clarity's accent.
- */
+/** Clarity keyboard focus and primary action colours. */
 const palette = {
   clarity: {
-    filterFocus: 'rgb(75, 54, 181)',
+    filterFocus: 'rgb(107, 78, 255)',
     formFocus: 'rgb(107, 78, 255)',
     action: 'rgb(107, 78, 255)',
   },
@@ -108,11 +104,16 @@ for (const appInterface of taskInterfaces) {
     const listed = navigation.getByRole('listitem').getByRole('button');
     const search = navigation.getByLabel('Search Tasks');
     const status = navigation.getByLabel('Task status');
+    const jump = page.locator('.clarity-jump-trigger');
+    await expect(search).toHaveCSS('transition-duration', '0s');
+    await expect(jump).toHaveCSS('transition-duration', '0s, 0s');
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await expect(search).toHaveCSS('transition-duration', '0s');
+    await expect(jump).toHaveCSS('transition-duration', '0.15s, 0.15s');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     const { filterFocus, formFocus, action } = palette[appInterface];
     await expectValue(status, 'all');
-    // Finding: the Project's Task filters keep the shared 3 px focus ring in
-    // Clarity, where other Clarity fields draw 2 px.
-    await expectSelectAppearance(status, '3px');
+    await expectSelectAppearance(status, '2px');
     await expect(listed).toHaveText([
       'Collect preparation notes',
       'Archive preparation evidence',
@@ -145,6 +146,7 @@ for (const appInterface of taskInterfaces) {
     await page.keyboard.press('Tab');
     await expect(responsible).toBeFocused();
     await expectSettledStyle(responsible, 'outlineStyle', 'solid');
+    await expectSettledStyle(responsible, 'outlineWidth', '2px');
     await expectSettledStyle(responsible, 'outlineColor', filterFocus);
     await selectOption(responsible, { label: 'All' });
     expect(listReads).toBe(1);
@@ -218,6 +220,7 @@ for (const appInterface of taskInterfaces) {
     await page.keyboard.press('Tab');
     await expect(from).toBeFocused();
     await expectSettledStyle(from, 'outlineStyle', 'solid');
+    await expectSettledStyle(from, 'outlineWidth', '2px');
     await expectSettledStyle(from, 'outlineColor', filterFocus);
     await navigation.getByRole('button', { name: 'Reset date filter' }).click();
     await expectValue(dates, 'all');
@@ -233,7 +236,11 @@ for (const appInterface of taskInterfaces) {
     await search.focus();
     await expect(search).toBeFocused();
     await expectSettledStyle(search, 'outlineStyle', 'solid');
+    await expectSettledStyle(search, 'outlineWidth', '2px');
     await expectSettledStyle(search, 'outlineColor', filterFocus);
+    await page.screenshot({
+      path: testInfo.outputPath('clarity-task-filter-focus.png'),
+    });
     await search.fill('EVIDENCE');
     await expect(listed).toHaveText(['Archive preparation evidence']);
     await selectOption(status, 'todo');
