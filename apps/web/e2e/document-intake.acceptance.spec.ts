@@ -15,7 +15,7 @@ for (const browserInterface of documentInterfaces) {
       page,
     }, info) => {
       test.setTimeout(180_000);
-      const browser = documentBrowser(page, browserInterface);
+      const browser = documentBrowser(page);
       const narrow = info.project.name.endsWith('narrow'),
         locale = narrow ? 'ru' : 'ro';
       const fixture = await prepareDossier(
@@ -68,7 +68,7 @@ for (const browserInterface of documentInterfaces) {
         await browser.selectCompany(fixture.companyId);
         await browser.navigate('Projects', 'Missions and audits');
         await page
-          .locator(browser.clarity ? 'section#projects' : '.project-workspace')
+          .locator('section#projects')
           .getByRole('button')
           .filter({ hasText: fixture.title })
           .click();

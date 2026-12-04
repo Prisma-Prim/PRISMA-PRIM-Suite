@@ -149,9 +149,11 @@ function screenTitle(page: Page) {
   return page.getByRole('heading', { level: 1 });
 }
 
-test('opens Clarity for an opted-in tester, keeps the choice and leaves it from the user menu', async ({
+test('opens Clarity without any opt-in and ignores a leftover interface choice', async ({
   page,
 }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
   await serveTester(page);
   await openClarity(page, '/?source=kept#clients');
 
@@ -169,17 +171,21 @@ test('opens Clarity for an opted-in tester, keeps the choice and leaves it from 
 
   await page.getByRole('button', { name: 'User menu' }).click();
   await screenshot(page, 'clarity-user-menu');
-  await page
-    .getByRole('button', { name: 'Leave the Clarity interface' })
-    .click();
-  await expect(page.locator('.prisme-shell')).toBeVisible();
-  await expect(clarityJumpField(page)).toHaveCount(0);
   await expect(
-    page.getByRole('combobox', { name: 'Interface language' }),
-  ).toBeVisible();
+    page.getByRole('button', { name: 'Leave the Clarity interface' }),
+  ).toHaveCount(0);
+
+  // A parameter or stored choice left by the retired tester switch changes nothing.
+  await page.evaluate(() =>
+    window.localStorage.setItem('prisma-prim.interface', 'clarity'),
+  );
+  await page.goto('/?interface=current#clients');
+  await expect(clarityJumpField(page)).toBeVisible();
+  await expect(screenTitle(page)).toHaveText('Clients');
   await page.reload();
-  await expect(page.locator('.prisme-shell')).toBeVisible();
-  await expect(page.locator('.clarity-frame')).toHaveCount(0);
+  await expect(clarityJumpField(page)).toBeVisible();
+  await expect(screenTitle(page)).toHaveText('Clients');
+  expect(errors).toEqual([]);
 });
 
 test('reaches every authorized entry and tab from the menu and the jump list', async ({

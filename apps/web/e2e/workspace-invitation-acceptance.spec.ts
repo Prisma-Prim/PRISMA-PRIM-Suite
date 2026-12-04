@@ -1,11 +1,5 @@
-import {
-  interfacePreferences,
-  interfacePreferenceStorageKey,
-} from '../src/clarity/interface-preference';
-import {
-  useBrowserInterface,
-  workspaceContext,
-} from './access-interface.fixture';
+import { workspaceContext } from './access-interface.fixture';
+import { browserInterfaces } from './clarity.fixture';
 import { expect, test } from '@playwright/test';
 import type { ActorContext } from '../src/access-types';
 import { selectOption } from './select-option';
@@ -23,11 +17,8 @@ const actor: ActorContext = {
   workspacePermissions: [],
 };
 
-for (const appInterface of interfacePreferences) {
+for (const appInterface of browserInterfaces) {
   test.describe(appInterface, () => {
-    test.beforeEach(async ({ page }) =>
-      useBrowserInterface(page, appInterface),
-    );
     test('session rejection clears the prior account Workspace before another account signs in', async ({
       page,
     }) => {
@@ -45,11 +36,7 @@ for (const appInterface of interfacePreferences) {
       );
       await page.goto('/');
       await expect(
-        appInterface === 'clarity'
-          ? page.getByText('Make every decision traceable.')
-          : page.getByRole('heading', {
-              name: 'Make every decision traceable.',
-            }),
+        page.getByText('Make every decision traceable.'),
       ).toBeVisible();
       expect(
         await page.evaluate(() =>
@@ -72,14 +59,8 @@ for (const appInterface of interfacePreferences) {
         route.fulfill({ json: { events: [] } }),
       );
       await page.reload();
-      await expect(
-        appInterface === 'clarity'
-          ? page.getByText('Hello, Recipient.')
-          : page.getByRole('heading', { name: 'Hello, Recipient.' }),
-      ).toBeVisible();
-      await expect(workspaceContext(page, appInterface)).toContainText(
-        'Invited Workspace',
-      );
+      await expect(page.getByText('Hello, Recipient.')).toBeVisible();
+      await expect(workspaceContext(page)).toContainText('Invited Workspace');
     });
 
     for (const deniedAt of ['acceptance', 'current access']) {
@@ -225,20 +206,11 @@ for (const appInterface of interfacePreferences) {
       await page
         .getByRole('button', { name: 'Réessayer l’acceptation' })
         .click();
-      await expect(
-        appInterface === 'clarity'
-          ? page.getByText('Bonjour, Recipient.')
-          : page.getByRole('heading', { name: 'Bonjour, Recipient.' }),
-      ).toBeVisible();
-      if (appInterface === 'current' && testInfo.project.name === 'narrow')
-        await page
-          .getByRole('button', { name: 'Ouvrir la navigation' })
-          .click();
+      await expect(page.getByText('Bonjour, Recipient.')).toBeVisible();
+
       expect(keys[0]).toBeTruthy();
       expect(keys[1]).toBe(keys[0]);
-      await expect(workspaceContext(page, appInterface)).toContainText(
-        'Invited Workspace',
-      );
+      await expect(workspaceContext(page)).toContainText('Invited Workspace');
       await expect(
         page.getByRole('button', { name: 'Enregistrer l’Entreprise' }),
       ).toHaveCount(0);
@@ -274,10 +246,8 @@ for (const appInterface of interfacePreferences) {
       }, testInfo) => {
         const keys: string[] = [];
         let actorReads = 0;
-        // Leave the selected interface readable so every admission and reload
-        // still exercises it while the invitation and Workspace stores fail.
-        const preservedKey =
-          appInterface === 'clarity' ? interfacePreferenceStorageKey : null;
+        // Every application store fails: Clarity needs no stored interface.
+        const preservedKey: string | null = null;
         const failStorage = (preservedKey: string | null) => {
           for (const method of ['getItem', 'setItem', 'removeItem']) {
             const original = Storage.prototype[method];
@@ -370,24 +340,13 @@ for (const appInterface of interfacePreferences) {
             ? 'Bună, Recipient.'
             : 'Hello, Recipient.';
         await expect(
-          appInterface === 'clarity'
-            ? page.getByText(firstGreeting.replace('Bună,', 'Bună ziua,'))
-            : page.getByRole('heading', { name: firstGreeting }),
+          page.getByText(firstGreeting.replace('Bună,', 'Bună ziua,')),
         ).toBeVisible();
         expect(actorReads).toBeGreaterThanOrEqual(2);
         await page.reload();
-        await expect(
-          appInterface === 'clarity'
-            ? page.getByText('Bună ziua, Recipient.')
-            : page.getByRole('heading', { name: 'Bună, Recipient.' }),
-        ).toBeVisible();
-        if (appInterface === 'current' && testInfo.project.name === 'narrow')
-          await page
-            .getByRole('button', { name: 'Deschideți navigarea' })
-            .click();
-        await expect(workspaceContext(page, appInterface)).toContainText(
-          'Invited Workspace',
-        );
+        await expect(page.getByText('Bună ziua, Recipient.')).toBeVisible();
+
+        await expect(workspaceContext(page)).toContainText('Invited Workspace');
         await expect(
           page.getByText('Nu vă este atribuită nicio Companie.', {
             exact: false,

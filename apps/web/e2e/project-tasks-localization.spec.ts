@@ -181,30 +181,21 @@ const languages = [
 
 for (const appInterface of taskInterfaces)
   for (const language of languages) {
-    test(`manages the complete Project Task journey in ${language.code} with literal drafts, exact retry and current-language late feedback${appInterface === 'clarity' ? ' [Clarity]' : ''}`, async ({
+    test(`manages the complete Project Task journey in ${language.code} with literal drafts, exact retry and current-language late feedback [Clarity]`, async ({
       page,
     }, testInfo) => {
       const narrow = testInfo.project.name === 'narrow';
-      const clarity = appInterface === 'clarity';
       const switchLanguage = (page: Page, code: LanguageCode) =>
         switchInterfaceLanguage(page, appInterface, narrow, code);
       const fixture = await installTasks(page);
       await openTaskApp(page, appInterface, '/#projects');
-      if (narrow && !clarity)
-        await page.getByRole('button', { name: 'Open navigation' }).click();
+
       await selectOption(
         page.getByRole('combobox', { name: 'Active Company', exact: true }),
         'task-company',
       );
-      if (narrow && !clarity)
-        await page.getByRole('button', { name: 'Close navigation' }).click();
-      if (clarity)
-        await navigateTaskApp(page, appInterface, narrow, 'Projects');
-      else {
-        if (narrow)
-          await page.getByRole('button', { name: 'Open navigation' }).click();
-        await page.getByRole('link', { name: 'Projects', exact: true }).click();
-      }
+
+      await navigateTaskApp(page, appInterface, narrow, 'Projects');
       await page
         .getByRole('button', {
           name: 'Pregătire {literal} — Projet Client: Client {original} — Клиент',
@@ -521,12 +512,11 @@ for (const appInterface of taskInterfaces)
       );
       // Clarity keeps the lifecycle in its closed panel and shows the status
       // as the mission header's badge.
-      if (clarity)
-        await expect(
-          page
-            .locator('.clarity-mission-commands')
-            .getByText(preparatory, { exact: true }),
-        ).toBeVisible();
+      await expect(
+        page
+          .locator('.clarity-mission-commands')
+          .getByText(preparatory, { exact: true }),
+      ).toBeVisible();
       await tasks.scrollIntoViewIfNeeded();
       await tasks.screenshot({
         path: testInfo.outputPath(
@@ -545,40 +535,15 @@ const languageNames = {
   en: 'English',
 } as const satisfies Record<LanguageCode, string>;
 
-/** The menu picker now; the language radios of Clarity's user menu. */
+/** The language radios of Clarity's user menu. */
 async function switchInterfaceLanguage(
   page: Page,
   appInterface: TaskInterface,
   narrow: boolean,
   code: LanguageCode,
 ) {
-  if (appInterface === 'clarity') {
-    await changeTaskLanguage(page, appInterface, narrow, languageNames[code]);
-    await expect(page.locator('html')).toHaveAttribute('lang', code);
-    return;
-  }
-  await switchLanguage(page, code);
-}
-
-async function switchLanguage(page: Page, code: string) {
-  const control = page.locator('#interface-locale');
-  await control.focus();
-  await page.keyboard.press('Enter');
-  await page
-    .getByRole('listbox')
-    .getByRole('option')
-    .filter({
-      hasText:
-        code === 'ro'
-          ? 'Română'
-          : code === 'ru'
-            ? 'Русский'
-            : code === 'fr'
-              ? 'Français'
-              : 'English',
-    })
-    .click();
-  await expect(control).toHaveAttribute('data-value', code);
+  await changeTaskLanguage(page, appInterface, narrow, languageNames[code]);
+  await expect(page.locator('html')).toHaveAttribute('lang', code);
 }
 /**
  * A keyboard focus ring: focus-visible with a drawn outline. Clarity's

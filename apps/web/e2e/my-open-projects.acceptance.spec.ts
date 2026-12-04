@@ -9,7 +9,6 @@ import {
   showMissionList,
   chooseMissionCompany,
   missionInterfaces,
-  missionProjects,
   expectMissionGreeting,
   openMissionInterface,
   selectMissionView,
@@ -24,7 +23,6 @@ import {
   type Locator,
   type Page,
 } from '@playwright/test';
-import { selectOption } from './select-option';
 
 type Subject =
   'workspace-owner' | 'local-demonstration-user' | 'responsible-colleague';
@@ -310,10 +308,7 @@ for (const mode of missionInterfaces) {
       await expectMissionGreeting(page, mode, 'Ada Ionescu');
       await chooseMissionCompany(page, mode, companyId);
       await openMissionSection(page, mode, 'Projects');
-      const projects =
-        mode === 'clarity'
-          ? page.locator('.clarity-missions')
-          : missionProjects(page, mode);
+      const projects = page.locator('.clarity-missions');
       const directory = missionProjectRows(projects, mode);
       const ownRow = directory.getByRole('button', {
         name: `${ownTitle} Client: ${clientTitle}`,
@@ -324,8 +319,7 @@ for (const mode of missionInterfaces) {
       const closed = projects.getByRole('checkbox', {
         name: 'Include closed Projects',
       });
-      if (mode === 'current')
-        await expect(closed).toHaveCSS('appearance', 'none');
+
       await closed.focus();
       await page.keyboard.press('Space');
       await expect(closed).toBeChecked();
@@ -334,41 +328,24 @@ for (const mode of missionInterfaces) {
         name: 'Project title',
       });
       await registrationDraft.fill(`Literal registration {draft} ${suffix}`);
-      if (mode === 'clarity')
-        await registration.getByRole('button', { name: 'Cancel' }).click();
+      await registration.getByRole('button', { name: 'Cancel' }).click();
       // Clarity hides the checkbox itself; its label is what the page shows.
       await frame({
         page,
-        subject: mode === 'current' ? closed : closed.locator('xpath=..'),
+        subject: closed.locator('xpath=..'),
       });
       await page.screenshot({
         path: testInfo.outputPath(`my-projects-all-${suffix}.png`),
       });
-      const view =
-        mode === 'current'
-          ? projects.locator('#project-directory-view')
-          : projects
-              .locator('.clarity-segmented')
-              .getByRole('button', { pressed: true });
-      if (mode === 'current')
-        await expect(view).toHaveAttribute('role', 'combobox');
-      async function selectView(name: 'all' | 'mine_open') {
-        if (mode === 'current') await selectOption(view, name);
-        else
-          await projects
-            .getByRole('button', {
-              name: name === 'all' ? 'All Projects' : 'My open Projects',
-              exact: true,
-            })
-            .click();
-      }
+      const view = projects
+        .locator('.clarity-segmented')
+        .getByRole('button', { pressed: true });
       async function expectRegistrationDraft() {
         const form = await openPreparatoryProjectForm(projects, mode);
         await expect(
           form.getByRole('textbox', { name: 'Project title' }),
         ).toHaveValue(`Literal registration {draft} ${suffix}`);
-        if (mode === 'clarity')
-          await form.getByRole('button', { name: 'Cancel' }).click();
+        await form.getByRole('button', { name: 'Cancel' }).click();
       }
       const mineRead = page.waitForResponse(
         (response) =>
@@ -376,24 +353,12 @@ for (const mode of missionInterfaces) {
           new URL(response.url()).pathname === '/api/projects' &&
           new URL(response.url()).search === '?view=mine_open',
       );
-      if (mode === 'current') {
-        await view.focus();
-        await page.keyboard.press('ArrowDown');
-        await page.keyboard.press('End');
-        await page.keyboard.press('Enter');
-      } else {
-        await projects
-          .getByRole('button', { name: 'My open Projects', exact: true })
-          .press('Enter');
-      }
+      await projects
+        .getByRole('button', { name: 'My open Projects', exact: true })
+        .press('Enter');
       expect((await mineRead).status()).toBe(200);
       await expect(view).toBeFocused();
-      if (mode === 'current') {
-        await expect(directory.getByRole('button')).toHaveCount(1);
-        await expect(ownRow).toBeVisible();
-        await expectRegistrationDraft();
-        await frame({ page, subject: view });
-      }
+
       await page.screenshot({
         path: testInfo.outputPath(`my-projects-mine-${suffix}.png`),
       });
@@ -405,19 +370,13 @@ for (const mode of missionInterfaces) {
         .getByRole('button', { name: outsideDocumentTitle, exact: true })
         .click();
       await workingDocuments
-        .getByRole(mode === 'current' ? 'article' : 'dialog')
+        .getByRole('dialog')
         .getByRole('button', { name: 'Open Project', exact: true })
         .click();
       await expect(
         projects.getByRole('article', { name: otherTitle, exact: true }),
       ).toBeVisible();
-      if (mode === 'current') await expect(view).toHaveText('My open Projects');
-      if (mode === 'current') {
-        await expect(directory.getByRole('button')).toHaveCount(1);
-        await expect(ownRow).toBeVisible();
-        await expectRegistrationDraft();
-        await frame({ page, subject: view });
-      }
+
       await page.screenshot({
         path: testInfo.outputPath(`my-projects-exact-project-${suffix}.png`),
       });
@@ -450,13 +409,7 @@ for (const mode of missionInterfaces) {
       await expect(
         projects.getByRole('heading', { name: outsideTaskTitle, exact: true }),
       ).toBeVisible();
-      if (mode === 'current') await expect(view).toHaveText('My open Projects');
-      if (mode === 'current') {
-        await expect(directory.getByRole('button')).toHaveCount(1);
-        await expect(ownRow).toBeVisible();
-        await expectRegistrationDraft();
-        await frame({ page, subject: view });
-      }
+
       await page.screenshot({
         path: testInfo.outputPath(`my-projects-exact-task-${suffix}.png`),
       });
@@ -473,19 +426,17 @@ for (const mode of missionInterfaces) {
           `my-projects-exact-task-detail-${suffix}.png`,
         ),
       });
-      if (mode === 'clarity') {
-        const taskDialog = projects.getByRole('dialog', {
-          name: outsideTaskTitle,
-        });
-        if (await taskDialog.isVisible())
-          await taskDialog
-            .getByRole('button', { name: 'Close', exact: true })
-            .click();
-        await showMissionList(projects, mode);
-        await expect(view).toHaveText('My open Projects');
-        await expect(directory.getByRole('button')).toHaveCount(1);
-        await expectRegistrationDraft();
-      }
+      const taskDialog = projects.getByRole('dialog', {
+        name: outsideTaskTitle,
+      });
+      if (await taskDialog.isVisible())
+        await taskDialog
+          .getByRole('button', { name: 'Close', exact: true })
+          .click();
+      await showMissionList(projects, mode);
+      await expect(view).toHaveText('My open Projects');
+      await expect(directory.getByRole('button')).toHaveCount(1);
+      await expectRegistrationDraft();
       await ownRow.click();
       const detail = projects.getByRole('article', {
         name: ownTitle,
@@ -494,23 +445,15 @@ for (const mode of missionInterfaces) {
       await expect(detail).toBeVisible();
       await selectMissionView(detail, mode, 'Tasks');
       const tasks = projects.locator(
-        mode === 'current'
-          ? '#project-tasks-panel > div:not([hidden]) .project-tasks'
-          : '#project-tasks-panel div:not([hidden]) > .project-tasks',
+        '#project-tasks-panel div:not([hidden]) > .project-tasks',
       );
       const taskDraft = (locale: InterfaceLocale = 'en') =>
-        mode === 'clarity'
-          ? tasks.getByLabel(
-              resolveMessage(projectTaskMessages, locale, 'titleLabel'),
-              {
-                exact: true,
-              },
-            )
-          : tasks
-              .locator('form')
-              .first()
-              .getByRole('textbox', { includeHidden: true })
-              .first();
+        tasks.getByLabel(
+          resolveMessage(projectTaskMessages, locale, 'titleLabel'),
+          {
+            exact: true,
+          },
+        );
       await expect(taskDraft()).toHaveAccessibleName('Task title');
       await expect(taskDraft()).toBeVisible();
       await taskDraft().fill(`Keep Task {draft} ${suffix}`);
@@ -525,31 +468,16 @@ for (const mode of missionInterfaces) {
         .locator('.project-document-selector')
         .getByRole('searchbox');
       await documentSearch.fill(`Keep Document {filter} ${suffix}`);
-      if (mode === 'current') {
-        await expect(
-          projects
-            .getByRole('region', { name: 'Responsible member', exact: true })
-            .getByText(responsibleLabel, { exact: true })
-            .first(),
-        ).toBeVisible();
-      } else {
-        await expect(
-          detail
-            .getByRole('strong')
-            .and(detail.getByText(responsibleLabel, { exact: true })),
-        ).toBeVisible();
-      }
+      await expect(
+        detail
+          .getByRole('strong')
+          .and(detail.getByText(responsibleLabel, { exact: true })),
+      ).toBeVisible();
       await frame({ page, subject: documentSearch });
       await page.screenshot({
         path: testInfo.outputPath(`my-projects-document-draft-${suffix}.png`),
       });
-      if (mode === 'current') {
-        await selectView('all');
-        await expect(closed).toBeChecked();
-        await expect(directory.getByRole('button')).toHaveCount(3);
-        await selectView('mine_open');
-        await expect(directory.getByRole('button')).toHaveCount(1);
-      }
+
       await expect(taskDraft()).toHaveValue(`Keep Task {draft} ${suffix}`);
       await expect(documentSearch).toHaveValue(
         `Keep Document {filter} ${suffix}`,
@@ -561,7 +489,7 @@ for (const mode of missionInterfaces) {
       });
       const before = observed.length;
       let previousLocale: InterfaceLocale = 'en';
-      for (const [locale, caption] of [
+      for (const [locale] of [
         ['ro', 'Proiectele mele deschise'],
         ['ru', 'Мои открытые Проекты'],
         ['fr', 'Mes Projets ouverts'],
@@ -569,21 +497,18 @@ for (const mode of missionInterfaces) {
       ] as const) {
         await changeMissionLocale(page, mode, previousLocale, locale);
         previousLocale = locale;
-        if (mode === 'current') await expect(view).toHaveText(caption);
+
         await expect(taskDraft(locale)).toHaveValue(
           `Keep Task {draft} ${suffix}`,
         );
         await expect(documentSearch).toHaveValue(
           `Keep Document {filter} ${suffix}`,
         );
-        if (mode === 'current')
-          await expect(
-            projects.locator('.project-registration input').first(),
-          ).toHaveValue(`Literal registration {draft} ${suffix}`);
+
         expect(observed).toHaveLength(before);
         await frame({
           page,
-          subject: mode === 'current' ? view : documentSearch,
+          subject: documentSearch,
         });
         await page.screenshot({
           path: testInfo.outputPath(`my-projects-${locale}-${suffix}.png`),
@@ -608,7 +533,7 @@ for (const mode of missionInterfaces) {
         .getByRole('button', { name: 'Clear responsible member', exact: true })
         .click();
       expect((await changed).status()).toBe(200);
-      await dismissMissionPanel(page, mode);
+      await dismissMissionPanel(page);
       await expect(detail).toBeVisible();
       await expect(taskDraft()).toHaveValue(`Keep Task {draft} ${suffix}`);
       await expect(documentSearch).toHaveValue(

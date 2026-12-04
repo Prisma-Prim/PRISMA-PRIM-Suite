@@ -2,7 +2,6 @@ import {
   taskInterfaces,
   openTaskApp,
   navigateTaskApp,
-  taskMenu,
   changeTaskLanguage,
   projectTasks,
   showTaskPart,
@@ -210,8 +209,7 @@ for (const appInterface of taskInterfaces) {
           browserRequests.push({ method: sent.method(), path });
       });
       await openTaskApp(page, appInterface);
-      await readyTaskApp(page, appInterface);
-      await taskMenu(page, appInterface, narrow, true);
+      await readyTaskApp(page);
       const selectedActor = page.waitForResponse(
         (response) =>
           response.request().method() === 'GET' &&
@@ -245,17 +243,10 @@ for (const appInterface of taskInterfaces) {
       await expect(companyControl).toBeEnabled();
       await expectValue(companyControl, companyId);
       await expect(companyControl).toHaveText(companyName);
-      // The actor's own Company name; the page is still in English here.
-      if (appInterface === 'clarity')
-        await expectClarityActiveCompany(page, {
-          locale: 'en',
-          company: { id: companyId, name: companyName },
-        });
-      else
-        await expect(page.locator('.prisme-breadcrumb strong')).toHaveText(
-          companyName,
-        );
-      await taskMenu(page, appInterface, narrow, false);
+      await expectClarityActiveCompany(page, {
+        locale: 'en',
+        company: { id: companyId, name: companyName },
+      });
       const firstRead = page.waitForResponse(
         (response) =>
           response.request().method() === 'GET' &&
@@ -425,16 +416,11 @@ for (const appInterface of taskInterfaces) {
         activeCompany: { id: companyId },
       });
       expect((await restoredProjects).status()).toBe(200);
-      await taskMenu(page, appInterface, narrow, true);
-      if (appInterface === 'current')
-        await expect(
-          page.getByRole('navigation', { name: 'Primary navigation' }),
-        ).toBeAttached();
+
       await expectValue(
         page.getByLabel('Active Company', { exact: true }),
         companyId,
       );
-      await taskMenu(page, appInterface, narrow, false);
       const projects = page.getByRole('region', {
         name: 'Projects',
         exact: true,
@@ -442,10 +428,7 @@ for (const appInterface of taskInterfaces) {
       await expect(projects).toBeVisible();
       await projects
         .getByRole('button', {
-          name:
-            appInterface === 'clarity'
-              ? new RegExp(targetProjectTitle, 'u')
-              : `${targetProjectTitle} Client: ${clientName}`,
+          name: new RegExp(targetProjectTitle, 'u'),
           exact: true,
         })
         .click();
@@ -453,8 +436,7 @@ for (const appInterface of taskInterfaces) {
         (response) =>
           new URL(response.url()).pathname === `/api/tasks/${targetId}`,
       );
-      if (appInterface === 'clarity')
-        await projects.getByRole('tab', { name: 'Tasks', exact: true }).click();
+      await projects.getByRole('tab', { name: 'Tasks', exact: true }).click();
       const reloadedTask = await openProjectTask(
         tasks,
         appInterface,

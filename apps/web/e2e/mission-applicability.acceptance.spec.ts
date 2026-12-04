@@ -36,9 +36,7 @@ for (const mode of missionInterfaces) {
           key: (typeof missionApplicabilityMessages.keys)[number],
         ) => resolveMessage(missionApplicabilityMessages, locale, key);
         async function captureViewport(name: string) {
-          const skip = page.locator(
-            mode === 'current' ? '.prisme-skip-link' : '.clarity-skip-link',
-          );
+          const skip = page.locator('.clarity-skip-link');
           if (await skip.count()) {
             await expect(skip).not.toBeFocused();
             const box = await skip.boundingBox();
@@ -197,34 +195,19 @@ for (const mode of missionInterfaces) {
         await expect(
           panel.getByText(copy('certificationHold'), { exact: true }),
         ).toBeVisible();
-        if (mode === 'current') {
-          const selector = panel.getByRole('combobox', {
-            name: copy('select'),
-            exact: true,
-          });
-          await selector.focus();
-          await page.keyboard.press('ArrowDown');
-          await page.keyboard.press('End');
-          await page.keyboard.press('Enter');
-          await expect(
-            panel.getByRole('heading', { name: /CT_AN13/u }),
-          ).toBeVisible();
-          await selectOption(selector, taskId);
-        } else {
-          const activities = panel.getByRole('table', {
-            name: copy('title'),
-            exact: true,
-          });
-          const last = activities.getByRole('button').last();
-          await last.focus();
-          await page.keyboard.press('Enter');
-          await expect(
-            panel.getByRole('heading', { name: /CT_AN13/u }),
-          ).toBeVisible();
-          await activities
-            .getByRole('button', { name: text(activity.title), exact: true })
-            .click();
-        }
+        const activities = panel.getByRole('table', {
+          name: copy('title'),
+          exact: true,
+        });
+        const last = activities.getByRole('button').last();
+        await last.focus();
+        await page.keyboard.press('Enter');
+        await expect(
+          panel.getByRole('heading', { name: /CT_AN13/u }),
+        ).toBeVisible();
+        await activities
+          .getByRole('button', { name: text(activity.title), exact: true })
+          .click();
         await panel
           .getByRole('button', { name: copy('reviewProposal'), exact: true })
           .focus();
@@ -492,17 +475,16 @@ for (const mode of missionInterfaces) {
         expect(pdf.status()).toBe(200);
         expect(await pdf.body()).toEqual(bytes);
         await assign('document-content-reader', false);
-        if (mode === 'clarity')
-          await projects
-            .getByRole('tab', {
-              name: resolveMessage(
-                clarityMissionsMessages,
-                locale,
-                'tabApplicability',
-              ),
-              exact: true,
-            })
-            .click();
+        await projects
+          .getByRole('tab', {
+            name: resolveMessage(
+              clarityMissionsMessages,
+              locale,
+              'tabApplicability',
+            ),
+            exact: true,
+          })
+          .click();
         await panel
           .getByRole('button', { name: copy('reload'), exact: true })
           .click();

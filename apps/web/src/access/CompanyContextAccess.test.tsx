@@ -182,33 +182,6 @@ describe('CompanyContextAccess', () => {
     vi.unstubAllGlobals();
   });
 
-  it('presents access administration in Prisme', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => Response.json(administration())),
-    );
-
-    render(
-      <CompanyContextAccess
-        actor={ownerActor}
-        identity={deterministicBrowserIdentity()}
-      />,
-    );
-    const access = await screen.findByRole('region', {
-      name: 'Company access',
-    });
-    expect(access).toHaveClass('company-access--prisme');
-    expect(access.querySelector('form')).toHaveClass('company-access-form');
-    expect(
-      within(access).getByRole('region', {
-        name: 'Identity-provider sessions',
-      }),
-    ).toHaveClass('session-revocations--prisme');
-    expect(
-      within(access).getByRole('region', { name: 'Workspace access' }),
-    ).toHaveClass('membership-suspension--prisme');
-  });
-
   it('loads only human-readable member and Company choices without UUID entry fields', async () => {
     vi.stubGlobal(
       'fetch',

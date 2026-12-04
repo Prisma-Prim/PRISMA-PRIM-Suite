@@ -9,7 +9,6 @@ import {
   within,
 } from '../test/render-with-interface-locale';
 import { ClarityFrame, type ClarityFrameProps } from './ClarityFrame';
-import { InterfacePreferenceProvider } from './InterfacePreferenceProvider';
 import { clarityEntries } from './clarity-entries';
 
 const sectionLabels = {
@@ -56,14 +55,11 @@ function section(
       {label} content
     </section>
   );
-  // A migrated tab renders `clarityContent`; this frame test needs one
-  // placeholder screen whichever renderer a slice chose for the tab.
   return {
     id,
     label,
     description: `${label} description`,
     content: placeholder,
-    clarityContent: placeholder,
     ...options,
   };
 }
@@ -73,23 +69,19 @@ const everySection = sectionIds.map((id) => section(id));
 function renderFrame(props: Partial<ClarityFrameProps> = {}) {
   const onSignOut = vi.fn();
   const view = render(
-    <InterfacePreferenceProvider>
-      <ClarityFrame
-        context={{
-          actorName: 'Ada Ionescu',
-          workspaceName: 'PRISMA Workspace',
-          companyName: 'PRISMA-PRIM',
-        }}
-        sections={everySection}
-        companyContext={<p>Company selector</p>}
-        user={{ name: 'Ada Ionescu', email: 'ada@example.test', onSignOut }}
-        overview={<p>Overview content</p>}
-        // Today's tab renders the Clarity overview once its slice migrated it.
-        clarityOverview={<p>Overview content</p>}
-        recentChanges={undefined}
-        {...props}
-      />
-    </InterfacePreferenceProvider>,
+    <ClarityFrame
+      context={{
+        actorName: 'Ada Ionescu',
+        workspaceName: 'PRISMA Workspace',
+        companyName: 'PRISMA-PRIM',
+      }}
+      sections={everySection}
+      companyContext={<p>Company selector</p>}
+      user={{ name: 'Ada Ionescu', email: 'ada@example.test', onSignOut }}
+      overview={<p>Overview content</p>}
+      recentChanges={undefined}
+      {...props}
+    />,
   );
   return { ...view, onSignOut };
 }
@@ -317,7 +309,7 @@ describe('Clarity-only screens and screens that draw their own views', () => {
     id: 'language',
     label: 'Language',
     description: 'Language description',
-    clarityContent: <p>Language content</p>,
+    content: <p>Language content</p>,
   } as const;
 
   it('selects, mounts and places a Clarity-only screen like a section', () => {
@@ -450,7 +442,7 @@ describe('Clarity navigation', () => {
         </div>
       );
       renderFrame({
-        sections: [section('requests', { clarityContent: page })],
+        sections: [section('requests', { content: page })],
       });
 
       fireEvent.click(screen.getByRole('link', { name: 'Skip to content' }));
@@ -574,10 +566,6 @@ describe('Clarity navigation', () => {
     visit('#clients');
     await waitFor(held);
     expect(screen.getByText('Working Documents content')).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: 'User menu' }));
-    expect(
-      screen.getByRole('button', { name: 'Leave the Clarity interface' }),
-    ).toBeDisabled();
   });
 });
 

@@ -222,8 +222,8 @@ async function installProjectDocumentsFixture(page: Page) {
   return state;
 }
 
-async function openProject(page: Page, browserInterface: DocumentInterface) {
-  const browser = documentBrowser(page, browserInterface);
+async function openProject(page: Page) {
+  const browser = documentBrowser(page);
   await browser.start('/#projects');
   await browser.selectCompany(company.id);
   await page.goto('/#projects');
@@ -243,9 +243,7 @@ async function openProject(page: Page, browserInterface: DocumentInterface) {
     name: 'Working Documents',
     exact: true,
   });
-  if (!browser.clarity)
-    await expect(documents).toHaveClass(/project-documents--prisme/);
-  else await expect(documents).toBeVisible();
+  await expect(documents).toBeVisible();
   return documents;
 }
 
@@ -254,7 +252,7 @@ function navigate(
   browserInterface: DocumentInterface,
   section: 'Projects' | 'Working Documents',
 ) {
-  return documentBrowser(page, browserInterface).navigate(
+  return documentBrowser(page).navigate(
     section,
     section === 'Projects' ? 'Missions and audits' : 'Documents',
   );
@@ -264,10 +262,9 @@ async function openWorkingDocument(
   page: Page,
   browserInterface: DocumentInterface,
 ) {
-  const browser = documentBrowser(page, browserInterface);
+  const browser = documentBrowser(page);
   await navigate(page, browserInterface, 'Working Documents');
-  if (!browser.clarity)
-    await expect(browser.register).toHaveClass(/working-documents--prisme/);
+
   await browser.register
     .getByRole('button', { name: workingDocument.title, exact: true })
     .click();
@@ -281,11 +278,9 @@ function projectRow(detail: Locator) {
   return detail.locator('dl, dl > div').filter({ hasText: /^Project/u });
 }
 
-function projectName(detail: Locator, browserInterface: DocumentInterface) {
+function projectName(detail: Locator) {
   const definition = projectRow(detail).getByRole('definition');
-  return browserInterface === 'clarity'
-    ? definition.locator('span')
-    : definition;
+  return definition.locator('span');
 }
 
 async function capture(page: Page, testInfo: TestInfo, filename: string) {
@@ -329,7 +324,7 @@ for (const browserInterface of documentInterfaces) {
           },
         });
       };
-      const documents = await openProject(page, browserInterface);
+      const documents = await openProject(page);
       await expect(
         documents.getByText('No working Documents attached.'),
       ).toBeVisible();
@@ -352,12 +347,7 @@ for (const browserInterface of documentInterfaces) {
         ),
       ).toBe('solid');
       // The focus ring colour may still be transitioning when focus lands.
-      await expect(attach).toHaveCSS(
-        'outline-color',
-        browserInterface === 'clarity'
-          ? 'rgb(107, 78, 255)'
-          : 'rgb(121, 98, 237)',
-      );
+      await expect(attach).toHaveCSS('outline-color', 'rgb(107, 78, 255)');
       await capture(page, testInfo, 'project-documents-empty.png');
       await attach.click();
       await expect(documents.getByText(workingDocument.purpose)).toBeVisible();
@@ -517,7 +507,7 @@ for (const browserInterface of documentInterfaces) {
           },
         });
       };
-      const projectDocuments = await openProject(page, browserInterface);
+      const projectDocuments = await openProject(page);
       await projectDocuments
         .getByRole('button', { name: 'Attach working Document', exact: true })
         .click();
@@ -535,12 +525,10 @@ for (const browserInterface of documentInterfaces) {
 
       const linked = await openWorkingDocument(page, browserInterface);
       await expect(projectRow(linked).getByRole('term')).toHaveText('Project');
-      await expect(projectName(linked, browserInterface)).toHaveText(
-        project.title,
-      );
+      await expect(projectName(linked)).toHaveText(project.title);
       await capture(page, testInfo, 'working-document-project-linked.png');
 
-      await documentBrowser(page, browserInterface).closeDetail();
+      await documentBrowser(page).closeDetail();
       await navigate(page, browserInterface, 'Projects');
       await remove.click();
       await expect(
@@ -549,9 +537,7 @@ for (const browserInterface of documentInterfaces) {
 
       // Each open reads the Document afresh; the removal needs no invalidation.
       const unlinked = await openWorkingDocument(page, browserInterface);
-      await expect(projectName(unlinked, browserInterface)).toHaveText(
-        'Not linked to a Project',
-      );
+      await expect(projectName(unlinked)).toHaveText('Not linked to a Project');
       await expect(unlinked.getByText(project.title)).toHaveCount(0);
       expect(state.commands).toHaveLength(2);
       await capture(page, testInfo, 'working-document-project-unlinked.png');
@@ -571,7 +557,7 @@ for (const browserInterface of documentInterfaces) {
         createdAt: '2026-09-18T00:00:00.000Z',
       } satisfies WorkingDocument;
       state.others = [homonym];
-      const browser = documentBrowser(page, browserInterface);
+      const browser = documentBrowser(page);
       await browser.start('/#projects');
       await browser.selectCompany(company.id);
       await page.goto('/#projects');
@@ -602,9 +588,7 @@ for (const browserInterface of documentInterfaces) {
       await openDocument.focus();
       await page.keyboard.press('Enter');
       await expect(
-        browser.clarity
-          ? browser.detail.getByRole('button', { name: 'Close', exact: true })
-          : page.locator('#documents'),
+        browser.detail.getByRole('button', { name: 'Close', exact: true }),
       ).toBeFocused();
       const detail = browser.detail;
       await expect(
@@ -615,9 +599,7 @@ for (const browserInterface of documentInterfaces) {
       ).toBeVisible();
       await expect(detail.getByText(homonym.purpose)).toHaveCount(0);
       await expect(detail.getByText('Registration time')).toBeVisible();
-      await expect(projectName(detail, browserInterface)).toHaveText(
-        project.title,
-      );
+      await expect(projectName(detail)).toHaveText(project.title);
       expect(state.detailReads).toEqual([workingDocument.id]);
       expect(page.url()).not.toContain(workingDocument.id);
       expect(
@@ -627,7 +609,7 @@ for (const browserInterface of documentInterfaces) {
       await capture(page, testInfo, 'project-document-open-detail.png');
 
       // The Project detail and its linked row stay mounted for the return.
-      if (browser.clarity) await browser.closeDetail();
+      await browser.closeDetail();
       await navigate(page, browserInterface, 'Projects');
       await expect(
         page.getByRole('heading', { name: project.title, exact: true }),
@@ -647,17 +629,14 @@ for (const browserInterface of documentInterfaces) {
         if (new URL(request.url()).pathname === `/api/projects/${project.id}`)
           projectReads.push(request.url());
       });
-      const browser = documentBrowser(page, browserInterface);
-      const narrow = browser.currentPhone;
+      const browser = documentBrowser(page);
       await browser.start('/#projects');
-      if (narrow)
-        await page.getByRole('button', { name: 'Open navigation' }).click();
+
       const activeCompany = page.getByLabel('Active Company', { exact: true });
       await selectOption(activeCompany, company.id);
       await expect(activeCompany).toBeEnabled();
       await expect(activeCompany).toHaveText(company.displayName);
-      if (narrow)
-        await page.getByRole('button', { name: 'Close navigation' }).click();
+
       await page.goto('/#documents');
 
       const workspace = browser.register;
@@ -665,9 +644,7 @@ for (const browserInterface of documentInterfaces) {
         .getByRole('button', { name: workingDocument.title, exact: true })
         .click();
       const detail = browser.detail;
-      await expect(projectName(detail, browserInterface)).toHaveText(
-        project.title,
-      );
+      await expect(projectName(detail)).toHaveText(project.title);
       const openLinkedProject = detail.getByRole('button', {
         name: 'Open Project',
         exact: true,
@@ -679,9 +656,7 @@ for (const browserInterface of documentInterfaces) {
       await openLinkedProject.focus();
       await page.keyboard.press('Enter');
 
-      const projects = page.locator(
-        browser.clarity ? 'section#projects' : '.project-workspace',
-      );
+      const projects = page.locator('section#projects');
       await expect(projects).toBeFocused();
       await expect(page).toHaveURL(/#projects$/u);
       expect(page.url()).not.toContain(project.id);
@@ -730,7 +705,7 @@ for (const browserInterface of documentInterfaces) {
           },
         },
       };
-      const documents = await openProject(page, browserInterface);
+      const documents = await openProject(page);
       await expect(
         documents.getByRole('heading', { name: workingDocument.title }),
       ).toBeVisible();
@@ -755,7 +730,7 @@ for (const browserInterface of documentInterfaces) {
       const state = await installProjectDocumentsFixture(page);
       state.permissions = ['document.project.manage'];
       state.linked = true;
-      const documents = await openProject(page, browserInterface);
+      const documents = await openProject(page);
       await expect(documents.getByRole('alert')).toHaveText(
         'Project, Document and Client read access are required to view these Documents.',
       );
@@ -785,7 +760,7 @@ for (const browserInterface of documentInterfaces) {
       state.linked = true;
       state.revision = 1;
       state.mutable = false;
-      const documents = await openProject(page, browserInterface);
+      const documents = await openProject(page);
       await expect(
         documents.getByRole('heading', { name: workingDocument.title }),
       ).toBeVisible();
@@ -807,7 +782,7 @@ for (const browserInterface of documentInterfaces) {
       await documents
         .getByRole('button', { name: 'Open Document', exact: true })
         .click();
-      const detail = documentBrowser(page, browserInterface).detail;
+      const detail = documentBrowser(page).detail;
       await expect(detail.getByText(workingDocument.purpose)).toBeVisible();
       await expect(
         detail.getByRole('button', { name: 'Edit reference' }),

@@ -75,7 +75,7 @@ export function PaymentEvidenceSourcePanel(
   if (!gate)
     return (
       <section
-        className="working-documents payment-evidence-source working-documents--prisme"
+        className="working-documents payment-evidence-source"
         aria-label={copy('title')}
       >
         <h3>{copy('title')}</h3>
@@ -226,7 +226,7 @@ function AvailablePaymentEvidencePanel({
   } = usePaymentEvidenceOwner(props);
   return (
     <section
-      className="working-documents payment-evidence-source working-documents--prisme"
+      className="working-documents payment-evidence-source"
       aria-label={copy('title')}
     >
       <header>
@@ -269,7 +269,6 @@ function AvailablePaymentEvidencePanel({
         )}
         <button
           type="button"
-          className="prisme-primary-action"
           disabled={protectedWork || !authority.freshPayerKey}
           onClick={() => onSelect({ kind: 'register' })}
         >

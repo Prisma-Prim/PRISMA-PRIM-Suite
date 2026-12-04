@@ -1,5 +1,5 @@
 import { FinanceBrowser } from './finance-browser.fixture';
-import type { InterfacePreference } from '../src/clarity/interface-preference';
+import { type BrowserInterface } from './clarity.fixture';
 import * as fc from 'fast-check';
 import { randomUUID } from 'node:crypto';
 import type { Route } from '@playwright/test';
@@ -62,7 +62,7 @@ const method = '  Manual notice <literal> Ș Ю 😀  ';
 const externalReference = '  FICT-OBS-1047 Ș Я é  ';
 
 export function paymentSequenceAdapter(
-  interfaceMode: InterfacePreference,
+  interfaceMode: BrowserInterface,
 ): BrowserSequenceAdapter<'empty' | 'draft' | 'review' | 'confirmed', Values> {
   return {
     caseId: 'payment-observation',
@@ -411,11 +411,7 @@ export function paymentSequenceAdapter(
                         await page.goto('/#clients');
                         await expect(
                           page
-                            .locator(
-                              finance.sidePanels
-                                ? '.clarity-clients'
-                                : '.client-workspace',
-                            )
+                            .locator('.clarity-clients')
                             .getByText(ready.clientName, { exact: true })
                             .first(),
                         ).toBeVisible();

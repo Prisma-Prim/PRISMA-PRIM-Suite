@@ -18,9 +18,7 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
   }, info) => {
     test.setTimeout(120_000);
     const narrow = info.project.name.endsWith('narrow'),
-      suffix =
-        (narrow ? 'Narrow' : 'Desktop') +
-        (mode === 'clarity' ? '-clarity' : '');
+      suffix = (narrow ? 'Narrow' : 'Desktop') + '-clarity';
     const f = await prepareContractDecisionQueue(page, suffix);
     const origin = 'http://127.0.0.1:4174/api';
     expect(
@@ -79,10 +77,7 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
         exact: true,
       })
       .click();
-    const review =
-      mode === 'clarity'
-        ? page.getByRole('dialog', { name: target.title })
-        : queue;
+    const review = page.getByRole('dialog', { name: target.title });
     await review
       .getByRole('button', { name: 'Run Contract Quality Checks', exact: true })
       .click();
@@ -142,14 +137,14 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
     ).toBeVisible();
     await expect(
       review.getByRole('button', {
-        name: mode === 'clarity' ? 'Close' : 'Back to pending agreements',
+        name: 'Close',
         exact: true,
       }),
     ).toBeDisabled();
     await selectContractLanguage(page, mode, 'fr');
     await expect(
-      (mode === 'clarity' ? review : page).getByRole('button', {
-        name: mode === 'clarity' ? 'Fermer' : 'Retour aux accords en attente',
+      review.getByRole('button', {
+        name: 'Fermer',
         exact: true,
       }),
     ).toBeDisabled();
@@ -211,7 +206,7 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
     });
     await review
       .getByRole('button', {
-        name: mode === 'clarity' ? 'Close' : 'Back to pending agreements',
+        name: 'Close',
         exact: true,
       })
       .click();

@@ -278,7 +278,6 @@ export function PaymentEvidenceRegistration({
       {attempt.status === 'conflict' && <p role="alert">{copy('conflict')}</p>}
       <button
         type="submit"
-        className="prisme-primary-action"
         disabled={
           attempt.status === 'pending' ||
           attempt.status === 'confirmed' ||

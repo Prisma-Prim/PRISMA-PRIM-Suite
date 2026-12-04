@@ -1,6 +1,5 @@
-import type { InterfacePreference } from '../clarity/interface-preference';
 import { act, fireEvent, screen, within } from './render-with-interface-locale';
-import { changeValue } from './select-option';
+import type { AppInterface } from './app-interface';
 
 /**
  * The steps of the Request App tests that differ between the interfaces
@@ -15,17 +14,11 @@ const clarityEntryOf: Readonly<Record<string, string>> = {
 };
 
 /** Opens a section by its current-interface label in either interface. */
-export function navigateInInterface(
-  appInterface: InterfacePreference,
-  label: string,
-) {
+export function navigateInInterface(appInterface: AppInterface, label: string) {
   const primary = screen.getByRole('navigation', {
     name: 'Primary navigation',
   });
-  if (appInterface === 'current') {
-    fireEvent.click(within(primary).getByRole('link', { name: label }));
-    return;
-  }
+
   const entry = clarityEntryOf[label];
   if (!entry) throw new Error(`No Clarity entry is known for ${label}.`);
   fireEvent.click(within(primary).getByRole('link', { name: entry }));
@@ -54,33 +47,15 @@ export type AccessChange = Readonly<{
  * closes again.
  */
 export async function publishAccessInInterface(
-  appInterface: InterfacePreference,
+  appInterface: AppInterface,
   change: AccessChange,
 ) {
-  const action =
-    change.operation === 'grant' ? 'Grant access' : 'Revoke access';
   const done =
     change.operation === 'grant'
       ? 'Access granted. Server state refreshed.'
       : 'Access revoked. Server state refreshed.';
   navigateInInterface(appInterface, 'Team & access');
-  if (appInterface === 'current') {
-    const access = await screen.findByRole('region', {
-      name: 'Company access',
-    });
-    changeValue(
-      within(access).getByLabelText('Workspace member'),
-      change.member.workspaceMembershipId,
-    );
-    changeValue(
-      within(access).getByLabelText('Company', { exact: true }),
-      change.company.id,
-    );
-    changeValue(within(access).getByLabelText('Access bundle'), change.bundle);
-    fireEvent.click(within(access).getByRole('button', { name: action }));
-    await screen.findByText(done);
-    return;
-  }
+
   const team = await screen.findByRole('region', { name: 'Team & access' });
   fireEvent.click(
     await within(team).findByRole('button', {
@@ -103,15 +78,10 @@ export async function publishAccessInInterface(
  * interface, its deal's row and then its Request stage in Clarity.
  */
 export async function openRequestInInterface(
-  appInterface: InterfacePreference,
+  appInterface: AppInterface,
   request: { subject: string; title: string },
 ) {
-  const row =
-    appInterface === 'current'
-      ? await screen.findByRole('button', {
-          name: new RegExp(`^${escapeRegExp(request.subject)}`, 'u'),
-        })
-      : await screen.findByRole('button', { name: request.title });
+  const row = await screen.findByRole('button', { name: request.title });
   // Settle the detail effects before a test types into the detail.
   await act(async () => {
     fireEvent.click(row);
@@ -120,23 +90,17 @@ export async function openRequestInInterface(
 }
 
 /**
- * Where an exact Offer Version opens: inside its Request detail in the
- * current interface, on its deal page's Offer stage in Clarity (#1534).
+ * Where an exact Offer Version opens: on its deal page's Offer stage (#1534).
  */
-export function offerVersionPlace(
-  appInterface: InterfacePreference,
-  request: { originalText: string },
-) {
-  return appInterface === 'current'
-    ? screen.findByText(request.originalText)
-    : screen.findByRole('region', { name: 'Offer' });
+export function offerVersionPlace() {
+  return screen.findByRole('region', { name: 'Offer' });
 }
 
 /** Leaves the Request detail for the list. */
-export function leaveRequestInInterface(appInterface: InterfacePreference) {
+export function leaveRequestInInterface() {
   fireEvent.click(
     screen.getByRole('button', {
-      name: appInterface === 'current' ? 'Back to Requests' : 'Back to deals',
+      name: 'Back to deals',
     }),
   );
 }
@@ -146,10 +110,9 @@ export function leaveRequestInInterface(appInterface: InterfacePreference) {
  * menu in Clarity, which this opens and closes again.
  */
 export function actorNameShown(
-  appInterface: InterfacePreference,
+  appInterface: AppInterface,
   name: string,
 ): boolean {
-  if (appInterface === 'current') return screen.queryByText(name) !== null;
   const menu = screen.getByRole('button', { name: 'User menu' });
   fireEvent.click(menu);
   const shown =
@@ -158,8 +121,4 @@ export function actorNameShown(
     ) !== null;
   fireEvent.click(menu);
   return shown;
-}
-
-function escapeRegExp(value: string) {
-  return value.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
 }

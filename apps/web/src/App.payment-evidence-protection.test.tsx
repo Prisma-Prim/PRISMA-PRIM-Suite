@@ -5,14 +5,17 @@ import {
   deterministicBrowserIdentity,
   type BrowserIdentity,
 } from './access-composition';
-import { InterfaceLocaleSelect } from './localization/InterfaceLocaleSelect';
+import { ClarityLocaleSelect } from './clarity/entry/ClarityLocaleSelect';
 import {
   paymentEvidenceActor,
   paymentEvidenceDocument,
   paymentEvidenceIds as ids,
 } from './payment-evidence/payment-evidence.test-fixture';
-import { appInterfaces, renderInInterface } from './test/app-interface';
-import type { InterfacePreference } from './clarity/interface-preference';
+import {
+  appInterfaces,
+  renderInInterface,
+  type AppInterface,
+} from './test/app-interface';
 import { changeValue } from './test/select-option';
 import {
   act,
@@ -237,43 +240,33 @@ function installHttp(owner: Owner, holdVersions = false) {
 function app(identity: BrowserIdentity) {
   return (
     <>
-      <InterfaceLocaleSelect />
+      <ClarityLocaleSelect />
       <App identity={identity} />
     </>
   );
 }
 /** Where each interface keeps payment evidence: Documents, or Finance › Payment proofs. */
 const evidenceHash = {
-  current: '#documents',
   clarity: '#payment-proofs',
-} as const satisfies Record<InterfacePreference, string>;
-async function sourceReady(appInterface: InterfacePreference) {
-  if (appInterface === 'current')
-    await screen.findByRole('button', { name: 'Payment evidence' });
-  else await screen.findByRole('region', { name: 'Preserved payment proofs' });
+} as const satisfies Record<AppInterface, string>;
+async function sourceReady() {
+  await screen.findByRole('region', { name: 'Preserved payment proofs' });
 }
-async function openSource(appInterface: InterfacePreference) {
-  if (appInterface === 'clarity') {
-    await sourceReady(appInterface);
-    return;
-  }
-  fireEvent.click(
-    await screen.findByRole('button', { name: 'Payment evidence' }),
-  );
-  await screen.findByRole('button', { name: 'Other Documents' });
+async function openSource() {
+  await sourceReady();
+  return;
 }
 /** The current interface opens on registration; Clarity opens it from the register action. */
-async function openRegistration(appInterface: InterfacePreference) {
-  await openSource(appInterface);
-  if (appInterface === 'clarity')
-    fireEvent.click(
-      await screen.findByRole('button', { name: 'Register payment evidence' }),
-    );
+async function openRegistration() {
+  await openSource();
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Register payment evidence' }),
+  );
 }
-async function openEvidence(appInterface: InterfacePreference) {
+async function openEvidence() {
   fireEvent.click(
     await screen.findByRole('button', {
-      name: appInterface === 'current' ? 'Open evidence' : 'Fictional notice',
+      name: 'Fictional notice',
     }),
   );
 }
@@ -282,44 +275,31 @@ async function openEvidence(appInterface: InterfacePreference) {
  * keeps the unmigrated Documents section mounted while hidden, with its own
  * fields of the same names.
  */
-function evidenceView(appInterface: InterfacePreference) {
-  return appInterface === 'current'
-    ? screen
-    : within(screen.getByRole('dialog'));
+function evidenceView() {
+  return within(screen.getByRole('dialog'));
 }
 /** The control that leaves the evidence view: Other Documents, or the panel's Close. */
-function leaveControl(appInterface: InterfacePreference) {
-  return appInterface === 'current'
-    ? screen.getByRole('button', { name: 'Other Documents' })
-    : within(screen.getByRole('dialog')).getByRole('button', {
-        name: 'Close',
-      });
+function leaveControl() {
+  return within(screen.getByRole('dialog')).getByRole('button', {
+    name: 'Close',
+  });
 }
 function chooseLocale(
-  appInterface: InterfacePreference,
+  appInterface: AppInterface,
   value: 'ro' | 'fr' | 'ru' | 'en',
 ) {
-  if (appInterface === 'current') {
-    const locale = document.getElementById('interface-locale');
-    if (!locale) throw new Error('Expected the real interface locale control.');
-    changeValue(locale, value);
-    return;
-  }
   // Each language is named in itself; the menu stays open across choices.
   const names = { ro: 'Română', fr: 'Français', ru: 'Русский', en: 'English' };
   if (!screen.queryByRole('radio', { name: names[value] }))
     fireEvent.click(screen.getByRole('button', { name: 'User menu' }));
   fireEvent.click(screen.getByRole('radio', { name: names[value] }));
 }
-async function startOwner(
-  owner: Owner,
-  appInterface: InterfacePreference,
-): Promise<{
+async function startOwner(owner: Owner): Promise<{
   lockedControl: HTMLElement;
   file?: File;
 }> {
   if (owner === 'registration') {
-    await openRegistration(appInterface);
+    await openRegistration();
     const form = screen.getByRole('form', {
       name: 'Register payment evidence',
     });
@@ -344,14 +324,14 @@ async function startOwner(
     );
     return { lockedControl: title };
   }
-  await openSource(appInterface);
-  await openEvidence(appInterface);
+  await openSource();
+  await openEvidence();
   await screen.findAllByRole('heading', { name: 'Fictional notice' });
   if (owner === 'correction') {
     fireEvent.click(
       screen.getByRole('button', { name: 'Correct draft metadata' }),
     );
-    const title = evidenceView(appInterface).getByLabelText('Title');
+    const title = evidenceView().getByLabelText('Title');
     fireEvent.change(title, {
       target: { value: 'Protected literal correction' },
     });
@@ -362,9 +342,7 @@ async function startOwner(
   }
   const version = await screen.findByRole('button', { name: 'Version 1' });
   if (owner === 'upload') {
-    const input = await evidenceView(appInterface).findByLabelText(
-      'Choose the PDF file',
-    );
+    const input = await evidenceView().findByLabelText('Choose the PDF file');
     const file = new File(
       ['%PDF-1.4 fictional interface boundary'],
       'fictional-notice.pdf',
@@ -390,12 +368,11 @@ async function startOwner(
 
 async function expectNavigationHeld(
   lockedControl: HTMLElement,
-  appInterface: InterfacePreference,
+  appInterface: AppInterface,
 ) {
   expect(lockedControl).toBeDisabled();
-  const leave = leaveControl(appInterface);
-  if (appInterface === 'current') expect(leave).toBeDisabled();
-  else fireEvent.click(leave);
+  const leave = leaveControl();
+  fireEvent.click(leave);
   expect(lockedControl.isConnected).toBe(true);
   fireEvent.click(
     within(
@@ -472,7 +449,7 @@ describe.each(appInterfaces)(
           getToken: vi.fn(async () => 'fictional-token'),
         };
         render(app(identity));
-        const { lockedControl, file } = await startOwner(owner, appInterface);
+        const { lockedControl, file } = await startOwner(owner);
         await waitFor(() => expect(api.writes).toHaveLength(1));
         const first = api.writes[0];
         if (!first) throw new Error('Expected the dispatched command.');
@@ -521,24 +498,22 @@ describe.each(appInterfaces)(
       const api = installHttp('registration');
       const identity = deterministicBrowserIdentity();
       const view = render(app(identity));
-      const { lockedControl } = await startOwner('registration', appInterface);
+      const { lockedControl } = await startOwner('registration');
       await waitFor(() => expect(api.writes).toHaveLength(1));
       const original = api.writes[0];
       if (!original) throw new Error('Expected the held registration.');
       view.rerender(app(deterministicBrowserIdentity()));
-      await sourceReady(appInterface);
+      await sourceReady();
       view.rerender(app(identity));
-      await sourceReady(appInterface);
+      await sourceReady();
       await waitFor(() => expect(original.signal?.aborted).toBe(true));
       expect(lockedControl.isConnected).toBe(false);
       await api.replyWrite(0);
-      await openRegistration(appInterface);
+      await openRegistration();
       expect(
         screen.queryByRole('button', { name: retryLabel.registration }),
       ).not.toBeInTheDocument();
-      expect(evidenceView(appInterface).getByLabelText('Title')).toHaveValue(
-        '',
-      );
+      expect(evidenceView().getByLabelText('Title')).toHaveValue('');
       expect(api.writes).toHaveLength(1);
     });
 
@@ -547,7 +522,7 @@ describe.each(appInterfaces)(
       async (withdrawal) => {
         const api = installHttp('correction', true);
         render(app(deterministicBrowserIdentity()));
-        const { lockedControl } = await startOwner('correction', appInterface);
+        const { lockedControl } = await startOwner('correction');
         await waitFor(() => expect(api.writes).toHaveLength(1));
         expect(api.heldVersionCount).toBeGreaterThan(0);
         const original = api.writes[0];

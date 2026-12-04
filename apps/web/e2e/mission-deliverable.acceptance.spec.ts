@@ -92,35 +92,29 @@ for (const mode of missionInterfaces) {
         await openMissionInterface(page, mode);
         await chooseMissionCompany(page, mode, companyId);
         await openMissionSection(page, mode, 'Working Documents');
-        return page.locator(
-          mode === 'current' ? '.working-documents' : 'section#documents',
-        );
+        return page.locator('section#documents');
       }
       async function showVersionDetails(documents: Locator) {
-        if (mode === 'clarity') {
-          const detail = documents.getByRole('dialog', {
-            name: title,
-            exact: true,
-          });
-          const show = detail.getByRole('button', {
-            name: 'Show version details',
-            exact: true,
-          });
-          const hide = detail.getByRole('button', {
-            name: 'Hide version details',
-            exact: true,
-          });
-          await expect(show.or(hide)).toBeVisible();
-          if (await show.isVisible()) await show.click();
-        }
+        const detail = documents.getByRole('dialog', {
+          name: title,
+          exact: true,
+        });
+        const show = detail.getByRole('button', {
+          name: 'Show version details',
+          exact: true,
+        });
+        const hide = detail.getByRole('button', {
+          name: 'Hide version details',
+          exact: true,
+        });
+        await expect(show.or(hide)).toBeVisible();
+        if (await show.isVisible()) await show.click();
       }
       async function openRegistration() {
-        // Clarity places the register's primary action in the page header.
-        if (mode === 'clarity')
-          await page
-            .locator('.clarity-screen-head')
-            .getByRole('button', { name: 'Register a Document', exact: true })
-            .click();
+        await page
+          .locator('.clarity-screen-head')
+          .getByRole('button', { name: 'Register a Document', exact: true })
+          .click();
       }
       try {
         for (const bundle of [
@@ -209,10 +203,9 @@ for (const mode of missionInterfaces) {
           }),
           pdfA,
         );
-        if (mode === 'clarity')
-          await documents
-            .getByRole('button', { name: 'Close', exact: true })
-            .click();
+        await documents
+          .getByRole('button', { name: 'Close', exact: true })
+          .click();
         await openMissionSection(page, mode, 'Projects');
         const projects = missionProjects(page, mode);
         await projects

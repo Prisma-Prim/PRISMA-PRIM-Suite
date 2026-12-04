@@ -7,7 +7,6 @@ import {
   documentBrowser,
   documentInterfaces,
 } from './document-browser.fixture';
-import { selectOption } from './select-option';
 import {
   expect,
   test,
@@ -372,7 +371,7 @@ for (const browserInterface of documentInterfaces) {
             },
           });
         };
-        const browser = documentBrowser(page, browserInterface);
+        const browser = documentBrowser(page);
         await browser.start('/#projects');
         await browser.selectCompany(company.id);
         await page
@@ -409,15 +408,7 @@ for (const browserInterface of documentInterfaces) {
           owner.getByText(workingDocument.purpose, { exact: true }),
         ).toBeVisible();
         const beforeLocale = state.requests.length;
-        if (browser.clarity)
-          await changeDocumentLocale(page, browserInterface, locale.code);
-        else
-          await selectOption(
-            page.getByLabel('Interface language', { exact: true }),
-            {
-              label: locale.name,
-            },
-          );
+        await changeDocumentLocale(page, browserInterface, locale.code);
         await expect(page.locator('html')).toHaveAttribute('lang', locale.code);
         await expect(
           page.getByRole('tab', { name: locale.title, exact: true }),
@@ -454,12 +445,7 @@ for (const browserInterface of documentInterfaces) {
         if (!alternate)
           throw new Error('The alternate locale must be specified');
         const beforeSwitch = state.requests.length;
-        if (browser.clarity)
-          await changeDocumentLocale(page, browserInterface, alternate.code);
-        else
-          await selectOption(page.getByLabel(locale.label, { exact: true }), {
-            label: alternate.name,
-          });
+        await changeDocumentLocale(page, browserInterface, alternate.code);
         await expect(
           owner.getByRole('button', { name: alternate.retry, exact: true }),
         ).toBeVisible();
@@ -503,15 +489,7 @@ for (const browserInterface of documentInterfaces) {
           body: { projectId: project.id, action: 'link', expectedRevision: 0 },
         });
         expect(state.commands[0]?.key).toBeTruthy();
-        if (browser.clarity)
-          await changeDocumentLocale(page, browserInterface, locale.code);
-        else
-          await selectOption(
-            page.getByLabel(alternate.label, { exact: true }),
-            {
-              label: locale.name,
-            },
-          );
+        await changeDocumentLocale(page, browserInterface, locale.code);
         const reference = owner.getByRole('link', {
           name: locale.open,
           exact: true,
@@ -540,16 +518,14 @@ for (const browserInterface of documentInterfaces) {
         await page.keyboard.press('Enter');
         const detail = browser.detail;
         await expect(
-          browser.clarity
-            ? detail.getByRole('button', {
-                name: resolveMessage(
-                  clarityComponentMessages,
-                  locale.code,
-                  'close',
-                ),
-                exact: true,
-              })
-            : page.locator('#documents'),
+          detail.getByRole('button', {
+            name: resolveMessage(
+              clarityComponentMessages,
+              locale.code,
+              'close',
+            ),
+            exact: true,
+          }),
         ).toBeFocused();
         await expect(
           detail.getByText(workingDocument.purpose, { exact: true }),
@@ -562,32 +538,21 @@ for (const browserInterface of documentInterfaces) {
         expect(
           JSON.stringify(await page.evaluate(() => history.state)),
         ).not.toContain(workingDocument.id);
-        if (browser.clarity) {
-          await detail
-            .getByRole('button', {
-              name: resolveMessage(
-                clarityComponentMessages,
-                locale.code,
-                'close',
-              ),
-              exact: true,
-            })
-            .click();
-          await openClarityEntry(
-            page,
-            resolveMessage(clarityFrameMessages, locale.code, 'entryMissions'),
-            locale.code,
-          );
-        } else {
-          if (testInfo.project.name === 'narrow')
-            await page
-              .getByRole('button', { name: locale.openNavigation, exact: true })
-              .click();
-          await page
-            .getByRole('navigation', { name: locale.navigation, exact: true })
-            .getByRole('link', { name: locale.projects, exact: true })
-            .click();
-        }
+        await detail
+          .getByRole('button', {
+            name: resolveMessage(
+              clarityComponentMessages,
+              locale.code,
+              'close',
+            ),
+            exact: true,
+          })
+          .click();
+        await openClarityEntry(
+          page,
+          resolveMessage(clarityFrameMessages, locale.code, 'entryMissions'),
+          locale.code,
+        );
         await expect(
           page.getByRole('tab', { name: locale.title, exact: true }),
         ).toHaveAttribute('aria-selected', 'true');

@@ -9,7 +9,6 @@ import {
   showTaskPart,
   taskInterfaces,
   taskTitleInput,
-  type TaskInterface,
 } from './task-interface';
 
 const api = 'http://127.0.0.1:4174/api';
@@ -78,41 +77,6 @@ async function command(
   const value: unknown = await response.json();
   return record(value);
 }
-async function drawer(page: Page, open: boolean) {
-  const toggle = page.locator('.production-menu-button');
-  if (
-    (await toggle.count()) &&
-    (await toggle.isVisible()) &&
-    ((await toggle.getAttribute('aria-expanded')) === 'true') !== open
-  )
-    await toggle.click();
-}
-async function navigate(page: Page, name: string) {
-  await drawer(page, true);
-  await page
-    .getByRole('navigation', { name: 'Primary navigation' })
-    .getByRole('link', { name, exact: true })
-    .click();
-}
-/** The menu's language picker, or the language radios of Clarity's user menu. */
-async function chooseLanguage(
-  page: Page,
-  appInterface: TaskInterface,
-  narrow: boolean,
-  name: string,
-) {
-  if (appInterface === 'clarity') {
-    await changeTaskLanguage(page, appInterface, narrow, name);
-    return;
-  }
-  await drawer(page, true);
-  const picker = page
-    .locator('.interface-locale-control')
-    .getByRole('combobox');
-  await selectOption(picker, { label: name });
-  await expect(picker).toBeFocused();
-  await drawer(page, false);
-}
 async function fit(page: Page) {
   expect(
     await page.evaluate(
@@ -121,15 +85,13 @@ async function fit(page: Page) {
   ).toBe(true);
 }
 for (const appInterface of taskInterfaces)
-  test(`creates, reopens, retries, corrects and clears literal instructions with full attributed history and an independent draft${appInterface === 'clarity' ? ' [Clarity]' : ''}`, async ({
+  test(`creates, reopens, retries, corrects and clears literal instructions with full attributed history and an independent draft [Clarity]`, async ({
     page,
   }, info) => {
     test.setTimeout(120_000);
     const narrow = info.project.name.endsWith('narrow');
-    const clarity = appInterface === 'clarity';
-    // Each interface works on its own Company and records.
-    const suffix =
-      (narrow ? 'Narrow' : 'Desktop') + (clarity ? ' Clarity' : '');
+    // Each layout works on its own Company and records.
+    const suffix = `${narrow ? 'Narrow' : 'Desktop'} Clarity`;
     const companyId = text(
       (
         await command(page, '/companies', {
@@ -187,12 +149,7 @@ for (const appInterface of taskInterfaces)
           key: request.headers()['idempotency-key'],
         });
     });
-    if (clarity) await openClarity(page, '/#projects');
-    else {
-      await page.goto('/#projects');
-      await expect(page.locator('.production-shell')).toBeVisible();
-    }
-    await drawer(page, true);
+    await openClarity(page, '/#projects');
     await expect(
       page.getByRole('combobox', { name: 'Active Company', exact: true }),
     ).toBeEnabled();
@@ -200,9 +157,7 @@ for (const appInterface of taskInterfaces)
       page.getByRole('combobox', { name: 'Active Company', exact: true }),
       companyId,
     );
-    await drawer(page, false);
-    if (clarity) await navigateTaskApp(page, appInterface, narrow, 'Projects');
-    else await navigate(page, 'Projects');
+    await navigateTaskApp(page, appInterface, narrow, 'Projects');
     const projects = page.getByRole('region', {
       name: 'Projects',
       exact: true,
@@ -245,7 +200,7 @@ for (const appInterface of taskInterfaces)
       /description-help .*description-error/u,
     );
     for (const locale of locales) {
-      await chooseLanguage(page, appInterface, narrow, locale.name);
+      await changeTaskLanguage(page, appInterface, narrow, locale.name);
       const field = tasks.getByLabel(locale.label, { exact: true });
       await expect(field).toHaveValue(invalidDescription);
       await expect(field).toHaveAttribute('aria-invalid', 'true');
@@ -317,9 +272,7 @@ for (const appInterface of taskInterfaces)
       .getByLabel('Task title', { exact: true })
       .fill('Independent unsaved Task');
     await tasks.getByLabel('Task instructions (optional)').fill(independent);
-    if (clarity)
-      await navigateTaskApp(page, appInterface, narrow, 'Team Tasks');
-    else await navigate(page, 'Team Tasks');
+    await navigateTaskApp(page, appInterface, narrow, 'Team Tasks');
     const team = page.getByRole('region', { name: 'Team Tasks', exact: true });
     await expect(
       team.getByRole('heading', { name: title, exact: true }),
@@ -386,7 +339,7 @@ for (const appInterface of taskInterfaces)
       ).length;
     const beforeLocales = dataReads();
     for (const locale of locales) {
-      await chooseLanguage(page, appInterface, narrow, locale.name);
+      await changeTaskLanguage(page, appInterface, narrow, locale.name);
       await expect(tasks.getByLabel(locale.label, { exact: true })).toHaveValue(
         corrected,
       );
@@ -481,17 +434,16 @@ for (const appInterface of taskInterfaces)
       exact: true,
     });
     // A reloaded Clarity may show the list or the last opened Project.
-    if (clarity)
-      await expect(
-        projectRow
-          .or(projects.getByRole('button', { name: 'Back to Projects' }))
-          .first(),
-      ).toBeVisible();
+    await expect(
+      projectRow
+        .or(projects.getByRole('button', { name: 'Back to Projects' }))
+        .first(),
+    ).toBeVisible();
     await showMissionList(projects, appInterface);
     await projectRow.click();
     // Clarity opens a Task chosen from its Project's rows in its side panel.
     const detail = await openProjectTask(tasks, appInterface, title);
-    await taskTitleInput(detail, appInterface);
+    await taskTitleInput(detail);
     await expect(detail.getByLabel('Task instructions (optional)')).toHaveValue(
       '',
     );

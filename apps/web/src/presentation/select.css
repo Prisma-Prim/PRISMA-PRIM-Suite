@@ -119,15 +119,6 @@
   font: inherit;
 }
 
-.shared-select__portal--prisme {
-  --shell-ink: #15233b;
-  --shell-muted: #69788e;
-  --shell-line: #e6eaf1;
-  --shell-surface: #fff;
-  --shell-blue: #6451e8;
-  --shell-focus: #7962ed;
-}
-
 .shared-select__listbox {
   display: grid;
   grid-auto-rows: max-content;

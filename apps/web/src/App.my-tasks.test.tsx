@@ -102,7 +102,7 @@ function serve(current: ActorContext) {
 beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
-  // The Prisme overview renders the motion hero before a section is selected.
+  // jsdom has no matchMedia; a screen may query it.
   vi.stubGlobal(
     'matchMedia',
     vi.fn(
@@ -140,11 +140,13 @@ describe.each(appInterfaces)('My Tasks in the %s interface', (appInterface) => {
       'aria-current',
       'page',
     );
-    const prisme = screen.getByRole('region', { name: taskCopy.myTasks.title });
+    const section = screen.getByRole('region', {
+      name: taskCopy.myTasks.title,
+    });
     expect(
-      await within(prisme).findByRole('heading', { name: assigned.title }),
+      await within(section).findByRole('heading', { name: assigned.title }),
     ).toBeInTheDocument();
-    expect(within(prisme).getByText(project.clientDisplayName)).toBeVisible();
+    expect(within(section).getByText(project.clientDisplayName)).toBeVisible();
     expect(paths).toContain('/api/assigned-tasks');
   });
 

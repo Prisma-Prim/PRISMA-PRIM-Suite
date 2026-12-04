@@ -17,8 +17,7 @@ for (const mode of commercialInterfaces) {
     }, testInfo) => {
       test.setTimeout(120_000);
       const narrow = testInfo.project.name.endsWith('narrow');
-      const suffix =
-        (narrow ? 'NARROW' : 'DESKTOP') + (mode === 'clarity' ? '-C' : '');
+      const suffix = (narrow ? 'NARROW' : 'DESKTOP') + '-C';
       const code = `ACCEPTANCE-${suffix}`;
       const name = `Acceptance service ${suffix.toLowerCase()} with a deliberately long description for preparing and reviewing an illustrative consulting engagement`;
       const label = `Illustrative offering ${suffix.toLowerCase()}`;
@@ -28,11 +27,10 @@ for (const mode of commercialInterfaces) {
       await page.emulateMedia({ reducedMotion: 'reduce' });
       await openCommercialApp(page, mode);
       const company = page.getByLabel('Active Company', { exact: true });
-      const navigation = page.getByRole('navigation', {
+      page.getByRole('navigation', {
         name: 'Primary navigation',
       });
-      if (mode === 'current' && narrow)
-        await page.getByRole('button', { name: 'Open navigation' }).click();
+
       await expectSelectAppearance(company);
       await company.click();
       await expect(
@@ -48,15 +46,11 @@ for (const mode of commercialInterfaces) {
         .getByRole('listbox', { name: 'Active Company' })
         .getByRole('option', { name: 'PRISMA-PRIM', exact: true })
         .click();
-      if (mode === 'current' && narrow)
-        await page.getByRole('button', { name: 'Close navigation' }).click();
+
       await openCommercialSection(page, mode, 'Service Catalogue', 'catalogue');
 
-      const catalogue = page.locator(
-        mode === 'clarity' ? '#catalogue' : '.service-catalogue',
-      );
-      const form =
-        mode === 'clarity' ? catalogue.getByRole('dialog') : catalogue;
+      const catalogue = page.locator('#catalogue');
+      const form = catalogue.getByRole('dialog');
       const define = catalogue.getByRole('button', {
         name: 'Define Service',
         exact: true,
@@ -66,10 +60,10 @@ for (const mode of commercialInterfaces) {
         exact: true,
       });
       const openDefinition = async () => {
-        if (mode === 'clarity') await define.click();
+        await define.click();
       };
       const openOffering = async () => {
-        if (mode === 'clarity') await offer.click();
+        await offer.click();
       };
       await expect(
         catalogue.getByText(disclaimer, { exact: true }),
@@ -111,12 +105,9 @@ for (const mode of commercialInterfaces) {
           exact: true,
         }),
       ).toBeVisible();
-      const definitions = catalogue.getByRole(
-        mode === 'clarity' ? 'table' : 'list',
-        {
-          name: 'Service Definitions',
-        },
-      );
+      const definitions = catalogue.getByRole('table', {
+        name: 'Service Definitions',
+      });
       await expect(definitions.getByText(code, { exact: true })).toBeVisible();
 
       // Four long definitions plus the placeholder force a scrollable narrow menu
@@ -184,17 +175,14 @@ for (const mode of commercialInterfaces) {
           exact: true,
         }),
       ).toBeVisible();
-      const offerings = catalogue.getByRole(
-        mode === 'clarity' ? 'table' : 'list',
-        {
-          name: 'Company Service Offerings',
-        },
-      );
+      const offerings = catalogue.getByRole('table', {
+        name: 'Company Service Offerings',
+      });
       await expect(offerings.getByText(label, { exact: true })).toBeVisible();
       // Both viewport projects share one database, so scope the badge to the
       // offering this run recorded.
       const recordedOffering = offerings
-        .getByRole(mode === 'clarity' ? 'row' : 'listitem')
+        .getByRole('row')
         .filter({ has: page.getByText(label, { exact: true }) });
       await expect(recordedOffering).toHaveCount(1);
       await expect(
@@ -225,8 +213,7 @@ for (const mode of commercialInterfaces) {
         `${label} changed`,
       );
 
-      if (mode === 'clarity')
-        await form.getByRole('button', { name: 'Close', exact: true }).click();
+      await form.getByRole('button', { name: 'Close', exact: true }).click();
       await openDefinition();
       await form.getByLabel('Service code').fill(code);
       await form.getByLabel('Service name').fill(`${name} renamed`);
@@ -264,19 +251,16 @@ for (const mode of commercialInterfaces) {
       await expectNoHorizontalOverflow(page);
 
       await openCommercialSection(page, mode, 'Activity Log', 'activity');
-      const activity = page.locator(
-        mode === 'clarity' ? '#activity' : '.activity-log',
-      );
+      const activity = page.locator('#activity');
       await expect(activity.getByText(code, { exact: false })).toHaveCount(0);
 
       await revokeServiceCatalogue(page);
       try {
         await page.reload();
         await expect(
-          (mode === 'clarity' ? page.locator('main') : navigation).getByRole(
-            'link',
-            { name: 'Service Catalogue', exact: true },
-          ),
+          page
+            .locator('main')
+            .getByRole('link', { name: 'Service Catalogue', exact: true }),
         ).toHaveCount(0);
       } finally {
         await grantServiceCatalogue(page);

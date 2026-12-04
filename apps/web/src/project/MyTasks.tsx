@@ -120,7 +120,7 @@ function AssignedTasks({ actor, identity, onOpenTask }: Props) {
     <section
       id="my-tasks"
       tabIndex={-1}
-      className="my-tasks my-tasks--prisme"
+      className="my-tasks"
       aria-labelledby={titleId}
     >
       <header className="my-tasks-heading">

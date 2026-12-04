@@ -1,5 +1,5 @@
 import { FinanceBrowser } from './finance-browser.fixture';
-import type { InterfacePreference } from '../src/clarity/interface-preference';
+import { type BrowserInterface } from './clarity.fixture';
 import * as fc from 'fast-check';
 import type { Route } from '@playwright/test';
 import { expect, expectApiFailure } from './ui-chaos.fixture';
@@ -45,7 +45,7 @@ const system = '  Manual process <literal> Ș Ю é  ';
 const reference = '  SYN-GENERATED-1047 Ș Ю  ';
 
 export function invoiceSequenceAdapter(
-  interfaceMode: InterfacePreference,
+  interfaceMode: BrowserInterface,
 ): BrowserSequenceAdapter<'empty' | 'recorded', Values> {
   return {
     caseId: 'invoice-record',
@@ -348,11 +348,7 @@ export function invoiceSequenceAdapter(
                       await page.goto('/#clients');
                       await expect(
                         page
-                          .locator(
-                            finance.sidePanels
-                              ? '.clarity-clients'
-                              : '.client-workspace',
-                          )
+                          .locator('.clarity-clients')
                           .getByText(ready.clientName, { exact: true })
                           .first(),
                       ).toBeVisible();
@@ -502,12 +498,10 @@ export function invoiceSequenceAdapter(
                 ? state.root
                 : state.root;
           await expect(workspace).toBeVisible();
-          if (finance.sidePanels)
-            await expectClarityActiveCompany(page, {
-              locale,
-              company: { id: ready.companyId, name: ready.companyName },
-            });
-          else await expect(workspace).toContainText(ready.companyName);
+          await expectClarityActiveCompany(page, {
+            locale,
+            company: { id: ready.companyId, name: ready.companyName },
+          });
           if (state.kind === 'draft' || state.kind === 'uncertain') {
             await expect(
               form.getByLabel(copy.system, { exact: true }),
@@ -540,11 +534,9 @@ export function invoiceSequenceAdapter(
             ).toHaveCount(0);
           }
           if (state.kind === 'inventory') {
-            await expect(
-              workspace.locator(
-                finance.sidePanels ? 'tbody tr' : '.invoice-record-row',
-              ),
-            ).toHaveCount(state.root ? 1 : 0);
+            await expect(workspace.locator('tbody tr')).toHaveCount(
+              state.root ? 1 : 0,
+            );
             await expect(
               workspace.locator('.invoice-record-detail'),
             ).toHaveCount(0);

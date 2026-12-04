@@ -72,53 +72,26 @@ const shell = {
 async function chooseLocale({
   page,
   code,
-  mode,
 }: {
   page: Page;
   code: InterfaceLocale;
   mode: BrowserInterface;
 }) {
-  if (mode === 'clarity') return changeBrowserLocale(page, code);
-  const control = page.locator('#interface-locale');
-  await control.focus();
-  await page.keyboard.press('Space');
-  await page.keyboard.press('Home');
-  const index = ['ro', 'ru', 'fr', 'en'].indexOf(code);
-  for (let step = 0; step < index; step += 1)
-    await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('Enter');
-  await expect(control).toHaveAttribute('data-value', code);
-  await expect(control).toBeFocused();
-  await expect(page.locator('html')).toHaveAttribute('lang', code);
+  return changeBrowserLocale(page, code);
 }
 
 async function navigate({
   page,
-  code,
   section,
-  mode,
 }: {
   page: Page;
   code: InterfaceLocale;
   section: 'activity' | 'clients';
   mode: BrowserInterface;
 }) {
-  if (mode === 'clarity') {
-    await jumpToBrowserSection(page, section);
-    await expect(page.locator('#' + section)).toBeVisible();
-    return;
-  }
-  const menu = page.getByRole('button', {
-    name: shell[code].openMenu,
-    exact: true,
-  });
-  if (await menu.isVisible()) await menu.click();
-  const link = page
-    .getByRole('navigation', { name: shell[code].navigation })
-    .getByRole('link', { name: shell[code][section], exact: true });
-  await link.focus();
-  await page.keyboard.press('Enter');
-  await expect(page.locator(`#${section}`)).toBeVisible();
+  await jumpToBrowserSection(page, section);
+  await expect(page.locator('#' + section)).toBeVisible();
+  return;
 }
 
 async function discover({
@@ -220,9 +193,7 @@ for (const copy of unionHistoryLocaleCases) {
     const panel = page.getByRole('region', { name: copy.title });
     await expect(panel).toBeVisible();
     await expect(
-      mode === 'clarity'
-        ? browserClientDossier(page, mode).getByRole('heading', { level: 2 })
-        : page.locator('#client-dossier-title'),
+      browserClientDossier(page).getByRole('heading', { level: 2 }),
     ).toHaveCount(0);
     expect(state.dossierReads).toEqual([]);
     await discover({ page, copy });
@@ -464,9 +435,7 @@ for (const copy of unionHistoryLocaleCases) {
     await panel.getByRole('button', { name: copy.openCanonical }).click();
     await expect.poll(() => state.dossierReads).toEqual([historyFirst.id]);
     await expect(
-      mode === 'clarity'
-        ? browserClientDossier(page, mode).getByRole('heading', { level: 2 })
-        : page.locator('#client-dossier-title'),
+      browserClientDossier(page).getByRole('heading', { level: 2 }),
     ).toHaveText(historyFirst.displayName);
     await openClientHistory(page, mode, copy.code);
     state.detail = {

@@ -14,8 +14,6 @@ import {
 } from './clarity/today/clarity-today.test-fixture';
 import { operationalHomeCopy as home } from './operational-home/operational-home.copy';
 import { render as plainRender } from '@testing-library/react';
-import { InterfacePreferenceProvider } from './clarity/InterfacePreferenceProvider';
-import { interfacePreferenceStorageKey } from './clarity/interface-preference';
 import { InterfaceLocaleProvider } from './localization/interface-locale';
 import { syntheticVersion } from './profitability-estimate/profitability.fixture';
 import { renderInInterface } from './test/app-interface';
@@ -122,7 +120,6 @@ describe('Clarity Today', () => {
       expect(
         within(navigation).getByRole('link', { name: entry }),
       ).toBeVisible();
-    expect(document.querySelector('.prisme-overview')).toBeNull();
   });
 
   it('greets once when the address names a screen the actor cannot open', async () => {
@@ -946,13 +943,10 @@ describe('Clarity Today', () => {
 
   it('shows Today in Romanian by default', async () => {
     serve();
-    localStorage.setItem(interfacePreferenceStorageKey, 'clarity');
     window.history.replaceState(null, '', '/');
     plainRender(
       <InterfaceLocaleProvider>
-        <InterfacePreferenceProvider>
-          <App identity={deterministicBrowserIdentity()} />
-        </InterfacePreferenceProvider>
+        <App identity={deterministicBrowserIdentity()} />
       </InterfaceLocaleProvider>,
     );
     expect(

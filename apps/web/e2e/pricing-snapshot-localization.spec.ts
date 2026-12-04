@@ -305,24 +305,10 @@ async function chooseLanguage(
   currentLabel: string,
   index: number,
 ) {
-  if (mode === 'clarity') {
-    const from = locales.find((item) => item.language === currentLabel);
-    const to = locales.find((item) => item.index === index);
-    if (!from || !to) throw new Error('Missing synthetic language.');
-    return changeCommercialLocale(page, mode, from.code, to.code);
-  }
-  const picker = page.getByRole('combobox', {
-    name: currentLabel,
-    exact: true,
-  });
-  await picker.focus();
-  await picker.press('Enter');
-  const listbox = page.getByRole('listbox');
-  await expect(listbox).toBeVisible();
-  await picker.press('Home');
-  for (let step = 0; step < index; step += 1) await picker.press('ArrowDown');
-  await picker.press('Enter');
-  await expect(page.getByRole('listbox')).toHaveCount(0);
+  const from = locales.find((item) => item.language === currentLabel);
+  const to = locales.find((item) => item.index === index);
+  if (!from || !to) throw new Error('Missing synthetic language.');
+  return changeCommercialLocale(page, mode, from.code, to.code);
 }
 
 for (const mode of commercialInterfaces) {
@@ -337,7 +323,7 @@ for (const mode of commercialInterfaces) {
         await openCommercialApp(page, mode);
         await selectCommercialCompany(page, mode, company.displayName);
         await openCommercialSection(page, mode, 'Client Requests', 'requests');
-        const intake = commercialWorkspace(page, mode);
+        const intake = commercialWorkspace(page);
         await openCommercialRequest(page, mode, {
           subject: 'Request {original} / Запрос',
           stage: 'costing',

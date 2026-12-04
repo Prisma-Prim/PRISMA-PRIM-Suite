@@ -58,70 +58,8 @@
   resize: vertical;
 }
 
-.prisme-shell .client-union-history-detail {
-  margin: 12px -28px -24px;
-  padding: 24px 28px;
-  border-top: 1px solid var(--shell-line);
-}
-
-.prisme-shell .client-union-history-dossiers {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.prisme-shell .client-union-history-source,
-.prisme-shell .client-union-history-scope,
-.prisme-shell .client-union-history-reversal {
-  border-color: var(--shell-line);
-  background: #fafbfe;
-}
-
-.prisme-shell .client-union-history-contacts span:first-child {
-  color: #5943bd;
-  font-size: 0.75rem;
-}
-
-.prisme-shell .client-union-history-form {
-  width: 100%;
-  min-width: 0;
-  grid-template-columns: minmax(0, 1fr);
-  align-items: stretch;
-  padding: 20px 0 0;
-}
-
-.prisme-shell .client-union form.client-union-history-form > * {
-  min-width: 0;
-  grid-column: 1;
-}
-
-.prisme-shell .client-union-history-form fieldset {
-  width: 100%;
-  box-sizing: border-box;
-}
-
-.prisme-shell .client-union form.client-union-history-form > button {
-  justify-self: start;
-}
-
-.prisme-shell .client-union-history-form textarea {
-  min-height: 108px;
-  border: 1px solid #d3d9e4;
-  border-radius: 6px;
-  background: white;
-  font: inherit;
-}
-
-.prisme-shell .client-union-history-form [aria-invalid='true'] {
-  border-color: #b42318;
-}
-
 @media (max-width: 760px) {
-  .client-union-history-dossiers,
-  .prisme-shell .client-union-history-dossiers {
+  .client-union-history-dossiers {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .prisme-shell .client-union-history-detail {
-    margin: 12px -20px -20px;
-    padding: 20px;
   }
 }

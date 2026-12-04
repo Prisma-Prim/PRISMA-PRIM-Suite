@@ -15,7 +15,6 @@ import {
 import { deterministicBrowserIdentity } from './access-composition';
 import type { ActorContext } from './access-types';
 import type { ClientRequest } from './commercial-intake/CommercialIntakeWorkspace';
-import type { InterfacePreference } from './clarity/interface-preference';
 import {
   buildClientRequest,
   requestListItemFor,
@@ -27,7 +26,11 @@ import {
   openRequestInInterface,
   publishAccessInInterface,
 } from './test/deal-interface';
-import { appInterfaces, renderInInterface } from './test/app-interface';
+import {
+  appInterfaces,
+  renderInInterface,
+  type AppInterface,
+} from './test/app-interface';
 import { changeValue } from './test/select-option';
 import { commercialIntakeCopy as copy } from './commercial-intake/commercial-intake.copy';
 
@@ -248,7 +251,7 @@ function transport() {
   };
 }
 // Each test runs in both interfaces until the Clarity switch-over (#1548).
-let shownInterface: InterfacePreference = 'current';
+let shownInterface: AppInterface = 'clarity';
 function navigate(label: string) {
   navigateInInterface(shownInterface, label);
 }
@@ -367,7 +370,7 @@ describe.each(appInterfaces)(
       fireEvent.click(
         screen.getByRole('button', { name: copy.cancelNextAction }),
       );
-      leaveRequestInInterface(appInterface);
+      leaveRequestInInterface();
       expect(
         screen.queryByText(new RegExp(client.displayName)),
       ).not.toBeInTheDocument();
@@ -408,7 +411,7 @@ describe.each(appInterfaces)(
       fireEvent.click(
         screen.getByRole('button', { name: copy.cancelNextAction }),
       );
-      leaveRequestInInterface(shownInterface);
+      leaveRequestInInterface();
       const reopened = await openRequestInInterface(shownInterface, {
         subject: detail.subject,
         title: detail.initialOpportunity.title,

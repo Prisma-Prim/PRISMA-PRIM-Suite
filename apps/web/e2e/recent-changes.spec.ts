@@ -92,18 +92,6 @@ const undatedEvent = {
     companyId: company.id,
   },
 };
-
-async function chooseLanguage(page: Page, name: string) {
-  const selector = page.getByRole('combobox', {
-    name: /^(?:Interface language|Limba interfeței|Язык интерфейса|Langue de l’interface)$/u,
-  });
-  await selector.focus();
-  await selector.press('Enter');
-  const option = page.getByRole('option', { name, exact: true });
-  await option.focus();
-  await option.press('Enter');
-  await expect(selector).toBeFocused();
-}
 async function expectFit(page: Page, recent: Locator) {
   expect(
     await page.evaluate(
@@ -182,12 +170,12 @@ for (const appInterface of todayInterfaces) {
             await route.fulfill({ status: 404, body: '' });
           else await route.fulfill({ json: body });
         });
-        await openToday(page, appInterface);
+        await openToday(page);
         const bell = page.getByRole('button', {
           name: locale.title,
           exact: true,
         });
-        if (appInterface === 'clarity') await bell.press('Enter');
+        await bell.press('Enter');
         const recent = page.getByRole('region', {
           name: locale.title,
           exact: true,
@@ -223,39 +211,26 @@ for (const appInterface of todayInterfaces) {
           throw new Error('Expected the first recent event.');
         const readCount = requests.length;
         const url = page.url();
-        if (appInterface === 'current') {
-          const alternate = locale.code === 'fr' ? 'English' : 'Français';
-          await chooseLanguage(page, alternate);
-          await chooseLanguage(page, locale.name);
-          expect(await firstRow.evaluate((row) => row.isConnected)).toBe(true);
-          expect(
-            await recent
-              .getByRole('listitem')
-              .first()
-              .evaluate((row, original) => row === original, firstRow),
-          ).toBe(true);
-        } else {
-          const alternate = locale.code === 'fr' ? locales[3] : locales[2];
-          // Opening the user menu dismisses the bell. Reopening it projects the
-          // same server page in the selected language, without fetching it again.
-          await chooseTodayLanguage(page, appInterface, alternate.code);
-          await expect(recent).toHaveCount(0);
-          await page
-            .getByRole('button', { name: alternate.title, exact: true })
-            .press('Enter');
-          const translated = page.getByRole('region', {
-            name: alternate.title,
-            exact: true,
-          });
-          await expect(translated.getByRole('listitem')).toHaveCount(5);
-          await expect(translated.locator('time').first()).toHaveText(
-            alternate.time,
-          );
-          await chooseTodayLanguage(page, appInterface, locale.code);
-          await bell.press('Enter');
-          await expect(recent.getByRole('listitem')).toHaveCount(5);
-          await expect(recent.locator('time').first()).toHaveText(locale.time);
-        }
+        const alternate = locale.code === 'fr' ? locales[3] : locales[2];
+        // Opening the user menu dismisses the bell. Reopening it projects the
+        // same server page in the selected language, without fetching it again.
+        await chooseTodayLanguage(page, appInterface, alternate.code);
+        await expect(recent).toHaveCount(0);
+        await page
+          .getByRole('button', { name: alternate.title, exact: true })
+          .press('Enter');
+        const translated = page.getByRole('region', {
+          name: alternate.title,
+          exact: true,
+        });
+        await expect(translated.getByRole('listitem')).toHaveCount(5);
+        await expect(translated.locator('time').first()).toHaveText(
+          alternate.time,
+        );
+        await chooseTodayLanguage(page, appInterface, locale.code);
+        await bell.press('Enter');
+        await expect(recent.getByRole('listitem')).toHaveCount(5);
+        await expect(recent.locator('time').first()).toHaveText(locale.time);
         expect(requests).toHaveLength(readCount);
         expect(page.url()).toBe(url);
         await recent.screenshot({
@@ -289,10 +264,7 @@ for (const appInterface of todayInterfaces) {
         await full.focus();
         await page.keyboard.press('Enter');
         await expect(page).toHaveURL(/#activity$/u);
-        const ledger =
-          appInterface === 'clarity'
-            ? page.locator('#activity')
-            : page.getByRole('region', { name: locale.activity, exact: true });
+        const ledger = page.locator('#activity');
         await expect(ledger).toBeVisible();
         await expect(ledger.getByRole('listitem')).toHaveCount(7);
         await expect(page.locator('#activity')).toBeFocused();

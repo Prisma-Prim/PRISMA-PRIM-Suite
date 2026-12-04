@@ -8,7 +8,6 @@ import {
 } from './access-composition';
 import type { ActorContext } from './access-types';
 import { companyGrants } from './access/company-grants.test-fixture';
-import { interfacePreferenceStorageKey } from './clarity/interface-preference';
 import { interfaceLocaleStorageKey } from './localization/interface-locale';
 import {
   paymentEvidenceActor,
@@ -200,17 +199,6 @@ function openEntry(name: string) {
   fireEvent.click(within(primaryNavigation()).getByRole('link', { name }));
 }
 
-async function settle(requests: readonly Request[]) {
-  let seen = -1;
-  while (seen !== requests.length) {
-    seen = requests.length;
-    await act(async () => {
-      for (let tick = 0; tick < 10; tick += 1)
-        await new Promise((resolve) => setTimeout(resolve, 0));
-    });
-  }
-}
-
 const nativeScrollIntoView = Element.prototype.scrollIntoView;
 beforeEach(() => {
   localStorage.clear();
@@ -244,45 +232,14 @@ afterEach(() => {
   window.history.replaceState(null, '', '/');
 });
 
-describe('tester switch', () => {
-  it('shows the current interface with no Clarity control without the opt-in', async () => {
-    installServer({ actorFor: companyActor });
-    localStorage.setItem(interfaceLocaleStorageKey, 'en');
-    renderWithoutLocale(
-      <ApplicationRoot
-        pathname="/"
-        identity={deterministicBrowserIdentity()}
-      />,
-    );
-
-    expect(
-      await screen.findByRole('heading', {
-        level: 1,
-        name: 'Hello, Ada Ionescu.',
-      }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole('button', { name: 'Open navigation' }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole('combobox', { name: 'Interface language' }),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByRole('button', { name: 'Go to a screen' }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByText(/Clarity(?! to move forward)/u),
-    ).not.toBeInTheDocument();
-    expect(document.querySelector('.clarity-frame')).toBeNull();
-  });
-
-  it('opens Clarity from the opt-in URL, keeps it across sign-in and reload, and leaves it from the user menu', async () => {
+describe('one interface', () => {
+  it('shows Clarity to an admitted user without any opt-in', async () => {
     installServer({ actorFor: companyActor });
     localStorage.setItem(interfaceLocaleStorageKey, 'en');
     window.history.replaceState(
       { recovery: 'kept' },
       '',
-      '/?interface=clarity&source=kept#clients',
+      '/?source=kept#clients',
     );
     const view = renderWithoutLocale(
       <ApplicationRoot
@@ -295,13 +252,22 @@ describe('tester switch', () => {
     expect(window.location.search).toBe('?source=kept');
     expect(window.location.hash).toBe('#clients');
     expect(window.history.state).toEqual({ recovery: 'kept' });
-    expect(localStorage.getItem(interfacePreferenceStorageKey)).toBe('clarity');
     expect(
       screen.getByRole('heading', { level: 1, name: 'Clients' }),
     ).toBeInTheDocument();
     expect(
+      screen.queryByRole('button', { name: 'Open navigation' }),
+    ).not.toBeInTheDocument();
+    expect(
       screen.queryByRole('combobox', { name: 'Interface language' }),
     ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'User menu' }));
+    // Sign out is the user menu's only action: there is no interface to leave.
+    expect(
+      within(screen.getByRole('group', { name: 'User menu' })).getAllByRole(
+        'button',
+      ),
+    ).toHaveLength(1);
 
     // A new sign-in renders App for a new identity under the same page.
     view.rerender(
@@ -311,38 +277,45 @@ describe('tester switch', () => {
       />,
     );
     await clarityShown();
-    // A reload starts a fresh page without the parameter.
-    view.unmount();
-    window.history.replaceState(null, '', '/#clients');
+    openEntry('Documents');
+    expect(await clarityShown()).toBeInTheDocument();
+  });
+
+  it.each([
+    [
+      'a leftover current opt-in parameter',
+      '/?interface=current&source=kept#clients',
+      null,
+    ],
+    [
+      'a leftover Clarity opt-in parameter',
+      '/?interface=clarity&source=kept#clients',
+      null,
+    ],
+    ['a stored interface choice', '/?source=kept#clients', 'clarity'],
+  ])('ignores %s without error', async (_case, url, stored) => {
+    installServer({ actorFor: companyActor });
+    localStorage.setItem(interfaceLocaleStorageKey, 'en');
+    if (stored) localStorage.setItem('prisma-prim.interface', stored);
+    window.history.replaceState(null, '', url);
     renderWithoutLocale(
       <ApplicationRoot
         pathname="/"
         identity={deterministicBrowserIdentity()}
       />,
     );
+
     await clarityShown();
-    // Navigation keeps the choice.
-    openEntry('Documents');
-    expect(await clarityShown()).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: 'User menu' }));
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Leave the Clarity interface' }),
-    );
-
     expect(
-      await screen.findByRole('button', { name: 'Open navigation' }),
+      screen.getByRole('heading', { level: 1, name: 'Clients' }),
     ).toBeInTheDocument();
-    expect(
-      screen.queryByRole('button', { name: 'Go to a screen' }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.getByRole('combobox', { name: 'Interface language' }),
-    ).toBeInTheDocument();
-    expect(localStorage.getItem(interfacePreferenceStorageKey)).toBeNull();
+    // Nothing reads, rewrites or clears the leftover.
+    const { pathname, search, hash } = window.location;
+    expect(`${pathname}${search}${hash}`).toBe(url);
+    expect(localStorage.getItem('prisma-prim.interface')).toBe(stored);
   });
 
-  it('falls back to the current interface when browser storage is unavailable', async () => {
+  it('shows Clarity when browser storage is unavailable', async () => {
     installServer({ actorFor: companyActor });
     const identity = deterministicBrowserIdentity();
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
@@ -351,51 +324,14 @@ describe('tester switch', () => {
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new DOMException('blocked', 'SecurityError');
     });
-    window.history.replaceState(null, '', '/?interface=clarity');
+    window.history.replaceState(null, '', '/?interface=current');
     renderWithoutLocale(<ApplicationRoot pathname="/" identity={identity} />);
 
     // Unavailable storage also keeps the Romanian default locale.
     expect(
-      await screen.findByRole('heading', {
-        level: 1,
-        name: 'Bună, Ada Ionescu.',
-      }),
+      await screen.findByRole('heading', { level: 1, name: 'Astăzi' }),
     ).toBeInTheDocument();
-    expect(document.querySelector('.clarity-frame')).toBeNull();
-    expect(window.location.search).toBe('');
-  });
-
-  it('sends exactly the same API requests in both interfaces', async () => {
-    const observed: string[][] = [];
-    for (const appInterface of appInterfaces) {
-      // Each run starts from the same browser state, without a stored Company.
-      localStorage.clear();
-      sessionStorage.clear();
-      const { requests } = installServer({
-        actorFor: () => administratorIn(prismaPrim),
-        activity: () => Response.json({ events: datedEvents }),
-      });
-      window.history.replaceState(null, '', '/');
-      const view = renderInInterface(
-        appInterface,
-        <App identity={deterministicBrowserIdentity()} />,
-      );
-      await screen.findByRole('region', { name: 'Company summary' });
-      await settle(requests);
-      observed.push(
-        requests
-          .map(
-            (request) =>
-              `${request.method} ${request.path} ${request.companyId ?? '-'}`,
-          )
-          .sort(),
-      );
-      view.unmount();
-    }
-
-    const [current, clarity] = observed;
-    expect(current?.length).toBeGreaterThan(5);
-    expect(clarity).toEqual(current);
+    expect(document.querySelector('.clarity-frame')).not.toBeNull();
   });
 });
 
@@ -657,7 +593,6 @@ describe('Clarity top bar', () => {
 
   it('offers Romanian by default in the user menu and hides the floating language selector', async () => {
     installServer({ actorFor: companyActor });
-    window.history.replaceState(null, '', '/?interface=clarity');
     renderWithoutLocale(
       <ApplicationRoot
         pathname="/"
@@ -864,16 +799,8 @@ describe('Clarity navigation during a protected source write', () => {
     expect(
       screen.getByRole('combobox', { name: 'Active Company' }),
     ).toBeDisabled();
-    // Leaving Clarity would unmount the owner of the uncertain write.
-    fireEvent.click(screen.getByRole('button', { name: 'User menu' }));
-    const leave = screen.getByRole('button', {
-      name: 'Leave the Clarity interface',
-    });
-    expect(leave).toBeDisabled();
-    fireEvent.click(leave);
     expect(await clarityShown()).toBeInTheDocument();
     expect(title.isConnected).toBe(true);
-    expect(localStorage.getItem(interfacePreferenceStorageKey)).toBe('clarity');
     expect(api.writes).toHaveLength(1);
   });
 });

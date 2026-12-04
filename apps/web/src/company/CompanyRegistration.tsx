@@ -26,7 +26,7 @@ export function CompanyRegistration(
 
   if (!allowed) {
     return (
-      <section className="company-registration company-registration-denied company-registration--prisme">
+      <section className="company-registration company-registration-denied">
         <p role="alert">{copy.permissionDenied}</p>
       </section>
     );
@@ -34,7 +34,7 @@ export function CompanyRegistration(
 
   return (
     <section
-      className="company-registration company-registration--prisme"
+      className="company-registration"
       aria-labelledby="company-registration-title"
     >
       <div className="company-registration-heading">

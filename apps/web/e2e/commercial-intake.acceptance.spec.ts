@@ -36,468 +36,10 @@ for (const mode of commercialInterfaces) {
     test('captures and reopens manual Client Requests through the real API and PostgreSQL', async ({
       page,
     }, testInfo) => {
-      test.setTimeout(mode === 'clarity' ? 180_000 : 120_000);
+      test.setTimeout(180_000);
       const narrow = testInfo.project.name.endsWith('narrow');
-      if (mode === 'clarity') {
-        await clarityCaptureJourney(page, testInfo, narrow);
-        return;
-      }
-      const suffix = narrow ? 'Narrow' : 'Desktop';
-      const requestSubject = `Commercial request ${suffix}`;
-      const linkedSubject = `Linked commercial request ${suffix}`;
-      const clientName = `Commercial Client ${suffix}`;
-      const originalText = `Exact manual source for the ${suffix} commercial journey.`;
-      const linkedOriginalText = `Exact Client-linked source for the ${suffix} journey.`;
-      const opportunityTitle = `Qualify ${suffix} commercial request`;
-
-      await page.emulateMedia({ reducedMotion: 'reduce' });
-      await page.goto('/');
-      const company = page.getByLabel('Active Company', { exact: true });
-      const navigation = page.getByRole('navigation', {
-        name: 'Primary navigation',
-      });
-      await selectCompany(page, company, narrow);
-      await navigate(page, navigation, 'Client Requests', narrow);
-
-      const intake = page.locator('.commercial-intake-workspace');
-      const listItems = intake.locator('.commercial-intake-list > li');
-      const filter = intake.getByLabel('Filter loaded Client Requests', {
-        exact: true,
-      });
-      const clearFilter = intake.getByRole('button', {
-        name: 'Show all loaded Requests',
-      });
-      if (!narrow)
-        await expect(
-          intake.getByText('No Client Requests for PRISMA-PRIM yet.', {
-            exact: true,
-          }),
-        ).toBeVisible();
-      await page.screenshot({
-        path: testInfo.outputPath(
-          `commercial-intake-form-${suffix.toLowerCase()}.png`,
-        ),
-        fullPage: true,
-      });
-      await intake.getByRole('button', { name: 'Capture Request' }).click();
-      await expect(intake.locator(':scope > [role="alert"]')).toHaveText(
-        'Enter the required request and Opportunity fields.',
-      );
-      await captureRequest(page, intake, {
-        originalText,
-        subject: requestSubject,
-        reportedReceivedAt: '2026-09-20T09:30',
-        opportunityTitle,
-        nextAction: 'Arrange a qualification call',
-      });
-      await expect(
-        intake.getByRole('heading', { name: requestSubject, exact: true }),
-      ).toBeVisible();
-      await expect(
-        intake.getByText(originalText, { exact: true }),
-      ).toBeVisible();
-
-      await page.reload();
-      const requestButton = intake.getByRole('button').filter({
-        has: page.getByText(requestSubject, { exact: true }),
-      });
-      await expect(requestButton.locator('time')).not.toBeEmpty();
-      await page.screenshot({
-        path: testInfo.outputPath(
-          `commercial-intake-traceability-list-${suffix.toLowerCase()}.png`,
-        ),
-        fullPage: true,
-      });
-      await requestButton.click();
-      await expect(
-        intake.getByText(originalText, { exact: true }),
-      ).toBeVisible();
-      // Traceability survives the reload: the server capture time and the
-      // responsible actor come back from PostgreSQL, not from the browser.
-      const detailCapturedAt = intake
-        .locator('.commercial-intake-detail dl > div')
-        .filter({ hasText: 'Captured at' })
-        .locator('time');
-      await expect(detailCapturedAt).toHaveAttribute(
-        'datetime',
-        /^\d{4}-\d{2}-\d{2}T/u,
-      );
-      await expect(detailCapturedAt).not.toBeEmpty();
-      await expect(
-        intake.getByText('Responsible actor: Ada Ionescu', { exact: true }),
-      ).toBeVisible();
-      await expect(
-        intake.getByText('Reported received at', { exact: true }),
-      ).toBeVisible();
-      await expectNoHorizontalOverflow(page);
-      await page.screenshot({
-        path: testInfo.outputPath(
-          `commercial-intake-traceability-detail-${suffix.toLowerCase()}.png`,
-        ),
-        fullPage: true,
-      });
-
-      // Real next-action edit at the observed version, then reload and conflict.
-      // The edit uses the maximum length, so the detail and the list row must wrap.
-      const editedNextAction =
-        `Confirm the ${suffix} qualification call`.padEnd(
-          500,
-          ' and prepare the audit evidence',
-        );
-      await expect(
-        intake.getByText('Version: 1', { exact: true }),
-      ).toBeVisible();
-      await intake.getByRole('button', { name: 'Edit next action' }).click();
-      await intake.getByLabel('Next action').fill('   ');
-      await intake.getByRole('button', { name: 'Save next action' }).click();
-      await expect(intake.locator(':scope > [role="alert"]')).toHaveText(
-        'Enter a next action between 1 and 500 characters.',
-      );
-      await intake.getByLabel('Next action').fill(editedNextAction);
-      const updateResponse = page.waitForResponse(
-        (response) =>
-          response.request().method() === 'POST' &&
-          /\/api\/commercial-intake\/opportunities\/[^/]+\/next-action$/u.test(
-            new URL(response.url()).pathname,
-          ),
-      );
-      await intake.getByRole('button', { name: 'Save next action' }).click();
-      expect((await updateResponse).status()).toBe(200);
-      await expect(intake.locator(':scope > [role="alert"]')).toHaveText(
-        'Next action saved.',
-      );
-      await expect(
-        intake.getByText(`Next action: ${editedNextAction}`, { exact: true }),
-      ).toBeVisible();
-      await expect(
-        intake.getByText('Version: 2', { exact: true }),
-      ).toBeVisible();
-      await expect(
-        intake.getByText(originalText, { exact: true }),
-      ).toBeVisible();
-      await expectNoHorizontalOverflow(page);
-      await page.screenshot({
-        path: testInfo.outputPath(
-          `commercial-intake-next-action-${suffix.toLowerCase()}.png`,
-        ),
-        fullPage: true,
-      });
-
-      // Going Back shows the saved next action on the Request's own row, and a
-      // browser reload reads it again from PostgreSQL.
-      const rowNextAction = requestButton.getByText(
-        `Next action: ${editedNextAction}`,
-        { exact: true },
-      );
-      await intake.getByRole('button', { name: 'Back to Requests' }).click();
-      await expect(rowNextAction).toBeVisible();
-      await page.reload();
-      await expect(rowNextAction).toBeVisible();
-      await expectNoHorizontalOverflow(page);
-      await page.screenshot({
-        path: testInfo.outputPath(
-          `commercial-intake-next-action-list-${suffix.toLowerCase()}.png`,
-        ),
-        fullPage: true,
-      });
-      await requestButton.click();
-      await expect(
-        intake.getByText(`Next action: ${editedNextAction}`, { exact: true }),
-      ).toBeVisible();
-      await expect(
-        intake.getByText('Version: 2', { exact: true }),
-      ).toBeVisible();
-
-      const opportunityId = await findOpportunityId(page, requestSubject);
-      const concurrentUpdate = await page.request.post(
-        `http://127.0.0.1:4174/api/commercial-intake/opportunities/${opportunityId}/next-action`,
-        {
-          headers: {
-            ...apiIdentityHeaders,
-            'x-company-context-id': requiredEnvironment(
-              'ACCEPTANCE_PRIMARY_COMPANY_ID',
-            ),
-            'content-type': 'application/json',
-            'idempotency-key': `acceptance-concurrent-${suffix}`,
-          },
-          data: { expectedVersion: 2, nextAction: `Moved first ${suffix}` },
-        },
-      );
-      expect(concurrentUpdate.status()).toBe(200);
-      await intake.getByRole('button', { name: 'Edit next action' }).click();
-      await intake.getByLabel('Next action').fill(`Stale edit ${suffix}`);
-      await intake.getByRole('button', { name: 'Save next action' }).click();
-      await expect(intake.locator(':scope > [role="alert"]')).toHaveText(
-        'This Opportunity changed since you loaded it. Reload the Request before editing again.',
-      );
-      await expect(intake.getByLabel('Next action')).toHaveCount(0);
-      await intake.getByRole('button', { name: 'Reload Request' }).click();
-      await expect(
-        intake.getByText('Version: 3', { exact: true }),
-      ).toBeVisible();
-      await expect(
-        intake.getByText(`Next action: Moved first ${suffix}`, { exact: true }),
-      ).toBeVisible();
-      await expect(
-        intake.getByRole('button', { name: 'Edit next action' }),
-      ).toBeVisible();
-
-      await navigate(page, navigation, 'Clients', narrow);
-      const clients = page.locator('.client-workspace');
-      await clients
-        .getByRole('button', { name: 'New Client', exact: true })
-        .click();
-      await clients.getByLabel('Client display name').fill(clientName);
-      const clientResponse = page.waitForResponse(
-        mutationResponse('POST', '/api/clients'),
-      );
-      await clients
-        .getByRole('button', { name: 'Create Client', exact: true })
-        .click();
-      expect((await clientResponse).status()).toBe(201);
-      await clients.getByRole('button', { name: 'Close registration' }).click();
-
-      await navigate(page, navigation, 'Client Requests', narrow);
-      await expect(
-        intake.getByText('No Client associated', { exact: true }),
-      ).toBeVisible();
-      await searchAndSelectClient(intake, clientName);
-      const associationResponse = page.waitForResponse(
-        (response) =>
-          response.request().method() === 'POST' &&
-          /\/api\/commercial-intake\/requests\/[^/]+\/client-association$/u.test(
-            new URL(response.url()).pathname,
-          ),
-      );
-      await intake
-        .getByRole('button', { name: 'Confirm Client association' })
-        .click();
-      expect((await associationResponse).status()).toBe(200);
-      await expect(intake.locator(':scope > [role="alert"]')).toHaveText(
-        'Client associated.',
-      );
-      await expect(
-        intake.getByRole('heading', { name: 'Associate a Client' }),
-      ).toHaveCount(0);
-      await expect(
-        intake
-          .locator('.commercial-intake-detail dl > div')
-          .filter({
-            has: page.getByRole('term').filter({ hasText: /^Client$/u }),
-          })
-          .getByRole('definition'),
-      ).toContainText(clientName);
-      await expectNoHorizontalOverflow(page);
-      await page.screenshot({
-        path: testInfo.outputPath(
-          `commercial-intake-client-association-${suffix.toLowerCase()}.png`,
-        ),
-        fullPage: true,
-      });
-
-      await page.reload();
-      await requestButton.click();
-      await expect(
-        intake
-          .locator('.commercial-intake-detail dl > div')
-          .filter({
-            has: page.getByRole('term').filter({ hasText: /^Client$/u }),
-          })
-          .getByRole('definition'),
-      ).toContainText(clientName);
-      await intake.getByRole('button', { name: 'Back to Requests' }).click();
-      await captureRequest(page, intake, {
-        originalText: linkedOriginalText,
-        subject: linkedSubject,
-        clientName,
-        opportunityTitle: `Qualify ${clientName}`,
-        nextAction: 'Confirm the Client qualification call',
-      });
-      await expect(
-        intake.getByRole('heading', { name: linkedSubject, exact: true }),
-      ).toBeVisible();
-      // The Client value also holds the dossier action, so the display name is
-      // proven inside the Client term's own definition.
-      const detailClient = intake
-        .locator('.commercial-intake-detail dl > div')
-        .filter({
-          has: page.getByRole('term').filter({ hasText: /^Client$/u }),
-        })
-        .getByRole('definition');
-      await expect(detailClient).toBeVisible();
-      await expect(detailClient).toContainText(clientName);
-      await expect(
-        detailClient.getByRole('button', { name: 'Open Client dossier' }),
-      ).toBeVisible();
-      await page.screenshot({
-        path: testInfo.outputPath(
-          `commercial-intake-detail-${suffix.toLowerCase()}.png`,
-        ),
-        fullPage: true,
-      });
-
-      await intake.getByRole('button', { name: 'Back to Requests' }).click();
-      await searchAndSelectClient(intake, clientName);
-      await intake
-        .getByLabel('Original request text')
-        .fill('Unavailable Client request');
-      await intake.getByLabel('Subject').fill('Unavailable Client');
-      await intake
-        .getByLabel('Opportunity title')
-        .fill('Unavailable Client check');
-      await intake.getByLabel('Next action').fill('Refresh the Client search');
-      await revokeClientAccess(page);
-      try {
-        await intake.getByRole('button', { name: 'Capture Request' }).click();
-        await expect(intake.locator(':scope > [role="alert"]')).toHaveText(
-          'The selected Client is no longer available. Refresh the Client search before trying again.',
-        );
-      } finally {
-        await grantClientAccess(page);
-      }
-
-      await expectValue(
-        intake.getByLabel('Original request text'),
-        'Unavailable Client request',
-      );
-      await expect(intake.locator(':scope > [role="alert"]')).toBeVisible();
-      // Both viewport projects share one acceptance database, so only the rows
-      // loaded in this run are a stable expectation.
-      const loadedBeforeFilter = await listItems.count();
-      await filter.click();
-      await page.keyboard.type(linkedSubject);
-      await expect(listItems).toHaveCount(1);
-      await page.keyboard.press('Tab');
-      await expect(clearFilter).toBeFocused();
-      await page.keyboard.press('Enter');
-      await expect(listItems).toHaveCount(loadedBeforeFilter);
-      await expect(filter).toBeFocused();
-      await expectNoHorizontalOverflow(page);
-      await expect(intake.getByLabel('Existing Client')).toHaveText(clientName);
-
-      await navigate(page, navigation, 'Activity Log', narrow);
-      const activity = page.locator('.activity-log');
-      await expect(
-        activity.getByText('Ada Ionescu captured a Client Request', {
-          exact: true,
-        }),
-      ).toHaveCount(0);
-      await expect(
-        activity.getByText('Ada Ionescu created an initial Opportunity', {
-          exact: true,
-        }),
-      ).toHaveCount(0);
-
-      await grantCommercialActivityReader(page);
-      try {
-        await page.reload();
-        await navigate(page, navigation, 'Activity Log', narrow);
-        await expect(
-          activity
-            .getByText('Ada Ionescu captured a Client Request', { exact: true })
-            .first(),
-        ).toBeVisible();
-        await expect(
-          activity
-            .getByText('Ada Ionescu created an initial Opportunity', {
-              exact: true,
-            })
-            .first(),
-        ).toBeVisible();
-        await expect(
-          activity
-            .getByText('Ada Ionescu associated a Client with a Request', {
-              exact: true,
-            })
-            .first(),
-        ).toBeVisible();
-        await expect(
-          activity.getByText(originalText, { exact: true }),
-        ).toHaveCount(0);
-        await expect(
-          activity.getByText(requestSubject, { exact: true }),
-        ).toHaveCount(0);
-        await expectNoHorizontalOverflow(page);
-        await page.screenshot({
-          path: testInfo.outputPath(
-            `commercial-activity-history-${suffix.toLowerCase()}.png`,
-          ),
-          fullPage: true,
-        });
-      } finally {
-        await revokeCommercialActivityReader(page);
-      }
-      await page.reload();
-      await navigate(page, navigation, 'Activity Log', narrow);
-      await expect(
-        activity.getByText('Ada Ionescu captured a Client Request', {
-          exact: true,
-        }),
-      ).toHaveCount(0);
-      await navigate(page, navigation, 'Client Requests', narrow);
-
-      await seedRequestsPastListBound(page, suffix);
-      await page.reload();
-      await expect(listItems).toHaveCount(25);
-      // Each loaded row carries its own capture time next to the responsible actor.
-      await expect(listItems.first().locator('time')).toHaveAttribute(
-        'datetime',
-        /^\d{4}-\d{2}-\d{2}T/u,
-      );
-      await expect(listItems.first().locator('time')).not.toBeEmpty();
-      await filter.fill(`Bounded list Request ${suffix} 7`);
-      await expect(listItems).toHaveCount(1);
-
-      // The oldest Request is only reachable through the unchanged older page.
-      await filter.fill(`Qualify ${suffix} commercial request`);
-      await expect(listItems).toHaveCount(0);
-      await expect(
-        intake.getByText('No loaded Client Requests match this filter.', {
-          exact: true,
-        }),
-      ).toBeVisible();
-      await expectNoHorizontalOverflow(page);
-      await page.screenshot({
-        path: testInfo.outputPath(
-          `commercial-intake-filter-${suffix.toLowerCase()}.png`,
-        ),
-        fullPage: true,
-      });
-      await intake.getByRole('button', { name: 'Show older Requests' }).click();
-      await expect(listItems).toHaveCount(1);
-      await requestButton.click();
-      await expect(
-        intake.getByText('Client Request detail', { exact: true }),
-      ).toBeVisible();
-      await intake.getByRole('button', { name: 'Back to Requests' }).click();
-      await expectValue(filter, `Qualify ${suffix} commercial request`);
-      await expect(listItems).toHaveCount(1);
-      await clearFilter.click();
-      await expect(
-        intake.getByText(`Bounded list Request ${suffix} 7`, { exact: true }),
-      ).toBeVisible();
-      await expectValue(filter, '');
-
-      await expectNoHorizontalOverflow(page);
-      await page.screenshot({
-        path: testInfo.outputPath(
-          `commercial-intake-${suffix.toLowerCase()}.png`,
-        ),
-        fullPage: true,
-      });
-
-      await revokeCommercialIntake(page);
-      try {
-        await page.reload();
-        await expect(
-          navigation.getByRole('link', {
-            name: 'Client Requests',
-            exact: true,
-          }),
-        ).toHaveCount(0);
-      } finally {
-        await grantCommercialIntake(page);
-      }
+      await clarityCaptureJourney(page, testInfo, narrow);
+      return;
     });
 
     test('navigates between same-named Client dossiers and their loaded Requests through the real API and PostgreSQL', async ({
@@ -505,155 +47,8 @@ for (const mode of commercialInterfaces) {
     }, testInfo) => {
       test.setTimeout(120_000);
       const narrow = testInfo.project.name.endsWith('narrow');
-      if (mode === 'clarity') {
-        await clarityDossierNavigation(page, testInfo, narrow);
-        return;
-      }
-      const suffix = narrow ? 'Narrow' : 'Desktop';
-      const clientName = `Shared display name ${suffix}`;
-      const firstSubject = `First dossier Request ${suffix}`;
-      const secondSubject = `Second dossier Request ${suffix}`;
-      const unlinkedSubject = `Request without Client ${suffix}`;
-
-      // Registered through the same real API and PostgreSQL the browser reads,
-      // newest last so the unlinked Request leads the server order.
-      const firstClientId = await seed(page, '/api/clients', {
-        displayName: clientName,
-      });
-      const secondClientId = await seed(page, '/api/clients', {
-        displayName: clientName,
-      });
-      for (const [subject, clientAccountId] of [
-        [firstSubject, firstClientId],
-        [secondSubject, secondClientId],
-        [unlinkedSubject, undefined],
-      ] as const)
-        await seed(page, '/api/commercial-intake/requests', {
-          originalText: `Exact source of ${subject}`,
-          subject,
-          ...(clientAccountId ? { clientAccountId } : {}),
-          opportunity: {
-            title: `Qualify ${subject}`,
-            nextAction: 'Confirm the dossier navigation',
-          },
-        });
-
-      await page.emulateMedia({ reducedMotion: 'reduce' });
-      await page.goto('/');
-      const company = page.getByLabel('Active Company', { exact: true });
-      const navigation = page.getByRole('navigation', {
-        name: 'Primary navigation',
-      });
-      const clients = page.locator('.client-workspace');
-      const dossier = page.locator('.client-dossier-detail');
-      const intake = page.locator('.commercial-intake-workspace');
-      const listItems = intake.locator('.commercial-intake-list > li');
-      const rowFor = (subject: string) =>
-        listItems.filter({ has: page.getByText(subject, { exact: true }) });
-      const filter = intake.getByLabel('Filter loaded Client Requests', {
-        exact: true,
-      });
-      const scope = intake.getByRole('group', {
-        name: `Loaded Client Requests for ${clientName}`,
-      });
-      const clearScope = scope.getByRole('button', {
-        name: 'Show loaded Requests for every Client',
-      });
-      const openDossier = async (clientId: string) => {
-        await navigate(page, navigation, 'Clients', narrow);
-        await clients
-          .getByRole('listitem')
-          .filter({ hasText: `Client ID: ${clientId}` })
-          .getByRole('button', { name: 'Open dossier' })
-          .click();
-        await expect(
-          dossier.getByRole('heading', { name: clientName, exact: true }),
-        ).toBeVisible();
-      };
-      await selectCompany(page, company, narrow);
-      await navigate(page, navigation, 'Client Requests', narrow);
-      await expect(rowFor(unlinkedSubject)).toHaveCount(1);
-
-      const mutations: string[] = [];
-      const recordMutation = (request: Request) => {
-        const { pathname } = new URL(request.url());
-        if (pathname.startsWith('/api/') && request.method() !== 'GET')
-          mutations.push(`${request.method()} ${pathname}`);
-      };
-      page.on('request', recordMutation);
-
-      await openDossier(firstClientId);
-      await dossier
-        .getByRole('button', { name: 'Open Client Requests' })
-        .click();
-      await expect(page.locator('#requests')).toBeFocused();
-      await expect(scope).toBeVisible();
-      await expect(listItems).toHaveCount(1);
-      await expect(rowFor(firstSubject)).toHaveCount(1);
-      await capture(
-        page,
-        testInfo,
-        `client-requests-${suffix.toLowerCase()}-prisme.png`,
-      );
-
-      // The #303 text filter composes with the identity restriction.
-      await filter.fill(secondSubject);
-      await expect(listItems).toHaveCount(0);
-      await expect(
-        intake.getByText('No loaded Client Requests match this filter.', {
-          exact: true,
-        }),
-      ).toBeVisible();
-      await filter.fill('');
-      await expect(listItems).toHaveCount(1);
-      await clearScope.focus();
-      await page.keyboard.press('Enter');
-      await expect(filter).toBeFocused();
-      await expect(scope).toHaveCount(0);
-      expect(
-        (await listItems.locator('strong').allTextContents()).slice(0, 3),
-      ).toEqual([unlinkedSubject, secondSubject, firstSubject]);
-
-      // With the same-named other dossier open, returning must switch dossiers.
-      await openDossier(secondClientId);
-      await navigate(page, navigation, 'Client Requests', narrow);
-      await rowFor(firstSubject)
-        .getByRole('button', { name: new RegExp(`^${firstSubject}`, 'u') })
-        .click();
-      await expect(
-        intake.getByText(`Exact source of ${firstSubject}`, { exact: true }),
-      ).toBeVisible();
-      await capture(
-        page,
-        testInfo,
-        `client-request-detail-${suffix.toLowerCase()}-prisme.png`,
-      );
-      const returnRead = page.waitForRequest(
-        (request) =>
-          new URL(request.url()).pathname === `/api/clients/${firstClientId}`,
-      );
-      await intake.getByRole('button', { name: 'Open Client dossier' }).click();
-      await returnRead;
-      await expect(page.locator('#clients')).toBeFocused();
-      await expect(
-        dossier.getByRole('heading', { name: clientName, exact: true }),
-      ).toBeVisible();
-      page.off('request', recordMutation);
-      expect(mutations).toEqual([]);
-
-      // The shortcut also works from the returned dossier.
-      await dossier
-        .getByRole('button', { name: 'Open Client Requests' })
-        .click();
-      await expect(page.locator('#requests')).toBeFocused();
-      await expect(scope).toBeVisible();
-      await expect(listItems).toHaveCount(1);
-      await expect(rowFor(firstSubject)).toHaveCount(1);
-      await capture(
-        page,
-        testInfo,
-        `client-requests-${suffix.toLowerCase()}-return.png`,
-      );
+      await clarityDossierNavigation(page, testInfo, narrow);
+      return;
     });
 
     test('opens the Request from its commercial Activity events through the real API and PostgreSQL', async ({
@@ -661,17 +56,14 @@ for (const mode of commercialInterfaces) {
     }, testInfo) => {
       test.setTimeout(120_000);
       const narrow = testInfo.project.name.endsWith('narrow');
-      const suffix =
-        (narrow ? 'Narrow' : 'Desktop') + (mode === 'clarity' ? '-C' : '');
+      const suffix = (narrow ? 'Narrow' : 'Desktop') + '-C';
       const subject = `Pregătire audit demo ${suffix}`;
       const originalText = `Exact source of the ${suffix} Activity navigation.`;
 
       await page.emulateMedia({ reducedMotion: 'reduce' });
-      const intake = requestDetailScope(page, mode);
-      const activity = page.locator(
-        mode === 'clarity' ? '.clarity-activity-list' : '.activity-log',
-      );
-      await openIntake(page, mode, narrow);
+      const intake = requestDetailScope(page);
+      const activity = page.locator('.clarity-activity-list');
+      await openIntake(page, mode);
       await captureIntakeRequest(page, mode, intake, {
         originalText,
         subject,
@@ -694,7 +86,7 @@ for (const mode of commercialInterfaces) {
       await expect(intake.locator(':scope > [role="alert"]')).toHaveText(
         'Next action saved.',
       );
-      await leaveRequest(page, mode, intake);
+      await leaveRequest(page);
 
       await grantCommercialActivityReader(page);
       try {
@@ -709,9 +101,7 @@ for (const mode of commercialInterfaces) {
         // This run's events are the newest of their kind in the Company page.
         const openRequestOf = (description: string) =>
           activity
-            .locator(
-              mode === 'clarity' ? ':scope > li' : '.activity-log-list > li',
-            )
+            .locator(':scope > li')
             .filter({ hasText: `Ada Ionescu ${description}` })
             .first()
             .getByRole('button', { name: 'Open Request' });
@@ -724,7 +114,7 @@ for (const mode of commercialInterfaces) {
               ),
           );
 
-        await openIntakeSection(page, mode, 'Activity Log', narrow);
+        await openIntakeSection(page, mode, 'Activity Log');
         const fromUpdate = openRequestOf('updated an Opportunity next action');
         await expect(fromUpdate).toBeVisible();
         await capture(
@@ -750,7 +140,7 @@ for (const mode of commercialInterfaces) {
           `commercial-activity-opened-request-${suffix.toLowerCase()}.png`,
         );
 
-        await openIntakeSection(page, mode, 'Activity Log', narrow);
+        await openIntakeSection(page, mode, 'Activity Log');
         const fromCapture = openRequestOf('captured a Client Request');
         read = detailRead();
         await fromCapture.focus();
@@ -773,8 +163,7 @@ for (const mode of commercialInterfaces) {
     }, testInfo) => {
       test.setTimeout(120_000);
       const narrow = testInfo.project.name.endsWith('narrow');
-      const suffix =
-        (narrow ? 'Narrow' : 'Desktop') + (mode === 'clarity' ? '-C' : '');
+      const suffix = (narrow ? 'Narrow' : 'Desktop') + '-C';
       const subject = `Solicitare audit ISO 9001 — ${suffix}`;
       const originalText = `Exact source of the ${suffix} reassignment.`;
       const opportunityTitle = `Prepare the ${suffix} ISO 9001 audit`;
@@ -783,8 +172,8 @@ for (const mode of commercialInterfaces) {
       await grantColleagueIntake(page, colleague);
       try {
         await page.emulateMedia({ reducedMotion: 'reduce' });
-        const intake = requestDetailScope(page, mode);
-        await openIntake(page, mode, narrow);
+        const intake = requestDetailScope(page);
+        await openIntake(page, mode);
         await captureIntakeRequest(page, mode, intake, {
           originalText,
           subject,
@@ -848,15 +237,13 @@ for (const mode of commercialInterfaces) {
         ).toBeVisible();
 
         await page.reload();
-        await showRequestList(page, mode);
+        await showRequestList(page);
         const row = requestRow(page, mode, intake, subject);
         // The Deals list names the responsible actor in its Owner column.
         await expect(
-          mode === 'clarity'
-            ? row
-                .locator('.clarity-deal-owner-cell')
-                .getByText('Ion Popa', { exact: true })
-            : row.getByText('Responsible actor: Ion Popa', { exact: true }),
+          row
+            .locator('.clarity-deal-owner-cell')
+            .getByText('Ion Popa', { exact: true }),
         ).toBeVisible();
         await capture(
           page,
@@ -874,8 +261,8 @@ for (const mode of commercialInterfaces) {
         await grantCommercialActivityReader(page);
         try {
           await page.reload();
-          await openIntakeSection(page, mode, 'Activity Log', narrow);
-          const entry = activityEntries(page, mode)
+          await openIntakeSection(page, mode, 'Activity Log');
+          const entry = activityEntries(page)
             .filter({
               hasText:
                 /Ada Ionescu changed the responsible actor of an Opportunity \(Ada Ionescu · [0-9A-Z]+ → Ion Popa · [0-9A-Z]+\)/u,
@@ -910,20 +297,19 @@ for (const mode of commercialInterfaces) {
     }, testInfo) => {
       test.setTimeout(120_000);
       const narrow = testInfo.project.name.endsWith('narrow');
-      const suffix =
-        (narrow ? 'Narrow' : 'Desktop') + (mode === 'clarity' ? '-C' : '');
+      const suffix = (narrow ? 'Narrow' : 'Desktop') + '-C';
       const subject = `Outcome status request — ${suffix}`;
       const originalText = `Exact source of the ${suffix} outcome status.`;
       await grantOpportunityManager(page);
       await grantOfferPreparer(page);
       try {
         await page.emulateMedia({ reducedMotion: 'reduce' });
-        const intake = requestDetailScope(page, mode);
+        const intake = requestDetailScope(page);
         const status = (label: string) =>
           intake
             .locator('p')
             .filter({ hasText: new RegExp(`^Status: ${label} · Since`, 'u') });
-        await openIntake(page, mode, narrow);
+        await openIntake(page, mode);
         await captureIntakeRequest(page, mode, intake, {
           originalText,
           subject,
@@ -1013,17 +399,12 @@ for (const mode of commercialInterfaces) {
         await expect(status('Lost')).toBeVisible();
 
         await page.reload();
-        await showRequestList(page, mode);
+        await showRequestList(page);
         const row = requestRow(page, mode, intake, subject);
         // A closed deal shows its outcome in the Deals list's Stage column.
-        if (mode === 'clarity')
-          await expect(row.locator('.clarity-deal-stage-cell')).toHaveText(
-            'Lost',
-          );
-        else
-          await expect(
-            row.getByText('Status: Lost', { exact: true }),
-          ).toBeVisible();
+        await expect(row.locator('.clarity-deal-stage-cell')).toHaveText(
+          'Lost',
+        );
         await openRequestRow(page, mode, row, subject);
         await expect(
           intake.getByText(originalText, { exact: true }),
@@ -1100,8 +481,8 @@ for (const mode of commercialInterfaces) {
         await grantCommercialActivityReader(page);
         try {
           await page.reload();
-          await openIntakeSection(page, mode, 'Activity Log', narrow);
-          const entry = activityEntries(page, mode)
+          await openIntakeSection(page, mode, 'Activity Log');
+          const entry = activityEntries(page)
             .filter({
               hasText:
                 'Ada Ionescu changed the status of an Opportunity (Open → Lost: Competitor)',
@@ -1124,8 +505,7 @@ for (const mode of commercialInterfaces) {
     }, testInfo) => {
       test.setTimeout(120_000);
       const narrow = testInfo.project.name.endsWith('narrow');
-      const suffix =
-        (narrow ? 'Narrow' : 'Desktop') + (mode === 'clarity' ? '-C' : '');
+      const suffix = (narrow ? 'Narrow' : 'Desktop') + '-C';
       const subject = `Sales Stage request — ${suffix}`;
       // Tenant labels, shown exactly as entered in every interface locale.
       const qualification = `Calificare ${suffix}`;
@@ -1133,68 +513,41 @@ for (const mode of commercialInterfaces) {
       await grantSalesStageConfiguration(page);
       try {
         await page.emulateMedia({ reducedMotion: 'reduce' });
-        const intake = requestDetailScope(page, mode);
-        await openIntake(page, mode, narrow);
+        const intake = requestDetailScope(page);
+        await openIntake(page, mode);
 
         // The configuration holder creates two stages in the Company settings,
         // which Clarity gathers in its Settings console.
-        let settings: Locator;
-        if (mode === 'clarity') {
-          await openCommercialSection(
-            page,
-            mode,
-            'Sales Stage settings',
-            'sales-stages',
-          );
-          settings = page.getByRole('region', {
-            name: 'Sales stages',
+        await openCommercialSection(
+          page,
+          mode,
+          'Sales Stage settings',
+          'sales-stages',
+        );
+        const settings = page.getByRole('region', {
+          name: 'Sales stages',
+          exact: true,
+        });
+        for (const label of [qualification, negotiation]) {
+          await settings
+            .getByRole('button', { name: 'Add a stage', exact: true })
+            .click();
+          const form = page.getByRole('dialog', {
+            name: 'Sales Stage settings',
             exact: true,
           });
-          for (const label of [qualification, negotiation]) {
-            await settings
-              .getByRole('button', { name: 'Add a stage', exact: true })
-              .click();
-            const form = page.getByRole('dialog', {
-              name: 'Sales Stage settings',
-              exact: true,
-            });
-            await form
-              .getByLabel('New stage label', { exact: true })
-              .fill(label);
-            const created = page.waitForResponse(
-              mutationResponse('POST', '/api/sales-stages'),
-            );
-            await form.getByRole('button', { name: 'Add stage' }).click();
-            expect((await created).status()).toBe(201);
-            await expect(form).toHaveCount(0);
-            await expect(
-              settings
-                .getByRole('status')
-                .filter({ hasText: /^Sales Stage added\.$/u }),
-            ).toBeVisible();
-          }
-        } else {
-          await intake
-            .getByRole('button', { name: 'Sales Stage settings' })
-            .click();
-          settings = intake.getByRole('region', {
-            name: 'Sales Stage settings',
-          });
-          for (const label of [qualification, negotiation]) {
-            await settings
-              .getByLabel('New stage label', { exact: true })
-              .fill(label);
-            const created = page.waitForResponse(
-              mutationResponse('POST', '/api/sales-stages'),
-            );
-            await settings.getByRole('button', { name: 'Add stage' }).click();
-            expect((await created).status()).toBe(201);
-            await expect(
-              settings
-                .getByRole('alert')
-                .filter({ hasText: /^Sales Stage added\.$/u }),
-            ).toBeVisible();
-          }
+          await form.getByLabel('New stage label', { exact: true }).fill(label);
+          const created = page.waitForResponse(
+            mutationResponse('POST', '/api/sales-stages'),
+          );
+          await form.getByRole('button', { name: 'Add stage' }).click();
+          expect((await created).status()).toBe(201);
+          await expect(form).toHaveCount(0);
+          await expect(
+            settings
+              .getByRole('status')
+              .filter({ hasText: /^Sales Stage added\.$/u }),
+          ).toBeVisible();
         }
         const stages = settings.getByRole('list', { name: 'Sales Stages' });
         await expect(
@@ -1208,10 +561,6 @@ for (const mode of commercialInterfaces) {
           testInfo,
           `commercial-sales-stage-settings-${suffix.toLowerCase()}.png`,
         );
-        if (mode === 'current')
-          await settings
-            .getByRole('button', { name: 'Back to Requests' })
-            .click();
 
         // Keep identical stage labels on independently identified prior rows.
         const priorSubjects = [
@@ -1235,35 +584,20 @@ for (const mode of commercialInterfaces) {
               exact: true,
             }),
           ).toBeVisible();
-          // Each prior deal's Request stage shows that it has none.
-          if (mode === 'clarity')
-            await expect(
-              priorDetail.getByText('Sales Stage: No Sales Stage', {
-                exact: true,
-              }),
-            ).toBeVisible();
-          else
-            await priorDetail
-              .getByRole('button', { name: 'Back to Requests' })
-              .click();
+          await expect(
+            priorDetail.getByText('Sales Stage: No Sales Stage', {
+              exact: true,
+            }),
+          ).toBeVisible();
         }
-        // The Deals list's Sales Stage column shows that each prior row has none.
-        // Clarity's list was read before these captures from Today, so the
-        // page is reloaded to read the stored rows, as the capture journey does.
-        if (mode === 'clarity') await page.reload();
-        await showRequestList(page, mode);
+        // Reload the Deals list to read rows persisted by the Today captures.
+        await page.reload();
+        await showRequestList(page);
         for (const priorSubject of priorSubjects) {
           const priorRow = requestRow(page, mode, intake, priorSubject);
-          if (mode === 'clarity')
-            await expect(
-              priorRow.locator('.clarity-deal-sales-stage-cell'),
-            ).toHaveText('No Sales Stage');
-          else
-            await expect(
-              priorRow.getByText('Sales Stage: No Sales Stage', {
-                exact: true,
-              }),
-            ).toBeVisible();
+          await expect(
+            priorRow.locator('.clarity-deal-sales-stage-cell'),
+          ).toHaveText('No Sales Stage');
         }
         await capture(
           page,
@@ -1283,22 +617,9 @@ for (const mode of commercialInterfaces) {
           opportunityTitle: `Qualify the ${suffix} Sales Stage`,
           nextAction: 'Call the Client back',
         };
-        if (mode === 'clarity') {
-          // The capture opens from Today; the deal page then shows only its detail.
-          await captureIntakeRequest(page, mode, intake, stageRequest);
-          await expect(current('No Sales Stage')).toBeVisible();
-        } else {
-          const capturing = captureRequest(page, intake, stageRequest);
-          try {
-            // Prior list rows must not satisfy detail readiness during capture.
-            await Promise.all([
-              capturing,
-              expect(current('No Sales Stage')).toBeVisible(),
-            ]);
-          } finally {
-            await capturing;
-          }
-        }
+        // The capture opens from Today; the deal page then shows only its detail.
+        await captureIntakeRequest(page, mode, intake, stageRequest);
+        await expect(current('No Sales Stage')).toBeVisible();
         await expect(
           detail.getByRole('heading', { name: subject, exact: true }),
         ).toBeVisible();
@@ -1345,22 +666,15 @@ for (const mode of commercialInterfaces) {
         // The stage survives a reload, in the list row and the detail; Clarity
         // also shows it in the deal header.
         await page.reload();
-        await showRequestList(page, mode);
+        await showRequestList(page);
         const row = requestRow(page, mode, intake, subject);
-        if (mode === 'clarity') {
-          await expect(
-            row.locator('.clarity-deal-sales-stage-cell'),
-          ).toHaveText(qualification);
-          await openRequestRow(page, mode, row, subject);
-          await expect(page.locator('.clarity-deal-kicker')).toContainText(
-            `Sales Stage: ${qualification}`,
-          );
-        } else {
-          await expect(
-            row.getByText(`Sales Stage: ${qualification}`, { exact: true }),
-          ).toBeVisible();
-          await row.click();
-        }
+        await expect(row.locator('.clarity-deal-sales-stage-cell')).toHaveText(
+          qualification,
+        );
+        await openRequestRow(page, mode, row, subject);
+        await expect(page.locator('.clarity-deal-kicker')).toContainText(
+          `Sales Stage: ${qualification}`,
+        );
         await expect(
           detail.getByRole('heading', { name: subject, exact: true }),
         ).toBeVisible();
@@ -1406,8 +720,8 @@ for (const mode of commercialInterfaces) {
         await grantCommercialActivityReader(page);
         try {
           await page.reload();
-          await openIntakeSection(page, mode, 'Activity Log', narrow);
-          const activity = activityEntries(page, mode);
+          await openIntakeSection(page, mode, 'Activity Log');
+          const activity = activityEntries(page);
           await expect(
             activity
               .filter({
@@ -1438,8 +752,7 @@ for (const mode of commercialInterfaces) {
     }, testInfo) => {
       test.setTimeout(120_000);
       const narrow = testInfo.project.name.endsWith('narrow');
-      const suffix =
-        (narrow ? 'narrow' : 'desktop') + (mode === 'clarity' ? '-c' : '');
+      const suffix = (narrow ? 'narrow' : 'desktop') + '-c';
       const subject = `My older open case ${suffix}`;
       const literal = `  Confirm {Client} / Позвонить — ${suffix}  `;
       const colleague = await colleagueMembershipId(page);
@@ -1457,10 +770,7 @@ for (const mode of commercialInterfaces) {
         allSettled = resolve;
       });
       // Clarity's Deals list reads the same Request pages through the deal read.
-      const allPattern =
-        mode === 'clarity'
-          ? /\/api\/deals\?limit=25$/u
-          : /\/api\/commercial-intake\/requests\?limit=25$/u;
+      const allPattern = /\/api\/deals\?limit=25$/u;
       const nextActionPattern =
         /\/api\/commercial-intake\/opportunities\/[^/]+\/next-action$/u;
       const commands: Array<{ body: string | null; key: string | undefined }> =
@@ -1517,8 +827,8 @@ for (const mode of commercialInterfaces) {
           } else await route.continue();
         });
         await page.emulateMedia({ reducedMotion: 'reduce' });
-        const intake = requestDetailScope(page, mode);
-        const view = intake.getByRole('combobox', { name: 'Request view' });
+        const intake = requestDetailScope(page);
+        intake.getByRole('combobox', { name: 'Request view' });
         const targetRow = requestRow(page, mode, intake, subject);
         const locales = [
           {
@@ -1554,133 +864,62 @@ for (const mode of commercialInterfaces) {
             mine: 'My open cases',
           },
         ] as const;
-        if (mode === 'clarity') {
-          // Clarity's Deals list offers the same two views as pressed buttons.
-          await openCommercialApp(page, mode);
-          await selectCommercialCompany(page, mode, 'PRISMA-PRIM');
-          await showClarityDeals(page);
-          const allDeals = clarityDealView(page, 'viewAll');
-          const myDeals = clarityDealView(page, 'viewMine');
-          await readyAll;
-          await expect(allDeals).toHaveAttribute('aria-pressed', 'true');
-          await myDeals.focus();
-          await myDeals.press('Enter');
-          await expect(myDeals).toHaveAttribute('aria-pressed', 'true');
-          await expect(clarityDealRows(page)).toHaveCount(25);
-          releaseAll();
-          await settledAll;
-          await removeRoute(page, allPattern);
-          await expect(targetRow).toHaveCount(0);
-          await loadOlderDeals(page);
-          await expect(targetRow).toBeVisible();
-          await capture(page, testInfo, `my-open-cases-list-${suffix}.png`);
-          await openRequestRow(page, mode, targetRow, subject);
-          await intake
-            .getByRole('button', { name: 'Edit next action' })
-            .click();
-          await intake.getByLabel('Next action', { exact: true }).fill(literal);
-          let shownLocale: InterfaceLocale = 'en';
-          for (const locale of locales) {
-            await changeCommercialLocale(page, mode, shownLocale, locale.code);
-            shownLocale = locale.code;
-            await expect(
-              intake.getByLabel(locale.next, { exact: true }),
-            ).toHaveValue(literal);
-            // The Deals list under the open deal keeps My open dossiers.
-            await expect(
-              clarityDealView(page, 'viewMine', locale.code),
-            ).toHaveAttribute('aria-pressed', 'true');
-            // The language is chosen in the user menu, which returns focus to
-            // its own button.
-            await expect(
-              page.getByRole('button', {
-                name: resolveMessage(
-                  clarityFrameMessages,
-                  locale.code,
-                  'userMenu',
-                ),
-                exact: true,
-              }),
-            ).toBeFocused();
-            expect(commands).toHaveLength(0);
-            await capture(
-              page,
-              testInfo,
-              `my-open-cases-${locale.code}-${suffix}.png`,
-            );
-          }
-          await intake
-            .getByRole('button', { name: 'Save next action' })
-            .click();
+        // Clarity's Deals list offers the same two views as pressed buttons.
+        await openCommercialApp(page, mode);
+        await selectCommercialCompany(page, mode, 'PRISMA-PRIM');
+        await showClarityDeals(page);
+        const allDeals = clarityDealView(page, 'viewAll');
+        const myDeals = clarityDealView(page, 'viewMine');
+        await readyAll;
+        await expect(allDeals).toHaveAttribute('aria-pressed', 'true');
+        await myDeals.focus();
+        await myDeals.press('Enter');
+        await expect(myDeals).toHaveAttribute('aria-pressed', 'true');
+        await expect(clarityDealRows(page)).toHaveCount(25);
+        releaseAll();
+        await settledAll;
+        await removeRoute(page, allPattern);
+        await expect(targetRow).toHaveCount(0);
+        await loadOlderDeals(page);
+        await expect(targetRow).toBeVisible();
+        await capture(page, testInfo, `my-open-cases-list-${suffix}.png`);
+        await openRequestRow(page, mode, targetRow, subject);
+        await intake.getByRole('button', { name: 'Edit next action' }).click();
+        await intake.getByLabel('Next action', { exact: true }).fill(literal);
+        let shownLocale: InterfaceLocale = 'en';
+        for (const locale of locales) {
+          await changeCommercialLocale(page, mode, shownLocale, locale.code);
+          shownLocale = locale.code;
           await expect(
-            intake.getByRole('button', { name: 'Retry update' }),
-          ).toBeVisible();
-        } else {
-          await page.goto('/');
-          const company = page.getByLabel('Active Company', { exact: true });
-          const navigation = page.getByRole('navigation', {
-            name: 'Primary navigation',
-          });
-          await selectCompany(page, company, narrow);
-          await navigate(page, navigation, 'Client Requests', narrow);
-          await readyAll;
-          await expect(view).toHaveAttribute('data-value', 'all');
-          await view.focus();
-          await view.press('ArrowDown');
-          await view.press('End');
-          await view.press('Enter');
-          await expect(view).toHaveAttribute('data-value', 'mine_open');
+            intake.getByLabel(locale.next, { exact: true }),
+          ).toHaveValue(literal);
+          // The Deals list under the open deal keeps My open dossiers.
           await expect(
-            intake.locator('.commercial-intake-list > li'),
-          ).toHaveCount(25);
-          releaseAll();
-          await settledAll;
-          await removeRoute(page, allPattern);
-          await expect(targetRow).toHaveCount(0);
-          await intake
-            .getByRole('button', { name: 'Show older Requests' })
-            .click();
-          await expect(targetRow).toBeVisible();
-          await capture(page, testInfo, `my-open-cases-list-${suffix}.png`);
-          await targetRow.click();
-          await intake
-            .getByRole('button', { name: 'Edit next action' })
-            .click();
-          await intake.getByLabel('Next action', { exact: true }).fill(literal);
-          let languageLabel = 'Interface language';
-          for (const locale of locales) {
-            await selectOption(
-              page.getByLabel(languageLabel, { exact: true }),
-              {
-                label: locale.name,
-              },
-            );
-            languageLabel = locale.language;
-            await expect(
-              intake.getByLabel(locale.next, { exact: true }),
-            ).toHaveValue(literal);
-            await expect(
-              intake.getByRole('combobox', { name: locale.view }),
-            ).toContainText(locale.mine);
-            await expect(
-              page.getByLabel(locale.language, { exact: true }),
-            ).toBeFocused();
-            expect(commands).toHaveLength(0);
-            await capture(
-              page,
-              testInfo,
-              `my-open-cases-${locale.code}-${suffix}.png`,
-            );
-          }
-          await intake
-            .getByRole('button', { name: 'Save next action' })
-            .click();
+            clarityDealView(page, 'viewMine', locale.code),
+          ).toHaveAttribute('aria-pressed', 'true');
+          // The language is chosen in the user menu, which returns focus to
+          // its own button.
           await expect(
-            intake.getByRole('button', { name: 'Retry update' }),
-          ).toBeVisible();
-          await selectOption(view, { label: 'All Requests' });
-          await selectOption(view, { label: 'My open cases' });
+            page.getByRole('button', {
+              name: resolveMessage(
+                clarityFrameMessages,
+                locale.code,
+                'userMenu',
+              ),
+              exact: true,
+            }),
+          ).toBeFocused();
+          expect(commands).toHaveLength(0);
+          await capture(
+            page,
+            testInfo,
+            `my-open-cases-${locale.code}-${suffix}.png`,
+          );
         }
+        await intake.getByRole('button', { name: 'Save next action' }).click();
+        await expect(
+          intake.getByRole('button', { name: 'Retry update' }),
+        ).toBeVisible();
         await expect(
           intake.getByLabel('Next action', { exact: true }),
         ).toHaveValue(literal);
@@ -1702,22 +941,14 @@ for (const mode of commercialInterfaces) {
         );
         await removeRoute(page, nextActionPattern);
         await page.reload();
-        if (mode === 'clarity') {
-          await showClarityDeals(page);
-          await clarityDealView(page, 'viewMine').click();
-          await expect(clarityDealView(page, 'viewMine')).toHaveAttribute(
-            'aria-pressed',
-            'true',
-          );
-          await loadOlderDeals(page);
-          await openRequestRow(page, mode, targetRow, subject);
-        } else {
-          await selectOption(view, { label: 'My open cases' });
-          await intake
-            .getByRole('button', { name: 'Show older Requests' })
-            .click();
-          await targetRow.click();
-        }
+        await showClarityDeals(page);
+        await clarityDealView(page, 'viewMine').click();
+        await expect(clarityDealView(page, 'viewMine')).toHaveAttribute(
+          'aria-pressed',
+          'true',
+        );
+        await loadOlderDeals(page);
+        await openRequestRow(page, mode, targetRow, subject);
         await expect(
           intake.getByText('Version: 2', { exact: true }),
         ).toBeVisible();
@@ -1743,27 +974,16 @@ for (const mode of commercialInterfaces) {
           testInfo,
           `my-open-cases-saved-reloaded-${suffix}.png`,
         );
-        if (mode === 'clarity') {
-          // Clarity switches views on the Deals list, which the deal page covers.
-          await expect(
-            intake.getByText('Version: 2', { exact: true }),
-          ).toBeVisible();
-          await showClarityDeals(page);
-          await clarityDealView(page, 'viewAll').click();
-          await expect(clarityDealView(page, 'viewAll')).toHaveAttribute(
-            'aria-pressed',
-            'true',
-          );
-        } else {
-          await selectOption(view, { label: 'All Requests' });
-          await expect(
-            intake.getByText('Version: 2', { exact: true }),
-          ).toBeVisible();
-          await intake
-            .getByRole('button', { name: 'Back to Requests' })
-            .click();
-          await expect(view).toHaveAttribute('data-value', 'all');
-        }
+        // Clarity switches views on the Deals list, which the deal page covers.
+        await expect(
+          intake.getByText('Version: 2', { exact: true }),
+        ).toBeVisible();
+        await showClarityDeals(page);
+        await clarityDealView(page, 'viewAll').click();
+        await expect(clarityDealView(page, 'viewAll')).toHaveAttribute(
+          'aria-pressed',
+          'true',
+        );
       } finally {
         releaseAll();
         await removeRoute(page, allPattern);
@@ -1777,8 +997,7 @@ for (const mode of commercialInterfaces) {
     }, testInfo) => {
       test.setTimeout(120_000);
       const narrow = testInfo.project.name.endsWith('narrow');
-      const suffix =
-        (narrow ? 'narrow' : 'desktop') + (mode === 'clarity' ? '-c' : '');
+      const suffix = (narrow ? 'narrow' : 'desktop') + '-c';
       const membershipId = requiredEnvironment(
         'ACCEPTANCE_COMMERCIAL_READER_MEMBERSHIP_ID',
       );
@@ -1822,41 +1041,16 @@ for (const mode of commercialInterfaces) {
             headers: { ...route.request().headers(), ...headers },
           }),
         );
-        const intake = requestDetailScope(page, mode);
-        if (mode === 'clarity') {
-          await openIntake(page, mode, narrow);
-          await showClarityDeals(page);
-          await clarityDealView(page, 'viewMine').click();
-          await openRequestRow(
-            page,
-            mode,
-            requestRow(page, mode, intake, subject),
-            subject,
-          );
-        } else {
-          await page.goto('/');
-          await selectCompany(
-            page,
-            page.getByLabel('Active Company', { exact: true }),
-            narrow,
-          );
-          await navigate(
-            page,
-            page.getByRole('navigation', { name: 'Primary navigation' }),
-            'Client Requests',
-            narrow,
-          );
-          await selectOption(
-            intake.getByRole('combobox', { name: 'Request view' }),
-            {
-              label: 'My open cases',
-            },
-          );
-          await intake
-            .getByRole('button')
-            .filter({ has: page.getByText(subject, { exact: true }) })
-            .click();
-        }
+        const intake = requestDetailScope(page);
+        await openIntake(page, mode);
+        await showClarityDeals(page);
+        await clarityDealView(page, 'viewMine').click();
+        await openRequestRow(
+          page,
+          mode,
+          requestRow(page, mode, intake, subject),
+          subject,
+        );
         await expect(
           intake.getByRole('article', { name: subject, exact: true }),
         ).toBeVisible();
@@ -1864,10 +1058,9 @@ for (const mode of commercialInterfaces) {
           intake.getByRole('button', { name: 'Edit next action' }),
         ).toHaveCount(0);
         // The deal page's Next step card offers no next-action command either.
-        if (mode === 'clarity')
-          await expect(
-            page.getByRole('button', { name: 'Change the next action' }),
-          ).toHaveCount(0);
+        await expect(
+          page.getByRole('button', { name: 'Change the next action' }),
+        ).toHaveCount(0);
         const denied = await page.request.post(
           `http://127.0.0.1:4174/api/commercial-intake/opportunities/${target.opportunityId}/next-action`,
           {
@@ -1881,27 +1074,14 @@ for (const mode of commercialInterfaces) {
         );
         expect(denied.status()).toBe(403);
         await page.reload();
-        if (mode === 'clarity') {
-          await showClarityDeals(page);
-          await clarityDealView(page, 'viewMine').click();
-          await openRequestRow(
-            page,
-            mode,
-            requestRow(page, mode, intake, subject),
-            subject,
-          );
-        } else {
-          await selectOption(
-            intake.getByRole('combobox', { name: 'Request view' }),
-            {
-              label: 'My open cases',
-            },
-          );
-          await intake
-            .getByRole('button')
-            .filter({ has: page.getByText(subject, { exact: true }) })
-            .click();
-        }
+        await showClarityDeals(page);
+        await clarityDealView(page, 'viewMine').click();
+        await openRequestRow(
+          page,
+          mode,
+          requestRow(page, mode, intake, subject),
+          subject,
+        );
         await expect(
           intake.getByText('Version: 1', { exact: true }),
         ).toBeVisible();
@@ -2411,29 +1591,6 @@ function requiredEnvironment(name: string): string {
   return value;
 }
 
-async function selectCompany(
-  page: Page,
-  company: ReturnType<Page['getByLabel']>,
-  narrow: boolean,
-): Promise<void> {
-  if (narrow)
-    await page.getByRole('button', { name: 'Open navigation' }).click();
-  await selectOption(company, { label: 'PRISMA-PRIM' });
-  if (narrow)
-    await page.getByRole('button', { name: 'Close navigation' }).click();
-}
-
-async function navigate(
-  page: Page,
-  navigation: ReturnType<Page['getByRole']>,
-  label: string,
-  narrow: boolean,
-): Promise<void> {
-  if (narrow)
-    await page.getByRole('button', { name: 'Open navigation' }).click();
-  await navigation.getByRole('link', { name: label, exact: true }).click();
-}
-
 type CapturedRequest = {
   originalText: string;
   subject: string;
@@ -2457,27 +1614,6 @@ async function fillRequestCapture(
   if (input.clientName) await searchAndSelectClient(form, input.clientName);
   await form.getByLabel('Opportunity title').fill(input.opportunityTitle);
   await form.getByLabel('Next action').fill(input.nextAction);
-}
-
-async function captureRequest(
-  page: Page,
-  intake: ReturnType<Page['locator']>,
-  input: CapturedRequest,
-): Promise<void> {
-  await fillRequestCapture(intake, input);
-  const response = page.waitForResponse(
-    mutationResponse('POST', '/api/commercial-intake/requests'),
-  );
-  await intake.getByRole('button', { name: 'Capture Request' }).click();
-  expect((await response).status()).toBe(201);
-  const detail = intake.getByRole('article', {
-    name: input.subject,
-    exact: true,
-  });
-  await expect(detail).toBeVisible();
-  await expect(
-    detail.getByText(input.originalText, { exact: true }),
-  ).toBeVisible();
 }
 
 async function searchAndSelectClient(
@@ -2514,10 +1650,8 @@ async function expectNoHorizontalOverflow(page: Page): Promise<void> {
 }
 
 /** Where a Request's detail and Opportunity commands live in each interface. */
-function requestDetailScope(page: Page, mode: CommercialInterface): Locator {
-  return mode === 'clarity'
-    ? clarityStage(page)
-    : page.locator('.commercial-intake-workspace');
+function requestDetailScope(page: Page): Locator {
+  return clarityStage(page);
 }
 
 /** The open deal's Request stage, which reuses Commercial Intake's detail. */
@@ -2593,20 +1727,10 @@ async function loadOlderDeals(page: Page): Promise<void> {
 async function openIntake(
   page: Page,
   mode: CommercialInterface,
-  narrow: boolean,
 ): Promise<void> {
-  if (mode === 'clarity') {
-    await openCommercialApp(page, mode);
-    await selectCommercialCompany(page, mode, 'PRISMA-PRIM');
-    return;
-  }
-  await page.goto('/');
-  const company = page.getByLabel('Active Company', { exact: true });
-  const navigation = page.getByRole('navigation', {
-    name: 'Primary navigation',
-  });
-  await selectCompany(page, company, narrow);
-  await navigate(page, navigation, 'Client Requests', narrow);
+  await openCommercialApp(page, mode);
+  await selectCommercialCompany(page, mode, 'PRISMA-PRIM');
+  return;
 }
 
 /** Clarity's Activity Log is a Settings section; its Requests are Deals. */
@@ -2614,17 +1738,7 @@ async function openIntakeSection(
   page: Page,
   mode: CommercialInterface,
   label: 'Client Requests' | 'Clients' | 'Activity Log',
-  narrow: boolean,
 ): Promise<void> {
-  if (mode === 'current') {
-    await navigate(
-      page,
-      page.getByRole('navigation', { name: 'Primary navigation' }),
-      label,
-      narrow,
-    );
-    return;
-  }
   const destinations = {
     'Client Requests': 'requests',
     Clients: 'clients',
@@ -2634,11 +1748,8 @@ async function openIntakeSection(
 }
 
 /** After a reload the current Requests section is shown again by itself. */
-async function showRequestList(
-  page: Page,
-  mode: CommercialInterface,
-): Promise<void> {
-  if (mode === 'clarity') await showClarityDeals(page);
+async function showRequestList(page: Page): Promise<void> {
+  await showClarityDeals(page);
 }
 
 function requestRow(
@@ -2647,11 +1758,7 @@ function requestRow(
   intake: Locator,
   subject: string,
 ): Locator {
-  return mode === 'clarity'
-    ? clarityDealRow(page, subject)
-    : intake.getByRole('button').filter({
-        has: page.getByText(subject, { exact: true }),
-      });
+  return clarityDealRow(page, subject);
 }
 
 async function openRequestRow(
@@ -2660,31 +1767,18 @@ async function openRequestRow(
   row: Locator,
   subject: string,
 ): Promise<void> {
-  if (mode === 'current') {
-    await row.click();
-    return;
-  }
   await row.locator('.clarity-row-link').click();
   await expect(
     clarityStage(page).getByRole('article', { name: subject, exact: true }),
   ).toBeVisible();
 }
 
-async function leaveRequest(
-  page: Page,
-  mode: CommercialInterface,
-  intake: Locator,
-): Promise<void> {
-  if (mode === 'clarity') await showClarityDeals(page);
-  else await intake.getByRole('button', { name: 'Back to Requests' }).click();
+async function leaveRequest(page: Page): Promise<void> {
+  await showClarityDeals(page);
 }
 
-function activityEntries(page: Page, mode: CommercialInterface): Locator {
-  return page.locator(
-    mode === 'clarity'
-      ? '.clarity-activity-list > li'
-      : '.activity-log .activity-log-list > li',
-  );
+function activityEntries(page: Page): Locator {
+  return page.locator('.clarity-activity-list > li');
 }
 
 /**
@@ -2696,15 +1790,13 @@ async function expectRequestOpened(
   mode: CommercialInterface,
   opportunityTitle: string,
 ): Promise<void> {
-  if (mode === 'clarity')
-    await expect(
-      page.getByRole('heading', {
-        level: 1,
-        name: opportunityTitle,
-        exact: true,
-      }),
-    ).toBeFocused();
-  else await expect(page.locator('#requests')).toBeFocused();
+  await expect(
+    page.getByRole('heading', {
+      level: 1,
+      name: opportunityTitle,
+      exact: true,
+    }),
+  ).toBeFocused();
 }
 
 async function captureIntakeRequest(
@@ -2713,10 +1805,6 @@ async function captureIntakeRequest(
   intake: Locator,
   input: CapturedRequest,
 ): Promise<void> {
-  if (mode === 'current') {
-    await captureRequest(page, intake, input);
-    return;
-  }
   await submitClarityCapture(page, await openClarityCapture(page), input);
 }
 

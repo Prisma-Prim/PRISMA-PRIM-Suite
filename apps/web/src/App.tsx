@@ -1,35 +1,27 @@
-import { WorkingEvidenceResolver } from './working-evidence/WorkingEvidenceResolver';
 import { useInterfaceLocale } from './localization/interface-locale';
-import { PaymentWorkspace } from './payment-observation/PaymentWorkspace';
 import { paymentAuthority } from './payment-observation/payment-authority';
 import { paymentCopy } from './payment-observation/ui';
 import { DocumentsSection } from './documents/DocumentsSection';
 import { ClarityDocumentWorkspace } from './clarity/documents/ClarityDocuments';
 import { useClarityDocumentsCopy } from './clarity/documents/clarity-documents.copy';
 import { ClarityKnowledge } from './clarity/documents/ClarityKnowledge';
-import { InvoiceRecordsWorkspace } from './invoice-record/InvoiceRecordsWorkspace';
 import { useInvoiceRecordCopy } from './invoice-record/invoice-record-copy';
 import {
   invoiceRecordAuthority,
   invoiceRecordProjectionAuthority,
 } from './access/invoice-record-authority';
 import {
-  InternalTaskWorkspace,
   canReadInternalTasks,
   internalTaskAuthority,
 } from './internal-task/InternalTaskWorkspace';
 import { useInternalTaskCopy } from './internal-task/internal-task.copy';
 import {
-  KnowledgeEvidenceWorkspace,
   knowledgeAuthority,
   type KnowledgeEvidenceProps,
 } from './knowledge-evidence/KnowledgeEvidenceWorkspace';
 import { useKnowledgeCopy } from './knowledge-evidence/knowledge.copy';
-import { TeamTasks } from './project/TeamTasks';
 import { useTeamTasksCopy } from './project/team-tasks.copy';
-import { MissionPlanWorkspace } from './mission-plan/MissionPlanWorkspace';
 import { missionPlanAuthority } from './mission-plan/mission-plan-authority';
-import { IdeasWorkspace } from './ideas/IdeasWorkspace';
 import { ClarityIdeas } from './clarity/improvement/ClarityIdeas';
 import { ClarityInternalTasks } from './clarity/tasks/ClarityInternalTasks';
 import {
@@ -41,34 +33,22 @@ import {
 import { ClarityOperationalRisks } from './clarity/improvement/ClarityOperationalRisks';
 import { ideasAuthority, ideasContextKey } from './ideas/ideas-contract';
 import { useIdeasCopy } from './ideas/ideas.copy';
-import {
-  OperationalRiskWorkspace,
-  canReadOperationalRisks,
-} from './operational-risk/OperationalRiskWorkspace';
-import { ActivityLog } from './production-shell/ActivityLog';
-import {
-  ProjectTemplateConfiguration,
-  canReadProjectTemplateCatalogue,
-} from './project/ProjectTemplateConfiguration';
-import { useAppCopy } from './app.copy';
+import { canReadOperationalRisks } from './operational-risk/OperationalRiskWorkspace';
+import { canReadProjectTemplateCatalogue } from './project/ProjectTemplateConfiguration';
+import './presentation/shared-panels.css';
 import {
   OFFER_MODEL,
-  OfferModelWorkspace,
   offerModelAuthority,
 } from './offer-model/offer-model.kind';
 import { useOfferModelCopy } from './offer-model/offer-model.copy';
 import {
   CONTRACT_MODEL,
-  ContractModelWorkspace,
   contractModelAuthority,
 } from './contract-model/contract-model.kind';
 import { useContractModelCopy } from './contract-model/contract-model.copy';
-import { MyTasks, canReadTasks } from './project/MyTasks';
-import { BlockedTasks } from './project/BlockedTasks';
+import { canReadTasks } from './project/MyTasks';
 import { useBlockedTasksCopy } from './project/blocked-tasks.copy';
-import { UnassignedTasks } from './project/UnassignedTasks';
 import { useUnassignedTasksCopy } from './project/unassigned-tasks.copy';
-import { ProjectWorkspace } from './project/ProjectWorkspace';
 import type { ProjectWorkspaceProps } from './project/use-project-workspace';
 import { ClarityMissions } from './clarity/missions/ClarityMissions';
 import { ClarityEvidenceLink } from './clarity/missions/ClarityEvidenceLink';
@@ -76,25 +56,18 @@ import {
   useProjectNavigation,
   type ProjectOpenTarget,
 } from './project/use-project-navigation';
-import {
-  ApplicationShell,
-  type ApplicationSection,
-} from './production-shell/ApplicationShell';
-import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
+import type { ApplicationSection } from './production-shell/application-section';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   type DocumentOpenTarget,
   type RequestedDocument,
 } from './documents/DocumentWorkspace';
 import { ClientDocumentOverview } from './documents/ClientDocumentOverview';
-import { usePrismeCopy } from './production-shell/prisme/prisme.copy';
+import { useAppSectionCopy } from './app-sections.copy';
 import type { BrowserIdentity } from './access-composition';
 import type { ActorContext } from './access-types';
 import { grantOf, holds } from './access/company-grants';
-import { CompanyContextAccess } from './access/CompanyContextAccess';
-import { WorkspaceInvitations } from './access/WorkspaceInvitations';
 import { CompanyContextSelector } from './company/CompanyContextSelector';
-import { CompanyRegistration } from './company/CompanyRegistration';
-import { ClientWorkspace } from './client/ClientWorkspace';
 import type { ClientWorkspaceProps } from './client/use-client-workspace';
 import { ClarityClients } from './clarity/clients/ClarityClients';
 import { ClientCommercialOverview } from './commercial-intake/ClientCommercialOverview';
@@ -103,17 +76,8 @@ import {
   CommercialIntakeWorkspace,
   type RequestedVersion,
 } from './commercial-intake/CommercialIntakeWorkspace';
-import { ServiceCatalogueWorkspace } from './commercial-catalogue/ServiceCatalogueWorkspace';
-import { PricingConfigurationWorkspace } from './pricing-configuration/PricingConfigurationWorkspace';
-import { TariffVersionPanel } from './pricing-configuration/TariffVersionPanel';
-import { ProfitabilityDecisionQueue } from './profitability-estimate/ProfitabilityDecisionQueue';
-import { OfferDecisionQueue } from './offer/OfferDecisionQueue';
-import { ContractDecisionQueue } from './contract/ContractDecisionQueue';
 import { ContractPanel } from './contract/ContractPanel';
-import {
-  OperationalHome,
-  type OperationalHomeProps,
-} from './operational-home/OperationalHome';
+import { type OperationalHomeProps } from './operational-home/OperationalHome';
 import { MultiCompanySummary } from './operational-home/MultiCompanySummary';
 import type { RecentChangesProps } from './operational-home/RecentChanges';
 import type { CompanySummaryKind } from './operational-home/operational-home-response';
@@ -130,7 +94,6 @@ import {
   ClarityAccessState,
   type ClarityAccessStateKind,
 } from './clarity/entry/ClarityAccessState';
-import { useInterfacePreference } from './clarity/InterfacePreferenceProvider';
 import { ClarityInvoiceRecords } from './clarity/finance/ClarityInvoiceRecords';
 import { ClarityPaymentObservations } from './clarity/finance/ClarityPaymentObservations';
 import {
@@ -170,10 +133,7 @@ type HomeScopeLifetime = {
 };
 
 export function App({ identity }: { identity: BrowserIdentity }) {
-  const copy = useAppCopy();
   const { locale } = useInterfaceLocale();
-  // Presentation only: both interfaces receive the same composition.
-  const { preference: interfacePreference } = useInterfacePreference();
   const settingsScreens = useSettingsConsoleScreens();
   const settingsConfigCopy = useSettingsConfigCopy();
   const invoiceCopy = useInvoiceRecordCopy();
@@ -183,7 +143,7 @@ export function App({ identity }: { identity: BrowserIdentity }) {
   const internalTaskCopy = useInternalTaskCopy();
   const knowledgeCopy = useKnowledgeCopy();
   const clarityDocumentsCopy = useClarityDocumentsCopy();
-  const prismeCopy = usePrismeCopy();
+  const sectionCopy = useAppSectionCopy();
   const unassignedCopy = useUnassignedTasksCopy();
   const blockedCopy = useBlockedTasksCopy();
   const teamCopy = useTeamTasksCopy();
@@ -596,33 +556,12 @@ export function App({ identity }: { identity: BrowserIdentity }) {
     navigateToSection,
   ]);
 
-  if (!identity.loaded)
-    return interfacePreference === 'clarity' ? (
-      <ClarityAccessState state="checking" />
-    ) : (
-      <main className="production-access-state">
-        <p role="status">{copy.checkingAccess}</p>
-      </main>
-    );
+  if (!identity.loaded) return <ClarityAccessState state="checking" />;
   if (!identity.signedIn) return <>{identity.signedOutView}</>;
   if (access.status === 'signed-out') return <>{identity.signedOutView}</>;
 
-  if (access.status !== 'active') {
-    if (interfacePreference === 'clarity')
-      return <ClarityAccessState state={clarityAccessStates[access.status]} />;
-    const messages: Record<'checking' | 'forbidden' | 'error', string> = {
-      checking: copy.checkingAccess,
-      forbidden: copy.inactiveAccess,
-      error: copy.accessError,
-    };
-    return (
-      <main className="production-access-state">
-        <p role={access.status === 'checking' ? 'status' : 'alert'}>
-          {messages[access.status]}
-        </p>
-      </main>
-    );
-  }
+  if (access.status !== 'active')
+    return <ClarityAccessState state={clarityAccessStates[access.status]} />;
 
   const canReadCompanyClients =
     holds(
@@ -768,7 +707,7 @@ export function App({ identity }: { identity: BrowserIdentity }) {
         }
       : undefined;
   const operationalHomeScope = `operational-home:${access.sessionGeneration}:${clientAuthorityGeneration}:${operationalHomeAuthority(access.actor)}`;
-  // One composition of the Company summary for both interfaces.
+  // The Company summary Today shows.
   const operationalHomeProps: OperationalHomeProps | undefined =
     activeCompany && recentChanges
       ? {
@@ -809,15 +748,7 @@ export function App({ identity }: { identity: BrowserIdentity }) {
             : undefined,
         }
       : undefined;
-  const operationalSummary =
-    operationalHomeProps && recentChanges ? (
-      <OperationalHome
-        key={operationalHomeScope}
-        {...operationalHomeProps}
-        activity={recentChanges}
-      />
-    ) : null;
-  const multiCompanySummary = operationalSummary && (
+  const multiCompanySummary = operationalHomeProps && recentChanges && (
     <MultiCompanySummary
       key={`multi-company:${homeScope}`}
       actor={access.actor}
@@ -843,43 +774,10 @@ export function App({ identity }: { identity: BrowserIdentity }) {
       }}
     />
   );
-  const operationalHome = (
-    <>
-      {operationalSummary}
-      {multiCompanySummary}
-      <ProfitabilityDecisionQueue
-        key={`profitability-queue:${access.sessionGeneration}`}
-        actor={access.actor}
-        identity={identity}
-        onActorRevalidated={acceptRevalidatedActor}
-        onCompanyContextRejected={rejectCompanyContext}
-        onWorkspaceAccessRejected={rejectWorkspaceAccess}
-      />
-      <OfferDecisionQueue
-        key={`offer-queue:${access.sessionGeneration}`}
-        actor={access.actor}
-        identity={identity}
-        onActorRevalidated={acceptRevalidatedActor}
-        onCompanyContextRejected={rejectCompanyContext}
-        onWorkspaceAccessRejected={rejectWorkspaceAccess}
-      />
-      <ContractDecisionQueue
-        key={`contract-queue:${access.sessionGeneration}`}
-        actor={access.actor}
-        identity={identity}
-        onActorRevalidated={acceptRevalidatedActor}
-        onCompanyContextRejected={rejectCompanyContext}
-        onWorkspaceAccessRejected={rejectWorkspaceAccess}
-      />
-    </>
-  );
-
   const sections: ApplicationSection[] = [];
   const paymentText = paymentCopy[locale];
-  // Clarity's Finance shows payment proofs as their own view; the current
-  // interface keeps them inside Documents until the switch-over (#1548).
+  // Finance shows payment proofs as their own view (#1544, #1548).
   const offersPaymentProofs =
-    interfacePreference === 'clarity' &&
     paymentEvidenceAuthority(access.actor) !== undefined;
   const openPaymentProof = offersPaymentProofs
     ? (target: DocumentOpenTarget, versionId: string) => {
@@ -913,23 +811,10 @@ export function App({ identity }: { identity: BrowserIdentity }) {
     };
     sections.push({
       id: 'payments',
-      label:
-        interfacePreference === 'clarity'
-          ? financeCopy.text('collectionsLabel')
-          : paymentText.title,
+      label: financeCopy.text('collectionsLabel'),
       description: paymentText.manualNotice,
       retainAfterSelection: true,
       content: (
-        <PaymentWorkspace
-          {...paymentProps}
-          onOpenDocument={
-            openDocument
-              ? (target, versionId) => openDocument(target, versionId)
-              : undefined
-          }
-        />
-      ),
-      clarityContent: (
         <ClarityPaymentObservations
           {...paymentProps}
           onOpenDocument={
@@ -967,14 +852,10 @@ export function App({ identity }: { identity: BrowserIdentity }) {
     };
     sections.push({
       id: 'invoice-records',
-      label:
-        interfacePreference === 'clarity'
-          ? financeCopy.text('invoicesLabel')
-          : invoiceCopy.title,
+      label: financeCopy.text('invoicesLabel'),
       description: invoiceCopy.description,
       retainAfterSelection: true,
-      content: <InvoiceRecordsWorkspace {...invoiceProps} />,
-      clarityContent: <ClarityInvoiceRecords {...invoiceProps} />,
+      content: <ClarityInvoiceRecords {...invoiceProps} />,
     });
   }
   if (offersPaymentProofs)
@@ -983,8 +864,7 @@ export function App({ identity }: { identity: BrowserIdentity }) {
       label: financeCopy.text('proofsLabel'),
       description: paymentEvidenceCopy('description'),
       mountWhenSelected: true,
-      content: null,
-      clarityContent: (
+      content: (
         <ClarityPaymentProofs
           key={`payment-proofs:${documentsContext}`}
           actor={access.actor}
@@ -1019,14 +899,10 @@ export function App({ identity }: { identity: BrowserIdentity }) {
     };
     sections.push({
       id: 'knowledge-evidence',
-      label:
-        interfacePreference === 'clarity'
-          ? clarityDocumentsCopy.knowledgeTab
-          : knowledgeCopy('title'),
+      label: clarityDocumentsCopy.knowledgeTab,
       description: knowledgeCopy('help'),
       mountWhenSelected: true,
-      content: <KnowledgeEvidenceWorkspace {...knowledge} />,
-      clarityContent: <ClarityKnowledge {...knowledge} />,
+      content: <ClarityKnowledge {...knowledge} />,
     });
   }
   if (canReadInternalTasks(access.actor))
@@ -1035,17 +911,6 @@ export function App({ identity }: { identity: BrowserIdentity }) {
       label: internalTaskCopy('title'),
       description: internalTaskCopy('help'),
       content: (
-        <InternalTaskWorkspace
-          key={`internal-tasks:${access.sessionGeneration}:${companySelectionGeneration}:${internalTaskAuthority(access.actor)}`}
-          actor={access.actor}
-          identity={identity}
-          companyGeneration={companySelectionGeneration}
-          onActorRevalidated={acceptRevalidatedActor}
-          onCompanyContextRejected={rejectCompanyContext}
-          onWorkspaceAccessRejected={rejectWorkspaceAccess}
-        />
-      ),
-      clarityContent: (
         <ClarityInternalTasks
           key={`internal-tasks:${access.sessionGeneration}:${companySelectionGeneration}:${internalTaskAuthority(access.actor)}`}
           actor={access.actor}
@@ -1070,8 +935,7 @@ export function App({ identity }: { identity: BrowserIdentity }) {
       id: 'ideas',
       label: ideasCopy('label'),
       description: ideasCopy('introduction'),
-      content: <IdeasWorkspace key={ideasKey} {...ideas} />,
-      clarityContent: <ClarityIdeas key={ideasKey} {...ideas} />,
+      content: <ClarityIdeas key={ideasKey} {...ideas} />,
     });
   }
   if (canReadOperationalRisks(access.actor) && access.actor.activeCompany) {
@@ -1085,45 +949,15 @@ export function App({ identity }: { identity: BrowserIdentity }) {
     const risksKey = `operational-risks:${access.sessionGeneration}:${access.actor.workspaceMembershipId}:${access.actor.activeCompany.id}:${JSON.stringify([grantOf(access.actor.activeCompany, 'company_operational_risk_reader') ?? null, grantOf(access.actor.activeCompany, 'company_operational_risk_recorder') ?? null])}`;
     sections.push({
       id: 'operational-risks',
-      ...prismeCopy.sections.risks,
-      content: <OperationalRiskWorkspace key={risksKey} {...risks} />,
-      clarityContent: <ClarityOperationalRisks key={risksKey} {...risks} />,
+      ...sectionCopy.risks,
+      content: <ClarityOperationalRisks key={risksKey} {...risks} />,
     });
   }
   if (canAccessCommercial && access.actor.activeCompany)
     sections.push({
       id: 'requests',
-      ...prismeCopy.sections.requests,
+      ...sectionCopy.requests,
       content: (
-        <CommercialIntakeWorkspace
-          onOpenProject={
-            openProject && ((projectId) => openProject({ projectId }))
-          }
-          key={`commercial-intake:${requestsMount}`}
-          actor={access.actor}
-          identity={identity}
-          onCompanyContextRejected={rejectCompanyContext}
-          onActorRevalidated={acceptRevalidatedActor}
-          onWorkspaceAccessRejected={rejectWorkspaceAccess}
-          onActivityRecorded={refreshActivityLog}
-          clientRestriction={
-            requestClientFilter?.navigationContext === requestNavigationContext
-              ? requestClientFilter
-              : undefined
-          }
-          clientIdentityRevision={clientIdentityGeneration}
-          clientAuthorityRevision={clientAuthorityGeneration}
-          onOpenClientDossier={
-            canReadCompanyClients ? openClientDossier : undefined
-          }
-          requestedRequest={
-            requestedRequest?.requestsMount === requestsMount
-              ? requestedRequest
-              : undefined
-          }
-        />
-      ),
-      clarityContent: (
         <ClarityDeals
           key={`clarity-deals:${requestsMount}`}
           actor={access.actor}
@@ -1171,11 +1005,8 @@ export function App({ identity }: { identity: BrowserIdentity }) {
     };
     sections.push({
       id: 'catalogue',
-      ...prismeCopy.sections.catalogue,
-      content: <ServiceCatalogueWorkspace key={catalogueKey} {...catalogue} />,
-      clarityContent: (
-        <ClarityServiceCatalogue key={catalogueKey} {...catalogue} />
-      ),
+      ...sectionCopy.catalogue,
+      content: <ClarityServiceCatalogue key={catalogueKey} {...catalogue} />,
     });
   }
   // Any change of session, membership, Company, captured assignment or
@@ -1192,14 +1023,8 @@ export function App({ identity }: { identity: BrowserIdentity }) {
     };
     sections.push({
       id: 'pricing',
-      ...prismeCopy.sections.pricing,
-      content: (
-        <Fragment key={pricingKey}>
-          <PricingConfigurationWorkspace {...pricing} />
-          <TariffVersionPanel {...pricing} />
-        </Fragment>
-      ),
-      clarityContent: <ClarityPricing key={pricingKey} {...pricing} />,
+      ...sectionCopy.pricing,
+      content: <ClarityPricing key={pricingKey} {...pricing} />,
     });
   }
   const companyModel = {
@@ -1215,12 +1040,6 @@ export function App({ identity }: { identity: BrowserIdentity }) {
       label: modelCopy('title'),
       description: modelCopy('description'),
       content: (
-        <OfferModelWorkspace
-          key={`offer-model:${access.sessionGeneration}`}
-          {...companyModel}
-        />
-      ),
-      clarityContent: (
         <ClarityCompanyModel
           key={`offer-model:${access.sessionGeneration}`}
           kind={OFFER_MODEL}
@@ -1234,12 +1053,6 @@ export function App({ identity }: { identity: BrowserIdentity }) {
       label: contractModelCopy('title'),
       description: contractModelCopy('description'),
       content: (
-        <ContractModelWorkspace
-          key={`contract-model:${access.sessionGeneration}`}
-          {...companyModel}
-        />
-      ),
-      clarityContent: (
         <ClarityCompanyModel
           key={`contract-model:${access.sessionGeneration}`}
           kind={CONTRACT_MODEL}
@@ -1247,20 +1060,14 @@ export function App({ identity }: { identity: BrowserIdentity }) {
         />
       ),
     });
-  // Clarity gathers configuration the current interface keeps inside
-  // Requests and Certification Cases into Settings sections, with the same
-  // gates (#1547).
-  if (
-    interfacePreference === 'clarity' &&
-    canAccessCommercial &&
-    access.actor.activeCompany
-  )
+  // Settings sections for the configuration of Requests and Certification
+  // Cases, with their owners' gates (#1547).
+  if (canAccessCommercial && access.actor.activeCompany)
     sections.push({
       id: 'sales-stages',
       label: settingsConfigCopy.salesStagesLabel,
       description: settingsConfigCopy.salesStagesDescription,
-      content: null,
-      clarityContent: (
+      content: (
         <ClaritySalesStages
           key={`sales-stages:${requestsMount}`}
           actor={access.actor}
@@ -1275,7 +1082,6 @@ export function App({ identity }: { identity: BrowserIdentity }) {
       retainAfterSelection: true,
     });
   if (
-    interfacePreference === 'clarity' &&
     access.actor.activeCompany &&
     access.actor.workspacePermissions.includes('company.assignment.manage')
   )
@@ -1283,8 +1089,7 @@ export function App({ identity }: { identity: BrowserIdentity }) {
       id: 'procedure-deadlines',
       label: settingsConfigCopy.deadlinesLabel,
       description: settingsConfigCopy.deadlinesDescription,
-      content: null,
-      clarityContent: (
+      content: (
         <ClarityProcedureDeadlines
           key={`procedure-deadlines:${access.sessionGeneration}:${access.actor.activeCompany.id}`}
           actor={access.actor}
@@ -1325,13 +1130,9 @@ export function App({ identity }: { identity: BrowserIdentity }) {
     };
     sections.push({
       id: 'documents',
-      ...prismeCopy.sections.documents,
-      label:
-        interfacePreference === 'clarity'
-          ? clarityDocumentsCopy.registerTab
-          : prismeCopy.sections.documents.label,
-      content: <DocumentsSection key={documentsKey} {...documents} />,
-      clarityContent: (
+      ...sectionCopy.documents,
+      label: clarityDocumentsCopy.registerTab,
+      content: (
         <DocumentsSection
           key={documentsKey}
           {...documents}
@@ -1443,9 +1244,8 @@ export function App({ identity }: { identity: BrowserIdentity }) {
     };
     sections.push({
       id: 'clients',
-      ...prismeCopy.sections.clients,
-      content: <ClientWorkspace key={clientsKey} {...clients} />,
-      clarityContent: (
+      ...sectionCopy.clients,
+      content: (
         <ClarityClients
           key={clientsKey}
           {...clients}
@@ -1456,16 +1256,11 @@ export function App({ identity }: { identity: BrowserIdentity }) {
       ),
     });
   }
-  // Clarity shows Mission Plans and Project templates in Settings (#1547);
-  // the current interface keeps them below the Projects.
-  const configurationInSettings = interfacePreference === 'clarity';
+  // Settings shows Mission Plans and Project templates (#1547).
   const configuresProjects =
     canReadProjectTemplateCatalogue(access.actor) ||
     missionPlanAuthority(access.actor, 'configure') !== null;
-  if (
-    (canAccessProjects || (configuresProjects && !configurationInSettings)) &&
-    access.actor.activeCompany
-  ) {
+  if (canAccessProjects && access.actor.activeCompany) {
     const projectsKey = `project:${access.sessionGeneration}:${clientAuthorityGeneration}:${companySelectionGeneration}:${access.actor.activeCompany.id}`;
     const projects = {
       onActorRevalidated: acceptRevalidatedActor,
@@ -1481,60 +1276,10 @@ export function App({ identity }: { identity: BrowserIdentity }) {
       onOpenDocument: openDocument,
       navigation: projectNavigation.request,
     } satisfies ProjectWorkspaceProps;
-    const projectConfiguration = (
-      <>
-        <div
-          id={
-            !canAccessProjects && !canReadProjectTemplateCatalogue(access.actor)
-              ? 'projects'
-              : undefined
-          }
-          tabIndex={-1}
-        >
-          <MissionPlanWorkspace
-            actor={access.actor}
-            identity={identity}
-            onActivityRecorded={refreshActivityLog}
-            onActorRevalidated={acceptRevalidatedActor}
-            onCompanyContextRejected={rejectCompanyContext}
-            onWorkspaceAccessRejected={rejectWorkspaceAccess}
-          />
-        </div>
-        {canReadProjectTemplateCatalogue(access.actor) && (
-          <div
-            id={canAccessProjects ? undefined : 'projects'}
-            tabIndex={canAccessProjects ? undefined : -1}
-          >
-            <ProjectTemplateConfiguration
-              key={`template-configuration:${access.sessionGeneration}`}
-              actor={access.actor}
-              identity={identity}
-              onCatalogueChanged={() =>
-                setTemplateCatalogueRevision((value) => value + 1)
-              }
-              onActivityRecorded={refreshActivityLog}
-              onActorRevalidated={acceptRevalidatedActor}
-              onCompanyContextRejected={rejectCompanyContext}
-              onWorkspaceAccessRejected={rejectWorkspaceAccess}
-            />
-          </div>
-        )}
-      </>
-    );
     sections.push({
       id: 'projects',
-      ...prismeCopy.sections.projects,
+      ...sectionCopy.projects,
       content: (
-        <>
-          {canAccessProjects && (
-            <ProjectWorkspace key={projectsKey} {...projects} />
-          )}
-          {projectConfiguration}
-        </>
-      ),
-      // Clarity shows Template and Mission Plan configuration in Settings
-      // (#1547), so its Projects section exists only with Project access.
-      clarityContent: (
         <ClarityMissions
           key={projectsKey}
           {...projects}
@@ -1548,17 +1293,12 @@ export function App({ identity }: { identity: BrowserIdentity }) {
       ),
     });
   }
-  if (
-    configurationInSettings &&
-    configuresProjects &&
-    access.actor.activeCompany
-  )
+  if (configuresProjects && access.actor.activeCompany)
     sections.push({
       id: 'project-templates',
       label: settingsConfigCopy.projectTemplatesLabel,
       description: settingsConfigCopy.projectTemplatesDescription,
-      content: null,
-      clarityContent: (
+      content: (
         <ClarityProjectTemplates
           key={`project-templates:${access.sessionGeneration}`}
           actor={access.actor}
@@ -1578,16 +1318,8 @@ export function App({ identity }: { identity: BrowserIdentity }) {
   if (canReadTasks(access.actor))
     sections.push({
       id: 'my-tasks',
-      ...prismeCopy.sections.myTasks,
+      ...sectionCopy.myTasks,
       content: (
-        <MyTasks
-          key={`my-tasks:${access.sessionGeneration}:${clientAuthorityGeneration}:${activeCompanyId ?? 'no-company'}`}
-          actor={access.actor}
-          identity={identity}
-          onOpenTask={openProject}
-        />
-      ),
-      clarityContent: (
         <ClarityMyTasks
           key={`my-tasks:${access.sessionGeneration}:${clientAuthorityGeneration}:${activeCompanyId ?? 'no-company'}`}
           actor={access.actor}
@@ -1604,14 +1336,6 @@ export function App({ identity }: { identity: BrowserIdentity }) {
       description: unassignedCopy('description'),
       mountWhenSelected: true,
       content: (
-        <UnassignedTasks
-          key={`unassigned-tasks:${access.sessionGeneration}:${clientAuthorityGeneration}:${activeCompanyId ?? 'no-company'}`}
-          actor={access.actor}
-          identity={identity}
-          onOpenTask={openProject}
-        />
-      ),
-      clarityContent: (
         <ClarityUnassignedTasks
           key={`unassigned-tasks:${access.sessionGeneration}:${clientAuthorityGeneration}:${activeCompanyId ?? 'no-company'}`}
           actor={access.actor}
@@ -1628,14 +1352,6 @@ export function App({ identity }: { identity: BrowserIdentity }) {
       description: blockedCopy('description'),
       mountWhenSelected: true,
       content: (
-        <BlockedTasks
-          key={`blocked-tasks:${access.sessionGeneration}:${clientAuthorityGeneration}:${activeCompanyId ?? 'no-company'}`}
-          actor={access.actor}
-          identity={identity}
-          onOpenTask={openProject}
-        />
-      ),
-      clarityContent: (
         <ClarityBlockedTasks
           key={`blocked-tasks:${access.sessionGeneration}:${clientAuthorityGeneration}:${activeCompanyId ?? 'no-company'}`}
           actor={access.actor}
@@ -1653,17 +1369,6 @@ export function App({ identity }: { identity: BrowserIdentity }) {
       mountWhenSelected: true,
       retainAfterSelection: true,
       content: (
-        <TeamTasks
-          key={`team:${access.sessionGeneration}:${clientAuthorityGeneration}:${clientIdentityGeneration}:${activeCompanyId}`}
-          actor={access.actor}
-          identity={identity}
-          onOpenTask={openProject}
-          onActorRevalidated={acceptRevalidatedActor}
-          onCompanyContextRejected={rejectCompanyContext}
-          onWorkspaceAccessRejected={rejectWorkspaceAccess}
-        />
-      ),
-      clarityContent: (
         <ClarityTeamTasks
           key={`team:${access.sessionGeneration}:${clientAuthorityGeneration}:${clientIdentityGeneration}:${activeCompanyId}`}
           actor={access.actor}
@@ -1679,22 +1384,8 @@ export function App({ identity }: { identity: BrowserIdentity }) {
   if (access.actor.workspacePermissions.includes('company.assignment.manage'))
     sections.push({
       id: 'access',
-      ...prismeCopy.sections.access,
+      ...sectionCopy.access,
       content: (
-        <CompanyContextAccess
-          key={`access:${access.sessionGeneration}`}
-          actor={access.actor}
-          identity={identity}
-          onActorRevalidated={acceptRevalidatedActor}
-          onCompanyContextRejected={rejectCompanyContextAndRefreshActivity}
-          onWorkspaceAccessRejected={rejectWorkspaceAccess}
-          onActivityRecorded={refreshActivityLog}
-          onClientAuthorityChanged={() =>
-            setClientAuthorityGeneration((generation) => generation + 1)
-          }
-        />
-      ),
-      clarityContent: (
         <ClarityTeamAccess
           key={`access:${access.sessionGeneration}`}
           actor={access.actor}
@@ -1712,19 +1403,8 @@ export function App({ identity }: { identity: BrowserIdentity }) {
   if (access.actor.workspacePermissions.includes('company.manage'))
     sections.push({
       id: 'companies',
-      ...prismeCopy.sections.companies,
+      ...sectionCopy.companies,
       content: (
-        <CompanyRegistration
-          key={`company-registration:${access.sessionGeneration}:${access.actor.activeCompany?.id ?? 'no-company'}`}
-          actor={access.actor}
-          identity={identity}
-          onCompanyContextRejected={rejectCompanyContext}
-          onActorRevalidated={acceptRevalidatedActor}
-          onWorkspaceAccessRejected={rejectWorkspaceAccess}
-          onCompanyRegistered={includeCompany}
-        />
-      ),
-      clarityContent: (
         <ClarityCompanies
           key={`company-registration:${access.sessionGeneration}:${access.actor.activeCompany?.id ?? 'no-company'}`}
           actor={access.actor}
@@ -1738,15 +1418,8 @@ export function App({ identity }: { identity: BrowserIdentity }) {
     });
   sections.push({
     id: 'activity',
-    ...prismeCopy.sections.activity,
+    ...sectionCopy.activity,
     content: (
-      <ActivityLog
-        state={access.activityLog}
-        activeCompanyId={activeCompanyId}
-        onOpenRequest={openRequest}
-      />
-    ),
-    clarityContent: (
       <ClarityActivityLog
         state={access.activityLog}
         activeCompanyId={activeCompanyId}
@@ -1757,17 +1430,8 @@ export function App({ identity }: { identity: BrowserIdentity }) {
   if (access.actor.workspacePermissions.includes('member.invite'))
     sections.push({
       id: 'invitations',
-      ...prismeCopy.sections.invitations,
+      ...sectionCopy.invitations,
       content: (
-        <WorkspaceInvitations
-          key={`invitations:${access.sessionGeneration}`}
-          actor={access.actor}
-          identity={identity}
-          onActivityRecorded={refreshActivityLog}
-          onWorkspaceAccessRejected={rejectWorkspaceAccess}
-        />
-      ),
-      clarityContent: (
         <ClarityInvitations
           key={`invitations:${access.sessionGeneration}`}
           actor={access.actor}
@@ -1778,15 +1442,6 @@ export function App({ identity }: { identity: BrowserIdentity }) {
       ),
     });
 
-  const workingEvidenceResolver = (
-    <WorkingEvidenceResolver
-      actor={access.actor}
-      identity={identity}
-      onActorRevalidated={acceptRevalidatedActor}
-      onCompanyContextRejected={rejectCompanyContext}
-      onWorkspaceAccessRejected={rejectWorkspaceAccess}
-    />
-  );
   const companyContext = (
     <CompanyContextSelector
       actor={access.actor}
@@ -1795,138 +1450,103 @@ export function App({ identity }: { identity: BrowserIdentity }) {
       disabled={navigationProtected}
     />
   );
-  if (interfacePreference === 'clarity')
-    return (
-      <ClarityFrame
-        context={{
-          actorName: access.actor.displayName,
-          workspaceName: access.actor.workspaceName,
-          companyName: access.actor.activeCompany?.displayName,
-        }}
-        sections={sections}
-        clarityScreens={settingsScreens}
-        onNavigate={retireMultiCompanyNavigation}
-        navigationProtected={navigationProtected}
-        companyContext={companyContext}
-        user={{
-          name: access.actor.displayName,
-          email: access.actor.email,
-          onSignOut: () => void identity.signOut(),
-        }}
-        overview={
-          <>
-            {workingEvidenceResolver}
-            {operationalHome}
-          </>
-        }
-        clarityOverview={
-          <>
-            <ClarityEvidenceLink
-              actor={access.actor}
-              identity={identity}
-              onActorRevalidated={acceptRevalidatedActor}
-              onCompanyContextRejected={rejectCompanyContext}
-              onWorkspaceAccessRejected={rejectWorkspaceAccess}
-            />
-            <ClarityToday
-              actor={access.actor}
-              identity={identity}
-              sessionGeneration={access.sessionGeneration}
-              onActorRevalidated={acceptRevalidatedActor}
-              onCompanyContextRejected={rejectCompanyContext}
-              onWorkspaceAccessRejected={rejectWorkspaceAccess}
-              onProtectedWorkChange={reportProtectedOverview}
-              summary={
-                operationalHomeProps && {
-                  ...operationalHomeProps,
-                  scope: operationalHomeScope,
-                }
-              }
-              companies={multiCompanySummary}
-              capture={
-                canAccessCommercial
-                  ? {
-                      render: (presentation) => (
-                        <CommercialIntakeWorkspace
-                          key={`commercial-intake-capture:${requestsMount}`}
-                          actor={access.actor}
-                          identity={identity}
-                          onCompanyContextRejected={rejectCompanyContext}
-                          onActorRevalidated={acceptRevalidatedActor}
-                          onWorkspaceAccessRejected={rejectWorkspaceAccess}
-                          onActivityRecorded={refreshActivityLog}
-                          clientIdentityRevision={clientIdentityGeneration}
-                          clientAuthorityRevision={clientAuthorityGeneration}
-                          requestCapture={presentation}
-                        />
-                      ),
-                      onOpenRequest: openRequest && ((id) => openRequest(id)),
-                    }
-                  : undefined
-              }
-              directContract={
-                activeCompany && offersDirectContract(access.actor)
-                  ? {
-                      identity,
-                      companyId: activeCompany.id,
-                      workspaceMembershipId: access.actor.workspaceMembershipId,
-                      render: (target, reportProtectedWork) => (
-                        <ContractPanel
-                          key={JSON.stringify([
-                            access.sessionGeneration,
-                            target.opportunityId,
-                            target.currentClientId,
-                          ])}
-                          actor={access.actor}
-                          identity={identity}
-                          opportunityId={target.opportunityId}
-                          opportunityTitle={target.opportunityTitle}
-                          currentClientId={target.currentClientId}
-                          onOpenProject={
-                            openProject &&
-                            ((projectId) => openProject({ projectId }))
-                          }
-                          onCompanyContextRejected={rejectCompanyContext}
-                          onActorRevalidated={acceptRevalidatedActor}
-                          onWorkspaceAccessRejected={rejectWorkspaceAccess}
-                          onProtectedWorkChange={reportProtectedWork}
-                        />
-                      ),
-                    }
-                  : undefined
-              }
-            />
-          </>
-        }
-        recentChanges={recentChanges}
-      />
-    );
   return (
-    <ApplicationShell
+    <ClarityFrame
       context={{
         actorName: access.actor.displayName,
         workspaceName: access.actor.workspaceName,
         companyName: access.actor.activeCompany?.displayName,
       }}
       sections={sections}
+      clarityScreens={settingsScreens}
       onNavigate={retireMultiCompanyNavigation}
       navigationProtected={navigationProtected}
       companyContext={companyContext}
-      userArea={
-        <span>
-          <strong>{access.actor.displayName}</strong>
-          <small>{access.actor.email}</small>
-          <button type="button" onClick={() => void identity.signOut()}>
-            {copy.signOut}
-          </button>
-        </span>
-      }
-      overviewSummary={
+      user={{
+        name: access.actor.displayName,
+        email: access.actor.email,
+        onSignOut: () => void identity.signOut(),
+      }}
+      overview={
         <>
-          {workingEvidenceResolver}
-          {operationalHome}
+          <ClarityEvidenceLink
+            actor={access.actor}
+            identity={identity}
+            onActorRevalidated={acceptRevalidatedActor}
+            onCompanyContextRejected={rejectCompanyContext}
+            onWorkspaceAccessRejected={rejectWorkspaceAccess}
+          />
+          <ClarityToday
+            actor={access.actor}
+            identity={identity}
+            sessionGeneration={access.sessionGeneration}
+            onActorRevalidated={acceptRevalidatedActor}
+            onCompanyContextRejected={rejectCompanyContext}
+            onWorkspaceAccessRejected={rejectWorkspaceAccess}
+            onProtectedWorkChange={reportProtectedOverview}
+            summary={
+              operationalHomeProps && {
+                ...operationalHomeProps,
+                scope: operationalHomeScope,
+              }
+            }
+            companies={multiCompanySummary}
+            capture={
+              canAccessCommercial
+                ? {
+                    render: (presentation) => (
+                      <CommercialIntakeWorkspace
+                        key={`commercial-intake-capture:${requestsMount}`}
+                        actor={access.actor}
+                        identity={identity}
+                        onCompanyContextRejected={rejectCompanyContext}
+                        onActorRevalidated={acceptRevalidatedActor}
+                        onWorkspaceAccessRejected={rejectWorkspaceAccess}
+                        onActivityRecorded={refreshActivityLog}
+                        clientIdentityRevision={clientIdentityGeneration}
+                        clientAuthorityRevision={clientAuthorityGeneration}
+                        requestCapture={presentation}
+                      />
+                    ),
+                    onOpenRequest: openRequest && ((id) => openRequest(id)),
+                  }
+                : undefined
+            }
+            directContract={
+              activeCompany && offersDirectContract(access.actor)
+                ? {
+                    identity,
+                    companyId: activeCompany.id,
+                    workspaceMembershipId: access.actor.workspaceMembershipId,
+                    render: (target, reportProtectedWork) => (
+                      <ContractPanel
+                        key={JSON.stringify([
+                          access.sessionGeneration,
+                          target.opportunityId,
+                          target.currentClientId,
+                        ])}
+                        actor={access.actor}
+                        identity={identity}
+                        opportunityId={target.opportunityId}
+                        opportunityTitle={target.opportunityTitle}
+                        currentClientId={target.currentClientId}
+                        onOpenProject={
+                          openProject &&
+                          ((projectId) => openProject({ projectId }))
+                        }
+                        onCompanyContextRejected={rejectCompanyContext}
+                        onActorRevalidated={acceptRevalidatedActor}
+                        onWorkspaceAccessRejected={rejectWorkspaceAccess}
+                        onProtectedWorkChange={reportProtectedWork}
+                      />
+                    ),
+                  }
+                : undefined
+            }
+          />
         </>
       }
+      recentChanges={recentChanges}
     />
   );
 }

@@ -5,7 +5,6 @@ import {
   mockDealRead,
   openCommercialApp,
   selectCommercialCompany,
-  openCommercialSection,
   changeCommercialLocale,
   showDealStage,
   leaveCommercialRequest,
@@ -246,38 +245,29 @@ for (const mode of commercialInterfaces) {
         await page.emulateMedia({ reducedMotion: 'reduce' });
         await openCommercialApp(page, mode);
         await selectCommercialCompany(page, mode, company.displayName);
-        if (mode === 'current')
-          await openCommercialSection(
-            page,
-            mode,
-            'Client Requests',
-            'requests',
-          );
+
         await changeCommercialLocale(page, mode, 'en', locale.code);
-        if (mode === 'clarity')
-          await page
-            .getByRole('button', {
-              name: resolveMessage(
-                clarityTodayMessages,
-                locale.code,
-                'newRequest',
-              ),
-              exact: true,
-            })
-            .click();
+        await page
+          .getByRole('button', {
+            name: resolveMessage(
+              clarityTodayMessages,
+              locale.code,
+              'newRequest',
+            ),
+            exact: true,
+          })
+          .click();
         const intake = page.locator(
           '.commercial-intake-workspace:visible, .commercial-intake-request-stage:visible',
         );
         await expect(
-          mode === 'clarity'
-            ? page.getByRole('dialog', {
-                name: resolveMessage(
-                  clarityTodayMessages,
-                  locale.code,
-                  'newRequest',
-                ),
-              })
-            : intake.getByRole('heading', { name: locale.title, exact: true }),
+          page.getByRole('dialog', {
+            name: resolveMessage(
+              clarityTodayMessages,
+              locale.code,
+              'newRequest',
+            ),
+          }),
         ).toBeVisible();
         await intake
           .getByLabel(locale.source, { exact: true })
@@ -300,8 +290,7 @@ for (const mode of commercialInterfaces) {
         if (testInfo.project.name === 'narrow') {
           for (const width of [390, 320, 820]) {
             await page.setViewportSize({ width, height: 844 });
-            if (mode === 'current') await expectNarrowLocaleRow(page);
-            else await expect(page.getByRole('dialog')).toBeVisible();
+            await expect(page.getByRole('dialog')).toBeVisible();
             await expect(
               intake.getByRole('textbox', { name: locale.source, exact: true }),
             ).toHaveValue(originalText);
@@ -314,12 +303,7 @@ for (const mode of commercialInterfaces) {
           }
           await page.setViewportSize({ width: 390, height: 844 });
         }
-        const alternate =
-          mode === 'clarity'
-            ? locale
-            : locale.code === 'en'
-              ? locales[0]
-              : locales[3];
+        const alternate = locale;
         await changeCommercialLocale(page, mode, locale.code, alternate.code);
         await expect(intake.locator(':scope > [role="alert"]')).toHaveText(
           alternate.error,
@@ -331,19 +315,17 @@ for (const mode of commercialInterfaces) {
         await intake
           .getByRole('button', { name: locale.capture, exact: true })
           .click();
-        if (mode === 'clarity') {
-          await page
-            .getByRole('button', {
-              name: resolveMessage(
-                clarityTodayMessages,
-                locale.code,
-                'openCaptured',
-              ),
-              exact: true,
-            })
-            .click();
-          await showDealStage(page, mode, 'request', locale.code);
-        }
+        await page
+          .getByRole('button', {
+            name: resolveMessage(
+              clarityTodayMessages,
+              locale.code,
+              'openCaptured',
+            ),
+            exact: true,
+          })
+          .click();
+        await showDealStage(page, mode, 'request', locale.code);
         await expect(
           intake.getByRole('heading', {
             name: 'Demande {original}',
@@ -435,24 +417,4 @@ for (const mode of commercialInterfaces) {
       });
     }
   });
-}
-
-async function expectNarrowLocaleRow(page: Page): Promise<void> {
-  await page.evaluate(() => window.scrollTo(0, 0));
-  const control = page.locator('.interface-locale-control');
-  const header = page.getByRole('banner');
-  await expect(control).toBeVisible();
-  await expect(header).toBeVisible();
-  const controlBounds = await control.boundingBox();
-  const headerBounds = await header.boundingBox();
-  if (!controlBounds || !headerBounds)
-    throw new Error(
-      'The locale control and application header must have layout boxes',
-    );
-  expect(controlBounds.y + controlBounds.height).toBeLessThanOrEqual(
-    headerBounds.y,
-  );
-  expect(
-    await page.evaluate(() => document.documentElement.scrollWidth),
-  ).toBeLessThanOrEqual(await page.evaluate(() => window.innerWidth));
 }

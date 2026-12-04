@@ -18,8 +18,7 @@ import {
 import { selectOption } from './select-option';
 
 // A Clarity side panel covers the page; dismiss it before the next action.
-async function closeSidePanel(page: Page, mode: ContractInterface) {
-  if (mode !== 'clarity') return;
+async function closeSidePanel(page: Page) {
   const layer = page.locator('.clarity-layer--side:visible');
   if (await layer.count()) {
     await layer
@@ -58,8 +57,7 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
   }, testInfo) => {
     test.setTimeout(120_000);
     const narrow = testInfo.project.name.endsWith('narrow');
-    const suffix =
-      (narrow ? 'Narrow' : 'Desktop') + (mode === 'clarity' ? '-clarity' : '');
+    const suffix = (narrow ? 'Narrow' : 'Desktop') + '-clarity';
     const clientTitle = `Template acceptance Client ${suffix}`;
     const projectTitle = `Préparation {originale} — Демо ${suffix}`;
     const companyId = required('ACCEPTANCE_PRIMARY_COMPANY_ID');
@@ -67,24 +65,15 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
     await grantTemplate(page.request, membershipId, companyId);
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await openInInterface(page, mode, '/');
-    await expect(
-      mode === 'clarity'
-        ? page.getByText(/Hello, Ada Ionescu/u)
-        : page.getByRole('heading', { name: 'Hello, Ada Ionescu.' }),
-    ).toBeVisible();
-    if (mode === 'current' && narrow)
-      await page.getByRole('button', { name: 'Open navigation' }).click();
+    await expect(page.getByText(/Hello, Ada Ionescu/u)).toBeVisible();
+
     await selectOption(
       page.getByRole('combobox', { name: 'Active Company', exact: true }),
       companyId,
     );
-    if (mode === 'current' && narrow)
-      await page.getByRole('button', { name: 'Close navigation' }).click();
-    await navigateContractSection(page, mode, 'Clients', 'clients', narrow);
-    const clients =
-      mode === 'clarity'
-        ? page.locator('main')
-        : page.locator('.client-workspace');
+
+    await navigateContractSection(page, mode, 'Clients', 'clients');
+    const clients = page.locator('main');
     await clients
       .getByRole('button', { name: 'New Client', exact: true })
       .click();
@@ -103,20 +92,10 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
     expect(clientResponse.status()).toBe(201);
     const clientValue: unknown = await clientResponse.json();
     const clientId = identifier(clientValue);
-    if (mode === 'clarity')
-      await expect(
-        clients.getByText(clientTitle, { exact: true }),
-      ).toBeVisible();
-    else
-      await expect(
-        clients.getByRole('heading', { name: clientTitle, exact: true }),
-      ).toBeVisible();
-    await navigateContractSection(page, mode, 'Projects', 'projects', narrow);
-    const projects =
-      mode === 'clarity'
-        ? page.locator('.clarity-missions')
-        : page.locator('.project-workspace');
-    await openTemplateCreation(page, mode);
+    await expect(clients.getByText(clientTitle, { exact: true })).toBeVisible();
+    await navigateContractSection(page, mode, 'Projects', 'projects');
+    const projects = page.locator('.clarity-missions');
+    await openTemplateCreation(page);
     await expect(
       projects.getByRole('combobox', { name: 'Project template' }),
     ).toBeVisible();
@@ -218,7 +197,7 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
       if (!locale || !titleLabel || !createLabel)
         throw new Error('Incomplete locale expectation.');
       await selectContractLanguage(page, mode, locale);
-      const registration = mode === 'clarity' ? page.locator('main') : projects;
+      const registration = page.locator('main');
       await expect(
         registration.getByRole('textbox', { name: titleLabel, exact: true }),
       ).toHaveValue(projectTitle);
@@ -247,10 +226,7 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
     expect(committedProjectId).not.toBe('');
     await showProjectTab(projects, mode, 'Plan');
     const plan = projects.getByRole('region', {
-      name:
-        mode === 'clarity'
-          ? /^Plan copied from /u
-          : 'Plan copied from template',
+      name: /^Plan copied from /u,
     });
     await expect(
       planVersion(
@@ -260,20 +236,16 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
       ),
     ).toBeVisible();
     await expect(
-      mode === 'clarity'
-        ? plan
-            .locator('td, th')
-            .filter({ hasText: /^Cadrage$/u })
-            .first()
-        : plan.getByRole('heading', { name: 'Cadrage', exact: true }),
+      plan
+        .locator('td, th')
+        .filter({ hasText: /^Cadrage$/u })
+        .first(),
     ).toBeVisible();
     await expect(
-      mode === 'clarity'
-        ? plan
-            .locator('td, th')
-            .filter({ hasText: /^Préparation$/u })
-            .first()
-        : plan.getByRole('heading', { name: 'Préparation', exact: true }),
+      plan
+        .locator('td, th')
+        .filter({ hasText: /^Préparation$/u })
+        .first(),
     ).toBeVisible();
     for (const title of sourceTitles)
       await expect(requiredPlanTask(plan, mode, title)).toBeVisible();
@@ -300,7 +272,7 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
       await expect(
         taskRows.getByRole('button', { name: title, exact: true }),
       ).toHaveCount(1);
-    await closeSidePanel(page, mode);
+    await closeSidePanel(page);
     await tasks
       .getByRole('button', { name: 'Clarifier la demande', exact: true })
       .click();
@@ -308,10 +280,9 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
     await expect(
       taskFacts.getByText('No due date', { exact: true }),
     ).toBeVisible();
-    if (mode === 'clarity')
-      await tasks
-        .getByRole('button', { name: 'Edit the Task', exact: true })
-        .click();
+    await tasks
+      .getByRole('button', { name: 'Edit the Task', exact: true })
+      .click();
     await expect(responsibleChoice).toBeEnabled();
     await selectOption(responsibleChoice, membershipId);
     await expect(responsibleChoice).toHaveAttribute('data-value', membershipId);
@@ -371,14 +342,13 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
       ),
     ).toBeVisible();
     // Clarity's reload control sits on the Tasks view, behind the Task panel.
-    await closeSidePanel(page, mode);
+    await closeSidePanel(page);
     await tasks
       .getByRole('button', { name: 'Reload Task', exact: true })
       .click();
-    if (mode === 'clarity')
-      await tasks
-        .getByRole('button', { name: 'Clarifier la demande', exact: true })
-        .click();
+    await tasks
+      .getByRole('button', { name: 'Clarifier la demande', exact: true })
+      .click();
     await expect(
       tasks.getByRole('button', { name: 'Mark done', exact: true }),
     ).toBeEnabled();
@@ -403,14 +373,13 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
     await expect(
       tasks.getByText('Completion declared by Ada Ionescu', { exact: false }),
     ).toBeVisible();
-    await closeSidePanel(page, mode);
+    await closeSidePanel(page);
     await tasks
       .getByRole('button', { name: 'Confirmer le périmètre', exact: true })
       .click();
-    if (mode === 'clarity')
-      await tasks
-        .getByRole('button', { name: 'Edit the Task', exact: true })
-        .click();
+    await tasks
+      .getByRole('button', { name: 'Edit the Task', exact: true })
+      .click();
     await expect(responsibleChoice).toBeEnabled();
     await selectOption(responsibleChoice, membershipId);
     await expect(responsibleChoice).toHaveAttribute('data-value', membershipId);
@@ -420,7 +389,7 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
     await expect(
       tasks.getByRole('button', { name: 'Reopen Task', exact: true }),
     ).toBeVisible();
-    await expectPreparatory(page, projects, mode);
+    await expectPreparatory(page, projects);
     await noOverflow(page);
     await page.evaluate(() => window.scrollTo(0, 0));
     await page.screenshot({
@@ -432,7 +401,7 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
 
     await page.reload();
     await projects
-      .getByRole(mode === 'clarity' ? 'table' : 'list', {
+      .getByRole('table', {
         name: 'Projects',
         exact: true,
       })
@@ -449,15 +418,14 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
     ).toBeVisible();
     await showProjectTab(projects, mode, 'Tasks');
     await expect(taskRows.getByRole('button')).toHaveCount(4);
-    await closeSidePanel(page, mode);
+    await closeSidePanel(page);
     await tasks
       .getByRole('button', { name: 'Clarifier la demande', exact: true })
       .click();
     await expect(
       tasks.getByRole('button', { name: 'Reopen Task', exact: true }),
     ).toBeVisible();
-    if (mode === 'clarity')
-      await tasks.getByRole('tab', { name: 'History', exact: true }).click();
+    await tasks.getByRole('tab', { name: 'History', exact: true }).click();
     await expect(
       tasks
         .getByRole('region', { name: 'Task history' })
@@ -499,7 +467,7 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
       expect(response.status()).toBe(403);
       await route.fulfill({ response });
     });
-    await openTemplateCreation(page, mode);
+    await openTemplateCreation(page);
     await projects
       .getByRole('textbox', { name: 'Project title', exact: true })
       .fill(`Denied ${suffix}`);
@@ -553,21 +521,19 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
     await expect(
       projects.getByRole('combobox', { name: 'Project template', exact: true }),
     ).toHaveCount(0);
-    await openPreparatoryCreation(page, mode);
+    await openPreparatoryCreation(page);
     await expect(
       projects.getByRole('button', {
-        name:
-          mode === 'clarity' ? 'Create preparatory Project' : 'Create Project',
+        name: 'Create preparatory Project',
         exact: true,
       }),
     ).toBeEnabled();
-    if (mode === 'clarity')
-      await page
-        .getByRole('dialog')
-        .getByRole('button', { name: 'Close', exact: true })
-        .click();
+    await page
+      .getByRole('dialog')
+      .getByRole('button', { name: 'Close', exact: true })
+      .click();
     await projects
-      .getByRole(mode === 'clarity' ? 'table' : 'list', {
+      .getByRole('table', {
         name: 'Projects',
         exact: true,
       })
@@ -593,7 +559,7 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
       projects.getByRole('combobox', { name: 'Project template' }),
     ).toHaveCount(0);
     await projects
-      .getByRole(mode === 'clarity' ? 'table' : 'list', {
+      .getByRole('table', {
         name: 'Projects',
         exact: true,
       })
@@ -604,10 +570,7 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
     await expect(taskRows.getByRole('button')).toHaveCount(4);
     await expect(
       projects.getByRole('region', {
-        name:
-          mode === 'clarity'
-            ? /^Plan copied from /u
-            : 'Plan copied from template',
+        name: /^Plan copied from /u,
       }),
     ).toHaveCount(0);
   });
@@ -617,8 +580,7 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
     page,
   }, testInfo) => {
     const narrow = testInfo.project.name.endsWith('narrow');
-    const suffix =
-      (narrow ? 'narrow' : 'desktop') + (mode === 'clarity' ? '-clarity' : '');
+    const suffix = (narrow ? 'narrow' : 'desktop') + '-clarity';
     const companyId = required('ACCEPTANCE_PRIMARY_COMPANY_ID');
     const membershipId = required('ACCEPTANCE_PRIMARY_MEMBERSHIP_ID');
     await grantTemplate(page.request, membershipId, companyId);
@@ -655,31 +617,24 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
     const created: unknown = await creation.json();
     const projectId = identifier(created);
     await openInInterface(page, mode, '/');
-    if (mode === 'current' && narrow)
-      await page.getByRole('button', { name: 'Open navigation' }).click();
+
     await selectOption(
       page.getByRole('combobox', { name: 'Active Company', exact: true }),
       companyId,
     );
-    if (mode === 'current' && narrow)
-      await page.getByRole('button', { name: 'Close navigation' }).click();
-    await navigateContractSection(page, mode, 'Projects', 'projects', narrow);
-    const projects =
-      mode === 'clarity'
-        ? page.locator('.clarity-missions')
-        : page.locator('.project-workspace');
-    if (mode === 'clarity') {
-      await openPreparatoryCreation(page, mode);
-      const form = page.getByRole('dialog', {
-        name: 'New preparatory Project',
-      });
-      await form
-        .getByRole('textbox', { name: 'Project title', exact: true })
-        .fill('Retain entered work through stage retry');
-      await form.getByRole('button', { name: 'Close', exact: true }).click();
-    }
+
+    await navigateContractSection(page, mode, 'Projects', 'projects');
+    const projects = page.locator('.clarity-missions');
+    await openPreparatoryCreation(page);
+    const form = page.getByRole('dialog', {
+      name: 'New preparatory Project',
+    });
+    await form
+      .getByRole('textbox', { name: 'Project title', exact: true })
+      .fill('Retain entered work through stage retry');
+    await form.getByRole('button', { name: 'Close', exact: true }).click();
     await projects
-      .getByRole(mode === 'clarity' ? 'table' : 'list', {
+      .getByRole('table', {
         name: 'Projects',
         exact: true,
       })
@@ -702,7 +657,7 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
     await page.screenshot({
       path: testInfo.outputPath(`stage-${suffix}-blocked.png`),
     });
-    await closeSidePanel(page, mode);
+    await closeSidePanel(page);
     await tasks
       .getByRole('button', { name: 'Clarifier la demande', exact: true })
       .click();
@@ -710,7 +665,7 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
     await expect(
       tasks.getByRole('button', { name: 'Reopen Task', exact: true }),
     ).toBeVisible();
-    await closeSidePanel(page, mode);
+    await closeSidePanel(page);
     await tasks
       .getByRole('button', { name: 'Confirmer le périmètre', exact: true })
       .click();
@@ -726,7 +681,7 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
     await expect(
       tasks.getByRole('button', { name: 'Reopen Task', exact: true }),
     ).toBeVisible();
-    await closeSidePanel(page, mode);
+    await closeSidePanel(page);
     await stage.getByRole('button', { name: 'Reload stage progress' }).click();
     await expect(
       stage.getByText('Confirmer le périmètre — Cancelled'),
@@ -735,10 +690,9 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
       stage.getByRole('button', { name: 'Advance to Préparation' }),
     ).toBeDisabled();
     // Clarity closed the Task panel to reach the stage; open it again.
-    if (mode === 'clarity')
-      await tasks
-        .getByRole('button', { name: 'Confirmer le périmètre', exact: true })
-        .click();
+    await tasks
+      .getByRole('button', { name: 'Confirmer le périmètre', exact: true })
+      .click();
     await tasks
       .getByRole('button', { name: 'Reopen Task', exact: true })
       .click();
@@ -749,7 +703,7 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
     await expect(
       tasks.getByRole('button', { name: 'Reopen Task', exact: true }),
     ).toBeVisible();
-    await closeSidePanel(page, mode);
+    await closeSidePanel(page);
     await stage.getByRole('button', { name: 'Reload stage progress' }).click();
     await expect(
       stage.getByRole('button', { name: 'Advance to Préparation' }),
@@ -779,23 +733,20 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
         return route.continue();
       },
     );
-    await closeSidePanel(page, mode);
+    await closeSidePanel(page);
     await stage.getByRole('button', { name: 'Advance to Préparation' }).click();
     await expect(
       stage.getByText(
         'Stage progress changed or this intent conflicts. Reload before choosing another action.',
       ),
     ).toBeVisible();
-    await closeSidePanel(page, mode);
+    await closeSidePanel(page);
     await stage.getByRole('button', { name: 'Reload stage progress' }).click();
     await expect(
       stage.getByRole('button', { name: 'Advance to Préparation' }),
     ).toBeEnabled();
-    if (mode === 'current')
-      await projects
-        .getByRole('textbox', { name: 'Project title', exact: true })
-        .fill('Retain entered work through stage retry');
-    await closeSidePanel(page, mode);
+
+    await closeSidePanel(page);
     await stage.getByRole('button', { name: 'Advance to Préparation' }).click();
     await expect(
       stage.getByText(
@@ -816,11 +767,8 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
       stage.getByRole('button', { name: 'Réessayer le changement d’étape' }),
     ).toBeVisible();
     await selectContractLanguage(page, mode, 'en');
-    if (mode === 'current')
-      await expect(
-        projects.getByRole('textbox', { name: 'Project title', exact: true }),
-      ).toHaveValue('Retain entered work through stage retry');
-    await closeSidePanel(page, mode);
+
+    await closeSidePanel(page);
     await stage.getByRole('button', { name: 'Retry stage advance' }).click();
     await expect(
       stage.getByText(
@@ -832,8 +780,8 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
     expect(writes[1]?.key).not.toBe(writes[0]?.key);
     await expect(stage.getByText('Cadrage → Préparation')).toBeVisible();
     await expect(stage.getByText('Ada Ionescu', { exact: true })).toBeVisible();
-    await expectPreparatory(page, projects, mode);
-    await closeSidePanel(page, mode);
+    await expectPreparatory(page, projects);
+    await closeSidePanel(page);
     await tasks
       .getByRole('button', { name: 'Clarifier la demande', exact: true })
       .click();
@@ -843,7 +791,7 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
     await expect(
       tasks.getByRole('button', { name: 'Mark done', exact: true }),
     ).toBeVisible();
-    await closeSidePanel(page, mode);
+    await closeSidePanel(page);
     await stage.getByRole('button', { name: 'Reload stage progress' }).click();
     await expect(
       stage.getByText(
@@ -859,18 +807,16 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
         path: testInfo.outputPath(`stage-${suffix}-reached-${locale}.png`),
       });
     }
-    if (mode === 'clarity') {
-      await returnToProjects(projects, mode);
-      await openPreparatoryCreation(page, mode);
-      await expect(
-        page
-          .getByRole('dialog', { name: 'New preparatory Project' })
-          .getByRole('textbox', { name: 'Project title', exact: true }),
-      ).toHaveValue('Retain entered work through stage retry');
-    }
+    await returnToProjects(projects);
+    await openPreparatoryCreation(page);
+    await expect(
+      page
+        .getByRole('dialog', { name: 'New preparatory Project' })
+        .getByRole('textbox', { name: 'Project title', exact: true }),
+    ).toHaveValue('Retain entered work through stage retry');
     await page.reload();
     await projects
-      .getByRole(mode === 'clarity' ? 'table' : 'list', {
+      .getByRole('table', {
         name: 'Projects',
         exact: true,
       })
@@ -898,8 +844,7 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
   }, testInfo) => {
     test.setTimeout(120_000);
     const narrow = testInfo.project.name.endsWith('narrow');
-    const suffix =
-      (narrow ? 'narrow' : 'desktop') + (mode === 'clarity' ? '-clarity' : '');
+    const suffix = (narrow ? 'narrow' : 'desktop') + '-clarity';
     const membershipId = required('ACCEPTANCE_PRIMARY_MEMBERSHIP_ID');
     const companyTitle = `Successor Company ${suffix}`;
     const companyResponse = await page.request.post(
@@ -939,19 +884,14 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
     }
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await openInInterface(page, mode, '/');
-    if (mode === 'current' && narrow)
-      await page.getByRole('button', { name: 'Open navigation' }).click();
+
     await selectOption(
       page.getByRole('combobox', { name: 'Active Company', exact: true }),
       companyId,
     );
-    if (mode === 'current' && narrow)
-      await page.getByRole('button', { name: 'Close navigation' }).click();
-    await navigateContractSection(page, mode, 'Clients', 'clients', narrow);
-    const clients =
-      mode === 'clarity'
-        ? page.locator('main')
-        : page.locator('.client-workspace');
+
+    await navigateContractSection(page, mode, 'Clients', 'clients');
+    const clients = page.locator('main');
     await clients
       .getByRole('button', { name: 'New Client', exact: true })
       .click();
@@ -968,27 +908,17 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
       .getByRole('button', { name: 'Create Client', exact: true })
       .click();
     expect((await clientWrite).status()).toBe(201);
-    if (mode === 'clarity')
-      await expect(
-        clients.getByText(clientTitle, { exact: true }),
-      ).toBeVisible();
-    else
-      await expect(
-        clients.getByRole('heading', { name: clientTitle, exact: true }),
-      ).toBeVisible();
-    await navigateContractSection(page, mode, 'Projects', 'projects', narrow);
-    const projects =
-      mode === 'clarity'
-        ? page.locator('.clarity-missions')
-        : page.locator('.project-workspace');
-    await openTemplateCreation(page, mode);
+    await expect(clients.getByText(clientTitle, { exact: true })).toBeVisible();
+    await navigateContractSection(page, mode, 'Projects', 'projects');
+    const projects = page.locator('.clarity-missions');
+    await openTemplateCreation(page);
     await reloadProjects({ page, projects, companyId, mode });
     const selector = projects.getByRole('combobox', {
       name: 'Project template',
       exact: true,
     });
     async function createProject(title: string, version: number) {
-      await openTemplateCreation(page, mode);
+      await openTemplateCreation(page);
       await projects
         .getByRole('textbox', { name: 'Project title', exact: true })
         .fill(title);
@@ -1026,7 +956,7 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
     await showProjectTab(projects, mode, 'Current work');
     const stage = projects.locator('.project-stage');
     async function complete(title: string) {
-      await closeSidePanel(page, mode);
+      await closeSidePanel(page);
       await tasks.getByRole('button', { name: title, exact: true }).click();
       await tasks
         .getByRole('button', { name: 'Mark done', exact: true })
@@ -1044,12 +974,12 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
     ).toBeVisible();
     await complete(sourceTitles[0] ?? '');
     await complete(sourceTitles[1] ?? '');
-    await closeSidePanel(page, mode);
+    await closeSidePanel(page);
     await stage.getByRole('button', { name: 'Reload stage progress' }).click();
-    await closeSidePanel(page, mode);
+    await closeSidePanel(page);
     await stage.getByRole('button', { name: 'Advance to Préparation' }).click();
     await expect(stage.getByText('Cadrage → Préparation')).toBeVisible();
-    await closeSidePanel(page, mode);
+    await closeSidePanel(page);
     await tasks
       .getByRole('button', { name: sourceTitles[0], exact: true })
       .click();
@@ -1077,13 +1007,10 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
         transitions: [expect.objectContaining({ stageRevision: 1 })],
       },
     });
-    await openTemplateCreation(page, mode);
+    await openTemplateCreation(page);
     await selectOption(selector, 'CONSULTING_PREPARATION_ILLUSTRATIVE:1');
-    await openTemplateConfiguration(page, mode);
-    const configuration =
-      mode === 'clarity'
-        ? page.getByRole('dialog')
-        : page.locator('.project-template-configuration');
+    await openTemplateConfiguration(page);
+    const configuration = page.getByRole('dialog');
     const changedTitle = `Clarifier {successeur} — Демо ${suffix}`;
     const field = configuration.getByRole('textbox', {
       name: 'Required Task 1 title',
@@ -1126,7 +1053,7 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
     ).toBeVisible();
     await expect(
       configuration.getByRole('button', {
-        name: mode === 'clarity' ? 'Close' : 'Reload current Template head',
+        name: 'Close',
       }),
     ).toBeDisabled();
     const localeReads: string[] = [];
@@ -1171,18 +1098,17 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
       .getByRole('button', { name: 'Retry exact publication' })
       .click();
     await expect(
-      (mode === 'clarity'
-        ? page.getByRole('region', { name: 'Template Versions' })
-        : configuration
-      ).getByText('Successor Version 2 published.', {
-        exact: true,
-      }),
+      page
+        .getByRole('region', { name: 'Template Versions' })
+        .getByText('Successor Version 2 published.', {
+          exact: true,
+        }),
     ).toBeVisible();
     expect(writes).toHaveLength(2);
     expect(writes[1]).toEqual(writes[0]);
     expect(writes[0]?.key).toBeTruthy();
-    if (mode === 'clarity') await page.goto('/#projects');
-    await openTemplateCreation(page, mode);
+    await page.goto('/#projects');
+    await openTemplateCreation(page);
     await expect(selector).toHaveAttribute(
       'data-value',
       'CONSULTING_PREPARATION_ILLUSTRATIVE:1',
@@ -1191,10 +1117,7 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
     const projectB = await createProject(titleB, 2);
     await showProjectTab(projects, mode, 'Plan');
     const plan = projects.getByRole('region', {
-      name:
-        mode === 'clarity'
-          ? /^Plan copied from /u
-          : 'Plan copied from template',
+      name: /^Plan copied from /u,
     });
     await expect(
       planVersion(
@@ -1210,12 +1133,12 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
     ).toBeDisabled();
     await complete(changedTitle);
     await complete(sourceTitles[1] ?? '');
-    await closeSidePanel(page, mode);
+    await closeSidePanel(page);
     await stage.getByRole('button', { name: 'Reload stage progress' }).click();
-    await closeSidePanel(page, mode);
+    await closeSidePanel(page);
     await stage.getByRole('button', { name: 'Advance to Préparation' }).click();
     await expect(stage.getByText('Cadrage → Préparation')).toBeVisible();
-    await closeSidePanel(page, mode);
+    await closeSidePanel(page);
     await tasks
       .getByRole('button', { name: changedTitle, exact: true })
       .click();
@@ -1225,7 +1148,7 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
     await expect(
       tasks.getByRole('button', { name: 'Mark done', exact: true }),
     ).toBeVisible();
-    await closeSidePanel(page, mode);
+    await closeSidePanel(page);
     await stage.getByRole('button', { name: 'Reload stage progress' }).click();
     await expect(stage.getByText('Cadrage → Préparation')).toBeVisible();
     expect(await read(`/projects/${projectA}/template`)).toEqual(
@@ -1258,9 +1181,9 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
         typeof literal !== 'string'
       )
         throw new Error('Incomplete Project expectation.');
-      await returnToProjects(projects, mode);
+      await returnToProjects(projects);
       await projects
-        .getByRole(mode === 'clarity' ? 'table' : 'list', {
+        .getByRole('table', {
           name: 'Projects',
           exact: true,
         })
@@ -1286,7 +1209,7 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
         fullPage: true,
       });
     }
-    await openTemplateConfiguration(page, mode);
+    await openTemplateConfiguration(page);
     await field.fill('My stale intention');
     const third = await page.request.post(`${apiOrigin}${versionPath}`, {
       headers: { ...headers, 'idempotency-key': randomUUID() },
@@ -1313,7 +1236,7 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
     ).toBeVisible();
     await expect(field).toHaveValue('My stale intention');
     await expect(field).toBeDisabled();
-    await reloadTemplateHead(page, mode, configuration);
+    await reloadTemplateHead(page, configuration);
     await expect(field).toHaveValue('Concurrent later literal');
     const beforePaginationB = {
       source: await read(`/projects/${projectB}/template`),
@@ -1339,10 +1262,8 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
       });
       expect(published.status()).toBe(201);
     }
-    if (mode === 'clarity') {
-      await page.goto('/#projects');
-      await openTemplateCreation(page, mode);
-    }
+    await page.goto('/#projects');
+    await openTemplateCreation(page);
     const paginationProjectReload = page.waitForResponse(
       (response) =>
         response.request().method() === 'GET' &&
@@ -1350,13 +1271,12 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
     );
     await reloadProjects({ page, projects, companyId, mode });
     expect((await paginationProjectReload).status()).toBe(200);
-    if (mode === 'clarity')
-      await page
-        .getByRole('dialog', { name: 'Create a Project from a template' })
-        .getByRole('button', { name: 'Close', exact: true })
-        .click();
+    await page
+      .getByRole('dialog', { name: 'Create a Project from a template' })
+      .getByRole('button', { name: 'Close', exact: true })
+      .click();
     await projects
-      .getByRole(mode === 'clarity' ? 'table' : 'list', {
+      .getByRole('table', {
         name: 'Projects',
         exact: true,
       })
@@ -1387,11 +1307,11 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
         copiedB.map((task) => read(`/tasks/${identifier(task)}/history`)),
       ),
     ).toEqual(beforePaginationB.histories);
-    await openTemplateConfiguration(page, mode);
-    await reloadTemplateHead(page, mode, configuration);
+    await openTemplateConfiguration(page);
+    await reloadTemplateHead(page, configuration);
     await expect(field).toHaveValue(`Pagination literal Version 21 ${suffix}`);
-    if (mode === 'clarity') await page.goto('/#projects');
-    await openTemplateCreation(page, mode);
+    await page.goto('/#projects');
+    await openTemplateCreation(page);
     await expect(
       projects.getByRole('button', {
         name: 'Load older Template Versions',
@@ -1473,20 +1393,18 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
       );
       await noOverflow(page);
     }
-    if (mode === 'clarity') {
-      await page
-        .getByRole('dialog', { name: 'Create a Project from a template' })
-        .getByRole('button', { name: 'Close', exact: true })
-        .click();
-      await projects
-        .getByRole('table', { name: 'Projects', exact: true })
-        .getByRole('button')
-        .filter({ hasText: titleB })
-        .click();
-      await showProjectTab(projects, mode, 'Tasks');
-      await openTemplateConfiguration(page, mode);
-      await page.goto('/#projects');
-    }
+    await page
+      .getByRole('dialog', { name: 'Create a Project from a template' })
+      .getByRole('button', { name: 'Close', exact: true })
+      .click();
+    await projects
+      .getByRole('table', { name: 'Projects', exact: true })
+      .getByRole('button')
+      .filter({ hasText: titleB })
+      .click();
+    await showProjectTab(projects, mode, 'Tasks');
+    await openTemplateConfiguration(page);
+    await page.goto('/#projects');
     await tasks
       .getByRole('textbox', { name: 'Task title', exact: true })
       .fill('Independent Task draft survives Configuration denial');
@@ -1495,33 +1413,24 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
       { headers: { ...owner, 'idempotency-key': randomUUID() } },
     );
     expect(revoked.status()).toBe(200);
-    await openTemplateConfiguration(page, mode);
+    await openTemplateConfiguration(page);
     await field.fill('Denied successor literal');
     await configuration
       .getByRole('button', { name: 'Publish successor Version' })
       .click();
-    if (mode === 'clarity') {
-      await expect(field).toHaveCount(0);
-      const source = page
-        .getByRole('region', { name: 'Template Versions' })
-        .getByRole('button', { name: /Source Version 21/u });
-      await source.click();
-      await expect(
-        page
-          .getByRole('dialog')
-          .getByText(
-            'A separate Company Project Template Configuration grant is required to publish.',
-          ),
-      ).toBeVisible();
-      await page.goto('/#projects');
-    } else {
-      await expect(
-        configuration.getByText(
+    await expect(field).toHaveCount(0);
+    const source = page
+      .getByRole('region', { name: 'Template Versions' })
+      .getByRole('button', { name: /Source Version 21/u });
+    await source.click();
+    await expect(
+      page
+        .getByRole('dialog')
+        .getByText(
           'A separate Company Project Template Configuration grant is required to publish.',
-          { exact: true },
         ),
-      ).toBeVisible();
-    }
+    ).toBeVisible();
+    await page.goto('/#projects');
     await expect(
       tasks.getByRole('textbox', { name: 'Task title', exact: true }),
     ).toHaveValue('Independent Task draft survives Configuration denial');
@@ -1546,12 +1455,10 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
   });
 
   function planVersion(plan: Locator, mode: ContractInterface, legacy: string) {
-    return mode === 'current'
-      ? plan.getByText(legacy, { exact: true })
-      : plan.getByRole('heading', {
-          name: 'Plan copied from ' + legacy.replace('Version ', 'version '),
-          exact: true,
-        });
+    return plan.getByRole('heading', {
+      name: 'Plan copied from ' + legacy.replace('Version ', 'version '),
+      exact: true,
+    });
   }
 
   function exactText(value: string) {
@@ -1567,8 +1474,6 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
     mode: ContractInterface,
     title: string,
   ) {
-    if (mode === 'current')
-      return plan.getByText(title + ' \u2014 Required', { exact: true });
     // The narrow Clarity table drops its table roles, so match its elements.
     return plan
       .locator('tr')
@@ -1581,20 +1486,8 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
       .getByText('Required', { exact: true });
   }
 
-  async function expectPreparatory(
-    page: Page,
-    projects: Locator,
-    mode: ContractInterface,
-  ) {
-    if (mode === 'current') {
-      await expect(
-        projects
-          .getByRole('region', { name: 'Lifecycle' })
-          .getByText('Preparatory', { exact: true }),
-      ).toBeVisible();
-      return;
-    }
-    await closeSidePanel(page, mode);
+  async function expectPreparatory(page: Page, projects: Locator) {
+    await closeSidePanel(page);
     await projects
       .getByRole('button', { name: 'Lifecycle', exact: true })
       .click();
@@ -1605,9 +1498,8 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
     await lifecycle.getByRole('button', { name: 'Close', exact: true }).click();
   }
 
-  async function openPreparatoryCreation(page: Page, mode: ContractInterface) {
-    if (mode === 'current') return;
-    await closeSidePanel(page, mode);
+  async function openPreparatoryCreation(page: Page) {
+    await closeSidePanel(page);
     await page
       .getByRole('button', { name: 'New Project', exact: true })
       .click();
@@ -1617,8 +1509,7 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
       .click();
   }
 
-  async function returnToProjects(projects: Locator, mode: ContractInterface) {
-    if (mode === 'current') return;
+  async function returnToProjects(projects: Locator) {
     const back = projects.getByRole('button', {
       name: 'Back to Projects',
       exact: true,
@@ -1626,11 +1517,7 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
     if (await back.isVisible()) await back.click();
   }
 
-  async function openTemplateConfiguration(
-    page: Page,
-    mode: ContractInterface,
-  ) {
-    if (mode === 'current') return;
+  async function openTemplateConfiguration(page: Page) {
     if (!page.url().endsWith('#project-templates')) {
       const creation = page.getByRole('dialog', {
         name: 'Create a Project from a template',
@@ -1648,7 +1535,7 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
       return;
     const detail = page.getByRole('dialog');
     if (!(await detail.isVisible())) {
-      await closeSidePanel(page, mode);
+      await closeSidePanel(page);
       await page
         .getByRole('region', { name: 'Template Versions' })
         .getByRole('button', { name: /Source Version \d+/u })
@@ -1658,18 +1545,10 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
     await detail.getByRole('button', { name: title, exact: true }).click();
   }
 
-  async function reloadTemplateHead(
-    page: Page,
-    mode: ContractInterface,
-    configuration: Locator,
-  ) {
+  async function reloadTemplateHead(page: Page, configuration: Locator) {
     const reload = configuration.getByRole('button', {
       name: 'Reload current Template head',
     });
-    if (mode === 'current') {
-      await reload.click();
-      return;
-    }
     await configuration
       .getByRole('button', { name: 'Close', exact: true })
       .click();
@@ -1693,17 +1572,16 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
         exact: true,
       }),
     ).toBeVisible();
-    await openTemplateConfiguration(page, mode);
+    await openTemplateConfiguration(page);
   }
 
-  async function openTemplateCreation(page: Page, mode: ContractInterface) {
-    if (mode === 'current') return;
+  async function openTemplateCreation(page: Page) {
     const creation = page.getByRole('dialog', {
       name: 'Create a Project from a template',
       exact: true,
     });
     if (await creation.isVisible()) return;
-    await closeSidePanel(page, mode);
+    await closeSidePanel(page);
     const back = page.getByRole('button', {
       name: 'Back to Projects',
       exact: true,
@@ -1724,15 +1602,13 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
     mode: ContractInterface,
     view: 'Plan' | 'Tasks' | 'Current work',
   ) {
-    if (mode === 'clarity')
-      await projects.getByRole('tab', { name: view, exact: true }).click();
+    await projects.getByRole('tab', { name: view, exact: true }).click();
   }
 
   async function reloadProjects({
     page,
     projects,
     companyId,
-    mode,
   }: {
     page: Page;
     projects: Locator;
@@ -1744,11 +1620,10 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
       exact: true,
     });
     await expect(title).toBeVisible();
-    if (mode === 'clarity')
-      await page
-        .getByRole('dialog', { name: 'Create a Project from a template' })
-        .getByRole('button', { name: 'Close', exact: true })
-        .click();
+    await page
+      .getByRole('dialog', { name: 'Create a Project from a template' })
+      .getByRole('button', { name: 'Close', exact: true })
+      .click();
     let release = () => {};
     const held = new Promise<void>((resolve) => {
       release = resolve;
@@ -1773,7 +1648,7 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
       ).toBeVisible();
       await expect(title).toHaveCount(0);
       release();
-      await openTemplateCreation(page, mode);
+      await openTemplateCreation(page);
       await expect(title).toBeVisible();
     } finally {
       release();
@@ -1835,9 +1710,7 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
   }, testInfo) => {
     test.setTimeout(120_000);
     const narrow = testInfo.project.name.endsWith('narrow'),
-      suffix =
-        (narrow ? 'Narrow' : 'Desktop') +
-        (mode === 'clarity' ? '-clarity' : '');
+      suffix = (narrow ? 'Narrow' : 'Desktop') + '-clarity';
     const companyId = required('ACCEPTANCE_PRIMARY_COMPANY_ID'),
       membershipId = required('ACCEPTANCE_PRIMARY_MEMBERSHIP_ID');
     await grantTemplate(page.request, membershipId, companyId);
@@ -1852,25 +1725,16 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
     expect(client.status()).toBe(201);
     const clientId = identifier(await client.json());
     await openInInterface(page, mode, '/');
-    await expect(
-      mode === 'clarity'
-        ? page.getByText(/Hello, Ada Ionescu/u)
-        : page.getByRole('heading', { name: 'Hello, Ada Ionescu.' }),
-    ).toBeVisible();
-    if (mode === 'current' && narrow)
-      await page.getByRole('button', { name: 'Open navigation' }).click();
+    await expect(page.getByText(/Hello, Ada Ionescu/u)).toBeVisible();
+
     await selectOption(
       page.getByRole('combobox', { name: 'Active Company', exact: true }),
       companyId,
     );
-    if (mode === 'current' && narrow)
-      await page.getByRole('button', { name: 'Close navigation' }).click();
-    await navigateContractSection(page, mode, 'Projects', 'projects', narrow);
-    await openTemplateCreation(page, mode);
-    const projects =
-        mode === 'clarity'
-          ? page.locator('.clarity-missions')
-          : page.locator('.project-workspace'),
+
+    await navigateContractSection(page, mode, 'Projects', 'projects');
+    await openTemplateCreation(page);
+    const projects = page.locator('.clarity-missions'),
       title = `Pilot misiune SMI DEMO ${suffix}`,
       model = 'CONSULTING_MISSION_PILOT_ILLUSTRATIVE';
     await projects
@@ -1938,14 +1802,10 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
     });
     await showProjectTab(projects, mode, 'Plan');
     const plan = projects.getByRole('region', {
-      name:
-        mode === 'clarity'
-          ? /^Plan copied from /u
-          : 'Plan copied from template',
+      name: /^Plan copied from /u,
       exact: true,
     });
-    if (mode === 'clarity') await expect(plan.getByRole('row')).toHaveCount(14);
-    else await expect(plan.getByRole('listitem')).toHaveCount(13);
+    await expect(plan.getByRole('row')).toHaveCount(14);
     await expect(
       plan.getByText('Plan de implementare (PDCA)', { exact: true }),
     ).toBeVisible();
@@ -1956,11 +1816,8 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
       plan.getByText('Certificare obținută', { exact: true }),
     ).toBeVisible();
     await expect(
-      plan.getByText(
-        mode === 'clarity' ? 'Intended result' : 'Intended result:',
-        { exact: true },
-      ),
-    ).toHaveCount(mode === 'clarity' ? 1 : 13);
+      plan.getByText('Intended result', { exact: true }),
+    ).toHaveCount(1);
     await expect(plan.getByText(/— Required$/u)).toHaveCount(0);
     await expect(
       projects
@@ -1995,12 +1852,7 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
     expect((await saved).status()).toBe(200);
     await showProjectTab(projects, mode, 'Plan');
     await expect(
-      mode === 'clarity'
-        ? plan.getByText(`CT_AN01 — ${first}`, { exact: true })
-        : plan.getByRole('heading', {
-            name: `CT_AN01 — ${first}`,
-            exact: true,
-          }),
+      plan.getByText(`CT_AN01 — ${first}`, { exact: true }),
     ).toBeVisible();
     await noOverflow(page);
     await plan.screenshot({
@@ -2008,7 +1860,7 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
     });
     await page.reload();
     await projects
-      .getByRole(mode === 'clarity' ? 'table' : 'list', {
+      .getByRole('table', {
         name: 'Projects',
         exact: true,
       })
@@ -2016,8 +1868,7 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
       .filter({ hasText: title })
       .click();
     await showProjectTab(projects, mode, 'Plan');
-    if (mode === 'clarity') await expect(plan.getByRole('row')).toHaveCount(14);
-    else await expect(plan.getByRole('listitem')).toHaveCount(13);
+    await expect(plan.getByRole('row')).toHaveCount(14);
     await showProjectTab(projects, mode, 'Tasks');
     await expect(
       tasks.getByRole('button', {
@@ -2027,12 +1878,7 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
     ).toBeVisible();
     await showProjectTab(projects, mode, 'Plan');
     await expect(
-      mode === 'clarity'
-        ? plan.getByText(`CT_AN01 — ${first}`, { exact: true })
-        : plan.getByRole('heading', {
-            name: `CT_AN01 — ${first}`,
-            exact: true,
-          }),
+      plan.getByText(`CT_AN01 — ${first}`, { exact: true }),
     ).toBeVisible();
     await expect(
       plan.getByText('Personal instruit și testat', { exact: true }),

@@ -12,9 +12,8 @@ import {
   reviewCompany,
   reviewCursor,
   reviewReference,
-} from './prisme-duplicate-review.fixture';
+} from './client-duplicate-review.fixture';
 import {
-  chooseReviewLocale,
   responseGate,
   reviewLocales,
 } from './client-duplicate-review-localization.fixture';
@@ -118,8 +117,7 @@ for (const [localeIndex, locale] of reviewLocales.entries()) {
     ).toBeVisible();
     await initialListRequest;
     const beforeListSwitch = [...apiRequests];
-    if (mode === 'clarity') await changeBrowserLocale(page, nextLocale.code);
-    else await chooseReviewLocale(page, nextLocale.code);
+    await changeBrowserLocale(page, nextLocale.code);
     await expect(
       panel.getByText(nextLocale.listLoading, { exact: true }),
     ).toBeVisible();
@@ -149,8 +147,7 @@ for (const [localeIndex, locale] of reviewLocales.entries()) {
     ).toBeVisible();
     await initialDetailRequest;
     const beforeDetailSwitch = [...apiRequests];
-    if (mode === 'clarity') await changeBrowserLocale(page, locale.code);
-    else await chooseReviewLocale(page, locale.code);
+    await changeBrowserLocale(page, locale.code);
     await expect(
       panel.getByText(locale.detailLoading, { exact: true }),
     ).toBeVisible();
@@ -158,8 +155,7 @@ for (const [localeIndex, locale] of reviewLocales.entries()) {
     detailGate.release();
     const comparison = panel.getByRole('region', { name: locale.comparison });
     await expect(comparison.getByRole('heading')).toBeVisible();
-    if (mode === 'current')
-      await expect(page.locator('#interface-locale')).toBeFocused();
+
     if (testInfo.project.name === 'narrow') {
       const visibleRows = comparison.getByRole('row');
       await expect(visibleRows).toHaveCount(9);
@@ -230,8 +226,7 @@ for (const [localeIndex, locale] of reviewLocales.entries()) {
     ).toBeDisabled();
     await initialOlderRequest;
     const beforeOlderSwitch = [...apiRequests];
-    if (mode === 'clarity') await changeBrowserLocale(page, nextLocale.code);
-    else await chooseReviewLocale(page, nextLocale.code);
+    await changeBrowserLocale(page, nextLocale.code);
     await expect(
       panel.getByRole('button', {
         name: nextLocale.olderLoading,
@@ -244,8 +239,7 @@ for (const [localeIndex, locale] of reviewLocales.entries()) {
       panel.getByText(nextLocale.olderFailed, { exact: true }),
     ).toBeVisible();
     const beforeFailedSwitch = [...apiRequests];
-    if (mode === 'clarity') await changeBrowserLocale(page, locale.code);
-    else await chooseReviewLocale(page, locale.code);
+    await changeBrowserLocale(page, locale.code);
     await expect(
       panel.getByText(locale.olderFailed, { exact: true }),
     ).toBeVisible();
@@ -313,8 +307,7 @@ for (const [localeIndex, locale] of reviewLocales.entries()) {
     ).toBeDisabled();
     await initialPutRequest;
     const beforePutSwitch = [...apiRequests];
-    if (mode === 'clarity') await changeBrowserLocale(page, nextLocale.code);
-    else await chooseReviewLocale(page, nextLocale.code);
+    await changeBrowserLocale(page, nextLocale.code);
     await expect(
       panel.getByRole('button', { name: nextLocale.pending, exact: true }),
     ).toBeDisabled();
@@ -327,8 +320,7 @@ for (const [localeIndex, locale] of reviewLocales.entries()) {
       panel.getByText(nextLocale.confirmed, { exact: true }),
     ).toHaveCount(0);
     const beforeUncertainSwitch = [...apiRequests];
-    if (mode === 'clarity') await changeBrowserLocale(page, locale.code);
-    else await chooseReviewLocale(page, locale.code);
+    await changeBrowserLocale(page, locale.code);
     await expect(
       panel.getByText(locale.uncertain, { exact: true }),
     ).toBeVisible();
@@ -372,13 +364,11 @@ for (const [localeIndex, locale] of reviewLocales.entries()) {
       })),
     );
     const beforeConfirmedSwitch = [...apiRequests];
-    if (mode === 'clarity') await changeBrowserLocale(page, nextLocale.code);
-    else await chooseReviewLocale(page, nextLocale.code);
+    await changeBrowserLocale(page, nextLocale.code);
     await expect(
       panel.getByText(nextLocale.confirmed, { exact: true }),
     ).toBeVisible();
-    if (mode === 'clarity') await changeBrowserLocale(page, locale.code);
-    else await chooseReviewLocale(page, locale.code);
+    await changeBrowserLocale(page, locale.code);
     await expect(
       panel.getByText(locale.confirmed, { exact: true }),
     ).toBeVisible();

@@ -240,14 +240,11 @@ describe.each(appInterfaces)('Contract in the %s interface', (appInterface) => {
     fireEvent.click(
       screen.getByRole('button', { name: 'Reload exact Contract document' }),
     );
-    if (appInterface === 'current')
-      await screen.findByText('Recorded request evidence');
-    else
-      await waitFor(() =>
-        expect(
-          screen.queryByTitle('Illustrative Contract document'),
-        ).not.toBeInTheDocument(),
-      );
+    await waitFor(() =>
+      expect(
+        screen.queryByTitle('Illustrative Contract document'),
+      ).not.toBeInTheDocument(),
+    );
     expect(
       screen.queryByTitle('Illustrative Contract document'),
     ).not.toBeInTheDocument();

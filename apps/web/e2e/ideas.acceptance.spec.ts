@@ -8,12 +8,8 @@ import {
 } from '@playwright/test';
 import {
   changeImprovementLocale,
-  improvementInterfaces,
   improvementView,
-  type ImprovementInterface,
 } from './improvement-browser.fixture';
-import { openSelect, selectOption } from './select-option';
-import { expectSelectAppearance } from './select-appearance';
 
 const apiOrigin = 'http://127.0.0.1:4174';
 const owner = {
@@ -48,30 +44,19 @@ async function assign(request: APIRequestContext, role: Role, active: boolean) {
       });
   expect(response.status()).toBe(active ? 201 : 200);
 }
-for (const browserInterface of improvementInterfaces) {
-  test(`[${browserInterface}] records and reopens the literal Idea, appends both attributed dispositions, and enforces independent live rights through real App and PostgreSQL`, async ({
-    page,
-  }, testInfo) => {
-    test.setTimeout(120_000);
-    await ideaJourney(page, testInfo, browserInterface);
-  });
-}
+test('records and reopens the literal Idea, appends both attributed dispositions, and enforces independent live rights through real App and PostgreSQL', async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(120_000);
+  await ideaJourney(page, testInfo);
+});
 
-async function ideaJourney(
-  page: Page,
-  testInfo: TestInfo,
-  browserInterface: ImprovementInterface,
-) {
+async function ideaJourney(page: Page, testInfo: TestInfo) {
   const narrow = testInfo.project.name.endsWith('narrow');
   const suffix = narrow ? 'narrow' : 'desktop';
-  const redesign = browserInterface === 'clarity';
-  const view = improvementView(page, {
-    interface: browserInterface,
-    view: 'ideas',
-    narrow,
-  });
+  const view = improvementView(page, { view: 'ideas' });
   const ideas = view.workspace;
-  const title = `Synthetic Ideas acceptance ${browserInterface} ${suffix}`;
+  const title = `Synthetic Ideas acceptance ${suffix}`;
   const description = `  ${title}\nÎmbunătățire — Идея\nA preserved suggestion with enough detail to inspect wrapping, keyboard access, original attribution and narrow layout without approving work or spending.  `;
   const origin = '  Synthetic internal suggestion — origine / источник  ';
   const deferredReason =
@@ -89,8 +74,7 @@ async function ideaJourney(
     await view.start();
     await view.selectCompany(required('ACCEPTANCE_PRIMARY_COMPANY_ID'));
     await view.open();
-    if (redesign)
-      await expect(view.register.getByText(/^Ideas: \d/u)).toBeVisible();
+    await expect(view.register.getByText(/^Ideas: \d/u)).toBeVisible();
     await expect(
       ideas.getByText(
         'This read failed. Refresh before treating this page as current.',
@@ -103,11 +87,9 @@ async function ideaJourney(
       exact: true,
     });
     await submit.click();
-    await expect(
-      recording.locator(
-        redesign ? '#clarity-idea-validation' : '#idea-validation',
-      ),
-    ).toContainText('Enter nonblank text');
+    await expect(recording.locator('#clarity-idea-validation')).toContainText(
+      'Enter nonblank text',
+    );
     await expect(
       recording.getByLabel('Description', { exact: true }),
     ).toHaveAttribute('aria-invalid', 'true');
@@ -138,42 +120,27 @@ async function ideaJourney(
     const panel = await view.openRecord(title, 'keyboard');
     const article = panel.locator('article');
     const originalDescription = article
-      .locator(redesign ? '.clarity-improvement-lead' : '.ideas-literal')
+      .locator('.clarity-improvement-lead')
       .first();
-    const history = redesign
-      ? article.getByRole('region', { name: 'Disposition history' })
-      : article.locator('.ideas-history');
+    const history = article.getByRole('region', {
+      name: 'Disposition history',
+    });
     const historyRows = history.getByRole('listitem');
-    const reasons = history.locator(
-      redesign ? '.clarity-improvement-literal' : '.ideas-literal',
-    );
-    // The new panel includes the original filing as the last history row.
-    const filingRows = redesign ? 1 : 0;
+    const reasons = history.locator('.clarity-improvement-literal');
+    // The panel includes the original filing as the last history row.
+    const filingRows = 1;
     await expect(
-      redesign
-        ? panel.getByRole('button', { name: 'Close', exact: true })
-        : article.getByRole('heading', { name: 'Original submission' }),
+      panel.getByRole('button', { name: 'Close', exact: true }),
     ).toBeFocused();
     await expect(originalDescription).toBeVisible();
     expect(await originalDescription.textContent()).toBe(description);
-    if (redesign) {
-      expect(await panel.locator('header p').textContent()).toBe(
-        `Origin: ${origin}`,
-      );
-      await expect(
-        article.getByRole('radio', { name: 'Postpone', exact: true }),
-      ).toBeChecked();
-      await screenshot('disposition-choices');
-    } else {
-      expect(await article.locator('.ideas-literal').nth(1).textContent()).toBe(
-        origin,
-      );
-      const disposition = article.getByLabel('Disposition', { exact: true });
-      await expectSelectAppearance(disposition);
-      await openSelect(disposition);
-      await screenshot('disposition-select-open');
-      await page.keyboard.press('Escape');
-    }
+    expect(await panel.locator('header p').textContent()).toBe(
+      `Origin: ${origin}`,
+    );
+    await expect(
+      article.getByRole('radio', { name: 'Postpone', exact: true }),
+    ).toBeChecked();
+    await screenshot('disposition-choices');
     await expect(
       article.getByText('Submitted by: Ada Ionescu', { exact: true }),
     ).toBeVisible();
@@ -193,13 +160,7 @@ async function ideaJourney(
     await expect(historyRows).toHaveCount(1 + filingRows);
     expect(await reasons.first().textContent()).toBe(deferredReason);
     await screenshot('deferred');
-    if (redesign)
-      await article.getByRole('radio', { name: 'Reject', exact: true }).check();
-    else
-      await selectOption(
-        article.getByLabel('Disposition', { exact: true }),
-        'rejected',
-      );
+    await article.getByRole('radio', { name: 'Reject', exact: true }).check();
     await expect(
       article.getByLabel('Reconsideration date (optional)', { exact: true }),
     ).toHaveCount(0);
@@ -222,7 +183,7 @@ async function ideaJourney(
       deferredReason,
     ]);
     for (const locale of ['ro', 'ru', 'fr', 'en'] as const) {
-      await changeImprovementLocale(page, browserInterface, locale);
+      await changeImprovementLocale(page, locale);
       expect(await originalDescription.textContent()).toBe(description);
       await screenshot(`history-${locale}`);
     }
@@ -260,9 +221,7 @@ async function ideaJourney(
     expect(deniedWrite.status()).toBe(403);
     await assign(page.request, 'reader', false);
     await page.reload();
-    if (narrow && !redesign)
-      await page.getByRole('button', { name: 'Open navigation' }).click();
-    if (redesign) await expect(ideas).toHaveCount(0);
+    await expect(ideas).toHaveCount(0);
     await expect(
       page.getByRole('link', { name: 'Ideas', exact: true }),
     ).toHaveCount(0);

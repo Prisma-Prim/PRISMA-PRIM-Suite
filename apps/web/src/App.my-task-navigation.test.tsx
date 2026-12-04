@@ -7,9 +7,12 @@ import {
   within,
 } from './test/render-with-interface-locale';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { appInterfaces, renderInInterface } from './test/app-interface';
+import {
+  appInterfaces,
+  renderInInterface,
+  type AppInterface,
+} from './test/app-interface';
 import { showProjectList } from './test/project-interface';
-import type { InterfacePreference } from './clarity/interface-preference';
 import { App } from './App';
 import {
   isLifecycleRead,
@@ -321,48 +324,33 @@ function installServer({
 }
 
 /** The interface the running parameterized test renders. */
-let shown: InterfacePreference = 'current';
+let shown: AppInterface = 'clarity';
 function navigateTo(label: string) {
-  if (shown === 'clarity') {
-    // Clarity's jump list reaches any section; the overview is Today.
-    fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
-    const field = screen.getByRole('combobox', { name: 'Screen name' });
-    fireEvent.change(field, {
-      target: { value: label === 'Overview' ? 'Today' : label },
-    });
-    fireEvent.keyDown(field, { key: 'Enter' });
-    return;
-  }
-  fireEvent.click(
-    within(
-      screen.getByRole('navigation', { name: 'Primary navigation' }),
-    ).getByRole('link', { name: label }),
-  );
+  // Clarity's jump list reaches any section; the overview is Today.
+  fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+  const field = screen.getByRole('combobox', { name: 'Screen name' });
+  fireEvent.change(field, {
+    target: { value: label === 'Overview' ? 'Today' : label },
+  });
+  fireEvent.keyDown(field, { key: 'Enter' });
+  return;
 }
 const projectsRegion = () => screen.getByRole('region', { name: 'Projects' });
 /** The listed Projects; Clarity keeps its table mounted, hidden, beside an opened Project. */
 const projectList = () =>
-  within(projectsRegion()).getByRole(shown === 'current' ? 'list' : 'table', {
+  within(projectsRegion()).getByRole('table', {
     name: 'Projects',
-    hidden: shown === 'clarity',
+    hidden: true,
   });
 function expectListed(list: HTMLElement, name: string) {
   const button = within(list).getByRole('button', {
     name,
-    hidden: shown === 'clarity',
+    hidden: true,
   });
-  if (shown === 'current') expect(button).toBeVisible();
-  else expect(button).toBeInTheDocument();
+  expect(button).toBeInTheDocument();
 }
 /** Chooses the All or open-only view: a select, or two buttons in Clarity. */
 function chooseView(view: 'all' | 'mine_open') {
-  if (shown === 'current') {
-    changeValue(
-      within(projectsRegion()).getByRole('combobox', { name: 'Project view' }),
-      view,
-    );
-    return;
-  }
   showProjectList(shown, projectsRegion());
   fireEvent.click(
     within(projectsRegion()).getByRole('button', {
@@ -372,17 +360,12 @@ function chooseView(view: 'all' | 'mine_open') {
 }
 /** Whether the named view is the chosen one. */
 function expectView(label: string) {
-  if (shown === 'current')
-    expect(
-      within(projectsRegion()).getByRole('combobox', { name: 'Project view' }),
-    ).toHaveTextContent(label);
-  else
-    expect(
-      within(projectsRegion()).getByRole('button', {
-        name: label,
-        hidden: true,
-      }),
-    ).toHaveAttribute('aria-pressed', 'true');
+  expect(
+    within(projectsRegion()).getByRole('button', {
+      name: label,
+      hidden: true,
+    }),
+  ).toHaveAttribute('aria-pressed', 'true');
 }
 const myTasksRegion = () =>
   screen.getByRole('region', { name: taskCopy.myTasks.title });
@@ -522,7 +505,7 @@ describe.each(appInterfaces)('in the %s interface', (appInterface) => {
       await projectRow(atelierRow);
       const closed = within(projectsRegion()).getByRole('checkbox', {
         name: 'Include closed Projects',
-        hidden: shown === 'clarity',
+        hidden: true,
       });
       fireEvent.click(closed);
       expect(closed).toBeChecked();
@@ -530,13 +513,13 @@ describe.each(appInterfaces)('in the %s interface', (appInterface) => {
       await waitFor(() => {
         const list = projectList();
         expect(
-          within(list).getAllByRole('button', { hidden: shown === 'clarity' }),
+          within(list).getAllByRole('button', { hidden: true }),
         ).toHaveLength(1);
         expectListed(list, atelierRow);
         expect(
           within(list).queryByRole('button', {
             name: `${sharedTitle} Client: ${beta.displayName}`,
-            hidden: shown === 'clarity',
+            hidden: true,
           }),
         ).toBeNull();
       });
@@ -549,7 +532,7 @@ describe.each(appInterfaces)('in the %s interface', (appInterface) => {
       expect(server.count('GET /api/projects')).toBe(allReads);
       const list = projectList();
       expect(
-        within(list).getAllByRole('button', { hidden: shown === 'clarity' }),
+        within(list).getAllByRole('button', { hidden: true }),
       ).toHaveLength(1);
       expectListed(list, atelierRow);
       expect(server.count(betaProjectRead)).toBe(1);
@@ -560,7 +543,7 @@ describe.each(appInterfaces)('in the %s interface', (appInterface) => {
       expect(
         within(projectsRegion()).getByRole('checkbox', {
           name: 'Include closed Projects',
-          hidden: shown === 'clarity',
+          hidden: true,
         }),
       ).toBeChecked();
     });
@@ -578,7 +561,7 @@ describe.each(appInterfaces)('in the %s interface', (appInterface) => {
         fireEvent.click(
           within(projectsRegion()).getByRole('checkbox', {
             name: 'Include closed Projects',
-            hidden: shown === 'clarity',
+            hidden: true,
           }),
         );
         if (selectedView === 'mine_open') {
@@ -614,7 +597,7 @@ describe.each(appInterfaces)('in the %s interface', (appInterface) => {
         expect(
           await within(projectsRegion()).findByRole('checkbox', {
             name: 'Include closed Projects',
-            hidden: shown === 'clarity',
+            hidden: true,
           }),
         ).toHaveProperty('checked', selectedView === 'mine_open');
         expect(server.commands()).toEqual([]);
@@ -649,13 +632,13 @@ describe.each(appInterfaces)('in the %s interface', (appInterface) => {
       await waitFor(() => {
         const list = projectList();
         expect(
-          within(list).getAllByRole('button', { hidden: shown === 'clarity' }),
+          within(list).getAllByRole('button', { hidden: true }),
         ).toHaveLength(1);
         expectListed(list, atelierRow);
         expect(
           within(list).queryByRole('button', {
             name: `${sharedTitle} Client: ${beta.displayName}`,
-            hidden: shown === 'clarity',
+            hidden: true,
           }),
         ).toBeNull();
       });
@@ -692,13 +675,13 @@ describe.each(appInterfaces)('in the %s interface', (appInterface) => {
       expectView('My open Projects');
       const list = projectList();
       expect(
-        within(list).getAllByRole('button', { hidden: shown === 'clarity' }),
+        within(list).getAllByRole('button', { hidden: true }),
       ).toHaveLength(1);
       expectListed(list, atelierRow);
       expect(
         within(list).queryByRole('button', {
           name: `${sharedTitle} Client: ${beta.displayName}`,
-          hidden: shown === 'clarity',
+          hidden: true,
         }),
       ).toBeNull();
       expect(server.count('GET /api/projects')).toBe(allReads);
@@ -727,10 +710,9 @@ describe.each(appInterfaces)('in the %s interface', (appInterface) => {
       await openedTask(atelierTask);
       // Clarity opens a Task chosen from the list in its side panel, where the
       // edit form is shown on request.
-      if (appInterface === 'clarity')
-        fireEvent.click(
-          within(visibleTasks()).getByRole('button', { name: 'Edit the Task' }),
-        );
+      fireEvent.click(
+        within(visibleTasks()).getByRole('button', { name: 'Edit the Task' }),
+      );
       changeValue(taskTitleField(), taskDraft);
 
       navigateTo(taskCopy.myTasks.title);
@@ -876,7 +858,7 @@ describe.each(appInterfaces)('in the %s interface', (appInterface) => {
         fireEvent.click(await openAction(atelierTask));
         const earlier = await server.requested(route);
 
-        // Prisme shows the opened Project; the second activation returns to My Tasks.
+        // The opened Project shows; the second activation returns to My Tasks.
         navigateTo(taskCopy.myTasks.title);
         fireEvent.click(await openAction(betaTask));
         await openedProject(beta);

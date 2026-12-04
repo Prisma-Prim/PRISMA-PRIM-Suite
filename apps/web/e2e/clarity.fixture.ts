@@ -19,21 +19,40 @@ import { resolveMessage } from '../src/localization/messages';
 import { selectOption } from './select-option';
 
 /**
- * Opens an application path in the Clarity interface the way a tester does:
- * with the `interface=clarity` opt-in parameter, which the page stores for
- * every later load in this browser context and removes from the URL.
+ * Opens an application path, which every member sees in the Clarity interface
+ * (#1548), in a fresh document, and waits for the frame.
  */
 export async function openClarity(
   page: Page,
   path = '/',
   locale: InterfaceLocale = 'en',
 ): Promise<void> {
-  const url = new URL(path, 'http://application.invalid');
-  const separator = url.search ? '&' : '?';
-  await page.goto(
-    `${url.pathname}${url.search}${separator}interface=clarity${url.hash}`,
-  );
+  await gotoFreshDocument(page, path);
   await expect(clarityJumpField(page, locale)).toBeVisible();
+}
+
+/**
+ * Navigates to `path` and always loads a new document: init scripts run again,
+ * grants and storage are read again and open panels close. A path that differs
+ * from the current URL only by its hash would otherwise stay in the same
+ * document, so the page is then reloaded. Before #1548 the `interface=clarity`
+ * opt-in parameter gave every call this behaviour.
+ */
+export async function gotoFreshDocument(
+  page: Page,
+  path: string,
+): Promise<void> {
+  const previous = new URL(page.url());
+  await page.goto(path);
+  // about:blank has no origin: the first navigation always loads a document.
+  if (previous.origin === 'null') return;
+  const target = new URL(path, previous);
+  const sameDocument =
+    previous.origin === target.origin &&
+    previous.pathname === target.pathname &&
+    previous.search === target.search &&
+    (previous.hash !== '' || target.hash !== '');
+  if (sameDocument) await page.reload();
 }
 
 /** True at the phone layout (768 px and below), where the bottom bar replaces the left menu. */
@@ -90,7 +109,7 @@ export async function openClarityEntry(
   else await direct.click();
 }
 
-const browserInterfaces = ['current', 'clarity'] as const;
+export const browserInterfaces = ['clarity'] as const;
 export type BrowserInterface = (typeof browserInterfaces)[number];
 
 /** Runs the same journey in both interfaces under each configured viewport. */
@@ -103,7 +122,7 @@ export function browserInterfaceCases(
   ) => Promise<void>,
 ) {
   return browserInterfaces.map((mode) => ({
-    title: mode === 'clarity' ? title + ' [Clarity]' : title,
+    title: title + ' [Clarity]',
     run: ({ page }: { page: Page }, info: TestInfo) =>
       run({ page }, info, mode),
   }));
@@ -142,15 +161,10 @@ export async function selectBrowserCompany(
   mode: BrowserInterface,
   company: Parameters<typeof selectOption>[1],
 ) {
-  const useDrawer = mode === 'current' && isPhoneLayout(page);
-  if (useDrawer)
-    await page.getByRole('button', { name: 'Open navigation' }).click();
   await selectOption(
     page.getByLabel('Active Company', { exact: true }),
     company,
   );
-  if (useDrawer)
-    await page.getByRole('button', { name: 'Close navigation' }).click();
 }
 
 export async function openBrowserSection(
@@ -158,33 +172,15 @@ export async function openBrowserSection(
   mode: BrowserInterface,
   label: string,
 ) {
-  if (mode === 'clarity') return openClarityEntry(page, label);
-  const menu = page.getByRole('button', {
-    name: 'Open navigation',
-    exact: true,
-  });
-  const link = page
-    .getByRole('navigation', { name: 'Primary navigation' })
-    .getByRole('link', { name: label, exact: true });
-  // After a reload the shell may still be loading: wait for either control
-  // before deciding whether the drawer is closed.
-  if (isPhoneLayout(page)) {
-    await menu.or(link).first().waitFor();
-    if (await menu.isVisible()) await menu.click();
-  }
-  await link.click();
+  return openClarityEntry(page, label);
 }
 
-export function browserClientDossier(page: Page, mode: BrowserInterface) {
-  return page.locator(
-    mode === 'clarity' ? '.clarity-client-dossier' : '.client-dossier-detail',
-  );
+export function browserClientDossier(page: Page) {
+  return page.locator('.clarity-client-dossier');
 }
 
-export function browserClientDirectory(page: Page, mode: BrowserInterface) {
-  return page.locator(
-    mode === 'clarity' ? '.clarity-clients-directory' : '.client-workspace',
-  );
+export function browserClientDirectory(page: Page) {
+  return page.locator('.clarity-clients-directory');
 }
 
 export async function jumpToBrowserSection(page: Page, section: string) {
@@ -195,7 +191,7 @@ export async function jumpToBrowserSection(page: Page, section: string) {
     .click();
 }
 
-export const missionInterfaces = ['current', 'clarity'] as const;
+export const missionInterfaces = ['clarity'] as const;
 export type MissionInterface = (typeof missionInterfaces)[number];
 
 export async function openMissionInterface(
@@ -204,8 +200,7 @@ export async function openMissionInterface(
   path = '/',
   locale: InterfaceLocale = 'en',
 ) {
-  if (mode === 'clarity') await openClarity(page, path, locale);
-  else await page.goto(path);
+  await openClarity(page, path, locale);
 }
 
 /**
@@ -218,11 +213,7 @@ export async function expectMissionGreeting(
   name: string,
 ) {
   const greeting = `Hello, ${name}.`;
-  await expect(
-    mode === 'current'
-      ? page.getByRole('heading', { name: greeting })
-      : page.getByText(greeting, { exact: true }),
-  ).toBeVisible();
+  await expect(page.getByText(greeting, { exact: true })).toBeVisible();
 }
 
 export async function chooseMissionCompany(
@@ -231,8 +222,6 @@ export async function chooseMissionCompany(
   companyId: string,
   locale: InterfaceLocale = 'en',
 ) {
-  const drawer = mode === 'current' && isPhoneLayout(page);
-  if (drawer) await page.locator('.production-menu-button').click();
   await selectOption(
     page.getByRole('combobox', {
       name: resolveMessage(companyContextMessages, locale, 'activeCompany'),
@@ -240,7 +229,6 @@ export async function chooseMissionCompany(
     }),
     companyId,
   );
-  if (drawer) await page.locator('.production-menu-button').click();
 }
 
 export async function openMissionSection(
@@ -248,25 +236,16 @@ export async function openMissionSection(
   mode: MissionInterface,
   name: string,
 ) {
-  if (mode === 'clarity') {
-    await openClarityEntry(
-      page,
-      name === 'Projects'
-        ? 'Missions and audits'
-        : name === 'Working Documents'
-          ? 'Documents'
-          : name === 'My Tasks'
-            ? 'Tasks'
-            : name,
-    );
-  } else {
-    if (isPhoneLayout(page))
-      await page.getByRole('button', { name: 'Open navigation' }).click();
-    await page
-      .getByRole('navigation', { name: 'Primary navigation' })
-      .getByRole('link', { name, exact: true })
-      .click();
-  }
+  await openClarityEntry(
+    page,
+    name === 'Projects'
+      ? 'Missions and audits'
+      : name === 'Working Documents'
+        ? 'Documents'
+        : name === 'My Tasks'
+          ? 'Tasks'
+          : name,
+  );
 }
 
 export function missionProjects(
@@ -274,12 +253,10 @@ export function missionProjects(
   mode: MissionInterface,
   locale: InterfaceLocale = 'en',
 ) {
-  return mode === 'current'
-    ? page.locator('.project-workspace')
-    : page.getByRole('region', {
-        name: resolveMessage(projectMessages, locale, 'title'),
-        exact: true,
-      });
+  return page.getByRole('region', {
+    name: resolveMessage(projectMessages, locale, 'title'),
+    exact: true,
+  });
 }
 
 export function missionProjectRows(
@@ -287,7 +264,7 @@ export function missionProjectRows(
   mode: MissionInterface,
   locale: InterfaceLocale = 'en',
 ) {
-  return projects.getByRole(mode === 'current' ? 'list' : 'table', {
+  return projects.getByRole('table', {
     name: resolveMessage(projectMessages, locale, 'title'),
     exact: true,
   });
@@ -298,8 +275,7 @@ export async function selectMissionView(
   mode: MissionInterface,
   tab: 'Applicability' | 'Current work' | 'Plan' | 'Tasks',
 ) {
-  if (mode === 'clarity')
-    await projects.getByRole('tab', { name: tab, exact: true }).click();
+  await projects.getByRole('tab', { name: tab, exact: true }).click();
 }
 
 export async function showMissionList(
@@ -307,7 +283,6 @@ export async function showMissionList(
   mode: MissionInterface,
   locale: InterfaceLocale = 'en',
 ) {
-  if (mode === 'current') return;
   const back = projects.getByRole('button', {
     name: resolveMessage(clarityMissionsMessages, locale, 'backToProjects'),
     exact: true,
@@ -320,8 +295,7 @@ export async function showMissionList(
  * panel itself, because the page holds no focus after a click disabled the
  * control that had it.
  */
-export async function dismissMissionPanel(page: Page, mode: MissionInterface) {
-  if (mode === 'current') return;
+export async function dismissMissionPanel(page: Page) {
   const panel = page.getByRole('dialog');
   if ((await panel.count()) > 0) await panel.last().press('Escape');
 }
@@ -334,24 +308,17 @@ export async function changeMissionLocale(
 ) {
   if (from === to) return;
   const label = resolveMessage(interfaceLocaleMessages, from, 'label');
-  if (mode === 'current') {
-    await selectOption(
-      page.getByRole('combobox', { name: label, exact: true }),
-      to,
-    );
-  } else {
-    const menu = page.getByRole('button', {
-      name: resolveMessage(clarityFrameMessages, from, 'userMenu'),
-      exact: true,
-    });
-    await menu.click();
-    await page
-      .getByRole('group', { name: label, exact: true })
-      .getByRole('radio')
-      .and(page.locator(`input[value="${to}"]`))
-      .check();
-    await page.keyboard.press('Escape');
-  }
+  const menu = page.getByRole('button', {
+    name: resolveMessage(clarityFrameMessages, from, 'userMenu'),
+    exact: true,
+  });
+  await menu.click();
+  await page
+    .getByRole('group', { name: label, exact: true })
+    .getByRole('radio')
+    .and(page.locator(`input[value="${to}"]`))
+    .check();
+  await page.keyboard.press('Escape');
   await expect(page.locator('html')).toHaveAttribute('lang', to);
 }
 
@@ -360,7 +327,6 @@ export async function openPreparatoryProjectForm(
   mode: MissionInterface,
   locale: InterfaceLocale = 'en',
 ) {
-  if (mode === 'current') return projects;
   // "New Project" opens the dialog in which the source is chosen.
   const newProject = resolveMessage(
     clarityMissionsMessages,
@@ -392,8 +358,6 @@ export async function openMissionDetailSection(
   region: string,
   locale: InterfaceLocale = 'en',
 ) {
-  if (mode === 'current')
-    return detail.getByRole('region', { name: region, exact: true });
   const copy = <Key extends (typeof clarityMissionsMessages.keys)[number]>(
     key: Key,
   ) => resolveMessage(clarityMissionsMessages, locale, key);
@@ -426,7 +390,6 @@ export async function openClientHistory(
   mode: BrowserInterface,
   locale: InterfaceLocale = 'en',
 ) {
-  if (mode === 'current') return;
   const tab = page
     .getByRole('tablist', {
       name: resolveMessage(clarityClientMessages, locale, 'dossierSections'),
@@ -445,7 +408,6 @@ export async function openClientLegalEntities(
   mode: BrowserInterface,
   locale: InterfaceLocale = 'en',
 ) {
-  if (mode === 'current') return;
   const tab = page
     .getByRole('tablist', {
       name: resolveMessage(clarityClientMessages, locale, 'dossierSections'),

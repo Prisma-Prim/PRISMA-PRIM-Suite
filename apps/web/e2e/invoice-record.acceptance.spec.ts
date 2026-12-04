@@ -69,7 +69,7 @@ for (const interfaceMode of financeInterfaces) {
           identity = modelContractIdentities.owner;
           await finance.start('/#access');
           await page.reload();
-          if (finance.sidePanels) {
+          {
             const panel = await finance.openMemberRights(
               modelContractIdentities.preparer['x-test-display-name'],
               ready.companyName,
@@ -213,12 +213,10 @@ for (const interfaceMode of financeInterfaces) {
         const workspace = finance.workspace('invoice-records');
         const panel = finance.panel('invoice-records');
         await expect(workspace).toBeFocused();
-        if (finance.sidePanels)
-          await expectClarityActiveCompany(page, {
-            locale: 'en',
-            company: { id: ready.companyId, name: ready.companyName },
-          });
-        else await expect(workspace).toContainText(ready.companyName);
+        await expectClarityActiveCompany(page, {
+          locale: 'en',
+          company: { id: ready.companyId, name: ready.companyName },
+        });
         await activate(
           workspace.getByRole('button', { name: en.create, exact: true }),
         );
@@ -324,7 +322,7 @@ for (const interfaceMode of financeInterfaces) {
           await exerciseInvoiceDownloadMode({
             page,
             workspace: panel,
-            sidePanels: finance.sidePanels,
+            sidePanels: true,
             info,
             mode,
             recordId,
@@ -383,13 +381,12 @@ for (const interfaceMode of financeInterfaces) {
           exact: true,
         });
         await withdrawalReason.fill(reason);
-        if (finance.sidePanels)
-          await expect(
-            panel.getByRole('link', {
-              name: 'Download verified PDF',
-              exact: true,
-            }),
-          ).toBeVisible();
+        await expect(
+          panel.getByRole('link', {
+            name: 'Download verified PDF',
+            exact: true,
+          }),
+        ).toBeVisible();
         const revoked = await page.request.delete(
           invoiceApiOrigin +
             '/company-external-invoice-access-assignments/' +
@@ -553,7 +550,7 @@ for (const interfaceMode of financeInterfaces) {
         await exerciseInvoiceDownloadMode({
           page,
           workspace: panel,
-          sidePanels: finance.sidePanels,
+          sidePanels: true,
           info,
           mode: 'REPLACE',
           recordId,

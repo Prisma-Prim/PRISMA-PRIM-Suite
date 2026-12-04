@@ -1,7 +1,6 @@
 import { Bell, Ellipsis, LogOut, Search } from 'lucide-react';
 import {
   useEffect,
-  useLayoutEffect,
   useRef,
   useState,
   type MouseEvent as ReactMouseEvent,
@@ -26,7 +25,7 @@ import { ClarityMark } from './ClarityMark';
 import {
   clarityEntries,
   clarityPhoneEntries,
-  renderCurrentScreen,
+  renderClarityScreen,
   type ClarityDestinationId,
   type ClarityEntry,
   type ClarityEntryViews,
@@ -40,7 +39,6 @@ import {
   ClarityPageIntroductionTarget,
 } from './components/ClarityPageActions';
 import { ClarityTabs } from './components/ClarityTabs';
-import { useInterfacePreference } from './InterfacePreferenceProvider';
 import './clarity-tokens.css';
 import './clarity-frame.css';
 import './components/clarity-components.css';
@@ -60,15 +58,13 @@ export type ClarityUser = Readonly<{
 
 export type ClarityFrameProps = Readonly<{
   context: ClarityFrameContext;
-  /** App's authorized section composition, the same list the current shell receives. */
+  /** App's authorized section composition. */
   sections: readonly ApplicationSection[];
   /** App's active Company selector, with its own remount and draft rules. */
   companyContext: ReactNode;
   user: ClarityUser;
-  /** Today's current screen: App's overview composition. */
+  /** Today's screen, composed by App. */
   overview: ReactNode;
-  /** Today's Clarity screen, once the Today slice composes one in App. */
-  clarityOverview?: ReactNode;
   /**
    * Destinations only Clarity shows, composed by App with the same gates as
    * its sections. They are selected, mounted and placed like sections.
@@ -135,14 +131,12 @@ export function ClarityFrame({
   companyContext,
   user,
   overview,
-  clarityOverview,
   clarityScreens = [],
   recentChanges,
   onNavigate,
   navigationProtected = false,
 }: ClarityFrameProps) {
   const copy = useClarityFrameCopy();
-  const { leave, claimLanguageControl } = useInterfacePreference();
   const [location, setLocation] = useState(() => window.location.href);
   const navigation = useRef({ protected: navigationProtected, href: location });
   navigation.current.protected = navigationProtected;
@@ -164,17 +158,11 @@ export function ClarityFrame({
   const url = new URL(location);
   // URL fragments only select from the destinations already authorized by App.
   const entered = useRef(new Set<ClarityDestinationId>());
-  const onlyClarity = clarityScreens.map((screen): ClarityScreen => ({
-    ...screen,
-    content: null,
-  }));
+  const onlyClarity: readonly ClarityScreen[] = clarityScreens;
   const selected = [...sections, ...onlyClarity].find(
     (section) => `#${section.id}` === url.hash,
   );
   if (selected) entered.current.add(selected.id);
-
-  // The frame offers the interface language in its user menu while mounted.
-  useLayoutEffect(() => claimLanguageControl(), [claimLanguageControl]);
 
   useEffect(() => {
     const onLocationChange = () => {
@@ -320,11 +308,8 @@ export function ClarityFrame({
     id: 'overview',
     label: copy.entry('today'),
     description:
-      clarityOverview && context.companyName !== undefined
-        ? ''
-        : copy.greeting(context.actorName),
+      context.companyName !== undefined ? '' : copy.greeting(context.actorName),
     content: overview,
-    clarityContent: clarityOverview,
   };
   const screens = new Map<ClarityDestinationId, ClarityScreen>([
     ['overview', overviewScreen],
@@ -369,7 +354,7 @@ export function ClarityFrame({
         >
           {render
             ? render(screen)
-            : renderCurrentScreen(screen, { views: [], onNavigate: navigate })}
+            : renderClarityScreen(screen, { views: [], onNavigate: navigate })}
         </ClarityPageIntroductionTarget>
       </ClarityPageActionsTarget>
     );
@@ -526,15 +511,6 @@ export function ClarityFrame({
                 </p>
                 <ClarityLanguageChoice order={['fr', 'ro', 'ru', 'en']} />
                 <div className="clarity-user-actions">
-                  <button
-                    type="button"
-                    className="clarity-button clarity-button--secondary"
-                    // Leaving unmounts every section, with a protected write's owner.
-                    disabled={navigationProtected}
-                    onClick={leave}
-                  >
-                    {copy.leaveClarity}
-                  </button>
                   <button
                     type="button"
                     className="clarity-button clarity-button--quiet"

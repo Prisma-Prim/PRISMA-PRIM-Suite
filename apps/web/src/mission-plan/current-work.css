@@ -34,9 +34,6 @@
   outline: 2px solid #6554b3;
   outline-offset: 3px;
 }
-.prisme-shell .current-work {
-  padding-block: 1rem;
-}
 @media (max-width: 600px) {
   .current-work-activities > li {
     padding: 0.75rem;
