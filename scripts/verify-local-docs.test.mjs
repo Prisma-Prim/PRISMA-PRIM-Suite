@@ -323,7 +323,7 @@ test('CLI records finite aggregate process ceilings and refuses altered deadline
   assert.equal(minutes.documentation, 45);
   assert.match(
     manifest.families.find((family) => family.id === 'acceptance').timeoutBasis,
-    /540 min: process cap for the complete local acceptance suite/,
+    /2.*6.*45/,
   );
   assert.match(
     await readFile(join(output, 'report.md'), 'utf8'),
@@ -331,7 +331,7 @@ test('CLI records finite aggregate process ceilings and refuses altered deadline
   );
   assert.match(
     await readFile(join(output, 'report.md'), 'utf8'),
-    /acceptance: 540 min;/,
+    /acceptance: 540 min = 2 x 6 x 45 min;/,
   );
   assert.match(
     await readFile(join(output, 'report.md'), 'utf8'),
