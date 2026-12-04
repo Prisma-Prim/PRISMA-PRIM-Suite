@@ -314,17 +314,7 @@ export async function acquirePreparationLock({ directory, waitMilliseconds }) {
         files = readdirSync(lock);
       } catch (error) {
         if (error.code === 'ENOENT') continue;
-        // While its owner removes the lock directory, Windows can refuse this
-        // read with EPERM (2 of 80 stress rounds, #1688). Keep waiting within
-        // the contender's own deadline; a refusal that outlasts it still throws.
-        if (
-          process.platform !== 'win32' ||
-          error.code !== 'EPERM' ||
-          Date.now() >= deadline
-        )
-          throw error;
-        await new Promise((resolveWait) => setTimeout(resolveWait, 25));
-        continue;
+        throw error;
       }
       const ownerName = files.find((file) =>
         /^owner-[a-f\d-]{36}\.json$/u.test(file),
