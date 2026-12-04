@@ -75,6 +75,7 @@ async function stageMacScanner(unpacked, destination) {
     await cp(insidePrefix ? installedRoot : payload, destination, {
       recursive: true,
       verbatimSymlinks: true,
+      filter: (path) => !path.endsWith('.a'),
     });
   }
   const lib = join(destination, 'lib');
@@ -85,7 +86,8 @@ async function stageMacScanner(unpacked, destination) {
       if (!entry.isFile()) continue;
       const path = join(root, entry.name);
       const { stdout: kind } = await execute('/usr/bin/file', ['-b', path]);
-      if (!kind.includes('Mach-O')) continue;
+      if (!kind.includes('Mach-O') || !/executable|shared library/.test(kind))
+        continue;
 
       const libraryPath = relative(root, lib);
       const portable = libraryPath
