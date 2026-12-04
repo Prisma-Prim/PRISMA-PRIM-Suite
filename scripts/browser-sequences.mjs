@@ -56,6 +56,14 @@ export const BROWSER_SEQUENCE_CASES = [
     title: 'explores generated native Project and Task action sequences',
   },
   {
+    id: 'project-task-clarity',
+    journey: 'project-task-action-sequences',
+    fixture: 'project-task-browser-sequences.fixture',
+    adapter: 'clarityProjectTaskSequenceAdapter',
+    title:
+      'explores generated native Project and Task action sequences [Clarity]',
+  },
+  {
     id: 'payment-observation',
     journey: 'financial-action-sequences',
     fixture: 'payment-browser-sequences.fixture',

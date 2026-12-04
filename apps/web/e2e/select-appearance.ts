@@ -1,9 +1,14 @@
 import { expect, test, type Locator } from '@playwright/test';
 
-/** Checks the real field in its feature layout, including inherited action CSS. */
+/**
+ * Checks the real field in its feature layout, including inherited action CSS.
+ * `minHeight` names a layout's own touch target, such as Clarity's 44 px
+ * form controls on a narrow screen.
+ */
 export async function expectSelectAppearance(
   select: Locator,
   outlineWidth?: string,
+  minHeight?: string,
 ): Promise<void> {
   const trigger = select.and(select.page().getByRole('combobox'));
   await expect(trigger).toBeVisible();
@@ -31,11 +36,12 @@ export async function expectSelectAppearance(
       .count()) > 0;
   await expect(trigger).toHaveCSS(
     'min-height',
-    clarityCompany
-      ? layout.narrow
-        ? '44px'
-        : '40px'
-      : `${layout.rootFontSize * (layout.narrow ? 3 : 2.75)}px`,
+    minHeight ??
+      (clarityCompany
+        ? layout.narrow
+          ? '44px'
+          : '40px'
+        : `${layout.rootFontSize * (layout.narrow ? 3 : 2.75)}px`),
   );
   await expect(trigger).toHaveCSS(
     'padding-top',
