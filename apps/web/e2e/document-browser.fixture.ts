@@ -7,75 +7,53 @@ import {
 } from './clarity.fixture';
 import { selectOption } from './select-option';
 
-export const documentInterfaces = ['current', 'clarity'] as const;
+export const documentInterfaces = ['clarity'] as const;
 export type DocumentInterface = (typeof documentInterfaces)[number];
 
-export function documentBrowser(
-  page: Page,
-  browserInterface: DocumentInterface,
-) {
-  const clarity = browserInterface === 'clarity';
-  const currentPhone = !clarity && isPhoneLayout(page);
-  const register = page.locator(
-    clarity ? 'section#documents' : '.working-documents',
-  );
-  const detail = register.getByRole(clarity ? 'dialog' : 'article');
+export function documentBrowser(page: Page) {
+  const register = page.locator('section#documents');
+  const detail = register.getByRole('dialog');
 
   return {
-    clarity,
-    currentPhone,
     register,
     detail,
-    start: (path = '/') =>
-      clarity ? openClarity(page, path) : page.goto(path),
+    start: (path = '/') => openClarity(page, path),
     async selectCompany(company: Parameters<typeof selectOption>[1]) {
-      if (currentPhone)
-        await page.getByRole('button', { name: 'Open navigation' }).click();
       await selectOption(
         page.getByLabel('Active Company', { exact: true }),
         company,
       );
-      if (currentPhone)
-        await page.getByRole('button', { name: 'Close navigation' }).click();
     },
     async navigate(current: string, entry: string, view?: string) {
-      if (clarity) {
-        // The phone bar adds Documents once the Company's rights have loaded;
-        // before that the entry would only be looked for under More.
-        if (isPhoneLayout(page) && entry === 'Documents')
-          await expect(
-            page
-              .getByRole('navigation', { name: 'Quick navigation' })
-              .getByRole('link', { name: entry, exact: true }),
-          ).toBeVisible();
-        await openClarityEntry(page, entry);
-        if (view)
-          await page
-            .getByRole('navigation', { name: `${entry} views` })
-            .getByRole('link', { name: view, exact: true })
-            .click();
-        return;
-      }
-      if (currentPhone)
-        await page.getByRole('button', { name: 'Open navigation' }).click();
-      await page
-        .getByRole('navigation', { name: 'Primary navigation' })
-        .getByRole('link', { name: current, exact: true })
-        .click();
+      // The phone bar adds Documents once the Company's rights have loaded;
+      // before that the entry would only be looked for under More.
+      if (isPhoneLayout(page) && entry === 'Documents')
+        await expect(
+          page
+            .getByRole('navigation', { name: 'Quick navigation' })
+            .getByRole('link', { name: entry, exact: true }),
+        ).toBeVisible();
+      await openClarityEntry(page, entry);
+      if (view)
+        await page
+          .getByRole('navigation', { name: `${entry} views` })
+          .getByRole('link', { name: view, exact: true })
+          .click();
+      return;
     },
     async openRegistration() {
-      if (clarity)
-        await register
-          .getByRole('button', { name: 'Register a Document', exact: true })
-          .click();
+      const action = page
+        .locator('.clarity-screen-head')
+        .getByRole('button', { name: 'Register a Document', exact: true });
+      await action.waitFor();
+      await expect(action).toHaveCount(1);
+      await action.click();
     },
-    closeDetail(label = 'Back to references') {
-      return detail
-        .getByRole('button', { name: clarity ? 'Close' : label, exact: true })
-        .click();
+    closeDetail() {
+      return detail.getByRole('button', { name: 'Close', exact: true }).click();
     },
     async showVersionDetails(panel: Locator = detail) {
-      if (clarity) {
+      {
         const show = panel.getByRole('button', {
           name: 'Show version details',
           exact: true,
@@ -102,27 +80,18 @@ export async function changeDocumentLocale(
   browserInterface: DocumentInterface,
   locale: InterfaceLocale,
 ) {
-  if (browserInterface === 'current') {
-    await selectOption(page.locator('#interface-locale'), { value: locale });
-  } else {
-    // The keyboard can reach the user menu while a document panel is open.
-    const menu = page.locator('.clarity-avatar-button');
-    await menu.press('Enter');
-    await page
-      .getByRole('radio', { name: languageNames[locale], exact: true })
-      .press('Space');
-    await menu.press('Escape');
-  }
+  // The keyboard can reach the user menu while a document panel is open.
+  const menu = page.locator('.clarity-avatar-button');
+  await menu.press('Enter');
+  await page
+    .getByRole('radio', { name: languageNames[locale], exact: true })
+    .press('Space');
+  await menu.press('Escape');
   await expect(page.locator('html')).toHaveAttribute('lang', locale);
 }
 
 /** Select the active Company through the keyboard while a Clarity modal covers the header. */
-export async function selectDocumentCompany(
-  control: Locator,
-  id: string,
-  clarity: boolean,
-) {
-  if (!clarity) return selectOption(control, { value: id });
+export async function selectDocumentCompany(control: Locator, id: string) {
   const page = control.page();
   const trigger = control.and(page.getByRole('combobox'));
   const listbox = page.getByRole('listbox');

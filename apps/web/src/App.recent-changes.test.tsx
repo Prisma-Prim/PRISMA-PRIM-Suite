@@ -321,12 +321,11 @@ describe.each(appInterfaces)('Recent changes (%s)', (appInterface) => {
     };
   }
   async function openRecentChanges() {
-    if (appInterface === 'clarity')
-      fireEvent.click(
-        await screen.findByRole('button', {
-          name: /^Recent changes$/u,
-        }),
-      );
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: /^Recent changes$/u,
+      }),
+    );
   }
 
   const recentRegion = () =>
@@ -438,20 +437,12 @@ describe.each(appInterfaces)('Recent changes (%s)', (appInterface) => {
     const navigation = screen.getByRole('navigation', {
       name: 'Primary navigation',
     });
-    if (appInterface === 'clarity') {
-      fireEvent.click(
-        within(navigation).getByRole('link', { name: 'Settings' }),
-      );
-      fireEvent.click(
-        within(
-          screen.getByRole('navigation', { name: 'Settings sections' }),
-        ).getByRole('link', { name: 'Activity Log' }),
-      );
-    } else {
-      fireEvent.click(
-        within(navigation).getByRole('link', { name: 'Activity Log' }),
-      );
-    }
+    fireEvent.click(within(navigation).getByRole('link', { name: 'Settings' }));
+    fireEvent.click(
+      within(
+        screen.getByRole('navigation', { name: 'Settings sections' }),
+      ).getByRole('link', { name: 'Activity Log' }),
+    );
     expect(screen.getByRole('region', { name: 'Activity Log' })).toBeVisible();
     expect(screen.getByText('Target: Company sixth')).toBeVisible();
     expect(
@@ -782,7 +773,7 @@ describe.each(appInterfaces)('Recent changes (%s)', (appInterface) => {
         <App identity={deterministicBrowserIdentity()} />
       </InterfaceLocaleProvider>,
     );
-    if (appInterface === 'clarity') await openRecentChanges();
+    await openRecentChanges();
     await waitFor(() =>
       expect(
         within(recentRegion()).getByText('Target: Current Membership event'),

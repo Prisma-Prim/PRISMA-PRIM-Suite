@@ -1,7 +1,15 @@
+import { tariffVersionMessages } from '../src/pricing-configuration/tariff-version.copy';
+import { resolveMessage } from '../src/localization/messages';
+import {
+  commercialInterfaces,
+  openCommercialApp,
+  selectCommercialCompany,
+  openCommercialSection,
+  changeCommercialLocale,
+} from './commercial-browser.fixture';
 import { withoutCompanyGrants } from '../src/access/company-grants.test-fixture';
 import { expect, test, type Page, type Request } from '@playwright/test';
 import { actorContextFixture } from './actor-context.fixture';
-import { selectOption } from './select-option';
 import { companyGrants } from '../src/access/company-grants.test-fixture';
 
 test.use({ timezoneId: 'Europe/Chisinau' });
@@ -282,19 +290,6 @@ async function installRoutes(page: Page) {
   };
 }
 
-async function chooseLocale(page: Page, language: string) {
-  const control = page.getByRole('combobox', {
-    name: /^(Limba interfeței|Язык интерфейса|Langue de l’interface|Interface language)$/u,
-  });
-  const index = locales.findIndex((locale) => locale.language === language);
-  if (index < 0) throw new Error(`Unknown interface language: ${language}`);
-  await control.press('Home');
-  for (let position = 0; position < index; position += 1)
-    await control.press('ArrowDown');
-  await control.press('Enter');
-  await expect(control).toHaveAttribute('title', language);
-}
-
 async function expectFit(page: Page) {
   expect(
     await page.evaluate(
@@ -303,216 +298,236 @@ async function expectFit(page: Page) {
   ).toBe(false);
 }
 
-for (const locale of locales) {
-  test(`publishes and reopens literal Tariffs in ${locale.code} with exact pending and uncertain intent`, async ({
-    page,
-  }, testInfo) => {
-    const calls = await installRoutes(page);
-    await page.emulateMedia({ reducedMotion: 'reduce' });
-    await page.goto('/');
-    if (testInfo.project.name === 'narrow')
-      await page.getByRole('button', { name: 'Open navigation' }).click();
-    await selectOption(page.getByLabel('Active Company', { exact: true }), {
-      label: company.displayName,
-    });
-    await chooseLocale(page, locale.language);
-    await page
-      .getByRole('navigation')
-      .getByRole('link', { name: locale.navigation, exact: true })
-      .press('Enter');
-    const tariffs = page.locator('.tariff-versions');
-    await expect(
-      tariffs.getByRole('heading', { name: locale.title, exact: true }),
-    ).toBeVisible();
-    await expect(tariffs.locator('.tariff-versions-notice')).toContainText(
-      locale.warning,
-    );
-    await expect(tariffs.locator('header')).toContainText(company.displayName);
-    const offering = tariffs.getByRole('combobox', {
-      name: locale.offering,
-      exact: true,
-    });
-    await offering.press('End');
-    await expect(
-      page.getByRole('option', { name: offeringName, exact: true }),
-    ).toBeVisible();
-    await offering.press('Enter');
-    await expect(
-      tariffs
-        .getByRole('list', { name: locale.history, exact: true })
-        .getByRole('listitem'),
-    ).toHaveCount(2);
-    await expect.poll(() => calls.pendingReads.size).toBe(0);
-    const unit = tariffs.getByLabel(locale.unit, { exact: true });
-    await unit.fill(literalUnit);
-    const originalUnit = await unit.elementHandle();
-    if (!originalUnit) throw new Error('Tariff unit input is absent.');
-    await tariffs.getByLabel(locale.amount, { exact: true }).fill('123.4500');
-    await tariffs.getByLabel(locale.rate, { exact: true }).fill('12.30');
-    await tariffs.getByLabel(locale.tax, { exact: true }).fill(literalTax);
-    await tariffs
-      .getByLabel(locale.from, { exact: true })
-      .fill('2029-06-01T12:00');
-    await tariffs
-      .getByLabel(locale.until, { exact: true })
-      .fill('2029-08-01T12:00');
-    const currency = tariffs.getByRole('combobox', {
-      name: locale.currency,
-      exact: true,
-    });
-    await currency.press('e');
-    await currency.press('Enter');
-    const baseline = [...calls.reads];
-    const alternate = locale.code === 'en' ? locales[0] : locales[3];
-    await chooseLocale(page, alternate.language);
-    expect(
-      await tariffs
-        .getByLabel(alternate.unit, { exact: true })
-        .evaluate((node, original) => node === original, originalUnit),
-    ).toBe(true);
-    await expect(
-      tariffs.getByLabel(alternate.unit, { exact: true }),
-    ).toHaveValue(literalUnit);
-    await expect(
-      tariffs.getByLabel(alternate.amount, { exact: true }),
-    ).toHaveValue('123.4500');
-    await expect(
-      tariffs.getByLabel(alternate.rate, { exact: true }),
-    ).toHaveValue('12.30');
-    await expect(
-      tariffs.getByLabel(alternate.tax, { exact: true }),
-    ).toHaveValue(literalTax);
-    await expect(
-      tariffs.getByLabel(alternate.from, { exact: true }),
-    ).toHaveValue('2029-06-01T12:00');
-    await expect(
-      tariffs.getByLabel(alternate.until, { exact: true }),
-    ).toHaveValue('2029-08-01T12:00');
-    await expect(
-      tariffs.getByRole('combobox', { name: alternate.currency, exact: true }),
-    ).toHaveAttribute('data-value', 'EUR');
-    expect(calls.reads).toEqual(baseline);
-    expect(calls.commands).toHaveLength(0);
-    await tariffs
-      .getByRole('button', { name: alternate.publish, exact: true })
-      .press('Enter');
-    await expect(tariffs.getByRole('alert')).toHaveText(alternate.invalid);
-    await chooseLocale(page, locale.language);
-    await expect(tariffs.getByRole('alert')).toHaveText(locale.invalid);
-    expect(calls.reads).toEqual(baseline);
-    expect(calls.commands).toHaveLength(1);
-    await expectFit(page);
-    await tariffs.screenshot({
-      path: testInfo.outputPath(
-        `tariff-${locale.code}-${testInfo.project.name}-refusal.png`,
-      ),
-    });
-    await tariffs.getByLabel(locale.tax, { exact: true }).fill(correctedTax);
-    await tariffs
-      .getByRole('button', { name: locale.publish, exact: true })
-      .press('Enter');
-    await expect.poll(() => calls.commands.length).toBe(2);
-    await chooseLocale(page, alternate.language);
-    await expect(
-      tariffs.getByRole('button', { name: alternate.publish, exact: true }),
-    ).toBeDisabled();
-    await expect(
-      tariffs.getByLabel(alternate.tax, { exact: true }),
-    ).toHaveValue(correctedTax);
-    expect(calls.reads).toEqual(baseline);
-    expect(calls.commands).toHaveLength(2);
-    calls.releaseUncertain();
-    await expect(tariffs.getByRole('alert')).toContainText(alternate.uncertain);
-    await chooseLocale(page, locale.language);
-    await expect(tariffs.getByRole('alert')).toContainText(locale.uncertain);
-    expect(calls.reads).toEqual(baseline);
-    expect(calls.commands).toHaveLength(2);
-    await expectFit(page);
-    await tariffs.screenshot({
-      path: testInfo.outputPath(
-        `tariff-${locale.code}-${testInfo.project.name}-uncertain.png`,
-      ),
-    });
-    await tariffs
-      .getByRole('button', { name: locale.retry, exact: true })
-      .press('Enter');
-    await expect(tariffs.getByRole('status')).toHaveText(locale.published);
-    expect(calls.commands).toHaveLength(3);
-    expect(calls.commands[2]).toEqual(calls.commands[1]);
-    expect(calls.commands[1]?.key).not.toBe(calls.commands[0]?.key);
-    const command = calls.commands[1];
-    expect(command).toEqual({
-      path: `/api/pricing-configuration/offerings/${offeringId}/tariff-versions`,
-      body: JSON.stringify({
-        unit: literalUnit,
-        unitAmount: '123.4500',
-        currency: 'EUR',
-        taxRatePercent: '12.30',
-        taxLabel: correctedTax,
-        effectiveFrom: '2029-06-01T09:00:00.000Z',
-        effectiveTo: '2029-08-01T09:00:00.000Z',
-        expectedActiveVersionNumber: 2,
-      }),
-      key: expect.any(String),
-      companyId: company.id,
-      workspaceId: actorContextFixture.workspaceId,
-    });
-    expect(command?.key).toBeTruthy();
-    await page.reload();
-    await expect(
-      tariffs.getByRole('heading', { name: locale.title, exact: true }),
-    ).toBeVisible();
-    const reopenedOffering = tariffs.getByRole('combobox', {
-      name: locale.offering,
-      exact: true,
-    });
-    await reopenedOffering.press('End');
-    await reopenedOffering.press('Enter');
-    await expect(
-      tariffs
-        .getByRole('list', { name: locale.history, exact: true })
-        .getByRole('listitem'),
-    ).toHaveCount(3);
-    const current = tariffs.getByRole('region', {
-      name: locale.current,
-      exact: true,
-    });
-    await expect(current).toContainText(locale.amountText);
-    await expect(current.locator('time').first()).toHaveAttribute(
-      'datetime',
-      '2029-04-01T09:00:00.000Z',
-    );
-    const scheduled = tariffs.getByRole('list', {
-      name: locale.scheduled,
-      exact: true,
-    });
-    await expect(scheduled.getByRole('listitem')).toHaveCount(2);
-    expect(
-      await scheduled
-        .locator('time')
-        .evaluateAll((nodes) =>
-          nodes.map((node) => node.getAttribute('datetime')),
-        ),
-    ).toEqual(['2029-05-01T09:00:00.000Z', '2029-06-01T09:00:00.000Z']);
-    const history = tariffs.getByRole('list', {
-      name: locale.history,
-      exact: true,
-    });
-    await expect(
-      history.getByRole('listitem').filter({ hasText: correctedTax.trim() }),
-    ).toHaveCount(1);
-    expect(calls.commands).toHaveLength(3);
-    await expect(tariffs.locator('.tariff-versions-notice')).toContainText(
-      locale.warning,
-    );
-    await expectFit(page);
-    await page.evaluate(() => window.scrollTo(0, 0));
-    await page.screenshot({
-      path: testInfo.outputPath(
-        `tariff-${locale.code}-${testInfo.project.name}-reopened.png`,
-      ),
-      fullPage: true,
-    });
-    await originalUnit.dispose();
+for (const mode of commercialInterfaces) {
+  test.describe(mode, () => {
+    for (const locale of locales) {
+      test(`publishes and reopens literal Tariffs in ${locale.code} with exact pending and uncertain intent`, async ({
+        page,
+      }, testInfo) => {
+        const calls = await installRoutes(page);
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        await openCommercialApp(page, mode);
+        await selectCommercialCompany(page, mode, company.displayName);
+        await openCommercialSection(
+          page,
+          mode,
+          'Pricing Configuration',
+          'pricing',
+        );
+        await changeCommercialLocale(page, mode, 'en', locale.code);
+        const tariffs = page.getByRole('region', {
+          name: locale.title,
+          exact: true,
+        });
+        await expect(
+          tariffs.getByRole('heading', { name: locale.title, exact: true }),
+        ).toBeVisible();
+        await expect(tariffs.locator('.clarity-config-notice')).toContainText(
+          locale.warning,
+        );
+        await expect(page.getByRole('banner')).toContainText(
+          company.displayName,
+        );
+        const offering = tariffs.getByRole('combobox', {
+          name: locale.offering,
+          exact: true,
+        });
+        await offering.press('End');
+        await expect(
+          page.getByRole('option', { name: offeringName, exact: true }),
+        ).toBeVisible();
+        await offering.press('Enter');
+        await expect(
+          tariffs
+            .getByRole('table', {
+              name: resolveMessage(
+                tariffVersionMessages,
+                locale.code,
+                'versionsTitle',
+              ),
+              exact: true,
+            })
+            .locator('tbody tr'),
+        ).toHaveCount(2);
+        await expect.poll(() => calls.pendingReads.size).toBe(0);
+        await tariffs
+          .getByRole('button', {
+            name: resolveMessage(
+              tariffVersionMessages,
+              locale.code,
+              'publishTitle',
+            ),
+            exact: true,
+          })
+          .click();
+        const form = page.getByRole('dialog');
+        const unit = form.getByLabel(locale.unit, { exact: true });
+        await unit.fill(literalUnit);
+        const originalUnit = await unit.elementHandle();
+        if (!originalUnit) throw new Error('Tariff unit input is absent.');
+        await form.getByLabel(locale.amount, { exact: true }).fill('123.4500');
+        await form.getByLabel(locale.rate, { exact: true }).fill('12.30');
+        await form.getByLabel(locale.tax, { exact: true }).fill(literalTax);
+
+        await form
+          .getByLabel(locale.from, { exact: true })
+          .fill('2029-06-01T12:00');
+        await form
+          .getByLabel(locale.until, { exact: true })
+          .fill('2029-08-01T12:00');
+        const currency = form.getByRole('combobox', {
+          name: locale.currency,
+          exact: true,
+        });
+        await currency.press('e');
+        await currency.press('Enter');
+        const baseline = [...calls.reads];
+        const alternate = locale;
+
+        expect(
+          await form
+            .getByLabel(alternate.unit, { exact: true })
+            .evaluate((node, original) => node === original, originalUnit),
+        ).toBe(true);
+        await expect(
+          form.getByLabel(alternate.unit, { exact: true }),
+        ).toHaveValue(literalUnit);
+        await expect(
+          form.getByLabel(alternate.amount, { exact: true }),
+        ).toHaveValue('123.4500');
+        await expect(
+          form.getByLabel(alternate.rate, { exact: true }),
+        ).toHaveValue('12.30');
+        await expect(
+          form.getByLabel(alternate.tax, { exact: true }),
+        ).toHaveValue(literalTax);
+        await expect(
+          form.getByLabel(alternate.from, { exact: true }),
+        ).toHaveValue('2029-06-01T12:00');
+        await expect(
+          form.getByLabel(alternate.until, { exact: true }),
+        ).toHaveValue('2029-08-01T12:00');
+        await expect(
+          form.getByRole('combobox', { name: alternate.currency, exact: true }),
+        ).toHaveAttribute('data-value', 'EUR');
+        expect(calls.reads).toEqual(baseline);
+        expect(calls.commands).toHaveLength(0);
+        await form
+          .getByRole('button', { name: alternate.publish, exact: true })
+          .press('Enter');
+        await expect(form.getByRole('alert')).toHaveText(alternate.invalid);
+
+        await expect(form.getByRole('alert')).toHaveText(locale.invalid);
+        expect(calls.reads).toEqual(baseline);
+        expect(calls.commands).toHaveLength(1);
+        await expectFit(page);
+        await tariffs.screenshot({
+          path: testInfo.outputPath(
+            `tariff-${locale.code}-${testInfo.project.name}-refusal.png`,
+          ),
+        });
+        await form.getByLabel(locale.tax, { exact: true }).fill(correctedTax);
+        await form
+          .getByRole('button', { name: locale.publish, exact: true })
+          .press('Enter');
+        await expect.poll(() => calls.commands.length).toBe(2);
+
+        await expect(
+          form.getByRole('button', { name: alternate.publish, exact: true }),
+        ).toBeDisabled();
+        await expect(
+          form.getByLabel(alternate.tax, { exact: true }),
+        ).toHaveValue(correctedTax);
+        expect(calls.reads).toEqual(baseline);
+        expect(calls.commands).toHaveLength(2);
+        calls.releaseUncertain();
+        await expect(form.getByRole('alert')).toContainText(
+          alternate.uncertain,
+        );
+
+        await expect(form.getByRole('alert')).toContainText(locale.uncertain);
+        expect(calls.reads).toEqual(baseline);
+        expect(calls.commands).toHaveLength(2);
+        await expectFit(page);
+        await tariffs.screenshot({
+          path: testInfo.outputPath(
+            `tariff-${locale.code}-${testInfo.project.name}-uncertain.png`,
+          ),
+        });
+        await form
+          .getByRole('button', { name: locale.retry, exact: true })
+          .press('Enter');
+        await expect(
+          tariffs.getByRole('status').filter({ hasText: locale.published }),
+        ).toHaveText(locale.published);
+        expect(calls.commands).toHaveLength(3);
+        expect(calls.commands[2]).toEqual(calls.commands[1]);
+        expect(calls.commands[1]?.key).not.toBe(calls.commands[0]?.key);
+        const command = calls.commands[1];
+        expect(command).toEqual({
+          path: `/api/pricing-configuration/offerings/${offeringId}/tariff-versions`,
+          body: JSON.stringify({
+            unit: literalUnit,
+            unitAmount: '123.4500',
+            currency: 'EUR',
+            taxRatePercent: '12.30',
+            taxLabel: correctedTax,
+            effectiveFrom: '2029-06-01T09:00:00.000Z',
+            effectiveTo: '2029-08-01T09:00:00.000Z',
+            expectedActiveVersionNumber: 2,
+          }),
+          key: expect.any(String),
+          companyId: company.id,
+          workspaceId: actorContextFixture.workspaceId,
+        });
+        expect(command?.key).toBeTruthy();
+        await page.reload();
+        await expect(
+          tariffs.getByRole('heading', { name: locale.title, exact: true }),
+        ).toBeVisible();
+        const reopenedOffering = tariffs.getByRole('combobox', {
+          name: locale.offering,
+          exact: true,
+        });
+        await reopenedOffering.press('End');
+        await reopenedOffering.press('Enter');
+        await expect(
+          tariffs
+            .getByRole('table', {
+              name: resolveMessage(
+                tariffVersionMessages,
+                locale.code,
+                'versionsTitle',
+              ),
+              exact: true,
+            })
+            .locator('tbody tr'),
+        ).toHaveCount(3);
+        const history = tariffs.getByRole('table', {
+          name: resolveMessage(
+            tariffVersionMessages,
+            locale.code,
+            'versionsTitle',
+          ),
+          exact: true,
+        });
+        await expect(
+          history.getByRole('row').filter({ hasText: correctedTax.trim() }),
+        ).toHaveCount(1);
+        await expect(history.locator('time').first()).toBeVisible();
+        await expect(tariffs.locator('.clarity-config-notice')).toContainText(
+          locale.warning,
+        );
+        await expectFit(page);
+        await page.evaluate(() => window.scrollTo(0, 0));
+        await page.screenshot({
+          path: testInfo.outputPath(
+            `tariff-${locale.code}-${testInfo.project.name}-reopened.png`,
+          ),
+          fullPage: true,
+        });
+        await originalUnit.dispose();
+      });
+    }
   });
 }

@@ -37,7 +37,7 @@ export function WorkspaceInvitations(
   if (!allowed) return null;
   return (
     <section
-      className="production-content-surface workspace-invitations workspace-invitations--prisme"
+      className="production-content-surface workspace-invitations"
       aria-labelledby="workspace-invitations-title"
     >
       <h2 id="workspace-invitations-title">{copy.title}</h2>

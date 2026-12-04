@@ -66,9 +66,7 @@ for (const [mode, legalName] of [
     });
 
     const finance = new FinanceBrowser(page, mode);
-    await finance.start(
-      mode === 'clarity' ? '/#payment-proofs' : '/#documents',
-    );
+    await finance.start('/#payment-proofs');
     // Wide fallback fonts make the result the same on every machine: the CI
     // runner and a developer PC otherwise measure Cyrillic text differently.
     await page.addStyleTag({
@@ -77,8 +75,7 @@ for (const [mode, legalName] of [
     });
     await page
       .getByRole('button', {
-        name:
-          mode === 'clarity' ? 'Register payment evidence' : 'Payment evidence',
+        name: 'Register payment evidence',
         exact: true,
       })
       .click();

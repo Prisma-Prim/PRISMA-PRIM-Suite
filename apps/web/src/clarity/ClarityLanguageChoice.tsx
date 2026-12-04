@@ -17,14 +17,16 @@ const languageNames = {
  * The interface language as one click among the four languages, through the
  * existing locale preference.
  */
-export function ClarityLanguageChoice() {
+export function ClarityLanguageChoice({
+  order = interfaceLocales,
+}: Readonly<{ order?: readonly InterfaceLocale[] }>) {
   const copy = useInterfaceLocaleCopy();
   const { locale, changeLocale } = useInterfaceLocale();
   return (
     <fieldset className="clarity-language">
       <legend>{copy.label}</legend>
       <div className="clarity-language-options">
-        {interfaceLocales.map((language) => (
+        {order.map((language) => (
           <label key={language}>
             <input
               type="radio"

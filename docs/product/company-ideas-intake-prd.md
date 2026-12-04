@@ -202,7 +202,7 @@ administrators. No activity-read grant or projection is introduced.
 
 ## 13. Configuration, localization and accessibility
 
-Reuse UX owner and accepted [Prisme provenance](https://github.com/Prisma-Prim/PRISMA-PRIM-Suite/blob/main/apps/web/src/production-shell/prisme/README.md).
+Reuse UX owner and the [Clarity interface](../../apps/web/src/clarity/README.md) ([ADR 0011](../adr/0011-clarity-interface-replaces-the-previous-design.md)).
 Use the default violet/yellow Prisme hierarchy, clear primary/secondary/destructive
 review actions, styled accessible controls and four locales. Do not introduce raw
 browser checkbox/select appearance.

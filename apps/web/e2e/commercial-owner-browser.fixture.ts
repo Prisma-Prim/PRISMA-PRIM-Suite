@@ -1,57 +1,55 @@
+import {
+  changeCommercialLocale,
+  openCommercialApp,
+  openCommercialRequest,
+  showDealStage,
+  type CommercialInterface,
+} from './commercial-browser.fixture';
+import type { DealStage } from '../src/clarity/deals/deal-response';
 import type { Page, TestInfo } from '@playwright/test';
 import { expect } from './ui-chaos.fixture';
 import { selectOption } from './select-option';
-import { resolveMessage } from '../src/localization/messages';
-import { prismeMessages } from '../src/production-shell/prisme/prisme-localized.copy';
 /** Real shell controls only; source records and observations remain native. */
 export function commercialOwnerBrowser(
   page: Page,
   info: TestInfo,
   companies: { a: { id: string }; b: { id: string } },
   subject: string,
+  interfaceMode: CommercialInterface,
+  stage: DealStage,
 ) {
   let locale: 'en' | 'ro' | 'ru' = 'en';
-  async function drawer(open: boolean) {
-    if (!info.project.name.endsWith('narrow')) return;
-    const close = page.getByRole('button', {
-      name: resolveMessage(prismeMessages, locale, 'closeNavigation'),
-      exact: true,
-    });
-    if ((await close.isVisible()) !== open)
-      await page.locator('.production-menu-button').click();
-  }
   async function company(value: 'a' | 'b') {
-    await drawer(true);
-    const control = page
-      .locator('.prisme-company-selector')
-      .getByRole('combobox');
+    const control = page.locator('.clarity-company').getByRole('combobox');
     await selectOption(control, { value: companies[value].id });
-    await expect(control).toBeEnabled();
-    await drawer(false);
+    await expect(control).toHaveAttribute('data-value', companies[value].id);
   }
   async function navigate(hash: '#requests' | '#pricing' | '#overview') {
-    await drawer(true);
-    await page.locator(`nav ul a[href="${hash}"]`).click();
-    await drawer(false);
+    await page.goto('/' + hash);
+    return;
   }
   async function openRequest() {
-    await drawer(true);
-    await page.locator('nav ul a[href="#requests"]').click();
-    await drawer(false);
-    const workspace = page.locator('.commercial-intake-workspace:visible');
-    const detail = workspace.getByRole('article', {
-      name: subject,
-      exact: true,
-    });
-    if (!(await detail.isVisible()))
-      await workspace
-        .getByRole('button')
-        .filter({ has: page.getByText(subject, { exact: true }) })
-        .click();
-    await expect(detail).toBeVisible();
+    await navigate('#requests');
+    await expect(page.locator('#requests')).toBeVisible();
+    if (
+      await page
+        .locator('.clarity-deal-head')
+        .getByText(subject, { exact: true })
+        .first()
+        .isVisible()
+    ) {
+      await showDealStage(page, interfaceMode, stage, locale);
+    } else {
+      await openCommercialRequest(page, interfaceMode, {
+        subject,
+        stage,
+        locale,
+      });
+    }
+    return;
   }
   async function language(value: 'ro' | 'ru') {
-    await selectOption(page.locator('#interface-locale'), { value });
+    await changeCommercialLocale(page, interfaceMode, locale, value);
     locale = value;
   }
   async function open() {
@@ -60,6 +58,7 @@ export function commercialOwnerBrowser(
     await language(info.project.name.endsWith('narrow') ? 'ru' : 'ro');
   }
   return {
+    start: () => openCommercialApp(page, interfaceMode, '/#requests', locale),
     open,
     company,
     openRequest,

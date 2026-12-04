@@ -1,17 +1,22 @@
+import {
+  companyGrantControl,
+  fillProjectRegistrationDraft,
+  findActorName,
+  openCompanyAccessSection,
+  openProjectsSection,
+  projectDetailSection,
+} from './project-interface';
 import { StrictMode } from 'react';
 import { App } from '../App';
 import { deterministicBrowserIdentity } from '../access-composition';
-import { InterfaceLocaleSelect } from '../localization/InterfaceLocaleSelect';
+import { ClarityLocaleSelect } from '../clarity/entry/ClarityLocaleSelect';
 import {
   fireEvent,
   screen,
   within,
   waitFor,
 } from './render-with-interface-locale';
-import type { InterfacePreference } from '../clarity/interface-preference';
-import { renderInInterface } from './app-interface';
-import { projectDetailSection, registrationForm } from './project-interface';
-import { changeValue } from './select-option';
+import { renderInInterface, type AppInterface } from './app-interface';
 import {
   actor,
   companyId,
@@ -155,28 +160,21 @@ export function installNextActionPublication(
  */
 export async function openNextActionApp(
   identity = deterministicBrowserIdentity(),
-  appInterface: InterfacePreference = 'current',
+  appInterface: AppInterface = 'clarity',
 ) {
   const view = renderInInterface(
     appInterface,
     <StrictMode>
-      <InterfaceLocaleSelect />
+      <ClarityLocaleSelect />
       <App identity={identity} />
     </StrictMode>,
   );
   const projects = await screen.findByRole('region', { name: 'Projects' });
-  if (appInterface === 'clarity')
-    await within(projects).findByRole('button', { name: 'New Project' });
-  const registration = registrationForm(appInterface, projects, 'preparatory');
-  fireEvent.change(
-    await within(registration).findByRole('textbox', { name: 'Project title' }),
-    { target: { value: 'Independent parent Project draft DEMO' } },
+  await fillProjectRegistrationDraft(
+    appInterface,
+    projects,
+    'Independent parent Project draft DEMO',
   );
-  // The Clarity draft stays in the Projects session while its panel is closed.
-  if (appInterface === 'clarity')
-    fireEvent.click(
-      within(registration).getByRole('button', { name: 'Close' }),
-    );
   fireEvent.click(
     await within(projects).findByRole('button', {
       name: new RegExp(project.title),
@@ -196,30 +194,18 @@ function expectEnabled(element: HTMLElement) {
   if (element.hasAttribute('disabled'))
     throw new Error('Waiting for native lifecycle read.');
 }
-export async function publishNextActionActor() {
-  fireEvent.click(
-    within(
-      screen.getByRole('navigation', { name: 'Primary navigation' }),
-    ).getByRole('link', { name: /Access/i }),
-  );
-  const access = await screen.findByRole('region', { name: 'Company access' });
-  changeValue(
-    await within(access).findByRole('combobox', { name: 'Workspace member' }),
-    nextActionActor.workspaceMembershipId,
-  );
-  changeValue(
-    within(access).getByRole('combobox', { name: 'Company' }),
-    companyId,
-  );
-  changeValue(
-    within(access).getByRole('combobox', { name: 'Access bundle' }),
-    'mission-result-reviewer',
-  );
-  fireEvent.click(within(access).getByRole('button', { name: 'Grant access' }));
-  await screen.findByText('Fresh parent Actor DEMO');
-  fireEvent.click(
-    within(
-      screen.getByRole('navigation', { name: 'Primary navigation' }),
-    ).getByRole('link', { name: 'Projects' }),
-  );
+export async function publishNextActionActor(appInterface: AppInterface) {
+  const access = await openCompanyAccessSection();
+  const grant = await companyGrantControl(appInterface, access, {
+    member: {
+      id: nextActionActor.workspaceMembershipId,
+      name: nextActionActor.displayName,
+    },
+    company: { id: companyId, name: 'Company DEMO' },
+    bundle: 'mission-result-reviewer',
+  });
+
+  fireEvent.click(grant);
+  await findActorName(appInterface, 'Fresh parent Actor DEMO');
+  await openProjectsSection();
 }

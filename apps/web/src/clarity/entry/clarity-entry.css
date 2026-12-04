@@ -40,6 +40,7 @@
   margin: 0;
   color: var(--clarity-ink-soft);
   font-family: var(--clarity-font-heading);
+  word-spacing: var(--clarity-heading-word-spacing);
   font-size: 14px;
   font-weight: 700;
   letter-spacing: 0.04em;
@@ -159,7 +160,7 @@
   gap: 16px;
 }
 
-.clarity-page--invitation > .interface-locale-control {
+.clarity-page--invitation > .clarity-locale-select {
   justify-self: end;
   margin: 0;
 }

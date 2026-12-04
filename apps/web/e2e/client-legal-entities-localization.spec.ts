@@ -8,7 +8,7 @@ import {
   type BrowserInterface,
 } from './clarity.fixture';
 import { expect, type Page } from '@playwright/test';
-import { installDossierFixture, openDossier } from './prisme-dossier.fixture';
+import { installDossierFixture, openDossier } from './client-dossier.fixture';
 
 const locales = [
   {
@@ -95,22 +95,8 @@ const locales = [
 async function chooseLocale(
   page: Page,
   code: (typeof locales)[number]['code'],
-  mode: BrowserInterface,
 ) {
-  if (mode === 'clarity') return changeBrowserLocale(page, code);
-  const control = page.locator('#interface-locale');
-  await control.focus();
-  await page.keyboard.press('Space');
-  await page.keyboard.press('Home');
-  for (
-    let index = 0;
-    index < locales.findIndex((locale) => locale.code === code);
-    index += 1
-  )
-    await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('Enter');
-  await expect(control).toHaveAttribute('data-value', code);
-  await expect(control).toBeFocused();
+  return changeBrowserLocale(page, code);
 }
 
 for (const locale of locales) {
@@ -165,7 +151,7 @@ for (const locale of locales) {
     await showClientDossierView(page, mode, 'Legal entities and branches');
     await expect(page.getByText(longName, { exact: true })).toBeVisible();
     const beforeLocale = allRequests;
-    await chooseLocale(page, locale.code, mode);
+    await chooseLocale(page, locale.code);
     expect(allRequests).toBe(beforeLocale);
     const section = page.getByRole('region', {
       name: locale.title,
@@ -195,7 +181,7 @@ for (const locale of locales) {
     const originalName = await name.elementHandle();
     if (!originalName) throw new Error('Expected the mounted legal-name field');
     const readsBeforeDraftLocale = allRequests;
-    await chooseLocale(page, locale.code === 'fr' ? 'ru' : 'fr', mode);
+    await chooseLocale(page, locale.code === 'fr' ? 'ru' : 'fr');
     const translatedName = page
       .getByRole('form')
       .filter({ has: page.locator('.client-legal-entity-actions') })
@@ -212,12 +198,12 @@ for (const locale of locales) {
       page.locator('.client-legal-entity-form textarea'),
     ).toHaveValue(literalAddress);
     expect(allRequests).toBe(readsBeforeDraftLocale);
-    await chooseLocale(page, locale.code, mode);
+    await chooseLocale(page, locale.code);
     await form.getByRole('button', { name: locale.save, exact: true }).click();
     await expect(form.getByRole('alert')).toContainText(locale.uncertain);
     const beforeRetryLocale = allRequests;
-    await chooseLocale(page, locale.code === 'fr' ? 'ru' : 'fr', mode);
-    await chooseLocale(page, locale.code, mode);
+    await chooseLocale(page, locale.code === 'fr' ? 'ru' : 'fr');
+    await chooseLocale(page, locale.code);
     expect(allRequests).toBe(beforeRetryLocale);
     await form.getByRole('button', { name: locale.save, exact: true }).focus();
     await page.keyboard.press('Enter');
@@ -258,8 +244,8 @@ for (const locale of locales) {
     expect(commands).toHaveLength(2);
     await correction.getByLabel(locale.tax, { exact: true }).fill('   ');
     const beforeCorrectLocale = allRequests;
-    await chooseLocale(page, locale.code === 'fr' ? 'ru' : 'fr', mode);
-    await chooseLocale(page, locale.code, mode);
+    await chooseLocale(page, locale.code === 'fr' ? 'ru' : 'fr');
+    await chooseLocale(page, locale.code);
     expect(allRequests).toBe(beforeCorrectLocale);
     await expect(
       correction.getByLabel(locale.tax, { exact: true }),
@@ -311,8 +297,8 @@ for (const locale of locales) {
       body: '{"expectedClientVersion":3,"changes":{"legalAddress":"Stale {черновик}\\nEtaj 4"}}',
     });
     const beforeStaleLocale = allRequests;
-    await chooseLocale(page, locale.code === 'fr' ? 'ru' : 'fr', mode);
-    await chooseLocale(page, locale.code, mode);
+    await chooseLocale(page, locale.code === 'fr' ? 'ru' : 'fr');
+    await chooseLocale(page, locale.code);
     expect(allRequests).toBe(beforeStaleLocale);
     await expect(
       staleForm.getByLabel(locale.address, { exact: true }),
@@ -345,9 +331,7 @@ for (const locale of locales) {
     });
     await page.reload();
     await page
-      .locator(
-        mode === 'clarity' ? '.clarity-clients-grid' : '.client-directory-rows',
-      )
+      .locator('.clarity-clients-grid')
       .getByRole('button')
       .first()
       .click();

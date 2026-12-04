@@ -1,29 +1,13 @@
 import { useEffect, useState } from 'react';
-import { useInterfacePreference } from '../clarity/InterfacePreferenceProvider';
 import { ClarityChatGptCallback } from '../clarity/entry/ClarityChatGptCallback';
-import { useHarnessCopy } from './harness-copy';
 
 /** How handing the authorization code to the opening window stands. */
 export type ChatGptCallbackDelivery = 'waiting' | 'received' | 'failed';
 
 /** Authorization codes are transient; tokens never enter the browser. */
 export function ChatGptCallback() {
-  const c = useHarnessCopy();
-  const { preference } = useInterfacePreference();
   const delivery = useChatGptCallbackDelivery();
-  if (preference === 'clarity')
-    return <ClarityChatGptCallback delivery={delivery} />;
-  return (
-    <main>
-      <p role="status">
-        {delivery === 'received'
-          ? c.callback
-          : delivery === 'waiting'
-            ? c.callbackWaiting
-            : c.callbackError}
-      </p>
-    </main>
-  );
+  return <ClarityChatGptCallback delivery={delivery} />;
 }
 
 /**

@@ -7,7 +7,6 @@ import {
   useState,
   type CSSProperties,
   type ReactNode,
-  type RefObject,
 } from 'react';
 import { holds } from '../../access/company-grants';
 import { DocumentCorrectionHistory } from '../../documents/DocumentCorrectionHistory';
@@ -31,6 +30,8 @@ import { formatApplicationDateTime } from '../../presentation/date-time';
 import { Select } from '../../presentation/Select';
 import { ClarityBadge } from '../components/ClarityBadge';
 import { ClarityButton } from '../components/ClarityButton';
+import { ClarityPageActions } from '../components/ClarityPageActions';
+import { ClarityPanelSections } from '../components/ClarityPanelSections';
 import { ClarityCard } from '../components/ClarityCard';
 import { ClarityField } from '../components/ClarityField';
 import { ClaritySidePanel } from '../components/ClaritySidePanel';
@@ -131,6 +132,18 @@ function ClarityDocumentSession(props: DocumentWorkspaceProps) {
       className="clarity-documents"
       aria-label={copy.title}
     >
+      <ClarityPageActions>
+        {canRegister && state.status === 'ready' && (
+          <ClarityButton
+            variant="primary"
+            disabled={rowsBusy}
+            onClick={() => setRegistering(true)}
+          >
+            <FilePlus2 aria-hidden="true" />
+            {clarity.registerAction}
+          </ClarityButton>
+        )}
+      </ClarityPageActions>
       <div className="clarity-documents-toolbar">
         <div className="clarity-documents-actions">
           {onSelectPaymentEvidence && (
@@ -148,16 +161,6 @@ function ClarityDocumentSession(props: DocumentWorkspaceProps) {
             >
               <FolderKanban aria-hidden="true" />
               {clarity.projectsAction}
-            </ClarityButton>
-          )}
-          {canRegister && state.status === 'ready' && (
-            <ClarityButton
-              variant="primary"
-              disabled={rowsBusy}
-              onClick={() => setRegistering(true)}
-            >
-              <FilePlus2 aria-hidden="true" />
-              {clarity.registerAction}
             </ClarityButton>
           )}
         </div>
@@ -623,29 +626,46 @@ function DocumentPanel({
       titleRef={detailHeading}
       icon={<FileText />}
       open={!showProjectPicker}
+      width="wide"
+      navigation={
+        <ClarityPanelSections
+          key={detail.id}
+          reveal="scroll"
+          label={clarity.sections}
+          sections={[
+            { id: 'details', target: detailsPart, label: clarity.details },
+            {
+              id: 'versions',
+              target: versionsPart,
+              label: clarity.versions,
+              onSelect: () => {
+                if (!versionWorkProtected && versionView === 'references')
+                  setVersionView('summary');
+              },
+            },
+            ...(hasVersionReferences
+              ? [
+                  {
+                    id: 'references',
+                    target: versionsPart,
+                    label: clarity.references,
+                    disabled:
+                      versionWorkProtected && versionView !== 'references',
+                    onSelect: () => setVersionView('references'),
+                  } as const,
+                ]
+              : []),
+            {
+              id: 'corrections',
+              target: correctionsPart,
+              label: clarity.corrections,
+            },
+          ]}
+        />
+      }
       dismissible={!protectedWorkActive}
       onClose={onClose}
     >
-      <nav className="clarity-document-parts" aria-label={clarity.sections}>
-        <PartLink part={detailsPart} label={clarity.details} />
-        <PartLink
-          part={versionsPart}
-          label={clarity.versions}
-          onActivate={() => {
-            if (!versionWorkProtected && versionView === 'references')
-              setVersionView('summary');
-          }}
-        />
-        {hasVersionReferences && (
-          <PartLink
-            part={versionsPart}
-            label={clarity.references}
-            disabled={versionWorkProtected && versionView !== 'references'}
-            onActivate={() => setVersionView('references')}
-          />
-        )}
-        <PartLink part={correctionsPart} label={clarity.corrections} />
-      </nav>
       <div className="clarity-document-stack" ref={detailsPart}>
         <p className="clarity-documents-note">
           {screen.warning(familyCopies) ??
@@ -954,34 +974,6 @@ function DocumentPanel({
         />
       )}
     </>
-  );
-}
-
-/** Brings one part of the Document panel into view; every part stays mounted. */
-function PartLink({
-  part,
-  label,
-  disabled,
-  onActivate,
-}: Readonly<{
-  part: RefObject<HTMLDivElement | null>;
-  label: string;
-  disabled?: boolean;
-  onActivate?: () => void;
-}>) {
-  return (
-    <button
-      type="button"
-      disabled={disabled}
-      onClick={() => {
-        onActivate?.();
-        requestAnimationFrame(() =>
-          part.current?.scrollIntoView?.({ block: 'start' }),
-        );
-      }}
-    >
-      {label}
-    </button>
   );
 }
 

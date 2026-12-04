@@ -7,8 +7,11 @@ import {
 } from '../test/render-with-interface-locale';
 import { selectOptionByLabel, selectOptionLabels } from '../test/select-option';
 import type { ActorContext } from '../access-types';
-import { appInterfaces, renderInInterface } from '../test/app-interface';
-import type { InterfacePreference } from '../clarity/interface-preference';
+import {
+  appInterfaces,
+  renderInInterface,
+  type AppInterface,
+} from '../test/app-interface';
 import {
   caseHeading,
   caseStage,
@@ -28,7 +31,7 @@ import {
   teamMember,
 } from './certification.test-fixture';
 
-let appInterface: InterfacePreference;
+let appInterface: AppInterface;
 
 const STAGE_1 = 'Stage 1 audit';
 const STAGE_2 = 'Stage 2 audit';
@@ -106,8 +109,7 @@ function definition(container: HTMLElement, term: string) {
 }
 
 function nextStep() {
-  if (appInterface === 'clarity') return clarityNextStep();
-  return definition(screen.getByRole('article'), 'Next step');
+  return clarityNextStep();
 }
 
 function timelineTitles() {
@@ -785,9 +787,7 @@ describe.each(appInterfaces)('Certification audit stages (%s)', (mode) => {
     showCaseSection(appInterface, 'Team recommendation');
     expect(
       screen.getByText(
-        appInterface === 'clarity'
-          ? 'The leader of the approved audit team records the team recommendation while holding Company Certification Auditor.'
-          : 'Both Stages are reported and no nonconformity holds the Case. The leader of the approved audit team records the team recommendation.',
+        'The leader of the approved audit team records the team recommendation while holding Company Certification Auditor.',
       ),
     ).toBeVisible();
     expect(stepState('Stage 1 audit')).toBe('Ready — report version 1');

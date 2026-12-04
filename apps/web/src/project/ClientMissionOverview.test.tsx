@@ -9,7 +9,7 @@ import {
 import { afterEach, expect, it, vi } from 'vitest';
 import type { ComponentProps } from 'react';
 import { deterministicBrowserIdentity } from '../access-composition';
-import { InterfaceLocaleSelect } from '../localization/InterfaceLocaleSelect';
+import { ClarityLocaleSelect } from '../clarity/entry/ClarityLocaleSelect';
 import { selectOptionByLabel } from '../test/select-option';
 import type { ActorContext } from '../access-types';
 import type { TaskView } from './task-response';
@@ -536,7 +536,7 @@ it('localizes presentation without reloading literal Project or selected Task fa
   const server = controlledServer();
   render(
     <>
-      <InterfaceLocaleSelect />
+      <ClarityLocaleSelect />
       <ClientMissionOverview {...props()} />
     </>,
   );

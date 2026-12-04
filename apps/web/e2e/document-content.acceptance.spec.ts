@@ -1,7 +1,6 @@
 import {
   documentBrowser,
   documentInterfaces,
-  type DocumentInterface,
 } from './document-browser.fixture';
 import { randomUUID } from 'node:crypto';
 import { companyPermissionsOf } from './public-company-grants.test-support';
@@ -66,12 +65,8 @@ async function assign({
       });
   expect(response.status()).toBe(active ? 201 : 200);
 }
-async function openDocument(
-  page: Page,
-  title: string,
-  browserInterface: DocumentInterface,
-): Promise<Locator> {
-  const browser = documentBrowser(page, browserInterface);
+async function openDocument(page: Page, title: string): Promise<Locator> {
+  const browser = documentBrowser(page);
   await browser.start();
   await browser.selectCompany({ label: 'PRISMA-PRIM' });
   await browser.navigate('Working Documents', 'Documents');
@@ -150,7 +145,7 @@ for (const browserInterface of documentInterfaces) {
       const versionId = text(record(registeredDocument.version).id);
       const granted = new Set<'reader' | 'uploader'>();
       try {
-        let documents = await openDocument(page, title, browserInterface);
+        let documents = await openDocument(page, title);
         await expect(documents.getByLabel('Choose the PDF file')).toHaveCount(
           0,
         );
@@ -192,7 +187,7 @@ for (const browserInterface of documentInterfaces) {
           active: true,
         });
         granted.add('uploader');
-        documents = await openDocument(page, title, browserInterface);
+        documents = await openDocument(page, title);
         const file = documents.getByLabel('Choose the PDF file');
         await file.setInputFiles({
           name: firstName,
@@ -260,7 +255,7 @@ for (const browserInterface of documentInterfaces) {
           documents.getByText(secondName, { exact: true }),
         ).toBeVisible();
         // A complete browser reload proves persistence rather than component memory.
-        documents = await openDocument(page, title, browserInterface);
+        documents = await openDocument(page, title);
         await expect(
           documents.getByText(secondName, { exact: true }),
         ).toBeVisible();
@@ -309,7 +304,7 @@ for (const browserInterface of documentInterfaces) {
           membershipId,
           active: false,
         });
-        documents = await openDocument(page, title, browserInterface);
+        documents = await openDocument(page, title);
         await expect(
           documents.getByText(
             'Reading metadata does not grant access to the PDF file.',

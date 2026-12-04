@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "runId": "9365ae03-c6be-4bc4-9c83-0fcb9ee33156:a6b0def3826d264f7",
+  "date": "2026-11-29",
+  "runType": "pull-request-proof",
+  "issue": 1625,
+  "pullRequest": 1652,
+  "harness": "claude-code-local",
+  "figuresSource": "claude-code-transcript",
+  "time": {
+    "start": "2026-11-29T11:23:37.436Z",
+    "end": "2026-11-29T13:57:09.431Z",
+    "durationSeconds": 9212
+  },
+  "tokens": {
+    "input": 276,
+    "output": 62413,
+    "cacheCreation": 1558838,
+    "cacheRead": 26644173
+  },
+  "models": [
+    {
+      "model": "claude-sonnet-5-5",
+      "tokens": {
+        "input": 276,
+        "output": 62413,
+        "cacheCreation": 1558838,
+        "cacheRead": 26644173
+      },
+      "estimatedPriceUsd": 7.186194
+    }
+  ],
+  "price": {
+    "estimatedUsd": 7.186194,
+    "priceTable": "2026-11-11"
+  },
+  "outcome": {
+    "result": "pass",
+    "findings": {
+      "P0": 0,
+      "P1": 0,
+      "P2": 1,
+      "P3": 0
+    },
+    "notes": "Subagent run only; the four spec-conversion subagents are not included. Red-green found one Clarity narrow overflow."
+  }
+}

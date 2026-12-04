@@ -54,8 +54,7 @@ async function openExactDocumentVersions(
 ) {
   test.setTimeout(120_000);
   const narrow = info.project.name.endsWith('narrow'),
-    suffix =
-      (narrow ? 'Narrow' : 'Desktop') + (mode === 'clarity' ? '-Clarity' : '');
+    suffix = (narrow ? 'Narrow' : 'Desktop') + '-Clarity';
   const companyName = `Client Documents DEMO ${suffix}`,
     clientName = `Same-name Document Client ${suffix}`;
   const title = `Representative governed mission ${suffix}`;
@@ -226,7 +225,7 @@ async function openExactDocumentVersions(
     await openClientApp(page, mode);
     await selectBrowserCompany(page, mode, { label: companyName });
     await openBrowserSection(page, mode, 'Clients');
-    const row = browserClientDirectory(page, mode)
+    const row = browserClientDirectory(page)
       .getByRole('listitem')
       .filter({ hasText: clientId });
     await expect(row).toHaveCount(1);
@@ -259,19 +258,15 @@ async function openExactDocumentVersions(
   await overview
     .getByRole('button', { name: 'Open Document', exact: true })
     .click();
-  const detail =
-    mode === 'clarity'
-      ? page
-          .locator('#documents')
-          .getByRole('dialog', { name: title, exact: true })
-      : page.locator('.working-documents .working-document-detail');
+  const detail = page
+    .locator('#documents')
+    .getByRole('dialog', { name: title, exact: true });
   await expect(
     detail.getByRole('heading', { name: title, exact: true }),
   ).toBeFocused();
-  if (mode === 'clarity')
-    await detail
-      .getByRole('button', { name: 'Show version details', exact: true })
-      .click();
+  await detail
+    .getByRole('button', { name: 'Show version details', exact: true })
+    .click();
   const version1 = detail
     .locator('.working-document-versions-list > li')
     .filter({
@@ -345,10 +340,9 @@ async function openExactDocumentVersions(
   await expect(
     detail.getByRole('heading', { name: title, exact: true }),
   ).toBeFocused();
-  if (mode === 'clarity')
-    await detail
-      .getByRole('button', { name: 'Show version details', exact: true })
-      .click();
+  await detail
+    .getByRole('button', { name: 'Show version details', exact: true })
+    .click();
   await expect(
     detail.getByRole('heading', { name: 'Version 1', exact: true }),
   ).toBeVisible();

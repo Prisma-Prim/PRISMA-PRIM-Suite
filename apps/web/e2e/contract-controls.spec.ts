@@ -38,7 +38,7 @@ import {
 // A small public-App HTTP journey for the existing Project controls, not a new
 // permission or backend contract. The longer C9 journey remains unchanged.
 for (const { mode, suffix } of contractInterfaces) {
-  test(`Prisme Contract Project controls keep keyboard choices and explicit creation${suffix}`, async ({
+  test(`Contract Project controls keep keyboard choices and explicit creation${suffix}`, async ({
     page,
   }, testInfo) => {
     const locale = 'ro';
@@ -313,8 +313,7 @@ for (const { mode, suffix } of contractInterfaces) {
     });
 
     await openInInterface(page, mode, '/#requests', locale);
-    if (mode === 'current')
-      await expect(page.locator('.prisme-shell')).toBeVisible();
+
     await openAgreement(
       page,
       mode,
@@ -335,15 +334,9 @@ for (const { mode, suffix } of contractInterfaces) {
       name: projectsCopy('title'),
       exact: true,
     });
-    const linkedProjectButtons =
-      mode === 'clarity'
-        ? page
-            .getByRole('region', { name: 'Proiecte', exact: true })
-            .getByRole('button', { name: 'Deschide Proiectul', exact: true })
-        : projects.getByRole('button', {
-            name: projectsCopy('openProject'),
-            exact: true,
-          });
+    const linkedProjectButtons = page
+      .getByRole('region', { name: 'Proiecte', exact: true })
+      .getByRole('button', { name: 'Deschide Proiectul', exact: true });
     const creation = projects.getByRole('region', {
       name: createCopy('title'),
       exact: true,
@@ -364,13 +357,13 @@ for (const { mode, suffix } of contractInterfaces) {
       await expect(page).toHaveURL(/#requests$/u);
       await page.screenshot({
         path: testInfo.outputPath(
-          `prisme-contract-project-controls-ro-${testInfo.project.name}-${state}-viewport.png`,
+          `contract-project-controls-ro-${testInfo.project.name}-${state}-viewport.png`,
         ),
         fullPage: false,
       });
       await projects.screenshot({
         path: testInfo.outputPath(
-          `prisme-contract-project-controls-ro-${testInfo.project.name}-${state}.png`,
+          `contract-project-controls-ro-${testInfo.project.name}-${state}.png`,
         ),
       });
       expect(

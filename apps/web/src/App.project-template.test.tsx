@@ -13,7 +13,7 @@ import { App } from './App';
 import { deterministicBrowserIdentity } from './access-composition';
 import type { ActorContext } from './access-types';
 import { changeValue, selectOptionLabels } from './test/select-option';
-import { InterfaceLocaleSelect } from './localization/InterfaceLocaleSelect';
+import { ClarityLocaleSelect } from './clarity/entry/ClarityLocaleSelect';
 import {
   isLifecycleRead,
   preparatoryLifecycle,
@@ -184,13 +184,12 @@ describe.each(appInterfaces)('in the %s interface', (appInterface) => {
     renderInInterface(
       appInterface,
       <>
-        <InterfaceLocaleSelect />
+        <ClarityLocaleSelect />
         <App identity={deterministicBrowserIdentity()} />
       </>,
     );
     const projects = await screen.findByRole('region', { name: 'Projects' });
-    if (appInterface === 'clarity')
-      await within(projects).findByRole('button', { name: 'New Project' });
+    await within(projects).findByRole('button', { name: 'New Project' });
     const form = () =>
       projectInterface.registrationForm(appInterface, projects, 'template');
     const selector = await within(form()).findByRole('combobox', {
@@ -284,14 +283,11 @@ describe.each(appInterfaces)('in the %s interface', (appInterface) => {
       name: 'Exact Version 20 Project',
     });
     // Clarity closes the creation panel; its next opening starts afresh.
-    if (appInterface === 'current')
-      expect(newerSelector).toHaveAttribute('data-value', '');
-    else
-      expect(
-        await within(form()).findByRole('combobox', {
-          name: 'Project template',
-        }),
-      ).toHaveAttribute('data-value', '');
+    expect(
+      await within(form()).findByRole('combobox', {
+        name: 'Project template',
+      }),
+    ).toHaveAttribute('data-value', '');
     fireEvent.click(
       within(form()).getByRole('button', {
         name: 'Load older Template Versions',
@@ -323,19 +319,11 @@ describe.each(appInterfaces)('in the %s interface', (appInterface) => {
       templateKey: 'CONSULTING_PREPARATION_ILLUSTRATIVE',
       templateVersion: 1,
     });
-    if (appInterface === 'current') {
-      expect(finalSelector).toHaveAttribute('data-value', '');
-      fireEvent.click(
-        within(projects).getByRole('button', {
-          name: 'Return to latest Template Versions',
-        }),
-      );
-    }
+
     const afterCreationSelector = await within(form()).findByRole('combobox', {
       name: 'Project template',
     });
-    if (appInterface === 'clarity')
-      expect(afterCreationSelector).toHaveAttribute('data-value', '');
+    expect(afterCreationSelector).toHaveAttribute('data-value', '');
     changeValue(
       afterCreationSelector,
       'CONSULTING_PREPARATION_ILLUSTRATIVE:20',
@@ -501,8 +489,7 @@ describe.each(appInterfaces)(
         const projects = await screen.findByRole('region', {
           name: 'Projects',
         });
-        if (appInterface === 'clarity')
-          await within(projects).findByRole('button', { name: 'New Project' });
+        await within(projects).findByRole('button', { name: 'New Project' });
         const manualForm = projectInterface.registrationForm(
           appInterface,
           projects,
@@ -519,19 +506,15 @@ describe.each(appInterfaces)(
           clientId,
         );
 
-        if (appInterface === 'clarity')
-          fireEvent.click(
-            within(manualForm).getByRole('button', { name: 'Close' }),
-          );
+        fireEvent.click(
+          within(manualForm).getByRole('button', { name: 'Close' }),
+        );
         fireEvent.click(
           await within(projects).findByRole('button', {
             name: `${project.title} Client: ${project.clientDisplayName}`,
           }),
         );
-        const planName =
-          appInterface === 'clarity'
-            ? /^Plan copied from .* version 1$/u
-            : 'Plan copied from template';
+        const planName = /^Plan copied from .* version 1$/u;
         const opened = await within(projects).findByRole('article', {
           name: project.title,
         });
@@ -551,33 +534,30 @@ describe.each(appInterfaces)(
             window.dispatchEvent(new HashChangeEvent('hashchange'));
           });
         }
-        const navigation = screen.getByRole('navigation', {
+        screen.getByRole('navigation', {
           name: 'Primary navigation',
         });
         if (authority === 'Configuration') {
-          if (appInterface === 'clarity')
-            openClaritySection('project-templates');
+          openClaritySection('project-templates');
           let configuration = await screen.findByRole('region', {
             name: 'Template Versions',
           });
-          if (appInterface === 'clarity') {
-            fireEvent.click(
-              await within(configuration).findByRole('button', {
-                name: new RegExp(templateFixture.title, 'u'),
-              }),
-            );
-            const detail = screen.getByRole('dialog', {
-              name: templateFixture.title,
-            });
-            fireEvent.click(
-              within(detail).getByRole('button', {
-                name: 'Publish a Template successor',
-              }),
-            );
-            configuration = screen.getByRole('dialog', {
+          fireEvent.click(
+            await within(configuration).findByRole('button', {
+              name: new RegExp(templateFixture.title, 'u'),
+            }),
+          );
+          const detail = screen.getByRole('dialog', {
+            name: templateFixture.title,
+          });
+          fireEvent.click(
+            within(detail).getByRole('button', {
               name: 'Publish a Template successor',
-            });
-          }
+            }),
+          );
+          configuration = screen.getByRole('dialog', {
+            name: 'Publish a Template successor',
+          });
           changeValue(
             await within(configuration).findByRole('textbox', {
               name: 'Required Task 1 title',
@@ -589,18 +569,9 @@ describe.each(appInterfaces)(
               name: 'Publish successor Version',
             }),
           );
-          if (appInterface === 'current')
-            await screen.findByText(
-              'A separate Company Project Template Configuration grant is required to publish.',
-            );
-          else
-            await waitFor(() => expect(configuration).not.toBeInTheDocument());
+          await waitFor(() => expect(configuration).not.toBeInTheDocument());
         } else {
-          if (appInterface === 'clarity') openClaritySection('companies');
-          else
-            fireEvent.click(
-              within(navigation).getByRole('link', { name: 'Companies' }),
-            );
+          openClaritySection('companies');
           const registration = await screen.findByRole('region', {
             name: 'Provider Company',
           });
@@ -621,16 +592,11 @@ describe.each(appInterfaces)(
         }
         await waitFor(() => expect(returnedUpdatedActor).toBe(true));
 
-        if (appInterface === 'clarity') {
-          openClaritySection('projects');
-          const back = within(projects).queryByRole('button', {
-            name: 'Return to ' + project.title,
-          });
-          if (back) fireEvent.click(back);
-        } else
-          fireEvent.click(
-            within(navigation).getByRole('link', { name: 'Projects' }),
-          );
+        openClaritySection('projects');
+        const back = within(projects).queryByRole('button', {
+          name: 'Return to ' + project.title,
+        });
+        if (back) fireEvent.click(back);
         const retainedProjects = screen.getByRole('region', {
           name: 'Projects',
         });
@@ -640,17 +606,16 @@ describe.each(appInterfaces)(
         expect(retainedProject).toBe(opened);
         expect(taskTitle).toBeInTheDocument();
         expect(taskTitle).toHaveValue('Preserve this independent Task draft');
-        if (appInterface === 'clarity' && authority !== 'Template')
+        if (authority !== 'Template')
           projectInterface.showProjectView(
             appInterface,
             retainedProject,
             'Plan',
           );
         if (authority === 'Template') {
-          if (appInterface === 'clarity')
-            expect(
-              within(retainedProject).queryByRole('tab', { name: 'Plan' }),
-            ).not.toBeInTheDocument();
+          expect(
+            within(retainedProject).queryByRole('tab', { name: 'Plan' }),
+          ).not.toBeInTheDocument();
           expect(
             within(retainedProjects).queryByRole('combobox', {
               name: 'Project template',
@@ -701,23 +666,21 @@ describe.each(appInterfaces)(
             name: 'Client',
           }),
         ).toHaveTextContent(project.clientDisplayName);
-        if (appInterface === 'clarity') {
+        fireEvent.click(
+          within(retainedForm).getByRole('button', { name: 'Close' }),
+        );
+        if (authority === 'Template') {
           fireEvent.click(
-            within(retainedForm).getByRole('button', { name: 'Close' }),
+            within(retainedProjects).getByRole('button', {
+              name: 'New Project',
+            }),
           );
-          if (authority === 'Template') {
-            fireEvent.click(
-              within(retainedProjects).getByRole('button', {
-                name: 'New Project',
-              }),
-            );
-            const chooser = screen.getByRole('dialog', { name: 'New Project' });
-            expect(
-              within(chooser).queryByRole('button', {
-                name: 'From a template',
-              }),
-            ).not.toBeInTheDocument();
-          }
+          const chooser = screen.getByRole('dialog', { name: 'New Project' });
+          expect(
+            within(chooser).queryByRole('button', {
+              name: 'From a template',
+            }),
+          ).not.toBeInTheDocument();
         }
         if (authority === 'Configuration') {
           expect(
@@ -734,17 +697,15 @@ describe.each(appInterfaces)(
           expect(
             screen.queryByDisplayValue('Rejected dedicated publication'),
           ).not.toBeInTheDocument();
-          if (appInterface === 'clarity') {
-            openClaritySection('project-templates');
-            const versions = await screen.findByRole('region', {
-              name: 'Template Versions',
-            });
-            fireEvent.click(
-              await within(versions).findByRole('button', {
-                name: new RegExp(templateFixture.title, 'u'),
-              }),
-            );
-          }
+          openClaritySection('project-templates');
+          const versions = await screen.findByRole('region', {
+            name: 'Template Versions',
+          });
+          fireEvent.click(
+            await within(versions).findByRole('button', {
+              name: new RegExp(templateFixture.title, 'u'),
+            }),
+          );
           expect(
             await screen.findByText(
               'A separate Company Project Template Configuration grant is required to publish.',

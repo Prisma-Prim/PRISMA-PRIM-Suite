@@ -92,7 +92,7 @@ describe.each(appInterfaces)('Frozen evidence links in %s', (appInterface) => {
     });
     fireEvent.click(
       within(navigation).getByRole('link', {
-        name: projectsMenuLabel(appInterface),
+        name: projectsMenuLabel(),
       }),
     );
     await waitFor(() => expect(window.location.hash).toBe('#projects'));

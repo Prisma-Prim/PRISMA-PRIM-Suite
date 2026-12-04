@@ -7,7 +7,7 @@ import { appInterfaces } from './test/app-interface';
 import { StrictMode } from 'react';
 import { App } from './App';
 import { deterministicBrowserIdentity } from './access-composition';
-import { InterfaceLocaleSelect } from './localization/InterfaceLocaleSelect';
+import { ClarityLocaleSelect } from './clarity/entry/ClarityLocaleSelect';
 import { changeValue } from './test/select-option';
 import { companyId } from './test/mission-applicability-app-fixture';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -344,14 +344,14 @@ describe.each(appInterfaces)(
         if (retirement === 'identity') {
           app.view.rerender(
             <StrictMode>
-              <InterfaceLocaleSelect />
+              <ClarityLocaleSelect />
               <App identity={deterministicBrowserIdentity()} />
             </StrictMode>,
           );
           await screen.findByRole('region', { name: 'Internal Tasks' });
           app.view.rerender(
             <StrictMode>
-              <InterfaceLocaleSelect />
+              <ClarityLocaleSelect />
               <App identity={identity} />
             </StrictMode>,
           );

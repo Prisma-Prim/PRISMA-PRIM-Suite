@@ -211,7 +211,7 @@ for (const appInterface of todayInterfaces) {
             (response) =>
               new URL(response.url()).pathname === '/api/operational-home',
           ),
-          openToday(page, appInterface),
+          openToday(page),
         ]);
         const trigger = page.getByRole('button', {
           name: locale.open,
@@ -219,7 +219,7 @@ for (const appInterface of todayInterfaces) {
         });
         await expect(trigger).toBeVisible();
         // Today reads the first page for This week. The full list waits for its own trigger.
-        const previewPages = appInterface === 'clarity' ? [0] : [];
+        const previewPages = [0];
         await expect.poll(() => api.pages).toEqual(previewPages);
         if (locale.code === 'en')
           await page.screenshot({

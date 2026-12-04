@@ -12,7 +12,7 @@ import { listJourneys } from './verify-journey.mjs';
 // reaches each screen (#1341); a stale anchor sends an agent to the wrong one.
 const root = fileURLToPath(new URL('..', import.meta.url));
 const map = '.agents/skills/journey-audit/journey-map.md';
-// The section union that both the current and the Clarity frame receive.
+// The section union that the Clarity frame receives.
 const shell = 'apps/web/src/production-shell/application-section.ts';
 
 const backticked = (cell) => [...cell.matchAll(/`([^`]+)`/gu)].map((m) => m[1]);
@@ -68,7 +68,10 @@ function mentions(code, section) {
   return (
     hash.test(code) ||
     code.includes(`'${section.label}'`) ||
-    (section.id === 'overview' && code.includes("goto('/')"))
+    (section.id === 'overview' &&
+      (code.includes("goto('/')") ||
+        code.includes("gotoFreshDocument(page, '/')") ||
+        /openCommercialApp\(\s*page,\s*\w+,\s*'\/'\s*\)/u.test(code)))
   );
 }
 
@@ -244,6 +247,15 @@ test('the access check reports each kind of drift', () => {
     });
 
   assert.deepEqual(check({}), []);
+  assert.deepEqual(
+    check({
+      journeyCode: (journey) =>
+        journey === 'client'
+          ? "page.goto('/#clients')"
+          : "gotoFreshDocument(page, '/')",
+    }),
+    [],
+  );
   assert.deepEqual(check({ sectionIds: ['overview', 'clients', 'ideas'] }), [
     'Section #ideas has no row in the Sections table.',
   ]);

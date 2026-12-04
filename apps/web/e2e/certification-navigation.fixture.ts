@@ -12,7 +12,6 @@ import { isPhoneLayout, openClarity } from './clarity.fixture';
 import { selectOption } from './select-option';
 
 export const certificationInterfaces = [
-  { mode: 'current', suffix: '' },
   { mode: 'clarity', suffix: ' [Clarity]' },
 ] as const;
 
@@ -36,13 +35,9 @@ export async function openCertificationCase(
     locale,
     'activeCompany',
   );
-  const narrow = isPhoneLayout(page);
-  const menu = page.locator('.production-menu-button');
-  if (mode === 'clarity') await openClarity(page, '/', locale);
-  else {
-    await page.goto('/?interface=current');
-    if (narrow) await menu.click();
-  }
+  isPhoneLayout(page);
+  page.locator('.production-menu-button');
+  await openClarity(page, '/', locale);
   const companyPicker = page.getByRole('combobox', {
     name: company,
     exact: true,
@@ -52,25 +47,15 @@ export async function openCertificationCase(
 
   const projectLabel = resolveMessage(projectMessages, locale, 'title');
   const searchLabel = resolveMessage(projectMessages, locale, 'searchLabel');
-  if (mode === 'clarity') await page.goto('/#projects');
-  else {
-    if (narrow) {
-      await menu.click();
-      await menu.click();
-    }
-    await page.locator('nav a[href="#projects"]').click();
-  }
-  const projects =
-    mode === 'clarity'
-      ? page.getByRole('region', { name: projectLabel, exact: true })
-      : page.locator('.project-workspace');
+  await page.goto('/#projects');
+  const projects = page.getByRole('region', {
+    name: projectLabel,
+    exact: true,
+  });
   await projects
     .getByRole('searchbox', { name: searchLabel, exact: true })
     .fill(location.projectTitle);
-  const rows =
-    mode === 'clarity'
-      ? projects.getByRole('table', { name: projectLabel, exact: true })
-      : projects.getByRole('list', { name: projectLabel, exact: true });
+  const rows = projects.getByRole('table', { name: projectLabel, exact: true });
   await rows
     .getByRole('button')
     .filter({
@@ -98,7 +83,6 @@ export async function showCertificationStep(
   label: string,
   locale: InterfaceLocale = 'en',
 ) {
-  if (mode === 'current') return;
   const name = resolveMessage(
     clarityCertificationMessages,
     locale,
@@ -126,15 +110,7 @@ export function certificationStageScope(
   const copy = (
     key: 'stage1Title' | 'stage2Title' | 'stagePlanTitle' | 'stageReportTitle',
   ) => resolveMessage(certificationMessages, locale, key);
-  if (mode === 'current') {
-    const name = copy(stage === 'stage1' ? 'stage1Title' : 'stage2Title');
-    const region = article.getByRole('region', { name, exact: true });
-    return {
-      scope: region,
-      plan: region,
-      heading: article.getByRole('heading', { name, exact: true }),
-    };
-  }
+
   const plan = article.getByRole('region', {
     name: copy('stagePlanTitle'),
     exact: true,
@@ -160,13 +136,7 @@ export async function changeCertificationLocale(
   to: InterfaceLocale,
 ) {
   const label = resolveMessage(interfaceLocaleMessages, from, 'label');
-  if (mode === 'current') {
-    await selectOption(
-      page.getByRole('combobox', { name: label, exact: true }),
-      to,
-    );
-    return;
-  }
+
   const menu = page.getByRole('button', {
     name: resolveMessage(clarityFrameMessages, from, 'userMenu'),
     exact: true,

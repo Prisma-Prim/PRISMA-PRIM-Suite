@@ -11,21 +11,15 @@ import { expect, test, expectApiFailure } from './ui-chaos.fixture';
 import { removeRoute } from './route-removal';
 import { replaceSourceBeforePdfReply } from './document-held-download.fixture';
 import { runBrowserSequences } from './browser-sequences.fixture';
-import {
-  clarityPaymentEvidenceSequenceAdapter,
-  paymentEvidenceSequenceAdapter,
-} from './payment-evidence-browser-sequences.fixture';
+import { clarityPaymentEvidenceSequenceAdapter } from './payment-evidence-browser-sequences.fixture';
 import {
   clarityDocumentVersionSequenceAdapter,
   clarityDocumentPdfSequenceAdapter,
-  documentVersionSequenceAdapter,
-  documentPdfSequenceAdapter,
 } from './document-browser-sequences.fixture';
 import { expectValue } from './select-option';
 import { resolveMessage, formatMessage } from '../src/localization/messages';
 import { documentPdfMessages } from '../src/documents/document-pdf.copy';
 import { companyContextMessages } from '../src/company/company-context.copy';
-import { prismeMessages } from '../src/production-shell/prisme/prisme-localized.copy';
 import {
   prepareDocumentSequenceSource,
   documentIdentities,
@@ -35,7 +29,7 @@ import {
 
 test.use({ actionTimeout: 20_000 });
 
-function atNativeLocale(adapter: typeof documentVersionSequenceAdapter) {
+function atNativeLocale(adapter: typeof clarityDocumentVersionSequenceAdapter) {
   return {
     ...adapter,
     async open(input: Parameters<typeof adapter.open>[0]) {
@@ -60,42 +54,6 @@ function atNativeLocale(adapter: typeof documentVersionSequenceAdapter) {
     },
   };
 }
-
-test.describe('generated Document sequences', () => {
-  test.use({ chaosOwner: 'sequence' });
-  test('explores generated native Document Version action sequences', async ({
-    page,
-  }, info) => {
-    test.setTimeout(150_000);
-    await runBrowserSequences({
-      page,
-      info,
-      adapter: atNativeLocale(documentVersionSequenceAdapter),
-    });
-  });
-
-  test('explores generated native Document PDF action sequences', async ({
-    page,
-  }, info) => {
-    test.setTimeout(150_000);
-    await runBrowserSequences({
-      page,
-      info,
-      adapter: atNativeLocale(documentPdfSequenceAdapter),
-    });
-  });
-
-  test('explores generated native PaymentEvidence source action sequences', async ({
-    page,
-  }, info) => {
-    test.setTimeout(150_000);
-    await runBrowserSequences({
-      page,
-      info,
-      adapter: paymentEvidenceSequenceAdapter,
-    });
-  });
-});
 
 test.describe('generated Document sequences in Clarity', () => {
   test.use({ chaosOwner: 'sequence' });
@@ -144,11 +102,7 @@ for (const browserInterface of documentInterfaces) {
       page,
     }, info) => {
       test.setTimeout(180_000);
-      const world = await (
-        browserInterface === 'clarity'
-          ? clarityPaymentEvidenceSequenceAdapter
-          : paymentEvidenceSequenceAdapter
-      ).open({
+      const world = await clarityPaymentEvidenceSequenceAdapter.open({
         page,
         info,
         trial: 1,
@@ -209,11 +163,7 @@ for (const browserInterface of documentInterfaces) {
       page,
     }, info) => {
       test.setTimeout(150_000);
-      const world = await (
-        browserInterface === 'clarity'
-          ? clarityDocumentVersionSequenceAdapter
-          : documentVersionSequenceAdapter
-      ).open({
+      const world = await clarityDocumentVersionSequenceAdapter.open({
         page,
         info,
         trial: 1,
@@ -363,23 +313,13 @@ for (const browserInterface of documentInterfaces) {
         await route.abort('connectionfailed');
       };
       try {
-        const browser = documentBrowser(page, browserInterface);
+        const browser = documentBrowser(page);
         await browser.start();
-        const narrow = browser.currentPhone;
-        if (narrow)
-          await page
-            .getByRole('button', { name: 'Open navigation', exact: true })
-            .click();
+
         const company = page.getByLabel('Active Company', { exact: true });
-        await selectDocumentCompany(company, source.companyId, browser.clarity);
+        await selectDocumentCompany(company, source.companyId);
         await expectValue(company, source.companyId);
-        if (browser.clarity)
-          await browser.navigate('Working Documents', 'Documents');
-        else
-          await page
-            .getByRole('navigation', { name: 'Primary navigation' })
-            .getByRole('link', { name: 'Working Documents', exact: true })
-            .click();
+        await browser.navigate('Working Documents', 'Documents');
         const documents = browser.register;
         await documents
           .getByRole('button', { name: source.title, exact: true })
@@ -564,30 +504,15 @@ for (const browserInterface of documentInterfaces) {
                 .click(),
             replace: async () => {
               for (const company of ['b', 'a'] satisfies Array<'a' | 'b'>) {
-                if (narrow)
-                  await page
-                    .getByRole('button', {
-                      name: 'Open navigation',
-                      exact: true,
-                    })
-                    .click();
                 const control = page.getByLabel('Active Company', {
                   exact: true,
                 });
                 await selectDocumentCompany(
                   control,
                   source.companies[company].id,
-                  browser.clarity,
                 );
                 await expect(control).toBeEnabled();
                 await expectValue(control, source.companies[company].id);
-                if (narrow)
-                  await page
-                    .getByRole('button', {
-                      name: 'Close navigation',
-                      exact: true,
-                    })
-                    .click();
               }
               await page.evaluate(() => {
                 location.hash = 'documents';
@@ -611,26 +536,14 @@ for (const browserInterface of documentInterfaces) {
             }),
           ).toBeEnabled();
         }
-        if (narrow)
-          await page
-            .getByRole('button', {
-              name: resolveMessage(prismeMessages, 'en', 'openNavigation'),
-              exact: true,
-            })
-            .click();
+
         await expect(
           page.getByLabel(
             resolveMessage(companyContextMessages, 'en', 'activeCompany'),
             { exact: true },
           ),
         ).toHaveAttribute('data-value', source.companyId);
-        if (narrow)
-          await page
-            .getByRole('button', {
-              name: resolveMessage(prismeMessages, 'en', 'closeNavigation'),
-              exact: true,
-            })
-            .click();
+
         expect(
           await page.evaluate(
             () => document.documentElement.scrollWidth <= innerWidth,

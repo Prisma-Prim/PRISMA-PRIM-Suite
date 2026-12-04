@@ -2,7 +2,6 @@ import {
   taskInterfaces,
   openTaskApp,
   navigateTaskApp,
-  taskMenu,
   changeTaskLanguage,
   projectTasks,
   linkedProjectTask,
@@ -199,8 +198,7 @@ for (const appInterface of taskInterfaces) {
           browserRequests.push({ method: request.method(), path });
       });
       await openTaskApp(page, appInterface);
-      await readyTaskApp(page, appInterface);
-      await taskMenu(page, appInterface, narrow, true);
+      await readyTaskApp(page);
       const actorRead = page.waitForResponse(
         (response) =>
           new URL(response.url()).pathname === '/api/access/current-actor' &&
@@ -214,7 +212,6 @@ for (const appInterface of taskInterfaces) {
       await expect(
         page.getByRole('combobox', { name: 'Active Company', exact: true }),
       ).toHaveAttribute('data-value', companyId);
-      await taskMenu(page, appInterface, narrow, false);
       const firstRead = page.waitForResponse(
         (response) =>
           new URL(response.url()).pathname === '/api/blocked-tasks' &&

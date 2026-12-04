@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import {
   BROWSER_SEQUENCE_CASES,
+  RETIRED_BROWSER_SEQUENCE_CASES,
   browserSequenceReplayCommand,
   readBrowserSequenceOptions,
 } from './browser-sequences.mjs';
@@ -39,6 +40,7 @@ test('every generated browser case names its runnable native test and adapter', 
     'document-version-clarity',
     'invoice-record',
     'mission-task-result',
+    'mission-task-result-clarity',
     'offer-version-owner',
     'operational-risk',
     'operational-risk-clarity',
@@ -48,18 +50,32 @@ test('every generated browser case names its runnable native test and adapter', 
     'pricing-snapshot-owner',
     'profitability-version-owner',
     'project-task',
+    'project-task-clarity',
     'working-evidence',
+    'working-evidence-clarity',
     'workspace-access',
     'workspace-access-clarity',
   ]);
   const e2e = new URL('../apps/web/e2e/', import.meta.url);
+  for (const { id, journey, title } of BROWSER_SEQUENCE_CASES.filter(({ id }) =>
+    RETIRED_BROWSER_SEQUENCE_CASES.has(id),
+  )) {
+    // A retired case has no runnable test left until its Clarity replay.
+    const spec = await readFile(
+      new URL(`${journey}.acceptance.spec.ts`, e2e),
+      'utf8',
+    ).catch(() => '');
+    assert.ok(!spec.includes(`'${title}'`), `${id} is retired but still runs`);
+  }
   for (const {
     id,
     journey,
     title,
     fixture,
     adapter,
-  } of BROWSER_SEQUENCE_CASES) {
+  } of BROWSER_SEQUENCE_CASES.filter(
+    ({ id }) => !RETIRED_BROWSER_SEQUENCE_CASES.has(id),
+  )) {
     const specName = `${journey}.acceptance.spec.ts`;
     const [spec, implementation] = await Promise.all([
       readFile(new URL(specName, e2e), 'utf8'),

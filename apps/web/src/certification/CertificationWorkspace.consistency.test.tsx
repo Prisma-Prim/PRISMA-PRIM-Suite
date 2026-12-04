@@ -6,8 +6,11 @@ import {
   within,
 } from '../test/render-with-interface-locale';
 import { selectOptionByLabel } from '../test/select-option';
-import { appInterfaces, renderInInterface } from '../test/app-interface';
-import type { InterfacePreference } from '../clarity/interface-preference';
+import {
+  appInterfaces,
+  renderInInterface,
+  type AppInterface,
+} from '../test/app-interface';
 import type { ActorContext } from '../access-types';
 import { useInterfaceLocale } from '../localization/interface-locale';
 import { assertMessageCoverage } from '../localization/messages';
@@ -28,7 +31,7 @@ import {
   stagePlan,
 } from './certification.test-fixture';
 
-let appInterface: InterfacePreference;
+let appInterface: AppInterface;
 
 const REGION = 'Dossier consistency';
 const colleague = {
@@ -96,10 +99,9 @@ function region() {
 }
 
 function showNextDiscrepancy() {
-  if (appInterface === 'clarity')
-    fireEvent.click(
-      within(region()).getByRole('button', { name: 'Next discrepancy' }),
-    );
+  fireEvent.click(
+    within(region()).getByRole('button', { name: 'Next discrepancy' }),
+  );
 }
 
 function change(element: HTMLElement, value: string) {
@@ -288,26 +290,16 @@ describe.each(appInterfaces)('Dossier consistency (%s)', (mode) => {
     expect(r01).toHaveTextContent('Compared');
     expect(r01).toHaveTextContent('Duration proposal');
     expect(r01).toHaveTextContent('3.5 auditor-days');
-    expect(r01).toHaveTextContent(
-      appInterface === 'clarity'
-        ? 'Application, version 2'
-        : 'Source: Application, version 2',
-    );
+    expect(r01).toHaveTextContent('Application, version 2');
     expect(r01).toHaveTextContent('3 auditor-days');
-    expect(r01).toHaveTextContent(
-      appInterface === 'clarity'
-        ? 'Audit duration, version 1'
-        : 'Source: Audit duration, version 1',
-    );
+    expect(r01).toHaveTextContent('Audit duration, version 1');
     expect(r01).toHaveTextContent('Blocks the Certification Decision.');
     expect(r01).toHaveTextContent('Open since Case revision 5 (Boris Demo,');
     showNextDiscrepancy();
     const r04 = within(panel).getByRole('listitem', { name: /^R04 — / });
     expect(r04).toHaveTextContent('1 calendar day(s) × 1 auditor(s) on site');
     expect(r04).toHaveTextContent(
-      appInterface === 'clarity'
-        ? 'Stage 2 plan, version 1 — Stage 2 audit plan, version 1'
-        : 'Source: Stage 2 plan, version 1 — Stage 2 audit plan, version 1',
+      'Stage 2 plan, version 1 — Stage 2 audit plan, version 1',
     );
     expect(r04).toHaveTextContent('Blocks nothing; to clarify.');
 
@@ -423,29 +415,14 @@ describe.each(appInterfaces)('Dossier consistency (%s)', (mode) => {
     fireEvent.click(
       within(offered).getByRole('button', { name: 'Record the acceptance' }),
     );
-    if (appInterface === 'clarity') {
-      const critical = await within(region()).findByRole('listitem', {
-        name: /^R08 — /u,
-      });
-      expect(within(critical).queryByRole('button')).toBeNull();
-      showNextDiscrepancy();
-      expect(
-        within(region()).getByRole('listitem', { name: /^R01 — /u }),
-      ).toHaveTextContent('Reason: Fictional: the certification body keeps');
-    } else {
-      await waitFor(() =>
-        expect(
-          within(region())
-            .getAllByRole('listitem', { name: /^R01 — / })
-            .at(0),
-        ).toHaveTextContent('Reason: Fictional: the certification body keeps'),
-      );
-      expect(
-        within(
-          within(region()).getByRole('listitem', { name: /^R08 — / }),
-        ).queryByRole('button'),
-      ).toBeNull();
-    }
+    const critical = await within(region()).findByRole('listitem', {
+      name: /^R08 — /u,
+    });
+    expect(within(critical).queryByRole('button')).toBeNull();
+    showNextDiscrepancy();
+    expect(
+      within(region()).getByRole('listitem', { name: /^R01 — /u }),
+    ).toHaveTextContent('Reason: Fictional: the certification body keeps');
   });
 
   it('lets the auditor on the team record a manual Discrepancy and the programme manager close it as corrected', async () => {
@@ -520,21 +497,14 @@ describe.each(appInterfaces)('Dossier consistency (%s)', (mode) => {
     const manual = await within(region()).findByRole('listitem', {
       name: /^Manual Discrepancy 1: Stage type/u,
     });
-    if (appInterface === 'clarity') {
-      expect(
-        [...manual.querySelectorAll('mark')].map((item) => item.textContent),
-      ).toEqual(['Stage 1', 'Stage 2']);
-      expect(
-        within(manual).queryAllByRole('button', {
-          name: 'Open linked document',
-        }),
-      ).toHaveLength(0);
-    } else {
-      expect(manual).toHaveTextContent('Stage 1 (page 1)');
-      expect(manual).toHaveTextContent(
-        'Source: Editable Stage 2 report draft, version 1',
-      );
-    }
+    expect(
+      [...manual.querySelectorAll('mark')].map((item) => item.textContent),
+    ).toEqual(['Stage 1', 'Stage 2']);
+    expect(
+      within(manual).queryAllByRole('button', {
+        name: 'Open linked document',
+      }),
+    ).toHaveLength(0);
     expect(server.mutations().at(-1)?.body).toEqual({
       expectedRevision: 10,
       verdict: 'to_clarify',
@@ -551,8 +521,7 @@ describe.each(appInterfaces)('Dossier consistency (%s)', (mode) => {
     expect(
       within(manual).queryByRole('button', { name: 'Resolve as corrected' }),
     ).toBeNull();
-    if (appInterface !== 'clarity')
-      expect(within(manual).queryByRole('button')).toBeNull();
+
     unmount();
 
     acting = managerActor;
@@ -759,11 +728,7 @@ describe.each(appInterfaces)('Dossier consistency (%s)', (mode) => {
       within(region())
         .queryAllByRole('button')
         .map((button) => button.textContent),
-    ).toEqual(
-      appInterface === 'clarity'
-        ? ['Previous discrepancy', 'Next discrepancy']
-        : [],
-    );
+    ).toEqual(['Previous discrepancy', 'Next discrepancy']);
     expect(within(region()).queryAllByRole('form')).toEqual([]);
     expect(
       within(region()).getByRole('listitem', { name: /^R01 — / }),

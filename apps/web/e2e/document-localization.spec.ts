@@ -25,7 +25,6 @@ import {
   interfaceLocaleStorageKey,
   type InterfaceLocale,
 } from '../src/localization/interface-locale';
-import { interfaceLocaleMessages } from '../src/localization/interface-locale.copy';
 import { resolveMessage } from '../src/localization/messages';
 import { preferenceKey } from '../src/production-shell/company-context-preference';
 import {
@@ -106,12 +105,9 @@ const history = (
   locale: InterfaceLocale,
   key: (typeof documentCorrectionHistoryMessages.keys)[number],
 ) => resolveMessage(documentCorrectionHistoryMessages, locale, key);
-const languageLabel = (locale: InterfaceLocale) =>
-  resolveMessage(interfaceLocaleMessages, locale, 'label');
 
 async function chooseLanguage({
   page,
-  current,
   next,
   browserInterface,
 }: {
@@ -120,23 +116,7 @@ async function chooseLanguage({
   next: InterfaceLocale;
   browserInterface: DocumentInterface;
 }) {
-  if (browserInterface === 'clarity')
-    return changeDocumentLocale(page, browserInterface, next);
-  const control = page.getByRole('combobox', {
-    name: languageLabel(current),
-    exact: true,
-  });
-  await control.focus();
-  await control.press('Enter');
-  await expect(page.getByRole('listbox')).toBeVisible();
-  await control.press('Home');
-  for (let index = 0; index < interfaceLocales.indexOf(next); index += 1)
-    await control.press('ArrowDown');
-  await control.press('Enter');
-  await expect(page.getByRole('listbox')).toHaveCount(0);
-  await expect(
-    page.getByRole('combobox', { name: languageLabel(next), exact: true }),
-  ).toBeFocused();
+  return changeDocumentLocale(page, browserInterface, next);
 }
 
 async function capture(page: Page, testInfo: TestInfo, name: string) {
@@ -413,7 +393,7 @@ for (const browserInterface of documentInterfaces) {
             workspaceId: actorContextFixture.workspaceId,
           },
         );
-        const browser = documentBrowser(page, browserInterface);
+        const browser = documentBrowser(page);
         await browser.start('/#documents');
         let workspace = page.getByRole('region', {
           name: doc('en', 'title'),
@@ -422,8 +402,7 @@ for (const browserInterface of documentInterfaces) {
         await expect(
           workspace.getByRole('button', { name: literal.title, exact: true }),
         ).toBeVisible();
-        if (browser.clarity)
-          await workspace.getByRole('searchbox').fill('Questionnaire');
+        await workspace.getByRole('searchbox').fill('Questionnaire');
         await browser.openRegistration();
         await selectOption(
           workspace.getByRole('combobox', {
@@ -443,8 +422,7 @@ for (const browserInterface of documentInterfaces) {
         await workspace
           .getByRole('textbox', { name: doc('en', 'url'), exact: true })
           .fill(literal.draftUrl);
-        if (!browser.clarity)
-          await workspace.getByRole('searchbox').fill('Questionnaire');
+
         const originalTitle = await title.elementHandle();
         if (!originalTitle)
           throw new Error('The literal registration field is missing');
@@ -495,29 +473,27 @@ for (const browserInterface of documentInterfaces) {
         expect(observed.calls).toHaveLength(beforeDraftLocale);
         await capture(page, testInfo, `document-${locale}-literal-draft.png`);
 
-        if (browser.clarity)
-          await workspace
-            .getByRole('dialog')
-            .getByRole('button', {
-              name: resolveMessage(clarityComponentMessages, locale, 'close'),
-              exact: true,
-            })
-            .click();
+        await workspace
+          .getByRole('dialog')
+          .getByRole('button', {
+            name: resolveMessage(clarityComponentMessages, locale, 'close'),
+            exact: true,
+          })
+          .click();
         await workspace
           .getByRole('button', { name: literal.title, exact: true })
           .click();
         const versions = page.locator('.working-document-versions');
-        if (browser.clarity)
-          await browser.detail
-            .getByRole('button', {
-              name: resolveMessage(
-                clarityDocumentsMessages,
-                locale,
-                'showVersionDetails',
-              ),
-              exact: true,
-            })
-            .click();
+        await browser.detail
+          .getByRole('button', {
+            name: resolveMessage(
+              clarityDocumentsMessages,
+              locale,
+              'showVersionDetails',
+            ),
+            exact: true,
+          })
+          .click();
         await expect(
           versions
             .getByRole('listitem')
@@ -649,9 +625,7 @@ for (const browserInterface of documentInterfaces) {
         });
         const alert = workspace.getByRole('alert');
         await expect(
-          browser.clarity
-            ? alert.getByText(doc(locale, 'uncertain'), { exact: true })
-            : alert,
+          alert.getByText(doc(locale, 'uncertain'), { exact: true }),
         ).toHaveText(doc(locale, 'uncertain'));
         await capture(
           page,
@@ -784,17 +758,12 @@ for (const browserInterface of documentInterfaces) {
         expect(
           observed.calls.some((call) => call.path.includes('/content')),
         ).toBe(false);
-        if (browser.clarity)
-          await browser.detail
-            .getByRole('button', {
-              name: resolveMessage(clarityComponentMessages, locale, 'close'),
-              exact: true,
-            })
-            .click();
-        else
-          await workspace
-            .getByRole('button', { name: doc(locale, 'back'), exact: true })
-            .click();
+        await browser.detail
+          .getByRole('button', {
+            name: resolveMessage(clarityComponentMessages, locale, 'close'),
+            exact: true,
+          })
+          .click();
         await expect(workspace.getByRole('searchbox')).toHaveValue(
           'Questionnaire',
         );
@@ -802,17 +771,16 @@ for (const browserInterface of documentInterfaces) {
         await workspace
           .getByRole('button', { name: literal.correctedTitle, exact: true })
           .click();
-        if (browser.clarity)
-          await browser.detail
-            .getByRole('button', {
-              name: resolveMessage(
-                clarityDocumentsMessages,
-                locale,
-                'showVersionDetails',
-              ),
-              exact: true,
-            })
-            .click();
+        await browser.detail
+          .getByRole('button', {
+            name: resolveMessage(
+              clarityDocumentsMessages,
+              locale,
+              'showVersionDetails',
+            ),
+            exact: true,
+          })
+          .click();
         await expect(
           versions.getByText('Frozen title 2 {literal} Я', { exact: true }),
         ).toBeVisible();

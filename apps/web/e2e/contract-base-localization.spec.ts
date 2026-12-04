@@ -15,7 +15,6 @@ import {
   interfaceLocaleStorageKey,
   type InterfaceLocale,
 } from '../src/localization/interface-locale';
-import { interfaceLocaleMessages } from '../src/localization/interface-locale.copy';
 import { resolveMessage } from '../src/localization/messages';
 import { preferenceKey } from '../src/production-shell/company-context-preference';
 import {
@@ -39,8 +38,6 @@ const copy = (
   locale: InterfaceLocale,
   key: (typeof contractMessages.keys)[number],
 ) => resolveMessage(contractMessages, locale, key);
-const languageLabel = (locale: InterfaceLocale) =>
-  resolveMessage(interfaceLocaleMessages, locale, 'label');
 
 async function chooseLanguage(
   page: Page,
@@ -48,23 +45,7 @@ async function chooseLanguage(
   current: InterfaceLocale,
   target: InterfaceLocale,
 ) {
-  if (mode === 'clarity')
-    return changeCertificationLocale(page, mode, current, target);
-  const picker = page.getByRole('combobox', {
-    name: languageLabel(current),
-    exact: true,
-  });
-  await picker.focus();
-  await picker.press('Enter');
-  await expect(page.getByRole('listbox')).toBeVisible();
-  await picker.press('Home');
-  for (let step = 0; step < interfaceLocales.indexOf(target); step += 1)
-    await picker.press('ArrowDown');
-  await picker.press('Enter');
-  await expect(page.getByRole('listbox')).toHaveCount(0);
-  await expect(
-    page.getByRole('combobox', { name: languageLabel(target), exact: true }),
-  ).toBeFocused();
+  return changeCertificationLocale(page, mode, current, target);
 }
 
 async function installRoutes(page: Page) {
@@ -390,14 +371,11 @@ for (const { mode, suffix } of contractInterfaces) {
         ),
         fullPage: true,
       });
-      const open = panel.getByRole('button', {
+      panel.getByRole('button', {
         name: copy(locale, 'openDocument'),
         exact: true,
       });
-      if (mode === 'current') {
-        await open.focus();
-        await page.keyboard.press('Enter');
-      }
+
       const frame = panel.locator('iframe');
       await expect(frame).toHaveAttribute('srcdoc', contractLocaleHtml);
       await expect(frame).toHaveAttribute('sandbox', '');
@@ -428,10 +406,7 @@ for (const { mode, suffix } of contractInterfaces) {
       );
       await panel
         .getByRole('button', {
-          name: copy(
-            locale,
-            mode === 'clarity' ? 'openDocument' : 'reloadDocument',
-          ),
+          name: copy(locale, 'openDocument'),
           exact: true,
         })
         .focus();
@@ -476,16 +451,7 @@ for (const { mode, suffix } of contractInterfaces) {
           exact: true,
         }),
       ).toBeEnabled();
-      if (mode === 'current') {
-        await expect(panel.locator('iframe')).toHaveCount(0);
-        await panel
-          .getByRole('button', {
-            name: copy(locale, 'openDocument'),
-            exact: true,
-          })
-          .focus();
-        await page.keyboard.press('Enter');
-      }
+
       await expect(frame).toHaveAttribute('srcdoc', contractLocaleHtml);
       await expect(panel.locator('.contract-representation code')).toHaveText(
         contractLocaleChecksum,
@@ -522,10 +488,7 @@ for (const { mode, suffix } of contractInterfaces) {
       observed.state.revoked = true;
       await panel
         .getByRole('button', {
-          name: copy(
-            locale,
-            mode === 'clarity' ? 'openDocument' : 'reloadDocument',
-          ),
+          name: copy(locale, 'openDocument'),
           exact: true,
         })
         .focus();

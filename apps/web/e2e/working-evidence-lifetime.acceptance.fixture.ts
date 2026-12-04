@@ -141,9 +141,9 @@ export async function prepareWorkingEvidenceCase({
 export async function workingEvidenceLifetimes(
   page: Page,
   info: TestInfo,
-  browserInterface: DocumentInterface = 'current',
+  browserInterface: DocumentInterface = 'clarity',
 ) {
-  const browser = documentBrowser(page, browserInterface);
+  const browser = documentBrowser(page);
   const narrow = info.project.name.endsWith('narrow'),
     suffix = browserInterface + (narrow ? '-narrow' : '-desktop'),
     companyId = text(process.env.ACCEPTANCE_PRIMARY_COMPANY_ID),
@@ -313,18 +313,13 @@ export async function workingEvidenceLifetimes(
     observerStarted = true;
     // A Clarity Case panel covers the header, so the keyboard picks the Company.
     const choose = (company: string) =>
-      browser.clarity
-        ? selectDocumentCompany(
-            page.getByLabel('Active Company', { exact: true }),
-            company,
-            true,
-          )
-        : browser.selectCompany(company);
+      selectDocumentCompany(
+        page.getByLabel('Active Company', { exact: true }),
+        company,
+      );
     async function openCase() {
       await browser.navigate('Projects', 'Missions and audits');
-      const projects = page.locator(
-        browser.clarity ? 'section#projects' : '.project-workspace',
-      );
+      const projects = page.locator('section#projects');
       await projects
         .getByLabel('Find Projects', { exact: true })
         .fill(projectTitle);
@@ -550,10 +545,9 @@ export async function workingEvidenceLifetimes(
       cases.getByRole('button', { name: 'Correct complete revision' }),
     ).toHaveCount(0);
     await expect(
-      (browser.clarity ? cases.getByRole('article') : cases).getByText(
-        'Fictional old human statement',
-        { exact: true },
-      ),
+      cases
+        .getByRole('article')
+        .getByText('Fictional old human statement', { exact: true }),
     ).toBeVisible();
     await proof(page, 'release');
     expect(await proof(page, 'read')).toMatchObject({ urls: 0, clicks: 0 });

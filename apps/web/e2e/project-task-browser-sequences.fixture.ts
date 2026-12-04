@@ -6,7 +6,18 @@ import { resolveMessage } from '../src/localization/messages';
 import { projectTaskMessages } from '../src/project/task.copy';
 import { projectNextActionMessages } from '../src/project/project-next-action.copy';
 import { companyContextMessages } from '../src/company/company-context.copy';
-import { prismeMessages } from '../src/production-shell/prisme/prisme-localized.copy';
+import { clarityComponentMessages } from '../src/clarity/components/clarity-components.copy';
+import { clarityFrameMessages } from '../src/clarity/clarity-frame.copy';
+import { clarityMissionsMessages } from '../src/clarity/missions/clarity-missions.copy';
+import { clarityTasksMessages } from '../src/clarity/tasks/clarity-tasks.copy';
+import {
+  openClarity,
+  openClarityEntry,
+  openMissionDetailSection,
+  openPreparatoryProjectForm,
+  showMissionList,
+} from './clarity.fixture';
+import { changeTaskLanguage } from './task-interface';
 import type {
   BrowserAction,
   BrowserSequenceAdapter,
@@ -42,11 +53,16 @@ type Mode =
   | { kind: 'draft' | 'conflict'; text: string }
   | { kind: 'uncertain'; text: string; sent: Sent };
 
-export const projectTaskSequenceAdapter: BrowserSequenceAdapter<
+/**
+ * Clarity opens a Task chosen from its Project's rows in a modal side panel
+ * and keeps the Project's next action in another: the adapter closes one
+ * before using the other, and the closed panels keep their drafts.
+ */
+export const clarityProjectTaskSequenceAdapter: BrowserSequenceAdapter<
   Variant,
   Values
 > = {
-  caseId: 'project-task',
+  caseId: 'project-task-clarity',
   initial: fc.constantFrom<Variant>('a', 'b'),
   values: fc.record({
     variant: fc.constantFrom<Variant>('a', 'b'),
@@ -75,13 +91,83 @@ export const projectTaskSequenceAdapter: BrowserSequenceAdapter<
     const writes: Sent[] = [];
     const readPaths: string[] = [];
     const tasks = page.locator('.project-tasks:visible');
-    const projects = page.locator('.project-workspace:visible');
+    const projects = page.locator('#projects:visible');
     const taskWord = (key: (typeof projectTaskMessages.keys)[number]) =>
       resolveMessage(projectTaskMessages, locale, key);
     const nextWord = (key: (typeof projectNextActionMessages.keys)[number]) =>
       resolveMessage(projectNextActionMessages, locale, key);
+    const missionWord = (key: (typeof clarityMissionsMessages.keys)[number]) =>
+      resolveMessage(clarityMissionsMessages, locale, key);
+    const nextDialog = () =>
+      page.getByRole('dialog', {
+        name: missionWord('nextActionKicker'),
+        exact: true,
+      });
     const nextPanel = () =>
-      page.getByRole('region', { name: nextWord('title'), exact: true });
+      nextDialog().getByRole('region', {
+        name: nextWord('title'),
+        exact: true,
+      });
+    const taskPanel = tasks.getByRole('dialog');
+    const panelClose = (panel: Locator) =>
+      panel.getByRole('button', {
+        name: resolveMessage(clarityComponentMessages, locale, 'close'),
+        exact: true,
+      });
+    /** Closes the open Clarity panels so the Project's own controls are reachable. */
+    async function showProject() {
+      if (await taskPanel.isVisible()) await panelClose(taskPanel).click();
+      if (await nextDialog().isVisible())
+        await panelClose(nextDialog()).click();
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+    }
+    /**
+     * The first field of the Project registration form, in Clarity's
+     * preparatory Project panel opened from its list.
+     */
+    async function registrationTitle() {
+      await showProject();
+      await showMissionList(projects, 'clarity', locale);
+      const form = await openPreparatoryProjectForm(
+        projects,
+        'clarity',
+        locale,
+      );
+      return form.locator('input').first();
+    }
+    /** Opens the Clarity next action panel of the open Project. */
+    async function showNext() {
+      if (await nextPanel().isVisible()) return;
+      await showProject();
+      await openMissionDetailSection(
+        projects,
+        'clarity',
+        'next-action',
+        nextWord('title'),
+        locale,
+      );
+    }
+    /** Opens the Task's Clarity panel on its edit form, from its row if needed. */
+    async function showTask() {
+      if (!(await taskPanel.isVisible())) {
+        await showProject();
+        await tasks
+          .locator('.clarity-mission-task-rows')
+          .getByRole('button', { name: source.taskTitle, exact: true })
+          .click();
+      }
+      await expect(
+        taskPanel.getByRole('group', { name: taskWord('actions') }),
+      ).toBeVisible();
+      if (!(await instructions().isVisible()))
+        await taskPanel
+          .getByRole('button', {
+            name: resolveMessage(clarityTasksMessages, locale, 'editTask'),
+            exact: true,
+          })
+          .click();
+      await expect(instructions()).toBeVisible();
+    }
     const instructions = () =>
       tasks.getByLabel(taskWord('descriptionLabel'), { exact: true });
     // Observe readiness promptly under bounded transport lag; the usual locator
@@ -156,41 +242,26 @@ export const projectTaskSequenceAdapter: BrowserSequenceAdapter<
     await page.route('**/api/**', identify);
     await page.route('**/api/**', failedRead);
     page.on('request', observe);
-    async function drawer(open: boolean) {
-      if (!info.project.name.endsWith('narrow')) return;
-      const close = page.getByRole('button', {
-        name: resolveMessage(prismeMessages, locale, 'closeNavigation'),
-        exact: true,
-      });
-      if ((await close.isVisible()) !== open)
-        await page
-          .getByRole('button', {
-            name: resolveMessage(
-              prismeMessages,
-              locale,
-              open ? 'openNavigation' : 'closeNavigation',
-            ),
-            exact: true,
-          })
-          .click();
-    }
     async function company(value: 'a' | 'b') {
-      await drawer(true);
+      await showProject();
       const selector = page.getByLabel(
         resolveMessage(companyContextMessages, locale, 'activeCompany'),
         { exact: true },
       );
       await selectOption(selector, { value: source.companies[value].id });
       await expectEnabled(selector);
-      await drawer(false);
     }
     async function openProject(title: string) {
       if (!(await projects.isVisible())) {
-        await drawer(true);
-        await page.locator('nav ul a[href="#projects"]').click();
-        await drawer(false);
+        await openClarityEntry(
+          page,
+          resolveMessage(clarityFrameMessages, locale, 'entryMissions'),
+          locale,
+        );
       }
       await expect(projects).toBeVisible();
+      await showProject();
+      await showMissionList(projects, 'clarity', locale);
       await projects.getByRole('button').filter({ hasText: title }).click();
       await expect
         .poll(
@@ -201,29 +272,35 @@ export const projectTaskSequenceAdapter: BrowserSequenceAdapter<
           { intervals: [100] },
         )
         .toBe(true);
+      await projects
+        .getByRole('tab', { name: taskWord('title'), exact: true })
+        .click();
       await expect(tasks).toBeVisible();
     }
     async function openTask(expectedDescription = description) {
       await openProject(source.title);
-      await tasks
-        .locator('.task-list')
-        .getByRole('button', { name: source.taskTitle, exact: true })
-        .click();
+      await showTask();
       await expectEnabled(instructions());
       await expect(instructions()).toHaveValue(expectedDescription);
     }
     async function setLocale(value: 'ro' | 'ru') {
-      await selectOption(page.locator('#interface-locale'), { value });
+      await changeTaskLanguage(
+        page,
+        'clarity',
+        info.project.name.endsWith('narrow'),
+        languageNames[value],
+      );
       locale = value;
       await expect(projects).toBeVisible();
     }
     async function draft(variant: Variant) {
       const text = `Ș Я ${variant} / ${version} / <b>literal</b>\n  Keep 001 and 😀 unchanged`;
+      await showTask();
       await instructions().fill(text);
       mode = { kind: 'draft', text };
     }
     await installProjectTaskReadHolds(page);
-    await page.goto('/');
+    await openClarity(page, '/#overview');
     await company('a');
     await openTask();
     await setLocale(preferredLocale);
@@ -234,6 +311,7 @@ export const projectTaskSequenceAdapter: BrowserSequenceAdapter<
       if (mode.kind !== 'draft')
         throw new Error('Expected a deliberate native Task draft');
       const text = mode.text;
+      await showTask();
       const expectedVersion = version;
       const before = writes.length;
       const beforeReads = taskReadsStarted;
@@ -241,7 +319,10 @@ export const projectTaskSequenceAdapter: BrowserSequenceAdapter<
       const lose = async (route: Route) => {
         if (route.request().method() !== 'PATCH') return route.fallback();
         const response = await route.fetch({
-          headers: { ...route.request().headers(), ...accessIdentities.member },
+          headers: {
+            ...route.request().headers(),
+            ...accessIdentities.member,
+          },
         });
         expect(response.status()).toBe(200);
         expectApiFailure({
@@ -269,7 +350,10 @@ export const projectTaskSequenceAdapter: BrowserSequenceAdapter<
         if (reply) expect((await reply).status()).toBe(200);
         else
           await expect(
-            tasks.getByRole('button', { name: taskWord('retry'), exact: true }),
+            tasks.getByRole('button', {
+              name: taskWord('retry'),
+              exact: true,
+            }),
           ).toBeVisible();
       } finally {
         if (fault === 'lost-receipt')
@@ -343,9 +427,12 @@ export const projectTaskSequenceAdapter: BrowserSequenceAdapter<
       const before = writes.length;
       const beforeReads = taskReadsStarted;
       await expect
-        .poll(() => taskReads.isIdle(), { timeout: IDLE_DEADLINE_MILLISECONDS })
+        .poll(() => taskReads.isIdle(), {
+          timeout: IDLE_DEADLINE_MILLISECONDS,
+        })
         .toBe(true);
       failReads = false;
+      await showProject();
       await tasks
         .getByRole('button', { name: taskWord('reloadDetail'), exact: true })
         .click();
@@ -363,6 +450,7 @@ export const projectTaskSequenceAdapter: BrowserSequenceAdapter<
           new URL(response.url()).pathname ===
             `/api/projects/${source.projectId}/next-action`,
       );
+      await showNext();
       await nextPanel()
         .getByRole('button', { name: nextWord('refresh'), exact: true })
         .click();
@@ -379,6 +467,7 @@ export const projectTaskSequenceAdapter: BrowserSequenceAdapter<
     }
     async function projectWrite(variant: Variant) {
       const text = `Project Ș Я ${variant} / ${nextRevision + 1}\n  Independent literal next action`;
+      await showNext();
       await nextPanel()
         .getByRole('textbox', { name: nextWord('label'), exact: true })
         .fill(text);
@@ -417,7 +506,10 @@ export const projectTaskSequenceAdapter: BrowserSequenceAdapter<
       const conflict = async (route: Route) => {
         if (route.request().method() !== 'PATCH') return route.fallback();
         const response = await route.fetch({
-          headers: { ...route.request().headers(), ...accessIdentities.member },
+          headers: {
+            ...route.request().headers(),
+            ...accessIdentities.member,
+          },
         });
         expect(response.status()).toBe(409);
         expectApiFailure({
@@ -435,6 +527,7 @@ export const projectTaskSequenceAdapter: BrowserSequenceAdapter<
             response.request().method() === 'PATCH' &&
             new URL(response.url()).pathname === taskPath,
         );
+        await showTask();
         await tasks
           .getByRole('button', { name: taskWord('save'), exact: true })
           .click();
@@ -464,7 +557,10 @@ export const projectTaskSequenceAdapter: BrowserSequenceAdapter<
           return route.fallback();
         first = false;
         const response = await route.fetch({
-          headers: { ...route.request().headers(), ...accessIdentities.member },
+          headers: {
+            ...route.request().headers(),
+            ...accessIdentities.member,
+          },
         });
         expect(response.status()).toBe(200);
         if (closing) return route.fulfill({ response });
@@ -483,6 +579,7 @@ export const projectTaskSequenceAdapter: BrowserSequenceAdapter<
       };
       await page.route(pattern, hold);
       try {
+        await showNext();
         await nextPanel()
           .getByRole('button', { name: nextWord('refresh'), exact: true })
           .click();
@@ -497,6 +594,8 @@ export const projectTaskSequenceAdapter: BrowserSequenceAdapter<
         await finished;
         await removeRoute(page, pattern, hold);
       }
+      // Saving opened the Clarity Task panel over the next action.
+      await showNext();
       await expect(
         nextPanel().getByRole('textbox', {
           name: nextWord('label'),
@@ -520,7 +619,10 @@ export const projectTaskSequenceAdapter: BrowserSequenceAdapter<
           return route.fallback();
         first = false;
         const response = await route.fetch({
-          headers: { ...route.request().headers(), ...accessIdentities.member },
+          headers: {
+            ...route.request().headers(),
+            ...accessIdentities.member,
+          },
         });
         expect(response.status()).toBe(200);
         if (closing) return route.fulfill({ response });
@@ -552,8 +654,12 @@ export const projectTaskSequenceAdapter: BrowserSequenceAdapter<
       if (stage === 'http') await page.route(pattern, hold);
       else await projectTaskReadProof(page, 'arm', stage);
       try {
+        await showProject();
         await tasks
-          .getByRole('button', { name: taskWord('reloadDetail'), exact: true })
+          .getByRole('button', {
+            name: taskWord('reloadDetail'),
+            exact: true,
+          })
           .click();
         if (stage === 'http')
           await expect
@@ -596,6 +702,7 @@ export const projectTaskSequenceAdapter: BrowserSequenceAdapter<
                 reply.request().headers()['x-company-context-id'] ===
                   source.companies.a.id,
             );
+            await showNext();
             await nextPanel()
               .getByRole('textbox', { name: nextWord('label'), exact: true })
               .fill('Fictional refused next action; must never commit.');
@@ -628,11 +735,14 @@ export const projectTaskSequenceAdapter: BrowserSequenceAdapter<
         }
         if (replacement === 'access')
           await expect(
-            projects.getByRole('heading', { name: source.title, exact: true }),
+            projects.getByRole('heading', {
+              name: source.title,
+              exact: true,
+            }),
           ).toBeVisible();
         const title =
           replacement === 'access'
-            ? projects.locator('.project-registration input').first()
+            ? await registrationTitle()
             : tasks.getByLabel(taskWord('titleLabel'), { exact: true });
         await expect(title).toHaveValue(
           replacement === 'project' ? otherProjectDraftTitle : '',
@@ -657,14 +767,32 @@ export const projectTaskSequenceAdapter: BrowserSequenceAdapter<
             .toBe(true);
         await expect(title).toHaveValue(independent);
         if (replacement === 'access') {
-          await expect(instructions()).toHaveCount(0);
+          // Clarity's registration form lives beside its Project list, so
+          // the hidden Projects' Task sections are read without the
+          // visibility filter.
+          const taskSections = page.locator('.project-tasks');
           await expect(
-            tasks.getByRole('button', { name: source.taskTitle, exact: true }),
+            taskSections.getByLabel(taskWord('descriptionLabel'), {
+              exact: true,
+            }),
           ).toHaveCount(0);
           await expect(
-            projects.getByRole('heading', { name: source.title, exact: true }),
+            taskSections.getByRole('button', {
+              name: source.taskTitle,
+              exact: true,
+              includeHidden: true,
+            }),
+          ).toHaveCount(0);
+          await expect(
+            projects.getByRole('button').filter({ hasText: source.title }),
           ).toBeVisible();
           await title.fill('');
+          await panelClose(
+            page.getByRole('dialog', {
+              name: missionWord('preparatoryPanelTitle'),
+              exact: true,
+            }),
+          ).click();
         } else await expect(instructions()).toHaveValue('');
         if (stage === 'token' && replacement === 'access')
           expect(readPaths.filter((path) => path === taskPath)).toHaveLength(
@@ -694,9 +822,12 @@ export const projectTaskSequenceAdapter: BrowserSequenceAdapter<
     async function navigate() {
       const before = writes.length;
       const expected = mode.kind === 'draft' ? mode.text : description;
-      await drawer(true);
-      await page.locator('nav ul a[href="#overview"]').click();
-      await drawer(false);
+      await showProject();
+      await openClarityEntry(
+        page,
+        resolveMessage(clarityFrameMessages, locale, 'entryToday'),
+        locale,
+      );
       await expect(projects).not.toBeVisible();
       await openTask(expected);
       expect(writes).toHaveLength(before);
@@ -858,3 +989,5 @@ export const projectTaskSequenceAdapter: BrowserSequenceAdapter<
     };
   },
 };
+
+const languageNames = { ro: 'Română', ru: 'Русский' } as const;
