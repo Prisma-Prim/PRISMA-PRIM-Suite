@@ -4,7 +4,7 @@
   "date": "2026-11-29",
   "runType": "pull-request-proof",
   "issue": 1661,
-  "pullRequest": "not reported",
+  "pullRequest": 1681,
   "harness": "claude-code-local",
   "figuresSource": "claude-code-transcript",
   "time": {
@@ -42,6 +42,6 @@
       "P2": 2,
       "P3": 0
     },
-    "notes": "Real-backend Clarity run found the register download label and a narrow overflow; PR number added after it opens."
+    "notes": "Real-backend Clarity run found the register download label and a narrow overflow; PR #1681."
   }
 }
