@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "runId": "codex-cloud-1702-private-marker-replay",
+  "date": "2026-12-04",
+  "runType": "pull-request-proof",
+  "issue": 1702,
+  "pullRequest": "not reported",
+  "harness": "codex-cloud",
+  "figuresSource": "self-reported",
+  "time": {
+    "start": "2026-12-04T12:47:01.000Z",
+    "end": "2026-12-04T12:48:16.000Z",
+    "durationSeconds": 75
+  },
+  "tokens": {
+    "input": "not reported",
+    "output": "not reported",
+    "cacheCreation": "not reported",
+    "cacheRead": "not reported"
+  },
+  "models": [],
+  "price": {
+    "estimatedUsd": "not reported",
+    "priceTable": "2026-11-11"
+  },
+  "outcome": {
+    "result": "pass",
+    "findings": {
+      "P0": 0,
+      "P1": 0,
+      "P2": 0,
+      "P3": 0
+    },
+    "notes": "A deliberate fictional marker leak failed the full-report substring assertion. The actual fixture and six dossier-volume tests passed without the injected leak, as did API typecheck, Prettier and ESLint."
+  }
+}
