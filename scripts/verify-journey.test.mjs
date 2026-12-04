@@ -804,6 +804,46 @@ test('cannot report a generated journey passed when only its hand example ran', 
   assert.match(summary.message, /Missing generated browser proof/u);
 });
 
+test('Mission Result proof requires both active Clarity screens and rejects retired evidence', async (t) => {
+  const reports = ['desktop', 'narrow'].map((width) => ({
+    schema: 'prisma-prim-browser-sequences/v1',
+    caseId: 'mission-task-result-clarity',
+    journey: 'mission-result-action-sequences',
+    width,
+    seed: 1758113109,
+    steps: 10,
+    status: 'passed',
+    runs: 2,
+    shrinks: 0,
+    durationMilliseconds: 1200,
+    path: null,
+    coverage: { 'hold-native-denial-before-company-recovery': 1 },
+  }));
+  const run = (sequenceReports) =>
+    runFixture(t, {
+      journey: 'mission-result-action-sequences',
+      outcomes: {
+        runs: [
+          {
+            exitCode: 0,
+            report: playwrightReport({ expected: 4 }),
+            sequenceReports,
+          },
+        ],
+      },
+    });
+  const complete = await run(reports);
+  assert.equal(complete.summary.status, 'passed');
+  for (const invalid of [
+    reports.slice(0, 1),
+    [...reports, { ...reports[0], caseId: 'mission-task-result' }],
+  ]) {
+    const result = await run(invalid);
+    assert.equal(result.summary.status, 'error');
+    assert.match(result.summary.message, /Missing generated browser proof/u);
+  }
+});
+
 test('retains measured coverage from every real generated adapter and viewport', async (t) => {
   const sequenceReports = ['payment-observation', 'invoice-record'].flatMap(
     (caseId) =>
@@ -861,8 +901,6 @@ test('retains measured coverage from every real generated adapter and viewport',
 
 test('Access proof requires its own generated case on both screens, independently of financial proof', async (t) => {
   const reports = [
-    'workspace-access',
-    'company-context',
     'workspace-access-clarity',
     'company-context-clarity',
   ].flatMap((caseId) =>
@@ -903,17 +941,19 @@ test('Access proof requires its own generated case on both screens, independentl
     [
       'company-context-clarity@desktop',
       'company-context-clarity@narrow',
-      'company-context@desktop',
-      'company-context@narrow',
       'workspace-access-clarity@desktop',
       'workspace-access-clarity@narrow',
-      'workspace-access@desktop',
-      'workspace-access@narrow',
     ],
   );
   const partial = await run(reports.slice(0, 1));
   assert.equal(partial.summary.status, 'error');
   assert.match(partial.summary.message, /Missing generated browser proof/u);
+  const retired = await run([
+    ...reports,
+    { ...reports[0], caseId: 'workspace-access' },
+  ]);
+  assert.equal(retired.summary.status, 'error');
+  assert.match(retired.summary.message, /Missing generated browser proof/u);
   const unrelated = await run(
     reports.map((entry) => ({
       ...entry,
@@ -960,9 +1000,6 @@ test('an exact generated replay runs only its selected test and screen', () => {
 
 test('Document proof requires every implemented native case and screen independently of Access and financial evidence', async (t) => {
   const reports = [
-    'document-version',
-    'document-pdf',
-    'payment-evidence',
     'document-version-clarity',
     'document-pdf-clarity',
     'payment-evidence-clarity',
@@ -1004,23 +1041,17 @@ test('Document proof requires every implemented native case and screen independe
     [
       'document-pdf-clarity@desktop',
       'document-pdf-clarity@narrow',
-      'document-pdf@desktop',
-      'document-pdf@narrow',
       'document-version-clarity@desktop',
       'document-version-clarity@narrow',
-      'document-version@desktop',
-      'document-version@narrow',
       'payment-evidence-clarity@desktop',
       'payment-evidence-clarity@narrow',
-      'payment-evidence@desktop',
-      'payment-evidence@narrow',
     ],
   );
   for (const missing of [
     reports.slice(0, 1),
     reports.filter((entry) => entry.width === 'desktop'),
-    reports.filter((entry) => entry.caseId === 'document-version'),
-    reports.filter((entry) => entry.caseId !== 'payment-evidence'),
+    reports.filter((entry) => entry.caseId === 'document-version-clarity'),
+    reports.filter((entry) => entry.caseId !== 'payment-evidence-clarity'),
   ]) {
     const partial = await run(missing);
     assert.equal(partial.summary.status, 'error');
@@ -1030,6 +1061,12 @@ test('Document proof requires every implemented native case and screen independe
     ['workspace-access', 'access-action-sequences'],
     ['payment-observation', 'financial-action-sequences'],
   ]) {
+    const retired = await run([
+      ...reports,
+      { ...reports[0], caseId: 'document-version' },
+    ]);
+    assert.equal(retired.summary.status, 'error');
+    assert.match(retired.summary.message, /Missing generated browser proof/u);
     const unrelated = await run(
       reports.map((entry) => ({ ...entry, caseId, journey })),
     );
@@ -1037,7 +1074,11 @@ test('Document proof requires every implemented native case and screen independe
   }
   const replay = await runFixture(t, {
     journey: 'document-action-sequences',
-    sequenceSelection: { caseId: 'document-pdf', width: 'narrow', path: '0:1' },
+    sequenceSelection: {
+      caseId: 'document-pdf-clarity',
+      width: 'narrow',
+      path: '0:1',
+    },
     outcomes: {
       runs: [
         {
@@ -1045,7 +1086,8 @@ test('Document proof requires every implemented native case and screen independe
           report: playwrightReport({ expected: 1 }),
           sequenceReports: reports.filter(
             (entry) =>
-              entry.caseId === 'document-pdf' && entry.width === 'narrow',
+              entry.caseId === 'document-pdf-clarity' &&
+              entry.width === 'narrow',
           ),
         },
       ],
@@ -1056,22 +1098,21 @@ test('Document proof requires every implemented native case and screen independe
 });
 
 test('Contract proof requires its own generated case on both screens and preserves an isolated exact replay', async (t) => {
-  const reports = ['contract-signing', 'contract-signing-clarity'].flatMap(
-    (caseId) =>
-      ['desktop', 'narrow'].map((width) => ({
-        schema: 'prisma-prim-browser-sequences/v1',
-        caseId,
-        journey: 'contract-action-sequences',
-        width,
-        seed: 57,
-        steps: 6,
-        status: 'passed',
-        runs: 2,
-        shrinks: 0,
-        durationMilliseconds: 1200,
-        path: null,
-        coverage: { 'retry-exact-contract-command-with-double-admission': 1 },
-      })),
+  const reports = ['contract-signing-clarity'].flatMap((caseId) =>
+    ['desktop', 'narrow'].map((width) => ({
+      schema: 'prisma-prim-browser-sequences/v1',
+      caseId,
+      journey: 'contract-action-sequences',
+      width,
+      seed: 57,
+      steps: 6,
+      status: 'passed',
+      runs: 2,
+      shrinks: 0,
+      durationMilliseconds: 1200,
+      path: null,
+      coverage: { 'retry-exact-contract-command-with-double-admission': 1 },
+    })),
   );
   const run = (sequenceReports) =>
     runFixture(t, {
@@ -1092,22 +1133,23 @@ test('Contract proof requires its own generated case on both screens and preserv
     complete.summary.runs[0].sequences
       .map((entry) => entry.caseId + '@' + entry.width)
       .sort(),
-    [
-      'contract-signing-clarity@desktop',
-      'contract-signing-clarity@narrow',
-      'contract-signing@desktop',
-      'contract-signing@narrow',
-    ],
+    ['contract-signing-clarity@desktop', 'contract-signing-clarity@narrow'],
   );
   for (const missing of [
     [],
     reports.slice(0, 1),
-    reports.filter((entry) => entry.caseId === 'contract-signing'),
+    reports.filter((entry) => entry.width === 'narrow'),
   ]) {
     const partial = await run(missing);
     assert.equal(partial.summary.status, 'error');
     assert.match(partial.summary.message, /Missing generated browser proof/u);
   }
+  const retired = await run([
+    ...reports,
+    { ...reports[0], caseId: 'contract-signing' },
+  ]);
+  assert.equal(retired.summary.status, 'error');
+  assert.match(retired.summary.message, /Missing generated browser proof/u);
   const unrelated = await run(
     reports.map((entry) => ({
       ...entry,
@@ -1119,7 +1161,7 @@ test('Contract proof requires its own generated case on both screens and preserv
   const replay = await runFixture(t, {
     journey: 'contract-action-sequences',
     sequenceSelection: {
-      caseId: 'contract-signing',
+      caseId: 'contract-signing-clarity',
       width: 'narrow',
       path: '0:2',
     },
@@ -1130,7 +1172,8 @@ test('Contract proof requires its own generated case on both screens and preserv
           report: playwrightReport({ expected: 1 }),
           sequenceReports: reports.filter(
             (entry) =>
-              entry.caseId === 'contract-signing' && entry.width === 'narrow',
+              entry.caseId === 'contract-signing-clarity' &&
+              entry.width === 'narrow',
           ),
         },
       ],
@@ -1149,7 +1192,7 @@ test('Contract proof requires its own generated case on both screens and preserv
     playwrightCli: '/playwright/cli.js',
     startedAt,
     sequenceSelection: {
-      caseId: 'contract-signing',
+      caseId: 'contract-signing-clarity',
       width: 'narrow',
       path: '0:2',
     },
@@ -1162,7 +1205,7 @@ test('Contract proof requires its own generated case on both screens and preserv
   const selection = new RegExp(args[args.indexOf('--grep') + 1]);
   assert.ok(
     selection.test(
-      'generated Contract sequences explores generated native Contract signing action sequences',
+      'generated Contract sequences explores generated native Contract signing action sequences [Clarity]',
     ),
   );
   assert.ok(

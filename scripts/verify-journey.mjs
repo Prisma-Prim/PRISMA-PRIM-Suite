@@ -20,6 +20,7 @@ import {
 import { plan as localBrowserPlan } from './verify-local-browser.mjs';
 import {
   BROWSER_SEQUENCE_CASES,
+  RETIRED_BROWSER_SEQUENCE_CASES,
   readBrowserSequenceOptions,
   parseBrowserSequenceEvidence,
 } from './browser-sequences.mjs';
@@ -190,6 +191,13 @@ export function planJourneyVerification({
     throw new JourneyUsageError(
       'An exact replay must select a registered case and screen.',
     );
+  const sequenceCases = replayEntry
+    ? [`${replayEntry.id}@${sequenceSelection.width}`]
+    : BROWSER_SEQUENCE_CASES.filter(
+        (entry) =>
+          entry.journey === journey &&
+          !RETIRED_BROWSER_SEQUENCE_CASES.has(entry.id),
+      ).flatMap(({ id }) => [`${id}@desktop`, `${id}@narrow`]);
   const web = join(root, 'apps/web');
   // Absolute, because Playwright resolves outputDir against the wrapper config.
   if (!output && !evidenceRoot)
@@ -233,18 +241,7 @@ export function planJourneyVerification({
         chaosSeed === null ? null : chaosRunSeed(chaosSeed, index + 1);
       return {
         run: index + 1,
-        sequenceCases: BROWSER_SEQUENCE_CASES.filter(
-          (entry) => entry.journey === journey,
-        ).flatMap((entry) =>
-          ['desktop', 'narrow']
-            .filter(
-              (width) =>
-                !sequenceSelection ||
-                (sequenceSelection.caseId === entry.id &&
-                  sequenceSelection.width === width),
-            )
-            .map((width) => `${entry.id}@${width}`),
-        ),
+        sequenceCases,
         chaosSeed: seed,
         replay: seed === null ? null : chaosReplayCommand(journey, seed),
         directory,
