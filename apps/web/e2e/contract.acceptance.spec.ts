@@ -1800,6 +1800,12 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
       .getByRole('button', { name: 'Open Contract Version 2', exact: true })
       .focus();
     await page.keyboard.press('Enter');
+    // Version 1 shows its rejection; the exact Version 2 is on screen once its
+    // own pending decision shows. Clicking the checks earlier hits the panel
+    // while it is replaced.
+    await expect(
+      decision.getByText('Pending approval', { exact: true }),
+    ).toBeVisible();
     proofLog('run click starts');
     await checks
       .getByRole('button', { name: 'Run Contract Quality Checks', exact: true })
