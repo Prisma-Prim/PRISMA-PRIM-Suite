@@ -264,15 +264,20 @@ function sequenceAdapter(
             })
             .click();
       }
+      // Reload stays disabled until the first Result read ends, and the
+      // version read follows it; only both together leave the part settled.
+      async function settleTaskResult() {
+        await expect(
+          results.getByRole('button', { name: copy('reload'), exact: true }),
+        ).toBeEnabled();
+        await finishTaskReads();
+      }
       async function selectResultTask() {
         await showTaskResult(source.taskTitle);
         await expect(
           results.getByRole('heading', { name: copy('title'), exact: true }),
         ).toBeVisible();
-        await expect(
-          results.getByRole('button', { name: copy('reload'), exact: true }),
-        ).toBeEnabled();
-        await finishTaskReads();
+        await settleTaskResult();
         mode = { kind: 'ready' };
       }
       async function openTask() {
@@ -581,6 +586,7 @@ function sequenceAdapter(
         if (appInterface === 'clarity') {
           await dismissMissionPanel(page, appInterface);
           await showTaskResult(source.taskTitle);
+          await settleTaskResult();
         }
         await expect(
           results.getByRole('button', {
@@ -798,6 +804,8 @@ function sequenceAdapter(
       }
       let heldDenial: { finish: () => Promise<void> } | undefined;
       async function holdDeniedReply() {
+        // Revocation must not reach a Result read the panel already started.
+        await settleTaskResult();
         let ready: (() => void) | undefined;
         let proceed: (() => void) | undefined;
         const captured = new Promise<void>((resolve) => {
@@ -847,15 +855,22 @@ function sequenceAdapter(
             mode = { kind: 'away' };
           },
         };
-        await Promise.race([
-          captured,
-          completion.then((result) => {
-            if (result.kind === 'failed') throw result.error;
-            throw new Error(
-              'Native denial completed before replacement was admitted',
-            );
-          }),
-        ]);
+        try {
+          await Promise.race([
+            captured,
+            completion.then((result) => {
+              if (result.kind === 'failed') throw result.error;
+              throw new Error(
+                'Native denial completed before replacement was admitted',
+              );
+            }),
+          ]);
+        } catch (error) {
+          // The hold already ended: it restored access and removed its route.
+          // This action reports its failure once; cleanup has nothing to finish.
+          heldDenial = undefined;
+          throw error;
+        }
         mode = { kind: 'held-denial' };
       }
       async function releaseDeniedReply() {
@@ -915,6 +930,7 @@ function sequenceAdapter(
           if (appInterface === 'clarity') {
             await dismissMissionPanel(page, appInterface);
             await showTaskResult(source.taskTitle);
+            await settleTaskResult();
           }
           await save('none');
         } finally {
@@ -1026,8 +1042,10 @@ function sequenceAdapter(
                   value.locale,
                 );
                 locale = value.locale;
-                if (appInterface === 'clarity')
+                if (appInterface === 'clarity') {
                   await showTaskResult(source.taskTitle);
+                  await settleTaskResult();
+                }
                 if (literal !== null)
                   await expect(
                     results.getByLabel(copy('declaration'), { exact: true }),
