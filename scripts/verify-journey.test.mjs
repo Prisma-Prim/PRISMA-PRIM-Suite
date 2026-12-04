@@ -423,7 +423,7 @@ async function runFixture(
     repeat,
     cpuLoad,
     chaosSeed,
-    chaosJourneys: ['ideas'],
+    chaosJourneys: ['ideas', 'financial-action-sequences'],
     budgetMinutes,
     output,
     parallelism: 3,
@@ -447,9 +447,12 @@ async function runFixture(
     await mkdir(evidence, { recursive: true });
     await writeFile(join(evidence, 'validation.png'), 'png');
     await writeFile(join(evidence, 'trace.zip'), 'zip');
-    for (const sequence of outcome.sequenceReports ?? [])
+    for (const [index, sequence] of (outcome.sequenceReports ?? []).entries())
       await writeFile(
-        join(evidence, `${sequence.caseId}-${sequence.width}-sequences.json`),
+        join(
+          evidence,
+          `${index + 1}-${sequence.caseId}-${sequence.width}-sequences.json`,
+        ),
         JSON.stringify(sequence),
       );
     if (outcome.report)
@@ -845,6 +848,7 @@ test('Mission Result proof requires both active Clarity screens and rejects reti
 });
 
 test('retains measured coverage from every real generated adapter and viewport', async (t) => {
+  const seed = 1422001;
   const sequenceReports = ['payment-observation', 'invoice-record'].flatMap(
     (caseId) =>
       ['desktop', 'narrow'].map((width) => ({
@@ -852,7 +856,7 @@ test('retains measured coverage from every real generated adapter and viewport',
         caseId,
         journey: 'financial-action-sequences',
         width,
-        seed: 1422001,
+        seed,
         steps: 10,
         status: 'passed',
         runs: 2,
@@ -864,6 +868,7 @@ test('retains measured coverage from every real generated adapter and viewport',
   );
   const { summary } = await runFixture(t, {
     journey: 'financial-action-sequences',
+    chaosSeed: seed,
     outcomes: {
       runs: [
         {
@@ -878,8 +883,77 @@ test('retains measured coverage from every real generated adapter and viewport',
   assert.equal(summary.runs[0].sequences.length, 4);
   assert.equal(summary.runs[0].sequences[0].durationMilliseconds, 1234);
   assert.deepEqual(summary.runs[0].sequences[0].coverage, { 'locale:fr': 1 });
+
+  const proofMismatch = /Missing generated browser proof/u;
+  const invalidReports = [
+    {
+      name: 'missing one width of a case',
+      reports: sequenceReports.slice(0, -1),
+      error: proofMismatch,
+    },
+    {
+      name: 'an extra duplicate',
+      reports: [...sequenceReports, sequenceReports[0]],
+      error: proofMismatch,
+    },
+    {
+      name: 'two copies of the same proof in place of another case',
+      reports: [...sequenceReports.slice(0, -1), sequenceReports[1]],
+      error: proofMismatch,
+    },
+    {
+      name: 'one result with the wrong seed',
+      reports: [
+        { ...sequenceReports[0], seed: 1417263068 },
+        ...sequenceReports.slice(1),
+      ],
+      error: /requested seed/u,
+    },
+  ];
+  for (const { name, reports, error } of invalidReports) {
+    const result = await runFixture(t, {
+      journey: 'financial-action-sequences',
+      chaosSeed: seed,
+      outcomes: {
+        runs: [
+          {
+            exitCode: 0,
+            report: playwrightReport({ expected: 6 }),
+            sequenceReports: reports,
+          },
+        ],
+      },
+    });
+    assert.equal(result.summary.status, 'error', name);
+    assert.match(result.summary.message, error, name);
+  }
+  const unexpected = await runFixture(t, {
+    journey: 'financial-action-sequences',
+    chaosSeed: seed,
+    sequenceSelection: {
+      caseId: 'payment-observation',
+      width: 'desktop',
+      path: '0:1',
+    },
+    outcomes: {
+      runs: [
+        {
+          exitCode: 0,
+          report: playwrightReport({ expected: 3 }),
+          sequenceReports: [sequenceReports[0], sequenceReports[2]],
+        },
+      ],
+    },
+  });
+  assert.equal(unexpected.summary.status, 'error');
+  assert.match(
+    unexpected.summary.message,
+    /Expected payment-observation@desktop; received invoice-record@desktop, payment-observation@desktop/u,
+  );
+
   const replay = await runFixture(t, {
     journey: 'financial-action-sequences',
+    chaosSeed: seed,
     sequenceSelection: {
       caseId: 'payment-observation',
       width: 'desktop',

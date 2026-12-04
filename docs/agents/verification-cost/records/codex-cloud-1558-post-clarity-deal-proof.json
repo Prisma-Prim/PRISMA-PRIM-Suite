@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "runId": "codex-cloud-1558-post-clarity-deal-proof",
+  "date": "2026-12-04",
+  "runType": "pull-request-proof",
+  "issue": 1558,
+  "pullRequest": "not reported",
+  "harness": "codex-cloud",
+  "figuresSource": "self-reported",
+  "time": {
+    "start": "2026-12-04T12:49:15.000Z",
+    "end": "2026-12-04T12:55:44.000Z",
+    "durationSeconds": 389
+  },
+  "tokens": {
+    "input": "not reported",
+    "output": "not reported",
+    "cacheCreation": "not reported",
+    "cacheRead": "not reported"
+  },
+  "models": [],
+  "price": {
+    "estimatedUsd": "not reported",
+    "priceTable": "2026-11-11"
+  },
+  "outcome": {
+    "result": "pass",
+    "findings": {
+      "P0": 0,
+      "P1": 0,
+      "P2": 0,
+      "P3": 0
+    },
+    "notes": "Proved cancelled request notice and Deal date regressions red then green. 65 focused web, 11 Deal REST and eight Clarity acceptance checks passed, with both viewport captures inspected. Types and static checks passed."
+  }
+}
