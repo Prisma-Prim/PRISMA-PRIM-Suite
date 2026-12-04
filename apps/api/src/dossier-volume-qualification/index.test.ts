@@ -5,7 +5,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { scoreLiterals, qualifyBatch } from './index.js';
-import { preparedInputs, repeatPrepared } from './fixtures.js';
+import {
+  fictionalPrivateTaxId,
+  preparedInputs,
+  repeatPrepared,
+} from './fixtures.js';
 import { loadPrivateInputs } from './private-input.js';
 import { parseArguments } from './main.js';
 
@@ -142,7 +146,7 @@ it('admits a hashed local corpus but exports no private names, paths, text or so
       path,
       manifest.files[0]?.sha256,
       'Știință',
-      '00042',
+      fictionalPrivateTaxId,
       'header',
       'credential',
     ])
