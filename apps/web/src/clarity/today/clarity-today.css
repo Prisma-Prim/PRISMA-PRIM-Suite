@@ -73,6 +73,7 @@
 .clarity-frame .clarity-today-hero-lead {
   color: var(--clarity-ink);
   font-family: var(--clarity-font-heading);
+  word-spacing: var(--clarity-heading-word-spacing);
   font-size: 19px;
   font-weight: 600;
   line-height: 1.4;
@@ -682,6 +683,7 @@
 
 .clarity-frame .clarity-today-counter strong {
   font-family: var(--clarity-font-heading);
+  word-spacing: var(--clarity-heading-word-spacing);
   font-size: 20px;
 }
 
@@ -877,6 +879,7 @@
 .clarity-frame .clarity-today-companies .multi-company-summary-cards strong {
   order: 1;
   font-family: var(--clarity-font-heading);
+  word-spacing: var(--clarity-heading-word-spacing);
   font-size: 19px;
 }
 
@@ -969,6 +972,7 @@
 
 .clarity-frame .clarity-today-week-date strong {
   font-family: var(--clarity-font-heading);
+  word-spacing: var(--clarity-heading-word-spacing);
   font-size: 20px;
   line-height: 1.2;
 }

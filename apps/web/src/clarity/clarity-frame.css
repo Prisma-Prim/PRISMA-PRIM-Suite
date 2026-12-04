@@ -56,6 +56,7 @@
 .clarity-brand strong {
   display: block;
   font-family: var(--clarity-font-heading);
+  word-spacing: var(--clarity-heading-word-spacing);
   font-size: 17px;
   letter-spacing: 0.05em;
   line-height: 1.1;

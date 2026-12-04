@@ -281,6 +281,7 @@ function illustrativeOffer(snapshot: Snapshot): OfferView {
 
 /** The successor version with its recorded differences. */
 function successor(offer: OfferView, commercialConditions: string): OfferView {
+  const html = offer.version.representation.html.replace('v1</h1>', 'v2</h1>');
   return {
     ...offer,
     revision: offer.revision + 1,
@@ -294,6 +295,13 @@ function successor(offer: OfferView, commercialConditions: string): OfferView {
       supersededAt: null,
       latestQualityRun: null,
       commercialConditions,
+      representation: {
+        ...offer.version.representation,
+        html,
+        // A synthetic checksum, distinct from version 1's: the browser checks
+        // only its format, and this fixture stays free of Node modules.
+        sha256: 'f'.repeat(64),
+      },
       differences: [
         {
           field: 'commercialConditions',
@@ -315,7 +323,7 @@ export type FakeReply = Readonly<{ status: number; json: unknown }>;
 
 export type CommercialApiOptions = Readonly<{
   /** `costed` starts with one snapshot and one approved estimate. */
-  initial?: 'empty' | 'costed';
+  initial?: 'empty' | 'costed' | 'awaiting-estimate';
   /** Answers every Costing and Offer read with this status instead. */
   ownerReadStatus?: number;
 }>;
@@ -338,6 +346,15 @@ export function createDealCommercialApi(options: CommercialApiOptions = {}) {
           },
         ]
       : [];
+  if (options.initial === 'awaiting-estimate') {
+    estimates = [
+      estimateVersion(2),
+      {
+        ...estimateVersion(1),
+        decision: { ...approved.decision, code: 'APPROVE' },
+      },
+    ];
+  }
   // The Offer as the server sends it, and as the browser reads it.
   let offerWire: unknown = null;
   let offer: OfferReadView | null = null;
@@ -354,6 +371,7 @@ export function createDealCommercialApi(options: CommercialApiOptions = {}) {
     if (!offer) return null;
     const version = offer.version;
     return {
+      versionId: version.id,
       versionNumber: version.versionNumber,
       decisionState: version.decisionState,
       transmissionState: version.transmissionState,
@@ -379,6 +397,7 @@ export function createDealCommercialApi(options: CommercialApiOptions = {}) {
         readable: true,
         value: latestEstimate
           ? {
+              versionId: latestEstimate.id,
               versionNumber: latestEstimate.versionNumber,
               decision: latestEstimate.decision?.code ?? null,
             }
@@ -419,7 +438,36 @@ export function createDealCommercialApi(options: CommercialApiOptions = {}) {
     const offerPath = `/api/offers/opportunities/${MODEL_OFFER_OPPORTUNITY}`;
     if (path === '/api/access/current-actor') return ok(actor);
     if (path === '/api/companies') return ok([commercialCompany]);
-    if (path === '/api/activity-log') return ok({ events: [] });
+    if (path === '/api/activity-log') {
+      const first = [...versions.values()].find(
+        (item) => item.version.versionNumber === 1,
+      );
+      return ok({
+        events: first
+          ? [
+              {
+                id: 'offer-creation',
+                action: 'offer.created',
+                occurredAt: first.version.createdAt,
+                actor: {
+                  internalUserId: actor.internalUserId,
+                  displayName: actor.displayName,
+                },
+                target: {
+                  type: 'offer_version',
+                  companyId: commercialCompany.id,
+                  clientRequestId: commercialRequest.id,
+                  opportunityId: MODEL_OFFER_OPPORTUNITY,
+                  offerVersionId: first.version.id,
+                  versionNumber: first.version.versionNumber,
+                  illustrativeReference: first.illustrativeReference,
+                },
+                metadata: {},
+              },
+            ]
+          : [],
+      });
+    }
     if (path === '/api/deals')
       return ok({ items: [dealSummaryFor(commercialRequest, deal())] });
     if (path === `/api/deals/${MODEL_OFFER_OPPORTUNITY}`) {

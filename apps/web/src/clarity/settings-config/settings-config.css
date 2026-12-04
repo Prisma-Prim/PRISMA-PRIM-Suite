@@ -19,6 +19,7 @@
   margin: 14px 0 6px;
   color: var(--clarity-ink);
   font-family: var(--clarity-font-heading);
+  word-spacing: var(--clarity-heading-word-spacing);
   font-size: 14px;
 }
 
@@ -219,6 +220,7 @@
 .clarity-frame .clarity-config-version h4 {
   margin: 8px 0 4px;
   font-family: var(--clarity-font-heading);
+  word-spacing: var(--clarity-heading-word-spacing);
   font-size: 14px;
 }
 

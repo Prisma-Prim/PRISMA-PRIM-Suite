@@ -58,6 +58,7 @@ export function ClarityDeals({
   | 'requestCommand'
   | 'openingHeld'
   | 'requestedVersion'
+  | 'decisions'
 > &
   Readonly<{
     /** A new object restricts the loaded rows to one dossier; none clears it. */

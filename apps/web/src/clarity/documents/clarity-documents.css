@@ -336,6 +336,7 @@
   margin: 0 0 10px;
   color: var(--clarity-ink);
   font-family: var(--clarity-font-heading);
+  word-spacing: var(--clarity-heading-word-spacing);
   font-size: 15px;
 }
 
