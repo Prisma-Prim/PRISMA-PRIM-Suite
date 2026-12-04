@@ -1,7 +1,7 @@
 import { expectSelectAppearance } from './select-appearance';
 import { expectValue, openSelect, selectOption } from './select-option';
 import { expect, test } from '@playwright/test';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import {
   actorContextFixture,
   preparatoryLifecycle,
@@ -161,16 +161,8 @@ for (const appInterface of taskInterfaces) {
     await page.keyboard.press('Tab');
     await page.keyboard.press('Tab');
     await expect(responsible).toBeFocused();
-    expect(
-      await responsible.evaluate(
-        (element) => getComputedStyle(element).outlineStyle,
-      ),
-    ).toBe('solid');
-    expect(
-      await responsible.evaluate(
-        (element) => getComputedStyle(element).outlineColor,
-      ),
-    ).toBe(filterFocus);
+    await expectSettledStyle(responsible, 'outlineStyle', 'solid');
+    await expectSettledStyle(responsible, 'outlineColor', filterFocus);
     await selectOption(responsible, { label: 'All' });
     expect(listReads).toBe(1);
 
@@ -242,12 +234,8 @@ for (const appInterface of taskInterfaces) {
     await dates.focus();
     await page.keyboard.press('Tab');
     await expect(from).toBeFocused();
-    expect(
-      await from.evaluate((element) => getComputedStyle(element).outlineStyle),
-    ).toBe('solid');
-    expect(
-      await from.evaluate((element) => getComputedStyle(element).outlineColor),
-    ).toBe(filterFocus);
+    await expectSettledStyle(from, 'outlineStyle', 'solid');
+    await expectSettledStyle(from, 'outlineColor', filterFocus);
     await navigation.getByRole('button', { name: 'Reset date filter' }).click();
     await expectValue(dates, 'all');
     await expect(navigation.getByLabel('Task date from')).toHaveCount(0);
@@ -261,22 +249,8 @@ for (const appInterface of taskInterfaces) {
 
     await search.focus();
     await expect(search).toBeFocused();
-    expect(
-      await search.evaluate(
-        (element) => getComputedStyle(element).outlineStyle,
-      ),
-    ).toBe('solid');
-    expect(
-      await search.evaluate(
-        (element) => getComputedStyle(element).outlineColor,
-      ),
-      await search.evaluate((element) =>
-        JSON.stringify({
-          focusVisible: element.matches(':focus-visible'),
-          focus: element.matches(':focus'),
-        }),
-      ),
-    ).toBe(filterFocus);
+    await expectSettledStyle(search, 'outlineStyle', 'solid');
+    await expectSettledStyle(search, 'outlineColor', filterFocus);
     await search.fill('EVIDENCE');
     await expect(listed).toHaveText(['Archive preparation evidence']);
     await selectOption(status, 'todo');
@@ -345,16 +319,8 @@ for (const appInterface of taskInterfaces) {
     ).toBeFocused();
     await page.keyboard.press('Tab');
     await expect(taskAssignee).toBeFocused();
-    expect(
-      await taskAssignee.evaluate(
-        (element) => getComputedStyle(element).outlineStyle,
-      ),
-    ).toBe('solid');
-    expect(
-      await taskAssignee.evaluate(
-        (element) => getComputedStyle(element).outlineColor,
-      ),
-    ).toBe(formFocus);
+    await expectSettledStyle(taskAssignee, 'outlineStyle', 'solid');
+    await expectSettledStyle(taskAssignee, 'outlineColor', formFocus);
     // A narrow Clarity mission form sizes its controls to Clarity's 44 px
     // touch target (mission-work.css).
     const formHeight =
@@ -525,21 +491,7 @@ for (const appInterface of taskInterfaces) {
       await search.press('Tab');
       await page.keyboard.press('Shift+Tab');
       await expect(search).toBeFocused();
-      const focus = await search.evaluate((element) => {
-        const style = getComputedStyle(element);
-        return {
-          visible:
-            element.matches(':focus-visible') &&
-            style.outlineStyle !== 'none' &&
-            parseFloat(style.outlineWidth) > 0,
-          state: JSON.stringify({
-            focused: document.activeElement === element,
-            focusVisible: element.matches(':focus-visible'),
-            outline: `${style.outlineWidth} ${style.outlineStyle} ${style.outlineColor}`,
-          }),
-        };
-      });
-      expect(focus.visible, focus.state).toBe(true);
+      await expectVisibleFocus(search);
       expect(
         await page.evaluate(
           () => document.documentElement.scrollWidth <= window.innerWidth,
@@ -699,4 +651,39 @@ async function interceptApplication(
     }
     return route.fulfill({ json: { mutable: true, task } });
   });
+}
+
+/**
+ * Clarity's reduced-motion rule gives every property a 0.01 ms transition, so
+ * a focus outline is read once that transition has settled.
+ */
+async function expectSettledStyle(
+  control: Locator,
+  property: 'outlineStyle' | 'outlineColor',
+  expected: string,
+) {
+  await expect
+    .poll(() =>
+      control.evaluate(
+        (element, name) => getComputedStyle(element)[name],
+        property,
+      ),
+    )
+    .toBe(expected);
+}
+
+/** A keyboard focus ring: focus-visible with a drawn outline, once settled. */
+async function expectVisibleFocus(control: Locator) {
+  await expect
+    .poll(() =>
+      control.evaluate((element) => {
+        const style = getComputedStyle(element);
+        return (
+          element.matches(':focus-visible') &&
+          style.outlineStyle !== 'none' &&
+          parseFloat(style.outlineWidth) > 0
+        );
+      }),
+    )
+    .toBe(true);
 }

@@ -580,22 +580,24 @@ async function switchLanguage(page: Page, code: string) {
     .click();
   await expect(control).toHaveAttribute('data-value', code);
 }
+/**
+ * A keyboard focus ring: focus-visible with a drawn outline. Clarity's
+ * reduced-motion rule gives every property a 0.01 ms transition, so the
+ * outline is read once that transition has settled.
+ */
 async function expectVisibleFocus(control: Locator) {
-  const focus = await control.evaluate((element) => {
-    const style = getComputedStyle(element);
-    return {
-      visible:
-        element.matches(':focus-visible') &&
-        style.outlineStyle !== 'none' &&
-        parseFloat(style.outlineWidth) > 0,
-      state: JSON.stringify({
-        focused: document.activeElement === element,
-        focusVisible: element.matches(':focus-visible'),
-        outline: `${style.outlineWidth} ${style.outlineStyle} ${style.outlineColor}`,
+  await expect
+    .poll(() =>
+      control.evaluate((element) => {
+        const style = getComputedStyle(element);
+        return (
+          element.matches(':focus-visible') &&
+          style.outlineStyle !== 'none' &&
+          parseFloat(style.outlineWidth) > 0
+        );
       }),
-    };
-  });
-  expect(focus.visible, focus.state).toBe(true);
+    )
+    .toBe(true);
 }
 async function strictFit(page: Page, tasks: Locator) {
   expect(
