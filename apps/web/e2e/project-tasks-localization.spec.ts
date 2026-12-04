@@ -581,16 +581,21 @@ async function switchLanguage(page: Page, code: string) {
   await expect(control).toHaveAttribute('data-value', code);
 }
 async function expectVisibleFocus(control: Locator) {
-  expect(
-    await control.evaluate((element) => {
-      const style = getComputedStyle(element);
-      return (
+  const focus = await control.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return {
+      visible:
         element.matches(':focus-visible') &&
         style.outlineStyle !== 'none' &&
-        parseFloat(style.outlineWidth) > 0
-      );
-    }),
-  ).toBe(true);
+        parseFloat(style.outlineWidth) > 0,
+      state: JSON.stringify({
+        focused: document.activeElement === element,
+        focusVisible: element.matches(':focus-visible'),
+        outline: `${style.outlineWidth} ${style.outlineStyle} ${style.outlineColor}`,
+      }),
+    };
+  });
+  expect(focus.visible, focus.state).toBe(true);
 }
 async function strictFit(page: Page, tasks: Locator) {
   expect(

@@ -270,6 +270,12 @@ for (const appInterface of taskInterfaces) {
       await search.evaluate(
         (element) => getComputedStyle(element).outlineColor,
       ),
+      await search.evaluate((element) =>
+        JSON.stringify({
+          focusVisible: element.matches(':focus-visible'),
+          focus: element.matches(':focus'),
+        }),
+      ),
     ).toBe(filterFocus);
     await search.fill('EVIDENCE');
     await expect(listed).toHaveText(['Archive preparation evidence']);
@@ -519,16 +525,21 @@ for (const appInterface of taskInterfaces) {
       await search.press('Tab');
       await page.keyboard.press('Shift+Tab');
       await expect(search).toBeFocused();
-      expect(
-        await search.evaluate((element) => {
-          const style = getComputedStyle(element);
-          return (
+      const focus = await search.evaluate((element) => {
+        const style = getComputedStyle(element);
+        return {
+          visible:
             element.matches(':focus-visible') &&
             style.outlineStyle !== 'none' &&
-            parseFloat(style.outlineWidth) > 0
-          );
-        }),
-      ).toBe(true);
+            parseFloat(style.outlineWidth) > 0,
+          state: JSON.stringify({
+            focused: document.activeElement === element,
+            focusVisible: element.matches(':focus-visible'),
+            outline: `${style.outlineWidth} ${style.outlineStyle} ${style.outlineColor}`,
+          }),
+        };
+      });
+      expect(focus.visible, focus.state).toBe(true);
       expect(
         await page.evaluate(
           () => document.documentElement.scrollWidth <= window.innerWidth,
