@@ -2,6 +2,7 @@ import { expect, test, type Page, type Route } from '@playwright/test';
 import {
   companyGrants,
   withCompanyGrants,
+  withoutCompanyGrants,
 } from '../src/access/company-grants.test-fixture';
 import type { ClientRequest } from '../src/commercial-intake/CommercialIntakeWorkspace';
 import { dealDetailFor, dealSummaryFor } from '../src/test/deal-responses';
@@ -505,6 +506,78 @@ test('lists, sorts and groups deals, then follows one deal through its Request s
   await expect(editedRow.locator('.clarity-deal-sales-stage-cell')).toHaveText(
     'Negotiation',
   );
+});
+
+test('shows the deal read error with a retry when the reread after a grant change fails, then rereads the deal', async ({
+  page,
+}) => {
+  await serveDeals(page);
+  await openClarity(page, '/#requests');
+  await page
+    .getByRole('button', { name: 'Certification ISO 22000', exact: true })
+    .click();
+  const thread = page.getByRole('list', { name: 'Deal stages' });
+  await expect(thread.getByRole('button', { name: /Offer/u })).toContainText(
+    'Current stage',
+  );
+
+  // The member loses the Opportunity manager grant: the next command is
+  // refused, the Actor is read again and the deal reread fails once.
+  const opportunityId = atOffer.initialOpportunity.id;
+  await page.route('**/api/access/current-actor', (route) =>
+    route.fulfill({
+      json: {
+        ...actor,
+        activeCompany: {
+          ...actor.activeCompany,
+          grants: withoutCompanyGrants(
+            actor.activeCompany.grants,
+            'company_opportunity_manager',
+          ),
+        },
+      },
+    }),
+  );
+  await page.route(
+    `**/api/commercial-intake/opportunities/${opportunityId}/next-action`,
+    (route) => route.fulfill({ status: 403, json: {} }),
+    { times: 1 },
+  );
+  await page.route(
+    `**/api/deals/${opportunityId}`,
+    (route) => route.fulfill({ status: 500, json: {} }),
+    { times: 1 },
+  );
+  await page
+    .getByRole('region', { name: 'Next step' })
+    .getByRole('button', { name: 'Change the next action' })
+    .click();
+  await page.getByLabel('Next action', { exact: true }).fill('Refused draft');
+  await page.getByRole('button', { name: 'Save next action' }).click();
+
+  const error = page
+    .getByRole('alert')
+    .filter({ hasText: 'The deal could not be loaded.' });
+  await expect(error).toBeVisible();
+  await expect(thread).toHaveCount(0);
+  const dealPage = page.locator('.clarity-deal');
+  await expect(dealPage.getByText('Not available to you')).toHaveCount(0);
+  await expect(dealPage.getByText('No Client')).toHaveCount(0);
+  await screenshot(page, 'clarity-deal-reread-error');
+
+  await error.getByRole('button', { name: 'Try again' }).click();
+  await expect(thread.getByRole('button', { name: /Offer/u })).toContainText(
+    'Current stage',
+  );
+  await expect(page.locator('.clarity-deal-meta')).toContainText(
+    'Valea Verde SRL',
+  );
+  // The Request stage stayed mounted: its own refusal is still shown.
+  await expect(
+    page.getByText(
+      'You no longer have permission to update the next action of this Opportunity.',
+    ),
+  ).toBeVisible();
 });
 
 test('opens the collapsed follow-up search for an authorized coordinator', async ({
