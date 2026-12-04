@@ -887,6 +887,85 @@ process.once('message', async () => {
   assert.equal(existsSync(lock), false, 'the owner must release its lock');
 });
 
+test('a contender whose lock read meets the owner release keeps waiting on Windows', async (t) => {
+  const parent = mkdtempSync(join(temporary, 'case-'));
+  const state = join(parent, 'state');
+  mkdirSync(state, { mode: 0o700 });
+  const paused = join(parent, 'paused');
+  const resumed = join(parent, 'resumed');
+  const lockModule = new URL('./worktree-preparation-lock.mjs', import.meta.url)
+    .href;
+  const ownerFile = join(parent, 'owner.mjs');
+  writeFileSync(
+    ownerFile,
+    `import { acquirePreparationLock } from ${JSON.stringify(lockModule)};
+const lock = await acquirePreparationLock({ directory: process.env.STATE, waitMilliseconds: 10000 });
+process.send('locked');
+process.once('message', () => { lock.release(); process.send('released'); });`,
+  );
+  // While an owner removes the lock directory, Windows can refuse the
+  // contender's read of it with EPERM (2 of 80 stress rounds, #1688). That
+  // refusal is a scheduling race, so the contender pauses at its first read
+  // until the owner has really released, then meets the observed refusal.
+  const contenderFile = join(parent, 'contender.mjs');
+  writeFileSync(
+    contenderFile,
+    `import fs from 'node:fs';
+import { basename } from 'node:path';
+import { syncBuiltinESMExports } from 'node:module';
+const read = fs.readdirSync;
+let refused = false;
+fs.readdirSync = function(...args) {
+  if (!refused && basename(String(args[0])) === 'lock') {
+    refused = true;
+    fs.writeFileSync(process.env.PAUSED, 'paused');
+    const memory = new Int32Array(new SharedArrayBuffer(4));
+    while (!fs.existsSync(process.env.RESUMED)) Atomics.wait(memory, 0, 0, 10);
+    throw Object.assign(new Error("EPERM: operation not permitted, scandir '" + args[0] + "'"), { code: 'EPERM', errno: -4048, syscall: 'scandir', path: String(args[0]) });
+  }
+  return read.apply(this, args);
+};
+syncBuiltinESMExports();
+const { acquirePreparationLock } = await import(${JSON.stringify(lockModule)});
+let outcome = 'locked';
+try { (await acquirePreparationLock({ directory: process.env.STATE, waitMilliseconds: 10000 })).release(); }
+catch (error) { outcome = String(error.code ?? error.message); }
+process.send(outcome);`,
+  );
+  const owner = fork(ownerFile, {
+    env: { ...process.env, STATE: state },
+    stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
+  });
+  t.after(() => {
+    writeFileSync(resumed, 'resume');
+    if (owner.exitCode === null && owner.signalCode === null)
+      owner.kill('SIGKILL');
+  });
+  assert.deepEqual(await once(owner, 'message'), ['locked', undefined]);
+  const reached = fileAppears(paused, t);
+  const contender = fork(contenderFile, {
+    env: { ...process.env, STATE: state, PAUSED: paused, RESUMED: resumed },
+    stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
+  });
+  t.after(() => {
+    if (contender.exitCode === null && contender.signalCode === null)
+      contender.kill('SIGKILL');
+  });
+  const outcome = once(contender, 'message');
+  await reached;
+  owner.send('release');
+  assert.deepEqual(await once(owner, 'message'), ['released', undefined]);
+  const lock = join(state, 'lock');
+  assert.equal(existsSync(lock), false, 'the owner must release its lock');
+  writeFileSync(resumed, 'resume');
+  // Other platforms keep throwing exactly as before.
+  assert.deepEqual(await outcome, [
+    process.platform === 'win32' ? 'locked' : 'EPERM',
+    undefined,
+  ]);
+  assert.equal(existsSync(lock), false, 'the contender must release its lock');
+});
+
 test('the normalized global pnpm hook setting never qualifies for automatic reuse', () => {
   const f = fixture();
   const hook = join(f.parent, 'global-hook.cjs');
