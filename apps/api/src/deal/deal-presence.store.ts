@@ -3,9 +3,15 @@ import { and, eq, inArray, max, notInArray, sql } from 'drizzle-orm';
 import { DatabaseContext } from '../database/database-context.js';
 import {
   certificationCases,
+  contractDecisions,
   contractProjectLinks,
+  contractSignatures,
+  contractSigningDeclarations,
   contracts,
   contractVersions,
+  offerClientResponses,
+  offerDecisions,
+  offerTransmissions,
   offerVersions,
   opportunities,
   opportunityFollowUpHeads,
@@ -19,7 +25,7 @@ export interface DealScope {
   readonly companyId: string;
 }
 
-/** The latest record time of one stage per Opportunity; absent means none. */
+/** The latest change of a stage record per Opportunity; absent means none. */
 export type LatestRecordTimes = ReadonlyMap<string, Date>;
 
 /**
@@ -138,6 +144,7 @@ export class DealPresenceStore {
     );
   }
 
+  /** Version creation, decision, transmission and recorded Client response times. */
   async latestOfferVersions(
     scope: DealScope,
     opportunityIds: readonly string[],
@@ -147,9 +154,38 @@ export class DealPresenceStore {
       await this.database.connection
         .select({
           opportunityId: offerVersions.opportunityId,
-          at: max(offerVersions.createdAt),
+          at: sql<Date>`max(greatest(
+            ${offerVersions.createdAt},
+            ${offerDecisions.decidedAt},
+            ${offerTransmissions.transmittedAt},
+            ${offerClientResponses.decidedAt}
+          ))`.mapWith(offerVersions.createdAt),
         })
         .from(offerVersions)
+        .leftJoin(
+          offerDecisions,
+          and(
+            eq(offerDecisions.workspaceId, offerVersions.workspaceId),
+            eq(offerDecisions.companyId, offerVersions.companyId),
+            eq(offerDecisions.offerVersionId, offerVersions.id),
+          ),
+        )
+        .leftJoin(
+          offerTransmissions,
+          and(
+            eq(offerTransmissions.workspaceId, offerVersions.workspaceId),
+            eq(offerTransmissions.companyId, offerVersions.companyId),
+            eq(offerTransmissions.offerVersionId, offerVersions.id),
+          ),
+        )
+        .leftJoin(
+          offerClientResponses,
+          and(
+            eq(offerClientResponses.workspaceId, offerVersions.workspaceId),
+            eq(offerClientResponses.companyId, offerVersions.companyId),
+            eq(offerClientResponses.offerVersionId, offerVersions.id),
+          ),
+        )
         .where(
           and(
             eq(offerVersions.workspaceId, scope.workspaceId),
@@ -161,7 +197,10 @@ export class DealPresenceStore {
     );
   }
 
-  /** Versions of the excluded Contracts, which the caller may not show, are left out. */
+  /**
+   * Version creation, decision, signature and signing declaration times.
+   * Versions of the excluded Contracts, which the caller may not show, are left out.
+   */
   async latestContractVersions(
     scope: DealScope,
     opportunityIds: readonly string[],
@@ -172,9 +211,47 @@ export class DealPresenceStore {
       await this.database.connection
         .select({
           opportunityId: contractVersions.opportunityId,
-          at: max(contractVersions.createdAt),
+          at: sql<Date>`max(greatest(
+            ${contractVersions.createdAt},
+            ${contractDecisions.decidedAt},
+            ${contractSignatures.recordedAt},
+            ${contractSigningDeclarations.recordedAt}
+          ))`.mapWith(contractVersions.createdAt),
         })
         .from(contractVersions)
+        .leftJoin(
+          contractDecisions,
+          and(
+            eq(contractDecisions.workspaceId, contractVersions.workspaceId),
+            eq(contractDecisions.companyId, contractVersions.companyId),
+            eq(contractDecisions.contractVersionId, contractVersions.id),
+          ),
+        )
+        .leftJoin(
+          contractSignatures,
+          and(
+            eq(contractSignatures.workspaceId, contractVersions.workspaceId),
+            eq(contractSignatures.companyId, contractVersions.companyId),
+            eq(contractSignatures.contractVersionId, contractVersions.id),
+          ),
+        )
+        .leftJoin(
+          contractSigningDeclarations,
+          and(
+            eq(
+              contractSigningDeclarations.workspaceId,
+              contractVersions.workspaceId,
+            ),
+            eq(
+              contractSigningDeclarations.companyId,
+              contractVersions.companyId,
+            ),
+            eq(
+              contractSigningDeclarations.contractVersionId,
+              contractVersions.id,
+            ),
+          ),
+        )
         .where(
           and(
             eq(contractVersions.workspaceId, scope.workspaceId),

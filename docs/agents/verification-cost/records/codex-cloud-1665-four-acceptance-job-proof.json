@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "runId": "codex-cloud-1665-four-acceptance-job-proof",
+  "date": "2026-12-04",
+  "runType": "pull-request-proof",
+  "issue": 1665,
+  "pullRequest": "not reported",
+  "harness": "codex-cloud",
+  "figuresSource": "self-reported",
+  "time": {
+    "start": "2026-12-04T14:46:59.000Z",
+    "end": "2026-12-04T14:47:55.000Z",
+    "durationSeconds": 56
+  },
+  "tokens": {
+    "input": "not reported",
+    "output": "not reported",
+    "cacheCreation": "not reported",
+    "cacheRead": "not reported"
+  },
+  "models": [],
+  "price": { "estimatedUsd": "not reported", "priceTable": "2026-11-11" },
+  "outcome": {
+    "result": "pass",
+    "findings": { "P0": 0, "P1": 0, "P2": 0, "P3": 0 },
+    "notes": "78 workflow, proof reuse and local verifier contract tests passed. Four Playwright discovery shards cover the same 374 identities exactly once, with 187 cases per width."
+  }
+}

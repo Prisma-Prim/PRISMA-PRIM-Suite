@@ -790,84 +790,95 @@ describe.each(appInterfaces)(
       ).toEqual(['?offset=0', '?offset=25', '?offset=0']);
     });
 
-    // Clarity shows the overdue list as its own page, which hides the overview
-    // queue whose refused refresh this test uses to revalidate the Actor.
-    it.runIf(false)(
-      'retires a held overdue page when live actor revalidation removes Task read',
-      async () => {
-        window.history.replaceState(null, '', '/');
-        const server = installServer({
-          overdueTasks: nextPageTasks,
-          actor: (companyId) => withOfferDecisionQueue(actorFor(companyId)),
-        });
-        renderInInterface(
-          appInterface,
-          <App identity={deterministicBrowserIdentity()} />,
-        );
-        fireEvent.click(
-          await screen.findByRole('button', {
-            name: cardName('overdue_tasks', 26),
-          }),
-        );
-        const panel = await screen.findByRole('region', {
-          name: copy.overdue.title({ company: companyA.displayName }),
-        });
-        await within(panel).findByRole('heading', {
-          name: 'Overdue page Task 1',
-        });
-        server.hold(overdueRoute, companyA.id);
-        fireEvent.click(
-          within(panel).getByRole('button', { name: 'Next page' }),
-        );
-        await waitFor(() =>
-          expect(server.count(overdueRoute, companyA.id)).toBe(2),
-        );
-        server.state.actor = (companyId) =>
-          withOfferDecisionQueue({
-            ...actorFor(companyId),
-            activeCompany: {
-              ...(companyId === companyB.id ? companyB : companyA),
+    it('retires a held overdue page when live actor revalidation removes Task read', async () => {
+      window.history.replaceState(null, '', '/');
+      const server = installServer({
+        overdueTasks: nextPageTasks,
+        actor: (companyId) => withOfferDecisionQueue(actorFor(companyId)),
+      });
+      renderInInterface(
+        appInterface,
+        <App identity={deterministicBrowserIdentity()} />,
+      );
+      // The overdue view hides Today. Start the queue refresh while its
+      // control is visible, then deliver its refusal from the overdue view.
+      const queueRoute = `GET ${offerDecisionQueuePath}`;
+      const queue = await screen.findByRole('region', {
+        name: 'Offers awaiting an internal decision',
+      });
+      const refresh = within(queue).getByRole('button', {
+        name: 'Refresh from beginning',
+      });
+      await waitFor(() => expect(refresh).toBeEnabled());
+      const queueReads = server.count(queueRoute, companyA.id);
+      server.hold(queueRoute, companyA.id);
+      fireEvent.click(refresh);
+      await waitFor(() =>
+        expect(server.count(queueRoute, companyA.id)).toBe(queueReads + 1),
+      );
+      fireEvent.click(
+        await screen.findByRole('button', {
+          name: cardName('overdue_tasks', 26),
+        }),
+      );
+      const panel = await screen.findByRole('region', {
+        name: copy.overdue.title({ company: companyA.displayName }),
+      });
+      await within(panel).findByRole('heading', {
+        name: 'Overdue page Task 1',
+      });
+      server.hold(overdueRoute, companyA.id);
+      fireEvent.click(within(panel).getByRole('button', { name: 'Next page' }));
+      await waitFor(() =>
+        expect(server.count(overdueRoute, companyA.id)).toBe(2),
+      );
+      server.state.actor = (companyId) =>
+        withOfferDecisionQueue({
+          ...actorFor(companyId),
+          activeCompany: {
+            ...(companyId === companyB.id ? companyB : companyA),
 
-              grants: companyGrants(
-                {
-                  bundle: 'company_director_client_access',
-                  version: 'v1',
-                  assignmentId: 'client-grant',
-                },
-                {
-                  bundle: 'company_project_access',
-                  version: 'v1',
-                  assignmentId: 'project-grant',
-                },
-              ),
-            },
-          });
-        server.state.showTaskSummary = false;
-        try {
-          await refuseOverviewQueueRefresh({
-            refuse: () => {
-              server.state.queueRefusals = 1;
-            },
-            actorReads: () => server.count('GET /api/access/current-actor'),
-          });
-          await waitFor(() => expect(server.count(homeRoute)).toBe(2));
-          await waitFor(() => expect(overduePanel(companyA)).toBeNull());
-        } finally {
-          await server.release(overdueRoute, companyA.id);
-        }
-        expect(
-          screen.queryByRole('button', { name: cardName('overdue_tasks', 26) }),
-        ).toBeNull();
-        expect(
-          screen.queryByRole('heading', { name: 'Overdue page Task 26' }),
-        ).toBeNull();
-        expect(shownCards()).toEqual([
-          cardName('active_clients', 3),
-          cardName('open_projects', 2),
-        ]);
-        expect(server.count(overdueRoute, companyA.id)).toBe(2);
-      },
-    );
+            grants: companyGrants(
+              {
+                bundle: 'company_director_client_access',
+                version: 'v1',
+                assignmentId: 'client-grant',
+              },
+              {
+                bundle: 'company_project_access',
+                version: 'v1',
+                assignmentId: 'project-grant',
+              },
+            ),
+          },
+        });
+      server.state.showTaskSummary = false;
+      try {
+        const actorReads = server.count('GET /api/access/current-actor');
+        server.state.queueRefusals = 1;
+        await server.release(queueRoute, companyA.id);
+        await waitFor(() =>
+          expect(server.count('GET /api/access/current-actor')).toBeGreaterThan(
+            actorReads,
+          ),
+        );
+        await waitFor(() => expect(server.count(homeRoute)).toBe(2));
+        await waitFor(() => expect(overduePanel(companyA)).toBeNull());
+      } finally {
+        await server.release(overdueRoute, companyA.id);
+      }
+      expect(
+        screen.queryByRole('button', { name: cardName('overdue_tasks', 26) }),
+      ).toBeNull();
+      expect(
+        screen.queryByRole('heading', { name: 'Overdue page Task 26' }),
+      ).toBeNull();
+      expect(shownCards()).toEqual([
+        cardName('active_clients', 3),
+        cardName('open_projects', 2),
+      ]);
+      expect(server.count(overdueRoute, companyA.id)).toBe(2);
+    });
 
     it('renders the region with its cards and counting date on the overview', async () => {
       window.history.replaceState(null, '', '/');

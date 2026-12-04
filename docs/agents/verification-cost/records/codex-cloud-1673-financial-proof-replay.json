@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "runId": "codex-cloud-1673-financial-proof-replay",
+  "date": "2026-12-04",
+  "runType": "pull-request-proof",
+  "issue": 1673,
+  "pullRequest": "not reported",
+  "harness": "codex-cloud",
+  "figuresSource": "self-reported",
+  "time": {
+    "start": "2026-12-04T13:09:18.000Z",
+    "end": "2026-12-04T13:17:10.000Z",
+    "durationSeconds": 472
+  },
+  "tokens": {
+    "input": "not reported",
+    "output": "not reported",
+    "cacheCreation": "not reported",
+    "cacheRead": "not reported"
+  },
+  "models": [],
+  "price": {
+    "estimatedUsd": "not reported",
+    "priceTable": "2026-11-11"
+  },
+  "outcome": {
+    "result": "pass",
+    "findings": {
+      "P0": 0,
+      "P1": 0,
+      "P2": 0,
+      "P3": 0
+    },
+    "notes": "44 registry and proof tests passed. Real financial browser journey under seed 1417263068 passed all eight scenarios with four exact generated case-width results."
+  }
+}
