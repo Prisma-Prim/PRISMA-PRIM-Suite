@@ -65,6 +65,7 @@
 .clarity-frame .clarity-today-hero-greeting {
   margin: 0;
   font-family: var(--clarity-font-heading);
+  word-spacing: var(--clarity-heading-word-spacing);
   font-size: clamp(21px, 2.5vw, 30px);
   font-weight: 700;
   letter-spacing: -0.01em;

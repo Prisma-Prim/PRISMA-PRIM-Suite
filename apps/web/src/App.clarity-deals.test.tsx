@@ -1012,7 +1012,7 @@ describe('Deals in the Clarity interface', () => {
         screen.queryByText('The deal could not be loaded.'),
       ).not.toBeInTheDocument();
       const header = screen
-        .getByRole('heading', { level: 2, name: 'Certification ISO 22000' })
+        .getByRole('heading', { level: 1, name: 'Certification ISO 22000' })
         .closest('header');
       if (!header) throw new Error('Expected the deal header.');
       expect(within(header).getByText('Valea Verde SRL')).toBeVisible();
@@ -1095,7 +1095,7 @@ describe('Deals in the Clarity interface', () => {
       ).toBeVisible();
       expect(screen.queryByText('Version 1')).not.toBeInTheDocument();
       const header = screen
-        .getByRole('heading', { level: 2, name: 'Certification ISO 22000' })
+        .getByRole('heading', { level: 1, name: 'Certification ISO 22000' })
         .closest('header');
       if (!header) throw new Error('Expected the deal header.');
       expect(within(header).getByText('No Client')).toBeVisible();
@@ -1111,7 +1111,7 @@ describe('Deals in the Clarity interface', () => {
       ).toBeVisible();
       expect(
         screen.queryByRole('heading', {
-          level: 2,
+          level: 1,
           name: 'Certification ISO 22000',
         }),
       ).not.toBeInTheDocument();
