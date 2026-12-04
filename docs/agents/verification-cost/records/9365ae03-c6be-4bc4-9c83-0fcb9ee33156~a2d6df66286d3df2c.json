@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "runId": "9365ae03-c6be-4bc4-9c83-0fcb9ee33156:a2d6df66286d3df2c",
+  "date": "2026-11-29",
+  "runType": "pull-request-proof",
+  "issue": 1600,
+  "pullRequest": "not reported",
+  "harness": "claude-code-local",
+  "figuresSource": "claude-code-transcript",
+  "time": {
+    "start": "2026-11-29T13:35:22.805Z",
+    "end": "2026-12-02T12:41:30.565Z",
+    "durationSeconds": 255968
+  },
+  "tokens": {
+    "input": 376,
+    "output": 187726,
+    "cacheCreation": 3430811,
+    "cacheRead": 43043674
+  },
+  "models": [
+    {
+      "model": "claude-opus-5-5",
+      "tokens": {
+        "input": 376,
+        "output": 187726,
+        "cacheCreation": 3430811,
+        "cacheRead": 43043674
+      },
+      "estimatedPriceUsd": 29.518814
+    }
+  ],
+  "price": {
+    "estimatedUsd": 29.518814,
+    "priceTable": "2026-11-11"
+  },
+  "outcome": {
+    "result": "pass",
+    "findings": {
+      "P0": 0,
+      "P1": 2,
+      "P2": 0,
+      "P3": 1
+    },
+    "notes": "Local Codex CLI patch reviewed, merged with main and verified by a Claude subagent; two review findings confirmed by failing tests and fixed; PR number not known before push."
+  }
+}

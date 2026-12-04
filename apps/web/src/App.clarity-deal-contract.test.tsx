@@ -4,6 +4,7 @@ import { deterministicBrowserIdentity } from './access-composition';
 import { renderInInterface } from './test/app-interface';
 import { dealDetailFor, dealSummaryFor } from './test/deal-responses';
 import {
+  contractLocaleAcceptedOffer,
   contractLocaleIds,
   contractLocalePath,
   contractLocaleRecord,
@@ -88,6 +89,7 @@ describe('Contract stage in the Clarity interface', () => {
                   stage: 'offer',
                   marker: recorded ? 'done' : 'current',
                   offer: {
+                    versionId: contractLocaleAcceptedOffer.version.id,
                     versionNumber: 1,
                     decisionState: 'APPROVED',
                     transmissionState: 'TRANSMITTED',

@@ -142,13 +142,18 @@ function serveDeals(page: Page) {
           },
           profitabilityEstimate: {
             readable: true,
-            value: { versionNumber: 1, decision: 'APPROVE' },
+            value: {
+              versionId: 'fictional-estimate-version-1',
+              versionNumber: 1,
+              decision: 'APPROVE',
+            },
           },
         },
         {
           stage: 'offer',
           marker: 'current',
           offer: {
+            versionId: 'fictional-offer-version-2',
             versionNumber: 2,
             decisionState: 'APPROVED',
             transmissionState: 'TRANSMITTED',

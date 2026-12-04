@@ -131,7 +131,7 @@ const grants = [
 ] as const;
 
 /** A fictional director who manages Clients, Requests and Projects. */
-export function clientsActor(): ActorContext {
+export function clientsActor({ documentAccess = true } = {}): ActorContext {
   return {
     internalUserId: '00000000-0000-4000-8000-000000001503',
     workspaceMembershipId: membership,
@@ -148,7 +148,7 @@ export function clientsActor(): ActorContext {
           ...grant,
           assignmentId: `00000000-0000-4000-8000-0000000036${String(index).padStart(2, '0')}`,
         })),
-        ...documentGrantRequests(['document.read']),
+        ...(documentAccess ? documentGrantRequests(['document.read']) : []),
       ),
     },
   };
@@ -288,6 +288,7 @@ type FakeRequest = Readonly<{
 type FakeReply = Readonly<{ status: number; json: unknown }>;
 
 export type ClientsApiOptions = Readonly<{
+  documentAccess?: boolean;
   /** The status the Company's Client list answers with instead of the list. */
   listStatus?: number;
   /** The Company starts without any Client. */
@@ -359,7 +360,7 @@ export function createClarityClientsApi(options: ClientsApiOptions = {}) {
     const query = request.url.searchParams;
     requests.push(`${method} ${path}${request.url.search}`);
     if (method !== 'GET') writes.push(`${method} ${path}`);
-    if (path === '/api/access/current-actor') return ok(clientsActor());
+    if (path === '/api/access/current-actor') return ok(clientsActor(options));
     if (path === '/api/companies') return ok([clientsCompany]);
     if (path === '/api/activity-log') return ok({ events: [] });
     if (path === '/api/clients' && method === 'GET')
