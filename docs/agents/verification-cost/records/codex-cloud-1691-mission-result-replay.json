@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "runId": "codex-cloud-1691-mission-result-replay",
+  "date": "2026-12-04",
+  "runType": "pull-request-proof",
+  "issue": 1691,
+  "pullRequest": "not reported",
+  "harness": "codex-cloud",
+  "figuresSource": "self-reported",
+  "time": {
+    "start": "2026-12-04T13:42:17.551Z",
+    "end": "2026-12-04T13:49:30.611Z",
+    "durationSeconds": 433
+  },
+  "tokens": {
+    "input": "not reported",
+    "output": "not reported",
+    "cacheCreation": "not reported",
+    "cacheRead": "not reported"
+  },
+  "models": [],
+  "price": { "estimatedUsd": "not reported", "priceTable": "2026-11-11" },
+  "outcome": {
+    "result": "pass",
+    "findings": { "P0": 0, "P1": 0, "P2": 0, "P3": 0 },
+    "notes": "Local PostgreSQL verification with seed 1758113109 passed all four cases and both exact Clarity proofs. Focused registry and verifier tests passed with the combined financial proof changes."
+  }
+}

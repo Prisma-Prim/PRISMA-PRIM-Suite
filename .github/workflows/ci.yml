@@ -317,7 +317,7 @@ jobs:
           retention-days: 14
 
   acceptance:
-    needs: [checks, scope, postgres_image]
+    needs: [scope, postgres_image]
     if: ${{ needs.scope.outputs.docs_only != 'true' && needs.scope.outputs.reuse_all != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
