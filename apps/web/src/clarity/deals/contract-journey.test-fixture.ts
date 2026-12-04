@@ -5,6 +5,7 @@ import {
   userRequest,
 } from '../../mission-plan/mission-plan.fixture';
 import {
+  contractLocaleAcceptedOffer,
   contractLocaleActor,
   contractLocaleChecksum,
   contractLocaleIds as ids,
@@ -175,6 +176,7 @@ export function createContractJourneyApi(
           stage: 'offer',
           marker: created ? 'done' : 'current',
           offer: {
+            versionId: contractLocaleAcceptedOffer.version.id,
             versionNumber: 1,
             decisionState: 'APPROVED',
             transmissionState: 'TRANSMITTED',
