@@ -1,16 +1,23 @@
-import { companyGrants } from '../src/access/company-grants.test-fixture';
+import { test } from '@playwright/test';
+import { clarityClientMessages } from '../src/clarity/clients/clarity-clients.copy';
+import { resolveMessage } from '../src/localization/messages';
 import {
-  expect,
-  test,
-  type Page,
-  type Route,
-  type TestInfo,
-} from '@playwright/test';
+  openClientApp,
+  showClientDossierView,
+} from './client-interface.fixture';
+import {
+  browserInterfaceCases,
+  browserClientDossier,
+  changeBrowserLocale,
+  selectBrowserCompany,
+  type BrowserInterface,
+} from './clarity.fixture';
+import { companyGrants } from '../src/access/company-grants.test-fixture';
+import { expect, type Page, type Route, type TestInfo } from '@playwright/test';
 import {
   actorContextFixture,
   operationalHomeFixture,
 } from './actor-context.fixture';
-import { selectOption } from './select-option';
 
 const locales = [
   {
@@ -215,7 +222,11 @@ async function keyboardLocale(
   page: Page,
   label: string,
   locale: LocaleFixture,
+  mode: BrowserInterface,
+  reopenWith?: string,
 ) {
+  if (mode === 'clarity')
+    return changeBrowserLocale(page, locale.code, reopenWith);
   const control = page.getByRole('combobox', { name: label, exact: true });
   await control.focus();
   await control.press('Home');
@@ -399,20 +410,15 @@ async function installRoutes(page: Page) {
 }
 
 for (const locale of locales) {
-  test(`Client registration preserves Contact content and exact lost-confirmation retry in ${locale.code}`, async ({
-    page,
-  }, testInfo) => {
+  async function registerClientInLocale(
+    { page }: { page: Page },
+    testInfo: TestInfo,
+    mode: BrowserInterface,
+  ) {
     const observed = await installRoutes(page);
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await page.goto('/#clients');
-    if (testInfo.project.name === 'narrow')
-      await page.getByRole('button', { name: 'Open navigation' }).click();
-    await selectOption(
-      page.getByLabel('Active Company', { exact: true }),
-      company.id,
-    );
-    if (testInfo.project.name === 'narrow')
-      await page.getByRole('button', { name: 'Close navigation' }).click();
+    await openClientApp(page, mode);
+    await selectBrowserCompany(page, mode, company.id);
     const workspace = page.locator('#clients');
     await expect(
       workspace.getByText('No Clients for Companie {company} yet.', {
@@ -421,9 +427,17 @@ for (const locale of locales) {
     ).toBeVisible();
     const requestCount = observed.requests.length;
     const directoryReads = observed.reads();
-    await keyboardLocale(page, 'Interface language', locale);
+    await keyboardLocale(page, 'Interface language', locale, mode);
     expect(observed.requests).toHaveLength(requestCount);
-    await inspectFocusedSkip({ page, testInfo, locale });
+    if (mode === 'current')
+      await inspectFocusedSkip({ page, testInfo, locale });
+    else {
+      const skip = page.locator('.clarity-skip-link');
+      await skip.focus();
+      await expect(skip).toBeInViewport({ ratio: 1 });
+      await skip.press('Enter');
+      await expect(page.locator('#clarity-screen-title')).toBeFocused();
+    }
     const trigger = workspace.getByRole('button', {
       name: locale.launch,
       exact: true,
@@ -551,6 +565,8 @@ for (const locale of locales) {
       page,
       localeLabels[locales.indexOf(locale)],
       alternate,
+      mode,
+      alternate.launch,
     );
     await expect(
       workspace.getByLabel(alternate.name, { exact: true }),
@@ -577,6 +593,8 @@ for (const locale of locales) {
       page,
       localeLabels[locales.indexOf(alternate)],
       locale,
+      mode,
+      locale.launch,
     );
     await expect(
       workspace.getByRole('button', { name: locale.pending, exact: true }),
@@ -597,6 +615,7 @@ for (const locale of locales) {
       page,
       localeLabels[locales.indexOf(locale)],
       alternate,
+      mode,
     );
     await expect(workspace.getByRole('alert')).toHaveText(alternate.retry);
     expect(observed.requests).toHaveLength(pendingRequestCount);
@@ -611,6 +630,8 @@ for (const locale of locales) {
       page,
       localeLabels[locales.indexOf(alternate)],
       locale,
+      mode,
+      locale.launch,
     );
     await expect(workspace.getByRole('alert')).toHaveText(locale.retry);
     await workspace
@@ -619,19 +640,30 @@ for (const locale of locales) {
     await expect(workspace.getByRole('status')).toHaveText(locale.success);
     expect(observed.commands).toHaveLength(2);
     expect(observed.commands[1]).toEqual(observed.commands[0]);
-    await workspace
-      .getByRole('button', { name: locale.close, exact: true })
-      .click();
+    if (mode === 'current') {
+      await workspace
+        .getByRole('button', { name: locale.close, exact: true })
+        .click();
+    } else {
+      await expect(workspace.getByRole('dialog')).toHaveCount(0);
+      await expect(trigger).toBeFocused();
+    }
     await expect(
-      workspace.getByRole('heading', { name: client.displayName, exact: true }),
-    ).toBeVisible();
-    await page.reload();
-    await expect(
-      page.getByRole('combobox', {
-        name: localeLabels[locales.indexOf(locale)],
+      workspace.getByRole('heading', {
+        name: client.displayName,
         exact: true,
       }),
-    ).toHaveAttribute('data-value', locale.code);
+    ).toBeVisible();
+    await page.reload();
+    if (mode === 'clarity')
+      await expect(page.locator('html')).toHaveAttribute('lang', locale.code);
+    else
+      await expect(
+        page.getByRole('combobox', {
+          name: localeLabels[locales.indexOf(locale)],
+          exact: true,
+        }),
+      ).toHaveAttribute('data-value', locale.code);
     const openLabels = {
       ro: 'Deschide dosarul',
       ru: 'Открыть досье',
@@ -644,20 +676,35 @@ for (const locale of locales) {
     });
     await open.focus();
     await open.press('Enter');
-    const dossier = workspace.locator('.client-dossier-detail');
+    const dossier = browserClientDossier(page, mode);
     await expect(
       dossier.getByRole('heading', { name: client.displayName, exact: true }),
     ).toBeFocused();
-    const reading = dossier.locator('.client-dossier-reading');
+    const reading =
+      mode === 'current'
+        ? dossier.locator('.client-dossier-reading')
+        : dossier.getByRole('tabpanel');
     for (const value of [
       client.taxId,
       client.address,
       client.telephone,
       client.generalEmail,
       client.businessActivity,
-      'Ion {контакт}',
-      'Director {funcție}',
     ])
+      await expect(reading.getByText(value, { exact: true })).toBeVisible();
+    const contacts = {
+      ro: 'Contacte',
+      ru: 'Контакты',
+      fr: 'Contacts',
+      en: 'Contacts',
+    };
+    await showClientDossierView(
+      page,
+      mode,
+      contacts[locale.code],
+      resolveMessage(clarityClientMessages, locale.code, 'dossierSections'),
+    );
+    for (const value of ['Ion {контакт}', 'Director {funcție}'])
       await expect(reading.getByText(value, { exact: true })).toBeVisible();
     const preferencesSummary = reading.locator(
       '.client-contact-communication-preferences',
@@ -689,5 +736,11 @@ for (const locale of locales) {
       path: testInfo.outputPath(`client-registration-${locale.code}-saved.png`),
       fullPage: true,
     });
-  });
+  }
+  for (const variant of browserInterfaceCases(
+    `Client registration preserves Contact content and exact lost-confirmation retry in ${locale.code}`,
+    registerClientInLocale,
+  )) {
+    test(variant.title, variant.run);
+  }
 }

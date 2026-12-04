@@ -3,14 +3,15 @@ import {
   commercialClient,
   commercialRequest,
   createDealCommercialApi,
+  type CommercialApiOptions,
 } from '../src/clarity/deals/commercial-stages.test-fixture';
 import { pdfReply } from '../src/commercial-pdf/commercial-pdf.test-fixture';
 import { isPhoneLayout, openClarity } from './clarity.fixture';
 import { selectOption } from './select-option';
 
 /** Every API request is answered by the shared fictional deal API. */
-async function serveDeal(page: Page) {
-  const api = createDealCommercialApi();
+async function serveDeal(page: Page, options?: CommercialApiOptions) {
+  const api = createDealCommercialApi(options);
   await page.route('**/api/**', async (route: Route) => {
     const request = route.request();
     const url = new URL(request.url());
@@ -218,4 +219,85 @@ test('records a snapshot, approves an estimate, then prepares, checks, approves 
   await expect(
     page.locator('.clarity-deal-head').getByText(commercialClient.displayName),
   ).toBeVisible();
+});
+
+test('opens the estimate named by Next step while its history shows an earlier version', async ({
+  page,
+}) => {
+  const api = await serveDeal(page, { initial: 'awaiting-estimate' });
+  await openClarity(page, '/#requests');
+  await page.getByRole('button', { name: dealTitle }).click();
+
+  const estimate = page.getByRole('region', { name: 'Profitability Estimate' });
+  await estimate.getByRole('button', { name: 'Open version 1' }).click();
+  await expect(
+    estimate.getByRole('article', { name: 'Version 1' }),
+  ).toBeVisible();
+
+  await page
+    .getByRole('region', { name: 'Next step' })
+    .getByRole('button', { name: 'Decide estimate version 2' })
+    .click();
+
+  const version = estimate.getByRole('article', { name: 'Version 2' });
+  const approve = version
+    .getByRole('region', { name: 'Decision for this version' })
+    .getByRole('button', { name: 'Approve this version' });
+  await expect(approve).toBeEnabled();
+  await approve.scrollIntoViewIfNeeded();
+  await screenshot(page, 'deal-next-step-estimate');
+  await noHorizontalScroll(page);
+  expect(api.writes).toEqual([]);
+});
+
+test('opens the Offer named by Next step from history and the Activity Log', async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  const api = await serveDeal(page, { initial: 'costed' });
+  await openClarity(page, '/#requests');
+  await page.getByRole('button', { name: dealTitle }).click();
+  await page
+    .getByRole('list', { name: 'Deal stages' })
+    .getByRole('button', { name: /Offer/u })
+    .click();
+  const stage = page.getByRole('region', { name: 'Offer', exact: true });
+  await stage.getByRole('button', { name: 'Prepare version 1' }).click();
+  await stage.getByRole('button', { name: 'Prepare a new version' }).click();
+  const revisedConditions = 'Second warehouse added to the scope';
+  await stage.getByLabel('Commercial conditions').fill(revisedConditions);
+  await stage.getByRole('button', { name: 'Create new version' }).click();
+  await expect(stage.getByText('New Offer version created.')).toBeVisible();
+  const writes = [...api.writes];
+
+  const decide = page
+    .getByRole('region', { name: 'Next step' })
+    .getByRole('button', { name: 'Decide Offer version 2' });
+  const approve = stage
+    .getByRole('region', { name: 'Internal decision' })
+    .getByRole('button', { name: 'Approve this version' });
+  const details = stage.locator('.offer-version-details');
+
+  await stage.getByRole('button', { name: 'Open version 1' }).click();
+  await expect(
+    stage.getByText(/^Historical version.*read only$/u),
+  ).toBeVisible();
+  await decide.click();
+  await expect(details.getByText(revisedConditions)).toBeVisible();
+  await expect(approve).toBeVisible();
+  await approve.scrollIntoViewIfNeeded();
+  await screenshot(page, 'deal-next-step-offer-history');
+
+  await openClarity(page, '/#activity');
+  await page.getByRole('button', { name: 'Open Offer Version' }).click();
+  await expect(
+    stage.getByText(/^Historical version.*read only$/u),
+  ).toBeVisible();
+  await decide.click();
+  await expect(details.getByText(revisedConditions)).toBeVisible();
+  await expect(approve).toBeVisible();
+  await approve.scrollIntoViewIfNeeded();
+  await screenshot(page, 'deal-next-step-offer-activity');
+  await noHorizontalScroll(page);
+  expect(api.writes).toEqual(writes);
 });

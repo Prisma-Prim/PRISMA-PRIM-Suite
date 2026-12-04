@@ -1,3 +1,11 @@
+import {
+  commercialInterfaces,
+  openCommercialApp,
+  openCommercialRequest,
+  openCommercialSection,
+  selectCommercialCompany,
+  showDealStage,
+} from './commercial-browser.fixture';
 import { createHash } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
@@ -11,225 +19,223 @@ import {
   object,
   text,
 } from './model-contract.acceptance.fixture';
-import { selectOption } from './select-option';
 
-test('downloads real current and historical exact Offer and Contract PDFs through the registered App', async ({
-  page,
-}, info) => {
-  test.setTimeout(240_000);
-  const narrow = info.project.name.endsWith('narrow');
-  const ready = await prepareModelContractCase(
-    page,
-    `PDF965-${narrow ? 'Narrow' : 'Desktop'}`,
-  );
-  for (const bundle of [
-    'company-contract-preparer',
-    'company-contract-approver',
-  ])
-    await ready.command(`/${bundle}-assignments`, {
-      companyId: ready.companyId,
-      workspaceMembershipId: ready.preparerId,
+for (const mode of commercialInterfaces) {
+  test.describe(mode, () => {
+    test('downloads real current and historical exact Offer and Contract PDFs through the registered App', async ({
+      page,
+    }, info) => {
+      test.setTimeout(240_000);
+      const narrow = info.project.name.endsWith('narrow');
+      const ready = await prepareModelContractCase(
+        page,
+        `PDF965-${narrow ? 'Narrow' : 'Desktop'}${mode === 'clarity' ? 'C' : ''}`,
+      );
+      for (const bundle of [
+        'company-contract-preparer',
+        'company-contract-approver',
+      ])
+        await ready.command(`/${bundle}-assignments`, {
+          companyId: ready.companyId,
+          workspaceMembershipId: ready.preparerId,
+        });
+      const contractBase = `/contracts/opportunities/${ready.opportunityId}`,
+        offerBase = `/offers/opportunities/${ready.opportunityId}`;
+      const selected = object(
+        object(
+          (await ready.read('/contract-models/consulting-ro', ready.companyId))
+            .model,
+        ).head,
+      );
+      const intent = {
+        sourceOfferVersionId: ready.offerVersionId,
+        modelVersionId: ready.modelVersionId,
+        modelVersionNumber: 1,
+        modelApprovalDecisionId: text(object(selected.decision).id),
+        documentDate: '2026-10-24',
+        clientDetails:
+          ' Synthetic requisites Șț Русский Français a\u0306 e\u0301 ☀️\n<script>literal()</script> ',
+        termStartsOn: null,
+        termEndsOn: null,
+        specialConditions: null,
+        sourceConcordanceDeclaration: true,
+        sourceConcordanceBasis:
+          'Synthetic concordance, no actual legal authority',
+      };
+      const contract = await ready.command(
+        contractBase + '/from-approved-model',
+        intent,
+        modelContractIdentities.preparer,
+        ready.companyId,
+      );
+      const offer = object(
+        (await ready.read(offerBase, ready.companyId)).offer,
+      );
+      await page.route('**/api/**', (route) =>
+        route.fallback({
+          headers: {
+            ...route.request().headers(),
+            ...modelContractIdentities.preparer,
+          },
+        }),
+      );
+      async function open() {
+        await openCommercialApp(page, mode);
+        await selectCommercialCompany(page, mode, ready.companyName);
+        await openCommercialSection(page, mode, 'Client Requests', 'requests');
+        await openCommercialRequest(page, mode, {
+          subject: ready.subject,
+          stage: 'offer',
+        });
+      }
+      await open();
+      await actualDownload(page, info, 'offer', offer, 'current');
+      await showDealStage(page, mode, 'contract');
+      await actualDownload(page, info, 'contract', contract, 'current');
+      await page.screenshot({
+        path: info.outputPath('commercial-pdf-current.png'),
+        fullPage: true,
+      });
+      await showDealStage(page, mode, 'offer');
+      const offerPanel = page.locator('.offer-panel');
+      await offerPanel
+        .getByRole('button', {
+          name: 'Prepare full Offer from approved model',
+          exact: true,
+        })
+        .click();
+      const draft = offerPanel.getByRole('textbox', {
+        name: 'Declared tax label',
+        exact: true,
+      });
+      await draft.fill('Literal PDF-independent draft');
+      await expect(
+        offerPanel.getByRole('button', {
+          name: 'Download exact Romanian HTML',
+          exact: true,
+        }),
+      ).toBeDisabled();
+      await expect(
+        page
+          .locator(
+            '.commercial-pdf-action[data-kind="offer"][data-placement="inline"]',
+          )
+          .getByRole('button', {
+            name: 'Download non-official PDF',
+            exact: true,
+          }),
+      ).toBeDisabled();
+      await actualDownload(
+        page,
+        info,
+        'offer',
+        offer,
+        'editing-fallback',
+        'fallback',
+      );
+      await expect(draft).toHaveValue('Literal PDF-independent draft');
+      await page.screenshot({
+        path: info.outputPath('commercial-pdf-editing-fallback.png'),
+        fullPage: false,
+      });
+      await offerPanel
+        .getByRole('button', { name: 'Cancel preparation', exact: true })
+        .click();
+      const successor = await ready.command(
+        contractBase + '/versions/from-approved-model',
+        {
+          ...intent,
+          expectedContractRevision: 1,
+          clientDetails: 'Complete successor requisites',
+        },
+        modelContractIdentities.preparer,
+        ready.companyId,
+      );
+      // The existing public Offer command deliberately supplies complete sources and declaration.
+      const originalOfferVersion = object(offer.version),
+        price = object(originalOfferVersion.priceSource),
+        model = object(originalOfferVersion.modelSource),
+        facts = object(originalOfferVersion.financialDeclaration);
+      await ready.command(
+        offerBase + '/versions/from-approved-model',
+        {
+          expectedOfferRevision: offer.revision,
+          estimateVersionId: price.estimateVersionId,
+          estimateVersionNumber: price.estimateVersionNumber,
+          modelVersionId: model.versionId,
+          modelVersionNumber: model.versionNumber,
+          modelApprovalDecisionId: model.approvalDecisionId,
+          recipient: { kind: 'PRIMARY' },
+          validityDays: 30,
+          scopeNote: 'Explicit successor source',
+          commercialConditions: null,
+          financialDeclaration: {
+            kind: 'NET_PLUS_DECLARED_TAX',
+            netAmountConfirmed: true,
+            taxAmount: facts.taxAmount,
+            taxLabel: facts.taxLabel,
+            basis: 'New synthetic declaration',
+          },
+        },
+        modelContractIdentities.preparer,
+        ready.companyId,
+      );
+      await open();
+      await page
+        .locator('.offer-version-history')
+        .getByRole('button', { name: 'Open version 1', exact: true })
+        .click();
+      await actualDownload(page, info, 'offer', offer, 'historical');
+      await showDealStage(page, mode, 'contract');
+      const history = page
+        .locator('.model-contract-panel')
+        .getByRole('region', { name: 'Contract Version history', exact: true });
+      await history
+        .getByRole('button', { name: 'Contract Version history', exact: true })
+        .click();
+      await history
+        .getByRole('button', { name: 'Open Contract Version 1', exact: true })
+        .click();
+      await actualDownload(page, info, 'contract', contract, 'historical');
+      await page.screenshot({
+        path: info.outputPath('commercial-pdf-historical.png'),
+        fullPage: true,
+      });
+      await ready.revoke('company-offer-model-editor');
+      await ready.revoke('company-offer-model-approver');
+      await ready.revoke('company-contract-model-editor');
+      await ready.revoke('company-contract-model-approver');
+      await ready.revoke('company-profitability-contributor');
+      // Real shell actor refresh; copied read authority remains independently present.
+      await page.reload();
+      await open();
+      await showDealStage(page, mode, 'contract');
+      await expect(
+        page.locator('.commercial-pdf-action[data-kind="contract"]'),
+      ).toContainText('v2');
+      const source = object(
+        object(
+          (
+            await ready.read(
+              `${contractBase}/versions/${text(object(contract.version).id)}`,
+              ready.companyId,
+            )
+          ).contract,
+        ).version,
+      );
+      expect(source.representation).toEqual(
+        object(contract.version).representation,
+      );
+      expect(object(successor.version).versionNumber).toBe(2);
+      await page.screenshot({
+        path: info.outputPath(
+          'commercial-pdf-reopened-after-source-grant-loss.png',
+        ),
+        fullPage: true,
+      });
     });
-  const contractBase = `/contracts/opportunities/${ready.opportunityId}`,
-    offerBase = `/offers/opportunities/${ready.opportunityId}`;
-  const selected = object(
-    object(
-      (await ready.read('/contract-models/consulting-ro', ready.companyId))
-        .model,
-    ).head,
-  );
-  const intent = {
-    sourceOfferVersionId: ready.offerVersionId,
-    modelVersionId: ready.modelVersionId,
-    modelVersionNumber: 1,
-    modelApprovalDecisionId: text(object(selected.decision).id),
-    documentDate: '2026-10-24',
-    clientDetails:
-      ' Synthetic requisites Șț Русский Français a\u0306 e\u0301 ☀️\n<script>literal()</script> ',
-    termStartsOn: null,
-    termEndsOn: null,
-    specialConditions: null,
-    sourceConcordanceDeclaration: true,
-    sourceConcordanceBasis: 'Synthetic concordance, no actual legal authority',
-  };
-  const contract = await ready.command(
-    contractBase + '/from-approved-model',
-    intent,
-    modelContractIdentities.preparer,
-    ready.companyId,
-  );
-  const offer = object((await ready.read(offerBase, ready.companyId)).offer);
-  await page.route('**/api/**', (route) =>
-    route.fallback({
-      headers: {
-        ...route.request().headers(),
-        ...modelContractIdentities.preparer,
-      },
-    }),
-  );
-  async function open() {
-    await page.goto('/');
-    if (narrow)
-      await page.getByRole('button', { name: 'Open navigation' }).click();
-    await selectOption(page.getByLabel('Active Company', { exact: true }), {
-      label: ready.companyName,
-    });
-    if (narrow)
-      await page.getByRole('button', { name: 'Close navigation' }).click();
-    if (narrow)
-      await page.getByRole('button', { name: 'Open navigation' }).click();
-    await page
-      .getByRole('navigation', { name: 'Primary navigation' })
-      .getByRole('link', { name: 'Client Requests', exact: true })
-      .click();
-    const workspace = page.locator('.commercial-intake-workspace');
-    await workspace
-      .getByRole('button')
-      .filter({ has: page.getByText(ready.subject, { exact: true }) })
-      .click();
-    await expect(
-      workspace.getByRole('article', { name: ready.subject, exact: true }),
-    ).toBeVisible();
-  }
-  await open();
-  await actualDownload(page, info, 'offer', offer, 'current');
-  await actualDownload(page, info, 'contract', contract, 'current');
-  await page.screenshot({
-    path: info.outputPath('commercial-pdf-current.png'),
-    fullPage: true,
   });
-  const offerPanel = page.locator('.offer-panel');
-  await offerPanel
-    .getByRole('button', {
-      name: 'Prepare full Offer from approved model',
-      exact: true,
-    })
-    .click();
-  const draft = offerPanel.getByRole('textbox', {
-    name: 'Declared tax label',
-    exact: true,
-  });
-  await draft.fill('Literal PDF-independent draft');
-  await expect(
-    offerPanel.getByRole('button', {
-      name: 'Download exact Romanian HTML',
-      exact: true,
-    }),
-  ).toBeDisabled();
-  await expect(
-    page
-      .locator(
-        '.commercial-pdf-action[data-kind="offer"][data-placement="inline"]',
-      )
-      .getByRole('button', { name: 'Download non-official PDF', exact: true }),
-  ).toBeDisabled();
-  await actualDownload(
-    page,
-    info,
-    'offer',
-    offer,
-    'editing-fallback',
-    'fallback',
-  );
-  await expect(draft).toHaveValue('Literal PDF-independent draft');
-  await page.screenshot({
-    path: info.outputPath('commercial-pdf-editing-fallback.png'),
-    fullPage: false,
-  });
-  await offerPanel
-    .getByRole('button', { name: 'Cancel preparation', exact: true })
-    .click();
-  const successor = await ready.command(
-    contractBase + '/versions/from-approved-model',
-    {
-      ...intent,
-      expectedContractRevision: 1,
-      clientDetails: 'Complete successor requisites',
-    },
-    modelContractIdentities.preparer,
-    ready.companyId,
-  );
-  // The existing public Offer command deliberately supplies complete sources and declaration.
-  const originalOfferVersion = object(offer.version),
-    price = object(originalOfferVersion.priceSource),
-    model = object(originalOfferVersion.modelSource),
-    facts = object(originalOfferVersion.financialDeclaration);
-  await ready.command(
-    offerBase + '/versions/from-approved-model',
-    {
-      expectedOfferRevision: offer.revision,
-      estimateVersionId: price.estimateVersionId,
-      estimateVersionNumber: price.estimateVersionNumber,
-      modelVersionId: model.versionId,
-      modelVersionNumber: model.versionNumber,
-      modelApprovalDecisionId: model.approvalDecisionId,
-      recipient: { kind: 'PRIMARY' },
-      validityDays: 30,
-      scopeNote: 'Explicit successor source',
-      commercialConditions: null,
-      financialDeclaration: {
-        kind: 'NET_PLUS_DECLARED_TAX',
-        netAmountConfirmed: true,
-        taxAmount: facts.taxAmount,
-        taxLabel: facts.taxLabel,
-        basis: 'New synthetic declaration',
-      },
-    },
-    modelContractIdentities.preparer,
-    ready.companyId,
-  );
-  await open();
-  await page
-    .locator('.offer-version-history')
-    .getByRole('button', { name: 'Open version 1', exact: true })
-    .click();
-  const history = page
-    .locator('.model-contract-panel')
-    .getByRole('region', { name: 'Contract Version history', exact: true });
-  await history
-    .getByRole('button', { name: 'Contract Version history', exact: true })
-    .click();
-  await history
-    .getByRole('button', { name: 'Open Contract Version 1', exact: true })
-    .click();
-  await actualDownload(page, info, 'offer', offer, 'historical');
-  await actualDownload(page, info, 'contract', contract, 'historical');
-  await page.screenshot({
-    path: info.outputPath('commercial-pdf-historical.png'),
-    fullPage: true,
-  });
-  await ready.revoke('company-offer-model-editor');
-  await ready.revoke('company-offer-model-approver');
-  await ready.revoke('company-contract-model-editor');
-  await ready.revoke('company-contract-model-approver');
-  await ready.revoke('company-profitability-contributor');
-  // Real shell actor refresh; copied read authority remains independently present.
-  await page.reload();
-  await open();
-  await expect(
-    page.locator('.commercial-pdf-action[data-kind="contract"]'),
-  ).toContainText('v2');
-  const source = object(
-    object(
-      (
-        await ready.read(
-          `${contractBase}/versions/${text(object(contract.version).id)}`,
-          ready.companyId,
-        )
-      ).contract,
-    ).version,
-  );
-  expect(source.representation).toEqual(
-    object(contract.version).representation,
-  );
-  expect(object(successor.version).versionNumber).toBe(2);
-  await page.screenshot({
-    path: info.outputPath(
-      'commercial-pdf-reopened-after-source-grant-loss.png',
-    ),
-    fullPage: true,
-  });
-});
+}
 
 async function actualDownload(
   page: Page,

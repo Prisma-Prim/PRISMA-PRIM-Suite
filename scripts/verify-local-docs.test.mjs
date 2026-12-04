@@ -318,16 +318,20 @@ test('CLI records finite aggregate process ceilings and refuses altered deadline
   );
   assert.equal(minutes['api-parallel'], 270);
   assert.equal(minutes.browser, 270);
-  assert.equal(minutes.acceptance, 270);
+  assert.equal(minutes.acceptance, 540);
   assert.equal(minutes['api-serial'], 45);
   assert.equal(minutes.documentation, 45);
   assert.match(
     manifest.families.find((family) => family.id === 'acceptance').timeoutBasis,
-    /2.*3.*45/,
+    /2.*6.*45/,
   );
   assert.match(
     await readFile(join(output, 'report.md'), 'utf8'),
     /process safety caps.*browser\/acceptance scenario budgets remain unchanged/is,
+  );
+  assert.match(
+    await readFile(join(output, 'report.md'), 'utf8'),
+    /acceptance: 540 min = 2 x 6 x 45 min;/,
   );
   assert.match(
     await readFile(join(output, 'report.md'), 'utf8'),

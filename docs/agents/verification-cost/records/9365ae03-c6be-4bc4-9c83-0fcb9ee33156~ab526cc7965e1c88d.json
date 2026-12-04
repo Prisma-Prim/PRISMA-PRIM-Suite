@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "runId": "9365ae03-c6be-4bc4-9c83-0fcb9ee33156:ab526cc7965e1c88d",
+  "date": "2026-11-29",
+  "runType": "pull-request-proof",
+  "issue": 1646,
+  "pullRequest": "not reported",
+  "harness": "claude-code-local",
+  "figuresSource": "claude-code-transcript",
+  "time": {
+    "start": "2026-11-29T16:29:46.787Z",
+    "end": "2026-11-29T17:34:13.961Z",
+    "durationSeconds": 3867
+  },
+  "tokens": {
+    "input": 108,
+    "output": 13352,
+    "cacheCreation": 85111,
+    "cacheRead": 5605619
+  },
+  "models": [
+    {
+      "model": "claude-sonnet-5-5",
+      "tokens": {
+        "input": 108,
+        "output": 13352,
+        "cacheCreation": 85111,
+        "cacheRead": 5605619
+      },
+      "estimatedPriceUsd": 0.907075
+    }
+  ],
+  "price": {
+    "estimatedUsd": 0.907075,
+    "priceTable": "2026-11-11"
+  },
+  "outcome": {
+    "result": "pass",
+    "findings": {
+      "P0": 0,
+      "P1": 0,
+      "P2": 0,
+      "P3": 0
+    },
+    "notes": "Takeover prepare phase: red-green on overflow spec, typecheck, lint, format, journey map"
+  }
+}

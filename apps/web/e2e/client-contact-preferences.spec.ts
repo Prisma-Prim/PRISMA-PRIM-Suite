@@ -1,4 +1,14 @@
-import { expect, test, type Page } from '@playwright/test';
+import type { TestInfo } from '@playwright/test';
+import { test } from '@playwright/test';
+import {
+  openClientApp,
+  showClientDossierView,
+} from './client-interface.fixture';
+import {
+  browserInterfaceCases,
+  type BrowserInterface,
+} from './clarity.fixture';
+import { expect, type Page } from '@playwright/test';
 import type { ClientContact } from '../src/client/ClientContactEditor';
 import {
   captureDossier,
@@ -16,17 +26,24 @@ function contactsRegion(page: Page) {
   return page.getByRole('region', { name: 'Contacts', exact: true });
 }
 
-async function openVersion(page: Page, version: number) {
-  await page.goto('/#clients');
+async function openVersion(
+  page: Page,
+  version: number,
+  mode: BrowserInterface,
+) {
+  await openClientApp(page, mode);
   await page.getByRole('button', { name: 'Open dossier', exact: true }).click();
   await expect(
     page.getByText(`Version ${version}`, { exact: true }),
   ).toBeVisible();
+  await showClientDossierView(page, mode, 'Contacts');
 }
 
-test('records Contact communication preferences in Prisme and keeps them after reload and other edits', async ({
-  page,
-}, testInfo) => {
+async function preserveContactPreferences(
+  { page }: { page: Page },
+  testInfo: TestInfo,
+  mode: BrowserInterface,
+) {
   const state = await installDossierFixture(page);
   const [ana, ion] = dossierFixture().contacts;
   if (!ana || !ion) throw new Error('Expected two fixture Contacts.');
@@ -62,7 +79,7 @@ test('records Contact communication preferences in Prisme and keeps them after r
     return route.fulfill({ json: state.dossier });
   };
 
-  await openVersion(page, 1);
+  await openVersion(page, 1, mode);
   const anaPreferencesText = contactsRegion(page).getByText(
     /^Communication preferences: Română/u,
   );
@@ -102,7 +119,7 @@ test('records Contact communication preferences in Prisme and keeps them after r
   await expect(page.getByText('Version 2', { exact: true })).toBeVisible();
 
   await page.reload();
-  await openVersion(page, 2);
+  await openVersion(page, 2, mode);
   await expect(
     contactsRegion(page).getByText(
       `Communication preferences: ${ionPreferences}`,
@@ -123,11 +140,19 @@ test('records Contact communication preferences in Prisme and keeps them after r
   expect(expectedSaves).toHaveLength(0);
   await page.getByRole('button', { name: 'Close correction' }).click();
   await captureDossier(page, testInfo, 'contact-preferences-after-edit.png');
-});
+}
+for (const variant of browserInterfaceCases(
+  'records Contact communication preferences and keeps them after reload and other edits',
+  preserveContactPreferences,
+)) {
+  test(variant.title, variant.run);
+}
 
-test('shows the preference field, help and too-long draft without overflow', async ({
-  page,
-}, testInfo) => {
+async function validatePreferencesLength(
+  { page }: { page: Page },
+  testInfo: TestInfo,
+  mode: BrowserInterface,
+) {
   const state = await installDossierFixture(page);
   const [ana, ion] = dossierFixture().contacts;
   if (!ana || !ion) throw new Error('Expected two fixture Contacts.');
@@ -135,7 +160,7 @@ test('shows the preference field, help and too-long draft without overflow', asy
     ...state.dossier,
     contacts: [{ ...ana, communicationPreferences: anaPreferences }, ion],
   };
-  await openVersion(page, 1);
+  await openVersion(page, 1, mode);
   await expect(
     contactsRegion(page).getByText(/^Communication preferences: Română/u),
   ).toBeVisible();
@@ -161,4 +186,10 @@ test('shows the preference field, help and too-long draft without overflow', asy
     path: testInfo.outputPath('contact-preferences-too-long-viewport.png'),
   });
   await captureDossier(page, testInfo, 'contact-preferences-too-long.png');
-});
+}
+for (const variant of browserInterfaceCases(
+  'shows the preference field, help and too-long draft without overflow',
+  validatePreferencesLength,
+)) {
+  test(variant.title, variant.run);
+}

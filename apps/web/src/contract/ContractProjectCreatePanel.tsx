@@ -65,7 +65,11 @@ export function ContractProjectCreatePanel({
     result: ApiResult<unknown>,
     signal: AbortSignal,
   ) => Promise<'unauthorized' | 'forbidden' | undefined>;
-  onCreated: (link: ContractProjectLink, project: ProjectSummary) => void;
+  onCreated: (
+    link: ContractProjectLink,
+    project: ProjectSummary,
+    isRetry: boolean,
+  ) => void;
   onCandidatesChanged: () => void;
   onProtectionChange: (value: boolean) => void;
 }) {
@@ -144,6 +148,7 @@ export function ContractProjectCreatePanel({
       setFeedback('invalid');
       return;
     }
+    const isRetry = attempt.current !== undefined;
     const command = attempt.current ?? {
       key: crypto.randomUUID(),
       revision,
@@ -198,7 +203,7 @@ export function ContractProjectCreatePanel({
         attempt.current = undefined;
         setFeedback('success');
         controller.release();
-        callbacks.current.onCreated(link, project);
+        callbacks.current.onCreated(link, project, isRetry);
       } else if (result.status === 'validation') {
         attempt.current = undefined;
         setFeedback('invalid');

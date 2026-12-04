@@ -543,6 +543,9 @@ test('every test family records its results for the acceptance-proof check on pu
     assert.match(body, /overwrite: true/u);
     assert.doesNotMatch(body, /github\.run_attempt/u);
     assert.match(body, /retention-days: 14/u);
+    // The proof check accepts a family once one file exists, so an acceptance
+    // shard without its result file must fail its own job (#1636).
+    if (job === 'acceptance') assert.match(body, /if-no-files-found: error\n/u);
   }
 });
 
@@ -614,7 +617,7 @@ test('every test family, host build and production packaging remains uncondition
     [
       'acceptance',
       'Test acceptance',
-      'pnpm --filter @prisma-prim/web test:browser:acceptance --shard=${{ matrix.shard }}/3',
+      'pnpm --filter @prisma-prim/web test:browser:acceptance --shard=${{ matrix.shard }}/6',
     ],
     ['build', 'Build', 'pnpm build'],
     [
@@ -672,7 +675,7 @@ test('sharded families cover every shard and the complete API suite', async () =
   // Acceptance shards never cancel each other: shard 1 owns the probe.
   assert.match(
     jobs.acceptance,
-    /^ {4}strategy:\n(?: {6}#[^\n]*\n)* {6}fail-fast: false\n {6}matrix:\n {8}shard: \[1, 2, 3\]$/m,
+    /^ {4}strategy:\n(?: {6}#[^\n]*\n)* {6}fail-fast: false\n {6}matrix:\n {8}shard: \[1, 2, 3, 4, 5, 6\]$/m,
   );
   for (const job of ['api', 'browser'])
     assert.doesNotMatch(jobs[job], /fail-fast: false|max-parallel/);

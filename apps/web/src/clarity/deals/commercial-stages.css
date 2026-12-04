@@ -51,6 +51,7 @@
 .clarity-frame .clarity-commercial-owner :is(h3, h4, h5) {
   margin: 0 0 8px;
   font-family: var(--clarity-font-heading);
+  word-spacing: var(--clarity-heading-word-spacing);
   color: var(--clarity-ink);
 }
 
@@ -202,6 +203,7 @@
 .clarity-frame .clarity-costing-stage .profitability-gauge-figure strong {
   color: var(--clarity-success);
   font-family: var(--clarity-font-heading);
+  word-spacing: var(--clarity-heading-word-spacing);
   font-size: 28px;
 }
 

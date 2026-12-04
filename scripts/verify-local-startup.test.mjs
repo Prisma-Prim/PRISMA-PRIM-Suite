@@ -91,7 +91,10 @@ test('the public full plan selects two closed prebuild helpers and preserves the
     const entry = verificationFamilies.find((entry) => entry.id === family);
     assert.equal(entry.command, 'node');
     assert.deepEqual(entry.args, ['scripts/verify-local-browser.mjs', family]);
-    assert.equal(entry.timeoutMilliseconds, 270 * 60_000);
+    assert.equal(
+      entry.timeoutMilliseconds,
+      (family === 'browser' ? 270 : 540) * 60_000,
+    );
   }
   assert.deepEqual(
     verificationFamilies.find((entry) => entry.id === 'acceptance-evidence')
