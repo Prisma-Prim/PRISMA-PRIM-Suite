@@ -149,3 +149,17 @@ S3-compatible fake through an endpoint override honoured only with
 S3, not GuardDuty's detection. Activating the AWS account, bucket and GuardDuty
 plan, and their synthetic proof, are owner actions listed in the
 [operator checklist](../operations/document-malware-scanning.md).
+
+## Private workstation edition (#1716)
+
+The [desktop package](../../desktop/README.md) uses bundled ClamAV through a
+private local process. The launcher filters inherited scanner configuration
+and AWS environment values. The desktop API selects the local scanner before
+reading hosted scanner settings. If current definitions or an explicit clean
+verdict are unavailable, the import is refused at that boundary.
+
+The workstation opens a source on its NAS via the operating system file
+picker. The desktop scan receives those bytes on the workstation. The normal
+Document Version command preserves a copy in its private PostgreSQL database.
+ClamAV definition downloads use the vendor's public signature service. The
+installer carries no credentials for an AWS account or for the NAS.
