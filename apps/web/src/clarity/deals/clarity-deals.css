@@ -554,6 +554,11 @@
   gap: 16px;
 }
 
+/* A failed deal reread hides the stages; their drafts stay mounted. */
+.clarity-frame .clarity-deal-layout[hidden] {
+  display: none;
+}
+
 .clarity-frame .clarity-deal-side {
   grid-area: side;
   display: grid;
