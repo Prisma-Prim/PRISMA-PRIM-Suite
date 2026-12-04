@@ -2,7 +2,6 @@ import {
   taskInterfaces,
   openTaskApp,
   navigateTaskApp,
-  taskMenu,
   changeTaskLanguage,
   projectTasks,
   readyTaskApp,
@@ -179,8 +178,7 @@ for (const appInterface of taskInterfaces) {
           requests.push({ method: r.method(), path });
       });
       await openTaskApp(page, appInterface);
-      await readyTaskApp(page, appInterface);
-      await taskMenu(page, appInterface, narrow, true);
+      await readyTaskApp(page);
       const selected = page.waitForResponse(
         (r) =>
           new URL(r.url()).pathname === '/api/access/current-actor' &&
@@ -191,7 +189,6 @@ for (const appInterface of taskInterfaces) {
         companyId,
       );
       expect((await selected).status()).toBe(200);
-      await taskMenu(page, appInterface, narrow, false);
       const entry = page.waitForResponse(
         (r) => new URL(r.url()).pathname === '/api/team-tasks',
       );
@@ -336,9 +333,9 @@ for (const appInterface of taskInterfaces) {
           .getByText('Task edited', { exact: true }),
       ).toBeVisible();
       await fit(page);
-      await (
-        appInterface === 'clarity' ? tasks : tasks.locator('.task-panel')
-      ).screenshot({ path: info.outputPath('team-native-history.png') });
+      await tasks.screenshot({
+        path: info.outputPath('team-native-history.png'),
+      });
       const returned = page.waitForResponse(
         (r) =>
           new URL(r.url()).pathname === '/api/team-tasks' &&

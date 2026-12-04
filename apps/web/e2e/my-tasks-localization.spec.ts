@@ -33,7 +33,6 @@ const locales = [
     blocked: 'Blocată',
     critical: 'Critică',
     important: 'Importantă',
-    normal: 'Normală',
     open: 'Deschideți',
     inProject: 'în',
   },
@@ -52,7 +51,6 @@ const locales = [
     blocked: 'Заблокирована',
     critical: 'Критический',
     important: 'Важный',
-    normal: 'Обычный',
     open: 'Открыть',
     inProject: 'в',
   },
@@ -71,7 +69,6 @@ const locales = [
     blocked: 'Bloquée',
     critical: 'Critique',
     important: 'Importante',
-    normal: 'Normale',
     open: 'Ouvrir',
     inProject: 'dans',
   },
@@ -90,7 +87,6 @@ const locales = [
     blocked: 'Blocked',
     critical: 'Critical',
     important: 'Important',
-    normal: 'Normal',
     open: 'Open',
     inProject: 'in',
   },
@@ -278,28 +274,21 @@ async function installRoutes(page: Page) {
   return state;
 }
 
-/** The language preference: a menu picker now, radios in Clarity's user menu. */
+/** The language preference: the radios of Clarity's user menu. */
 async function chooseLanguage(
   page: Page,
   appInterface: TaskInterface,
   narrow: boolean,
   name: string,
 ) {
-  if (appInterface === 'clarity')
-    await changeTaskLanguage(page, appInterface, narrow, name);
-  else
-    await selectOption(
-      page.locator('.interface-locale-control').getByRole('combobox'),
-      { label: name },
-    );
+  await changeTaskLanguage(page, appInterface, narrow, name);
 }
 
 // A western timezone must not shift an exact calendar due date to the prior day.
 test.use({ timezoneId: 'Pacific/Honolulu' });
 for (const appInterface of taskInterfaces) {
-  const clarity = appInterface === 'clarity';
   for (const locale of locales) {
-    test(`reads, recovers and opens exact My Tasks in ${locale.code}${clarity ? ' [Clarity]' : ''}`, async ({
+    test(`reads, recovers and opens exact My Tasks in ${locale.code} [Clarity]`, async ({
       page,
     }, testInfo) => {
       test.setTimeout(90_000);
@@ -307,32 +296,18 @@ for (const appInterface of taskInterfaces) {
       const server = await installRoutes(page);
       await page.emulateMedia({ reducedMotion: 'reduce' });
       await openTaskApp(page, appInterface, '/');
-      if (narrow && !clarity)
-        await page.getByRole('button', { name: 'Open navigation' }).click();
+
       await selectOption(page.getByLabel('Active Company', { exact: true }), {
         label: company.displayName,
       });
-      if (clarity)
-        await navigateTaskApp(page, appInterface, narrow, 'My Tasks');
-      else
-        await page
-          .getByRole('navigation', { name: 'Primary navigation' })
-          .getByRole('link', { name: 'My Tasks', exact: true })
-          .click();
-      const workspace = page.locator(
-        clarity ? 'section#my-tasks.clarity-tasks' : '.my-tasks',
-      );
+      await navigateTaskApp(page, appInterface, narrow, 'My Tasks');
+      const workspace = page.locator('section#my-tasks.clarity-tasks');
       // Clarity's error state holds its Retry beside the announced text.
       const failure = (text: string) =>
-        clarity
-          ? expect(
-              workspace.getByRole('alert').locator('.clarity-state-title'),
-            ).toHaveText(text)
-          : expect(workspace.getByRole('alert')).toHaveText(text);
+        expect(
+          workspace.getByRole('alert').locator('.clarity-state-title'),
+        ).toHaveText(text);
       await failure(locales[3].error);
-      const picker = page
-        .locator('.interface-locale-control')
-        .getByRole('combobox');
       await chooseLanguage(page, appInterface, narrow, locale.name);
       await failure(locale.error);
       expect(server.assignedReads).toEqual([company.id]);
@@ -341,11 +316,9 @@ for (const appInterface of taskInterfaces) {
         .click();
       // Clarity groups the list by due date: one list per group, each named
       // after the list and its group.
-      const list = clarity
-        ? workspace.getByRole('list', {
-            name: new RegExp(`^${locale.list} · `, 'u'),
-          })
-        : workspace.getByRole('list', { name: locale.list });
+      const list = workspace.getByRole('list', {
+        name: new RegExp(`^${locale.list} · `, 'u'),
+      });
       await expect(
         workspace.getByRole('button', { name: locale.refresh, exact: true }),
       ).toBeVisible();
@@ -353,7 +326,7 @@ for (const appInterface of taskInterfaces) {
       await expect(list.getByRole('heading')).toHaveText(
         tasks.map((task) => task.title),
       );
-      const due = list.locator(clarity ? '.clarity-task-due time' : 'time');
+      const due = list.locator('.clarity-task-due time');
       await expect(due.first()).toHaveText(locale.date);
       await expect(due.first()).toHaveAttribute('datetime', '2026-09-30');
       const rows = list.getByRole('listitem');
@@ -367,14 +340,9 @@ for (const appInterface of taskInterfaces) {
         rows.nth(1).getByText(locale.progress, { exact: true }),
       ).toBeVisible();
       // Finding: a Clarity row names only a priority above Normal.
-      if (clarity)
-        await expect(rows.nth(1).locator('.clarity-task-priority')).toHaveCount(
-          0,
-        );
-      else
-        await expect(
-          rows.nth(1).getByText(locale.normal, { exact: true }),
-        ).toBeVisible();
+      await expect(rows.nth(1).locator('.clarity-task-priority')).toHaveCount(
+        0,
+      );
       await expect(
         rows.nth(2).getByText(locale.blocked, { exact: true }),
       ).toBeVisible();
@@ -384,26 +352,23 @@ for (const appInterface of taskInterfaces) {
       await expect(
         rows.nth(2).getByText(locale.noDate, { exact: true }),
       ).toBeVisible();
-      await expect(
-        rows.nth(2).locator(clarity ? '.clarity-task-due time' : 'time'),
-      ).toHaveCount(0);
+      await expect(rows.nth(2).locator('.clarity-task-due time')).toHaveCount(
+        0,
+      );
       const alternate = locale.code === 'en' ? locales[0] : locales[3];
       await chooseLanguage(page, appInterface, narrow, alternate.name);
       await expect(
-        (clarity
-          ? workspace.getByRole('list', {
-              name: new RegExp(`^${alternate.list} · `, 'u'),
-            })
-          : workspace.getByRole('list', { name: alternate.list })
-        ).getByRole('heading'),
+        workspace
+          .getByRole('list', {
+            name: new RegExp(`^${alternate.list} · `, 'u'),
+          })
+          .getByRole('heading'),
       ).toHaveText(tasks.map((task) => task.title));
       await chooseLanguage(page, appInterface, narrow, locale.name);
       expect(server.assignedReads).toEqual([company.id, company.id]);
       expect(server.writes).toEqual([]);
       await expect(
-        clarity
-          ? page.getByRole('region', { name: locale.title, exact: true })
-          : workspace.getByRole('heading', { name: locale.title, exact: true }),
+        page.getByRole('region', { name: locale.title, exact: true }),
       ).toBeVisible();
       await expect(
         rows.nth(0).getByText(project.title, { exact: true }),
@@ -417,9 +382,7 @@ for (const appInterface of taskInterfaces) {
         ),
       ).toBe(true);
       await page.screenshot({
-        path: testInfo.outputPath(
-          `my-tasks-${clarity ? 'clarity-' : ''}${locale.code}-list.png`,
-        ),
+        path: testInfo.outputPath(`my-tasks-clarity-${locale.code}-list.png`),
         fullPage: true,
       });
       const openName = `${locale.open} ${first.title} ${locale.inProject} ${project.title} (${client.displayName})`;
@@ -429,9 +392,7 @@ for (const appInterface of taskInterfaces) {
       await expect(open).toHaveText(locale.open);
       await open.focus();
       await page.keyboard.press('Enter');
-      const projects = clarity
-        ? missionProjects(page, appInterface, locale.code)
-        : page.locator('.project-workspace');
+      const projects = missionProjects(page, appInterface, locale.code);
       await expect(projects).toBeFocused();
       await expect(page).toHaveURL(/#projects$/u);
       await expect(
@@ -447,26 +408,23 @@ for (const appInterface of taskInterfaces) {
       await page.goto('/#my-tasks');
       await page.reload();
       await expect(
-        (clarity
-          ? page.getByRole('list', {
-              name: new RegExp(`^${locale.list} · `, 'u'),
-            })
-          : page.locator('.my-tasks').getByRole('list', { name: locale.list })
-        ).getByRole('heading'),
+        page
+          .getByRole('list', {
+            name: new RegExp(`^${locale.list} · `, 'u'),
+          })
+          .getByRole('heading'),
       ).toHaveText(tasks.map((task) => task.title));
       expect(server.assignedReads).toEqual([
         company.id,
         company.id,
         company.id,
       ]);
-      if (clarity) {
-        // The kept preference is the checked language of the user menu.
-        await page.locator('.clarity-avatar-button').click();
-        await expect(
-          page.getByRole('radio', { name: locale.name, exact: true }),
-        ).toBeChecked();
-        await page.keyboard.press('Escape');
-      } else await expect(picker).toHaveAttribute('title', locale.name);
+      // The kept preference is the checked language of the user menu.
+      await page.locator('.clarity-avatar-button').click();
+      await expect(
+        page.getByRole('radio', { name: locale.name, exact: true }),
+      ).toBeChecked();
+      await page.keyboard.press('Escape');
       await expect(page.locator('html')).toHaveAttribute('lang', locale.code);
       expect(server.writes).toEqual([]);
       expect(
@@ -476,7 +434,7 @@ for (const appInterface of taskInterfaces) {
       ).toBe(true);
       await page.screenshot({
         path: testInfo.outputPath(
-          `my-tasks-${clarity ? 'clarity-' : ''}${locale.code}-reloaded.png`,
+          `my-tasks-clarity-${locale.code}-reloaded.png`,
         ),
         fullPage: true,
       });

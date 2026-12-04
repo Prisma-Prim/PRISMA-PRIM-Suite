@@ -1,9 +1,9 @@
 import { registrationForm } from './project-interface';
+import type { AppInterface } from './app-interface';
 import {
   bundleLabel,
   type AssignmentBundle,
 } from '../access/assignment-bundles';
-import type { InterfacePreference } from '../clarity/interface-preference';
 import { fireEvent, screen, within } from './render-with-interface-locale';
 
 /** The Tasks views both interfaces offer, by their visible names. */
@@ -19,17 +19,11 @@ export type TaskViewName =
  * interface lists it in the primary navigation; Clarity opens the Tasks entry
  * and then the view in its "Tasks views" navigation (#1542).
  */
-export function openTaskView(
-  appInterface: InterfacePreference,
-  name: TaskViewName,
-) {
+export function openTaskView(appInterface: AppInterface, name: TaskViewName) {
   const navigation = screen.getByRole('navigation', {
     name: 'Primary navigation',
   });
-  if (appInterface === 'current') {
-    fireEvent.click(within(navigation).getByRole('link', { name }));
-    return;
-  }
+
   if (!screen.queryByRole('navigation', { name: 'Tasks views' }))
     fireEvent.click(within(navigation).getByRole('link', { name: 'Tasks' }));
   fireEvent.click(
@@ -62,12 +56,12 @@ const clarityEntries: Readonly<Record<string, string>> = {
  * Tasks view through its entry, Projects under Missions and audits and the
  * overview as Today in Clarity, any other section by the same label.
  */
-export function navigateIn(appInterface: InterfacePreference, label: string) {
+export function navigateIn(appInterface: AppInterface, label: string) {
   if (isTaskView(label)) {
     openTaskView(appInterface, label);
     return;
   }
-  if (appInterface === 'clarity' && label === 'Team & access') {
+  if (label === 'Team & access') {
     if (!screen.queryByRole('navigation', { name: 'Settings sections' }))
       navigateIn(appInterface, 'Settings');
     fireEvent.click(
@@ -77,8 +71,7 @@ export function navigateIn(appInterface: InterfacePreference, label: string) {
     );
     return;
   }
-  const name =
-    appInterface === 'clarity' ? (clarityEntries[label] ?? label) : label;
+  const name = clarityEntries[label] ?? label;
   fireEvent.click(
     within(
       screen.getByRole('navigation', { name: 'Primary navigation' }),
@@ -87,21 +80,17 @@ export function navigateIn(appInterface: InterfacePreference, label: string) {
 }
 
 /** The link that marks the selected Tasks view as the current page. */
-export function taskViewLink(
-  appInterface: InterfacePreference,
-  name: TaskViewName,
-) {
+export function taskViewLink(appInterface: AppInterface, name: TaskViewName) {
   const navigation = screen.getByRole('navigation', {
-    name: appInterface === 'current' ? 'Primary navigation' : 'Tasks views',
+    name: 'Tasks views',
   });
   return within(navigation).getByRole('link', { name });
 }
 
 /** Opens the same preparatory Project form in either interface. */
-export async function projectTitleEditor(appInterface: InterfacePreference) {
+export async function projectTitleEditor(appInterface: AppInterface) {
   const projects = await screen.findByRole('region', { name: 'Projects' });
-  if (appInterface === 'clarity')
-    await within(projects).findByRole('button', { name: 'New Project' });
+  await within(projects).findByRole('button', { name: 'New Project' });
   const form = registrationForm(appInterface, projects, 'preparatory');
   return within(form).findByRole('textbox', { name: 'Project title' });
 }
@@ -146,10 +135,8 @@ export async function changeCompanyRight({
 }
 
 /** The signed-in Actor name is in the user menu in Clarity. */
-export function actorName(appInterface: InterfacePreference, name: string) {
-  if (appInterface === 'clarity') {
-    const menu = screen.getByRole('button', { name: 'User menu' });
-    if (menu.getAttribute('aria-expanded') !== 'true') fireEvent.click(menu);
-  }
+export function actorName(appInterface: AppInterface, name: string) {
+  const menu = screen.getByRole('button', { name: 'User menu' });
+  if (menu.getAttribute('aria-expanded') !== 'true') fireEvent.click(menu);
   return screen.findByText(name);
 }

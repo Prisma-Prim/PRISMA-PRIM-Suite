@@ -199,9 +199,7 @@ function serve(state: ApiState) {
 let appInterface: (typeof appInterfaces)[number];
 
 function pricingSectionName() {
-  return appInterface === 'current'
-    ? 'Pricing Configuration'
-    : copy.versionsList;
+  return copy.versionsList;
 }
 
 async function pricingSection(): Promise<HTMLElement> {
@@ -210,7 +208,7 @@ async function pricingSection(): Promise<HTMLElement> {
 
 async function publicationForm() {
   const section = await pricingSection();
-  if (appInterface === 'current') return section;
+
   fireEvent.click(
     await within(section).findByRole('button', { name: copy.publishTitle }),
   );
@@ -224,52 +222,30 @@ async function expectReadOnlyRules(
   expect(
     await within(section).findByText(copy.illustrativeMarker),
   ).toBeInTheDocument();
-  if (appInterface === 'clarity') {
-    const table = await within(section).findByRole('table', {
-      name: copy.versionsList,
-    });
-    const rows = within(table).getAllByRole('row').slice(1);
-    expect(rows).toHaveLength(2);
-    const current = within(table).getByRole('row', {
-      name: new RegExp(label + ' rule A', 'u'),
-    });
-    const scheduled = within(table).getByRole('row', {
-      name: new RegExp(label + ' rule B', 'u'),
-    });
-    expect(current).toHaveTextContent(copy.versionName(1));
-    expect(current).toHaveTextContent(copy.stateLabels.CURRENT);
-    expect(scheduled).toHaveTextContent(copy.versionName(2));
-    expect(scheduled).toHaveTextContent(copy.stateLabels.SCHEDULED);
-    expect(scheduled).toHaveTextContent(copy.headMarker);
-    expect(
-      within(section).queryByRole('button', { name: copy.publishTitle }),
-    ).toBeNull();
-    expect(
-      within(section).queryByRole('button', { name: copy.publish }),
-    ).toBeNull();
-    expect(within(section).queryByLabelText(copy.label)).toBeNull();
-    return;
-  }
-  const current = await within(section).findByRole('region', {
-    name: copy.currentTitle,
+  const table = await within(section).findByRole('table', {
+    name: copy.versionsList,
   });
-  expect(current).toHaveTextContent(`${label} rule A`);
-  expect(within(section).getByText(copy.head(2))).toBeInTheDocument();
-  const scheduled = within(section).getByRole('list', {
-    name: copy.scheduledTitle,
+  const rows = within(table).getAllByRole('row').slice(1);
+  expect(rows).toHaveLength(2);
+  const current = within(table).getByRole('row', {
+    name: new RegExp(label + ' rule A', 'u'),
   });
-  expect(within(scheduled).getAllByRole('listitem')).toHaveLength(1);
-  expect(scheduled).toHaveTextContent(`${copy.versionName(2)}${label} rule B`);
+  const scheduled = within(table).getByRole('row', {
+    name: new RegExp(label + ' rule B', 'u'),
+  });
+  expect(current).toHaveTextContent(copy.versionName(1));
+  expect(current).toHaveTextContent(copy.stateLabels.CURRENT);
+  expect(scheduled).toHaveTextContent(copy.versionName(2));
+  expect(scheduled).toHaveTextContent(copy.stateLabels.SCHEDULED);
+  expect(scheduled).toHaveTextContent(copy.headMarker);
   expect(
-    within(
-      within(section).getByRole('list', { name: copy.versionsList }),
-    ).getAllByRole('listitem'),
-  ).toHaveLength(2);
-  expect(within(section).queryByText(copy.publishTitle)).toBeNull();
+    within(section).queryByRole('button', { name: copy.publishTitle }),
+  ).toBeNull();
   expect(
     within(section).queryByRole('button', { name: copy.publish }),
   ).toBeNull();
   expect(within(section).queryByLabelText(copy.label)).toBeNull();
+  return;
 }
 
 describe.each(appInterfaces)('Pricing User in the %s interface', (mode) => {
@@ -315,24 +291,18 @@ describe.each(appInterfaces)('Pricing User in the %s interface', (mode) => {
     const navigation = await screen.findByRole('navigation', {
       name: 'Primary navigation',
     });
-    const entry =
-      appInterface === 'current' ? 'Pricing Configuration' : 'Settings';
+    const entry = 'Settings';
     expect(
       await within(navigation).findByRole('link', { name: entry }),
     ).toHaveAttribute('aria-current', 'page');
     await expectReadOnlyRules(await pricingSection(), 'Company A');
     // Pricing User opens no catalogue or Commercial Intake screen.
-    if (appInterface === 'current') {
-      for (const name of ['Service Catalogue', 'Client Requests'])
-        expect(within(navigation).queryByRole('link', { name })).toBeNull();
-    } else {
-      expect(
-        within(navigation).queryByRole('link', { name: 'Deals' }),
-      ).toBeNull();
-      expect(
-        screen.queryByRole('link', { name: 'Service Catalogue' }),
-      ).toBeNull();
-    }
+    expect(
+      within(navigation).queryByRole('link', { name: 'Deals' }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole('link', { name: 'Service Catalogue' }),
+    ).toBeNull();
     expect(api.requests.filter((request) => request.method !== 'GET')).toEqual(
       [],
     );
@@ -374,23 +344,13 @@ describe.each(appInterfaces)('Pricing User in the %s interface', (mode) => {
     const navigation = await screen.findByRole('navigation', {
       name: 'Primary navigation',
     });
-    if (appInterface === 'clarity') {
-      fireEvent.click(
-        within(navigation).getByRole('link', { name: 'Settings' }),
-      );
-      expect(
-        await screen.findByRole('link', { name: 'Service Catalogue' }),
-      ).toBeInTheDocument();
-      expect(
-        screen.queryByRole('link', { name: 'Pricing Configuration' }),
-      ).toBeNull();
-    } else {
-      expect(
-        await within(navigation).findByRole('link', {
-          name: 'Service Catalogue',
-        }),
-      ).toBeInTheDocument();
-    }
+    fireEvent.click(within(navigation).getByRole('link', { name: 'Settings' }));
+    expect(
+      await screen.findByRole('link', { name: 'Service Catalogue' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('link', { name: 'Pricing Configuration' }),
+    ).toBeNull();
     expect(
       within(navigation).queryByRole('link', { name: pricingSectionName() }),
     ).toBeNull();
@@ -486,12 +446,9 @@ describe.each(appInterfaces)('Pricing User in the %s interface', (mode) => {
     );
     await screen.findByText(copy.noCurrent);
     const section = await pricingSection();
-    if (appInterface === 'current')
-      expect(section).toHaveTextContent(companyC.displayName);
-    else
-      expect(
-        screen.getByLabelText('Active Company', { exact: true }),
-      ).toHaveAttribute('data-value', companyC.id);
+    expect(
+      screen.getByLabelText('Active Company', { exact: true }),
+    ).toHaveAttribute('data-value', companyC.id);
     expect(heldRead?.signal?.aborted).toBe(true);
     await act(async () => {
       api.release();
@@ -548,8 +505,7 @@ describe.each(appInterfaces)('Pricing User in the %s interface', (mode) => {
     // A real refused search in Clients revalidates the actor without replacing
     // the Company; the hidden Pricing section stays mounted meanwhile.
     const revalidateAccess = async () => {
-      if (appInterface === 'clarity')
-        fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Close' }));
       const readsBefore = actorReads();
       navigateTo('Clients');
       changeValue(screen.getByLabelText('Find a shared Client'), 'Example');
@@ -640,10 +596,8 @@ describe.each(appInterfaces)('Pricing User in the %s interface', (mode) => {
         appInterface,
         <App identity={deterministicBrowserIdentity()} />,
       );
-      if (appInterface === 'clarity') {
-        await screen.findByRole('navigation', { name: 'Primary navigation' });
-        goToSection(appInterface, 'Activity Log');
-      }
+      await screen.findByRole('navigation', { name: 'Primary navigation' });
+      goToSection(appInterface, 'Activity Log');
       expect(
         await screen.findByText(`Workspace Owner ${label}`),
       ).toBeInTheDocument();

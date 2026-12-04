@@ -251,7 +251,7 @@ function serveLegalEntities(
 
 export async function openDossier(
   page: Page,
-  mode: BrowserInterface = 'current',
+  mode: BrowserInterface = 'clarity',
 ) {
   await openClientApp(page, mode);
   await page.getByRole('button', { name: 'Open dossier', exact: true }).click();

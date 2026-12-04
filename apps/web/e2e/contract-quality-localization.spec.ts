@@ -10,10 +10,7 @@ import { changeCertificationLocale } from './certification-navigation.fixture';
 import { expect, test, type Page } from '@playwright/test';
 import { contractDecisionMessages } from '../src/contract/contract-decision.copy';
 import { resolveMessage } from '../src/localization/messages';
-import {
-  interfaceLocales,
-  interfaceLocaleStorageKey,
-} from '../src/localization/interface-locale';
+import { interfaceLocaleStorageKey } from '../src/localization/interface-locale';
 import { preferenceKey } from '../src/production-shell/company-context-preference';
 import {
   contractLocaleActor,
@@ -62,23 +59,7 @@ async function chooseLanguage(
   current: Locale,
   target: Locale,
 ) {
-  if (mode === 'clarity')
-    return changeCertificationLocale(page, mode, current.code, target.code);
-  const picker = page.getByRole('combobox', {
-    name: current.language,
-    exact: true,
-  });
-  await picker.focus();
-  await picker.press('Enter');
-  await expect(page.getByRole('listbox')).toBeVisible();
-  await picker.press('Home');
-  for (let step = 0; step < interfaceLocales.indexOf(target.code); step += 1)
-    await picker.press('ArrowDown');
-  await picker.press('Enter');
-  await expect(page.getByRole('listbox')).toHaveCount(0);
-  await expect(
-    page.getByRole('combobox', { name: target.language, exact: true }),
-  ).toBeFocused();
+  return changeCertificationLocale(page, mode, current.code, target.code);
 }
 
 function supersededVersion<

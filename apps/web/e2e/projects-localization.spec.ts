@@ -313,10 +313,7 @@ for (const mode of missionInterfaces) {
 
       const projects = missionProjects(page, mode);
       await openPreparatoryProjectForm(projects, mode);
-      const registration =
-        mode === 'current'
-          ? page.locator('form.project-registration')
-          : page.locator('form.clarity-missions-form');
+      const registration = page.locator('form.clarity-missions-form');
       await expectNoHorizontalOverflow(page);
       await registration.screenshot({
         path: testInfo.outputPath(
@@ -326,14 +323,13 @@ for (const mode of missionInterfaces) {
       await page.getByLabel('Project title').fill(`  ${project.title}  `);
       await selectOption(page.getByLabel('Client', { exact: true }), client.id);
 
-      await dismissMissionPanel(page, mode);
+      await dismissMissionPanel(page);
       await changeMissionLocale(page, mode, 'en', 'fr');
-      if (mode === 'clarity')
-        await openPreparatoryProjectForm(
-          missionProjects(page, mode, 'fr'),
-          mode,
-          'fr',
-        );
+      await openPreparatoryProjectForm(
+        missionProjects(page, mode, 'fr'),
+        mode,
+        'fr',
+      );
       await expect(page.getByLabel('Titre du Projet')).toHaveValue(
         `  ${project.title}  `,
       );
@@ -348,41 +344,34 @@ for (const mode of missionInterfaces) {
       });
       await page
         .getByRole('button', {
-          name:
-            mode === 'current'
-              ? 'Créer le Projet'
-              : resolveMessage(
-                  clarityMissionsMessages,
-                  'fr',
-                  'createPreparatory',
-                ),
+          name: resolveMessage(
+            clarityMissionsMessages,
+            'fr',
+            'createPreparatory',
+          ),
         })
         .click();
       await expect(page.getByRole('alert')).toContainText(
         'Le Projet n’a pas pu être chargé ou enregistré.',
       );
 
-      await dismissMissionPanel(page, mode);
+      await dismissMissionPanel(page);
       await changeMissionLocale(page, mode, 'fr', 'ro');
-      if (mode === 'clarity')
-        await openPreparatoryProjectForm(
-          missionProjects(page, mode, 'ro'),
-          mode,
-          'ro',
-        );
+      await openPreparatoryProjectForm(
+        missionProjects(page, mode, 'ro'),
+        mode,
+        'ro',
+      );
       await expect(page.getByRole('alert')).toContainText(
         'Proiectul nu a putut fi încărcat sau salvat.',
       );
       await page
         .getByRole('button', {
-          name:
-            mode === 'current'
-              ? 'Creați Proiectul'
-              : resolveMessage(
-                  clarityMissionsMessages,
-                  'ro',
-                  'createPreparatory',
-                ),
+          name: resolveMessage(
+            clarityMissionsMessages,
+            'ro',
+            'createPreparatory',
+          ),
         })
         .click();
       const article = page.getByRole('article', { name: project.title });
@@ -395,7 +384,7 @@ for (const mode of missionInterfaces) {
       const localizedProjects = missionProjects(page, mode, 'ro');
       await showMissionList(localizedProjects, mode, 'ro');
       const projectRow = missionProjectRows(localizedProjects, mode, 'ro')
-        .getByRole(mode === 'current' ? 'listitem' : 'row')
+        .getByRole('row')
         .filter({ hasText: project.title });
       await projectRow.getByRole('button').click();
       await expect(article).toBeVisible();
@@ -406,11 +395,7 @@ for (const mode of missionInterfaces) {
       );
       await expect(article).toContainText(displayedRegistration);
       await expectNoHorizontalOverflow(page);
-      await (
-        mode === 'current'
-          ? article.locator('.project-detail-overview')
-          : article.getByRole('heading', { name: project.title })
-      ).screenshot({
+      await article.getByRole('heading', { name: project.title }).screenshot({
         path: testInfo.outputPath(
           `projects-localization-ro-${testInfo.project.name}.png`,
         ),
@@ -445,7 +430,7 @@ for (const mode of missionInterfaces) {
         },
       ]);
 
-      await dismissMissionPanel(page, mode);
+      await dismissMissionPanel(page);
       await changeMissionLocale(page, mode, 'ro', 'ru');
       const lifecycleSection = await openMissionDetailSection(
         article,
@@ -516,7 +501,7 @@ for (const mode of missionInterfaces) {
         .getByRole('button', { name: 'Подтвердить возобновление' })
         .click();
 
-      await dismissMissionPanel(page, mode);
+      await dismissMissionPanel(page);
       await changeMissionLocale(page, mode, 'ru', 'en');
       const englishLifecycle = await openMissionDetailSection(
         article,
@@ -534,7 +519,7 @@ for (const mode of missionInterfaces) {
       await expect(article).toContainText(
         'This Project is completed. Its Tasks, Documents and responsible member are read-only; its history remains available.',
       );
-      await dismissMissionPanel(page, mode);
+      await dismissMissionPanel(page);
       await showMissionList(projects, mode);
       // The checkbox leaves the list while its rows are read again, so press
       // Space on it only once it is back, enabled and focused.

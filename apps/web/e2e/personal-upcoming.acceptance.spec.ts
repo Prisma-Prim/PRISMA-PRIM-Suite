@@ -86,7 +86,7 @@ for (const appInterface of todayInterfaces) {
         throw new Error('Invalid acceptance clock fixture');
       const narrow = testInfo.project.name.endsWith('narrow');
       const width = narrow ? 'narrow' : 'desktop';
-      const suffix = appInterface === 'current' ? width : width + '-clarity';
+      const suffix = width + '-clarity';
       const companyName = `Upcoming acceptance ${suffix}`;
       const projectTitle = `Deadline preparation ${suffix}`;
       const lastTitle = `Inclusive last-day Task ${suffix}`;
@@ -219,22 +219,16 @@ for (const appInterface of todayInterfaces) {
           scope,
         );
 
-        await openToday(page, appInterface);
-        await expect(todayGreeting(page, appInterface)).toBeVisible();
-        if (narrow && appInterface === 'current')
-          await page
-            .getByRole('button', { name: 'Open navigation', exact: true })
-            .click();
+        await openToday(page);
+        await expect(todayGreeting(page)).toBeVisible();
+
         await selectOption(page.getByLabel('Active Company', { exact: true }), {
           label: companyName,
         });
         await expect(
           page.getByLabel('Active Company', { exact: true }),
         ).toHaveText(companyName);
-        if (narrow && appInterface === 'current')
-          await page
-            .getByRole('button', { name: 'Close navigation', exact: true })
-            .click();
+
         await fit(page);
         await page.screenshot({
           path: testInfo.outputPath(`upcoming-pg-${suffix}-home-entry.png`),
@@ -244,15 +238,13 @@ for (const appInterface of todayInterfaces) {
           name: 'Show my upcoming deadlines',
           exact: true,
         });
-        if (appInterface === 'clarity') {
-          // The visible Week preview must finish before listening for the full list.
-          await expect(
-            page
-              .getByRole('region', { name: 'This week', exact: true })
-              .getByRole('button')
-              .first(),
-          ).toBeVisible();
-        }
+        // The visible Week preview must finish before listening for the full list.
+        await expect(
+          page
+            .getByRole('region', { name: 'This week', exact: true })
+            .getByRole('button')
+            .first(),
+        ).toBeVisible();
         const firstResponse = page.waitForResponse(
           (response) =>
             response.request().method() === 'GET' &&
@@ -349,8 +341,8 @@ for (const appInterface of todayInterfaces) {
           }),
         ).toBeVisible();
 
-        await openToday(page, appInterface);
-        await expect(todayGreeting(page, appInterface)).toBeVisible();
+        await openToday(page);
+        await expect(todayGreeting(page)).toBeVisible();
         await page
           .getByRole('button', {
             name: 'Show my upcoming deadlines',

@@ -1,9 +1,8 @@
 import type { InterfaceLocale } from '../src/localization/interface-locale';
-import { interfacePreferences } from '../src/clarity/interface-preference';
+import { browserInterfaces } from './clarity.fixture';
 import {
   chooseBrowserLocale,
   openClarityDestination,
-  useBrowserInterface,
 } from './access-interface.fixture';
 import {
   expect,
@@ -162,11 +161,8 @@ const noActiveCompany = {
   en: 'Choose an active Company to see its decisions and Tasks.',
 } satisfies Record<InterfaceLocale, string>;
 
-for (const appInterface of interfacePreferences) {
+for (const appInterface of browserInterfaces) {
   test.describe(appInterface, () => {
-    test.beforeEach(async ({ page }) =>
-      useBrowserInterface(page, appInterface),
-    );
     test('defaults to Romanian and switches all four languages during entry and access', async ({
       page,
     }, testInfo) => {
@@ -186,10 +182,7 @@ for (const appInterface of interfacePreferences) {
         if (locale !== currentLocale)
           await chooseLocale(page, currentLocale.languageLabel, locale.code);
         await expect(page.locator('html')).toHaveAttribute('lang', locale.code);
-        const publicTitle =
-          appInterface === 'clarity'
-            ? page.getByText(locale.publicTitle, { exact: true })
-            : page.getByRole('heading', { name: locale.publicTitle });
+        const publicTitle = page.getByText(locale.publicTitle, { exact: true });
         await expect(publicTitle).toBeVisible();
         await page.evaluate(async () => {
           await document.fonts.ready;
@@ -248,10 +241,7 @@ for (const appInterface of interfacePreferences) {
         await page.goto('/app');
         await expect(greeting(page, locales[0])).toBeVisible();
         await openCompanies(page, testInfo.project.name, locales[0]);
-        const draft =
-          appInterface === 'clarity'
-            ? page.locator('#companies input')
-            : page.locator('#company-display-name');
+        const draft = page.locator('#companies input');
         await draft.fill('  Societate Test  ');
         if (locale.code !== 'ro')
           await chooseLocale(page, locales[0].languageLabel, locale.code);
@@ -278,10 +268,7 @@ for (const appInterface of interfacePreferences) {
       let currentLocale: LocaleProof = locales[0];
 
       await openCompanies(page, testInfo.project.name, locales[0]);
-      const draft =
-        appInterface === 'clarity'
-          ? page.locator('#companies input')
-          : page.locator('#company-display-name');
+      const draft = page.locator('#companies input');
       await draft.fill('  Societate Test  ');
 
       for (const locale of locales) {
@@ -367,7 +354,6 @@ for (const appInterface of interfacePreferences) {
         await page.goto('/app');
         await expect(greeting(page, locales[0])).toBeVisible();
         await openCompanies(page, testInfo.project.name, locales[0]);
-        await openNavigation(page, testInfo.project.name);
         await selectOption(
           page.getByRole('combobox', { name: 'Companie activă', exact: true }),
           company.id,
@@ -375,7 +361,6 @@ for (const appInterface of interfacePreferences) {
         await expect(
           page.getByRole('combobox', { name: 'Companie activă', exact: true }),
         ).toHaveAttribute('data-value', company.id);
-        await closeNavigation(page, testInfo.project.name);
         await chooseLocale(page, locales[0].languageLabel, locale.code);
         await page.reload();
         // Reload preserves the Companies route; Home requires its own navigation.
@@ -387,7 +372,6 @@ for (const appInterface of interfacePreferences) {
         await expect(
           page.getByRole('region', { name: locale.registration }),
         ).toBeVisible();
-        await openNavigation(page, testInfo.project.name);
         await expect(
           page.getByRole('region', { name: locale.companyContext }),
         ).toBeVisible();
@@ -421,29 +405,18 @@ for (const appInterface of interfacePreferences) {
       label: string,
       locale: InterfaceLocale,
     ) {
-      if (appInterface === 'clarity')
-        await chooseBrowserLocale(page, appInterface, locale);
-      else
-        await selectOption(page.getByRole('combobox', { name: label }), locale);
+      await chooseBrowserLocale(page, appInterface, locale);
     }
 
     function greeting(page: Page, locale: LocaleProof) {
-      return appInterface === 'clarity'
-        ? page.getByText(
-            locale.code === 'ro' ? 'Bună ziua, Ada Ionescu.' : locale.greeting,
-            { exact: true },
-          )
-        : page.getByRole('heading', { name: locale.greeting });
+      return page.getByText(
+        locale.code === 'ro' ? 'Bună ziua, Ada Ionescu.' : locale.greeting,
+        { exact: true },
+      );
     }
 
     async function openHome(page: Page, locale: LocaleProof) {
-      if (appInterface === 'clarity')
-        await openClarityDestination(page, locale.code, 'overview');
-      else
-        await page
-          .getByRole('navigation', { name: locale.navigation })
-          .getByRole('link', { name: locale.overview, exact: true })
-          .click();
+      await openClarityDestination(page, locale.code, 'overview');
     }
 
     async function proveAuthenticatedJourney(
@@ -454,24 +427,17 @@ for (const appInterface of interfacePreferences) {
       testInfo: TestInfo,
     ) {
       await expect(page.locator('html')).toHaveAttribute('lang', locale.code);
-      await openNavigation(page, project);
       await openHome(page, locale);
       await expect(greeting(page, locale)).toBeVisible();
-      if (appInterface === 'clarity')
-        await expect(
-          page.getByText(noActiveCompany[locale.code], { exact: true }),
-        ).toBeVisible();
-      else
-        await expect(
-          page.getByRole('heading', { name: locale.hero }),
-        ).toBeVisible();
+      await expect(
+        page.getByText(noActiveCompany[locale.code], { exact: true }),
+      ).toBeVisible();
       await page.screenshot({
         path: testInfo.outputPath(`locale-${locale.code}-home-${project}.png`),
         fullPage: true,
       });
 
       // The narrow menu owns the Company context and closes on navigation.
-      await openNavigation(page, project);
       await expect(
         page.getByRole('region', { name: locale.companyContext }),
       ).toBeVisible();
@@ -496,23 +462,8 @@ for (const appInterface of interfacePreferences) {
       project: string,
       locale: LocaleProof,
     ) {
-      if (appInterface === 'clarity') {
-        await openClarityDestination(page, locale.code, 'companies');
-        return;
-      }
-      await openNavigation(page, project);
-      await page
-        .getByRole('navigation')
-        .getByRole('link', { name: locale.companies, exact: true })
-        .click();
-    }
-
-    async function openNavigation(page: Page, project: string) {
-      if (appInterface === 'clarity' || project !== 'narrow') return;
-      const open = page.getByRole('button', {
-        name: /Deschideți navigarea|Открыть навигацию|Ouvrir la navigation|Open navigation/u,
-      });
-      if (await open.isVisible()) await open.click();
+      await openClarityDestination(page, locale.code, 'companies');
+      return;
     }
 
     async function expectNoHorizontalOverflow(page: Page) {
@@ -521,15 +472,6 @@ for (const appInterface of interfacePreferences) {
           () => document.documentElement.scrollWidth <= window.innerWidth,
         ),
       ).toBe(true);
-    }
-
-    async function closeNavigation(page: Page, project: string) {
-      if (appInterface === 'clarity' || project !== 'narrow') return;
-      await page
-        .getByRole('button', {
-          name: /Închideți navigarea|Закрыть навигацию|Fermer la navigation|Close navigation/u,
-        })
-        .click();
     }
   });
 }

@@ -32,8 +32,7 @@ async function navigateNativeClientDocuments(
 ) {
   test.setTimeout(120_000);
   const narrow = testInfo.project.name.endsWith('narrow');
-  const suffix =
-    (narrow ? 'Narrow' : 'Desktop') + (mode === 'clarity' ? ' Clarity' : '');
+  const suffix = (narrow ? 'Narrow' : 'Desktop') + ' Clarity';
   const clientName = `Document Navigation Client ${suffix}`;
   const relatedClientName = `${clientName} Partner`;
   const documentTitle = `Navigation questionnaire ${suffix}`;
@@ -58,18 +57,15 @@ async function navigateNativeClientDocuments(
 
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await openClientApp(page, mode, '/');
-  const clients = browserClientDirectory(page, mode);
-  const dossier = browserClientDossier(page, mode);
-  const workingDocuments = page.locator(
-    mode === 'clarity' ? '.clarity-documents' : '.working-documents',
-  );
+  const clients = browserClientDirectory(page);
+  const dossier = browserClientDossier(page);
+  const workingDocuments = page.locator('.clarity-documents');
   const documentFilter = workingDocuments.getByRole('searchbox', {
     name: 'Filter working Documents',
   });
   await selectBrowserCompany(page, mode, { label: 'PRISMA-PRIM' });
 
-  if (mode === 'clarity') await openBrowserSection(page, mode, 'Documents');
-  else await openBrowserSection(page, mode, 'Working Documents');
+  await openBrowserSection(page, mode, 'Documents');
   await expect(
     workingDocuments.getByRole('button', {
       name: documentTitle,
@@ -149,9 +145,7 @@ async function navigateNativeClientDocuments(
     .getByRole('button', { name: 'Open Client dossier' })
     .click();
   await expect(
-    mode === 'clarity'
-      ? dossier.getByRole('heading', { name: clientName, exact: true })
-      : page.locator('#clients'),
+    dossier.getByRole('heading', { name: clientName, exact: true }),
   ).toBeFocused();
   await expect(
     dossier.getByRole('heading', { name: clientName, exact: true }),

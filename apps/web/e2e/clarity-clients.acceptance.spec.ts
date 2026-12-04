@@ -242,7 +242,10 @@ test('registers a Client, works through one dossier, unites two Clients and undo
   await expect(
     page.getByText(`Deals of the Client ${orchardClient.displayName}`),
   ).toBeVisible();
-  await page.getByRole('button', { name: 'Show all deals' }).click();
+  await page.getByRole('button', { name: 'Show all deals' }).press('Enter');
+  await expect(
+    page.getByRole('searchbox', { name: 'Filter loaded deals' }),
+  ).toBeFocused();
   await expect(
     page.getByText(`Deals of the Client ${orchardClient.displayName}`),
   ).toBeHidden();

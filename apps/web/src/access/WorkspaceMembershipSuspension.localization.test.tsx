@@ -10,7 +10,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { deterministicBrowserIdentity } from '../access-composition';
 import type { ActorContext } from '../access-types';
 import { InterfaceLocaleProvider } from '../localization/interface-locale';
-import { InterfaceLocaleSelect } from '../localization/InterfaceLocaleSelect';
+import { ClarityLocaleSelect } from '../clarity/entry/ClarityLocaleSelect';
 import { changeValue } from '../test/select-option';
 import { CompanyContextAccess } from './CompanyContextAccess';
 import { WorkspaceMembershipSuspension } from './WorkspaceMembershipSuspension';
@@ -49,7 +49,7 @@ it('starts the real member suspension review in Romanian without a saved locale'
   vi.stubGlobal('fetch', fetch);
   render(
     <InterfaceLocaleProvider>
-      <InterfaceLocaleSelect />
+      <ClarityLocaleSelect />
       <WorkspaceMembershipSuspension {...suspensionProps()} />
     </InterfaceLocaleProvider>,
   );
@@ -166,7 +166,7 @@ function switchLocale(option: string) {
 function tree(props: ReturnType<typeof suspensionProps>) {
   return (
     <InterfaceLocaleProvider>
-      <InterfaceLocaleSelect />
+      <ClarityLocaleSelect />
       <WorkspaceMembershipSuspension {...props} />
     </InterfaceLocaleProvider>
   );
@@ -583,7 +583,7 @@ it('loses the suspension owner and suppresses its late response when parent admi
   };
   const composition = (current: typeof props) => (
     <InterfaceLocaleProvider>
-      <InterfaceLocaleSelect />
+      <ClarityLocaleSelect />
       <CompanyContextAccess {...current} />
     </InterfaceLocaleProvider>
   );

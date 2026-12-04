@@ -2,7 +2,6 @@ import {
   taskInterfaces,
   openTaskApp,
   navigateTaskApp,
-  taskMenu,
   taskTitleInput,
   projectTasks,
   taskDetail,
@@ -264,15 +263,13 @@ for (const appInterface of taskInterfaces) {
       page,
     }, testInfo) => {
       const server = await installServer(page);
-      const narrowPrisme = testInfo.project.name === 'narrow';
+      const narrowLayout = testInfo.project.name === 'narrow';
       await page.emulateMedia({ reducedMotion: 'reduce' });
       await openTaskApp(page, appInterface, '/#projects');
-      await taskMenu(page, appInterface, narrowPrisme, true);
       await selectOption(
         page.getByLabel('Active Company', { exact: true }),
         company.id,
       );
-      await taskMenu(page, appInterface, narrowPrisme, false);
       await openTaskApp(page, appInterface, '/#projects');
 
       const workspace = page.getByRole('region', {
@@ -280,7 +277,7 @@ for (const appInterface of taskInterfaces) {
         exact: true,
       });
       const tasks = projectTasks(page);
-      const detail = taskDetail(tasks, appInterface);
+      const detail = taskDetail(tasks);
       const myTasks = page.getByRole('region', {
         name: 'My Tasks',
         exact: true,
@@ -300,10 +297,10 @@ for (const appInterface of taskInterfaces) {
       );
       await expect(atelierDueDate).toBeVisible();
       await expect(atelierDueDate).toHaveText('Sep 30, 2026');
-      await (await taskTitleInput(detail, appInterface)).fill(draft);
+      await (await taskTitleInput(detail)).fill(draft);
 
       await closeTaskPanel(detail, appInterface);
-      await navigateTaskApp(page, appInterface, narrowPrisme, 'My Tasks');
+      await navigateTaskApp(page, appInterface, narrowLayout, 'My Tasks');
       const rows = myTasks.getByRole('listitem');
       await expect(rows).toHaveCount(3);
       const openBeta = rows
@@ -351,7 +348,7 @@ for (const appInterface of taskInterfaces) {
       await capture(page, testInfo, 'my-task-open-opened.png');
 
       // A Task under a superseded original Client opens read-only.
-      await navigateTaskApp(page, appInterface, narrowPrisme, 'My Tasks');
+      await navigateTaskApp(page, appInterface, narrowLayout, 'My Tasks');
       await myTasks
         .getByRole('button', { name: openName(archivedProject), exact: true })
         .click();
@@ -377,19 +374,17 @@ for (const appInterface of taskInterfaces) {
       await capture(page, testInfo, 'my-task-open-read-only.png');
 
       // Returning to Atelier's Project by hand finds its Task draft intact.
-      if (appInterface === 'clarity')
-        await workspace
-          .getByRole('button', { name: 'Back to Projects', exact: true })
-          .click();
+      await workspace
+        .getByRole('button', { name: 'Back to Projects', exact: true })
+        .click();
       await projectRow(atelier).click();
-      if (appInterface === 'clarity')
-        await openProjectTask(tasks, appInterface, taskTitle);
-      await expectValue(await taskTitleInput(detail, appInterface), draft);
+      await openProjectTask(tasks, appInterface, taskTitle);
+      await expectValue(await taskTitleInput(detail), draft);
       expect(server.taskReads).toEqual([
         atelierTask.id,
         betaTask.id,
         archivedTask.id,
-        ...(appInterface === 'clarity' ? [atelierTask.id] : []),
+        ...[atelierTask.id],
       ]);
       expect(server.assignedReads).toBe(listReads);
       expect(server.commands).toEqual([]);

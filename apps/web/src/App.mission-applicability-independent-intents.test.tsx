@@ -1,4 +1,3 @@
-import type { InterfacePreference } from './clarity/interface-preference';
 import {
   chooseInterfaceLanguage,
   fillProjectRegistrationDraft,
@@ -12,7 +11,11 @@ import {
   showProjectView,
   waitForApplicabilityActivities,
 } from './test/project-interface';
-import { appInterfaces, renderInInterface } from './test/app-interface';
+import {
+  appInterfaces,
+  renderInInterface,
+  type AppInterface,
+} from './test/app-interface';
 import { StrictMode } from 'react';
 import { describe, afterEach, beforeEach, expect, it, vi } from 'vitest';
 import {
@@ -34,7 +37,7 @@ import {
   installParentServer,
 } from './test/mission-applicability-app-fixture';
 import { App } from './App';
-import { InterfaceLocaleSelect } from './localization/InterfaceLocaleSelect';
+import { ClarityLocaleSelect } from './clarity/entry/ClarityLocaleSelect';
 import { deterministicBrowserIdentity } from './access-composition';
 import type { TaskView } from './project/task-response';
 import {
@@ -109,17 +112,10 @@ async function recordIndependentDeclaration(
 }
 /** The panel in which the independent declaration is recorded. */
 async function declarationPanel(
-  appInterface: InterfacePreference,
+  appInterface: AppInterface,
   projects: HTMLElement,
   kind: IndependentDeclaration,
 ) {
-  if (appInterface === 'current')
-    return screen.findByRole('region', {
-      name:
-        kind === 'next-action'
-          ? 'Project next action'
-          : 'Mission activity applicability',
-    });
   if (kind === 'applicability')
     return openApplicabilityView(appInterface, projects);
   const detail = await within(projects).findByRole('article', {
@@ -130,8 +126,7 @@ async function declarationPanel(
   );
 }
 /** Closes the Clarity side panel that covers the mission space, when open. */
-function closeSidePanel(appInterface: InterfacePreference) {
-  if (appInterface === 'current') return;
+function closeSidePanel() {
   const panel = screen.queryByRole('dialog');
   if (panel)
     fireEvent.click(within(panel).getByRole('button', { name: 'Close' }));
@@ -154,7 +149,7 @@ function nextActionServer() {
   };
 }
 async function presentationRoundtrip(
-  appInterface: InterfacePreference,
+  appInterface: AppInterface,
   protectedReads: () => number,
 ) {
   await act(async () => {
@@ -172,10 +167,10 @@ async function presentationRoundtrip(
   });
   fireEvent.click(
     within(navigation).getByRole('link', {
-      name: appInterface === 'current' ? 'Overview' : 'Today',
+      name: 'Today',
     }),
   );
-  await openProjectsSection(appInterface);
+  await openProjectsSection();
 }
 function nativeTasks(
   author: Pick<
@@ -318,7 +313,7 @@ describe.each(appInterfaces)(
         renderInInterface(
           appInterface,
           <StrictMode>
-            <InterfaceLocaleSelect />
+            <ClarityLocaleSelect />
             <App identity={deterministicBrowserIdentity()} />
           </StrictMode>,
         );
@@ -360,7 +355,7 @@ describe.each(appInterfaces)(
         if (kind === 'applicability')
           await waitForApplicabilityActivities(appInterface, panel);
         await recordIndependentDeclaration(panel, kind);
-        closeSidePanel(appInterface);
+        closeSidePanel();
         const before = writes.map((write) => ({ ...write }));
         await presentationRoundtrip(
           appInterface,
@@ -481,17 +476,14 @@ describe.each(appInterfaces)(
         renderInInterface(
           appInterface,
           <StrictMode>
-            <InterfaceLocaleSelect />
+            <ClarityLocaleSelect />
             <App identity={deterministicBrowserIdentity()} />
           </StrictMode>,
         );
         const projects = await screen.findByRole('region', {
           name: 'Projects',
         });
-        const createName =
-          appInterface === 'current'
-            ? 'Create Project'
-            : 'Create preparatory Project';
+        const createName = 'Create preparatory Project';
         const registration = () =>
           registrationForm(appInterface, projects, 'preparatory');
         if (kind === 'next-action') {
@@ -504,8 +496,7 @@ describe.each(appInterfaces)(
         }
         // Clarity lists the Projects over the opened one; the registration
         // panel opens from that list.
-        if (appInterface === 'clarity')
-          await showProjectsList(appInterface, projects);
+        await showProjectsList(appInterface, projects);
         const form = registration();
         const title = await within(form).findByRole('textbox', {
           name: 'Project title',
@@ -559,8 +550,7 @@ describe.each(appInterfaces)(
             name: createdProject.title,
           });
           if (kind === 'next-action') {
-            if (appInterface === 'clarity')
-              await showProjectsList(appInterface, projects);
+            await showProjectsList(appInterface, projects);
             fireEvent.click(
               await within(projects).findByRole('button', {
                 name: new RegExp(project.title),
@@ -571,8 +561,7 @@ describe.each(appInterfaces)(
             expect(writes).toEqual(before);
           }
         } else {
-          if (appInterface === 'clarity')
-            await showProjectsList(appInterface, projects);
+          await showProjectsList(appInterface, projects);
           fireEvent.click(
             await within(projects).findByRole('button', {
               name: new RegExp(project.title),
@@ -582,9 +571,8 @@ describe.each(appInterfaces)(
           if (kind === 'applicability')
             await waitForApplicabilityActivities(appInterface, panel);
           await recordIndependentDeclaration(panel, kind);
-          closeSidePanel(appInterface);
-          if (appInterface === 'clarity')
-            await showProjectsList(appInterface, projects);
+          closeSidePanel();
+          await showProjectsList(appInterface, projects);
           fireEvent.change(
             within(projects).getByRole('searchbox', { name: 'Find Projects' }),
             { target: { value: 'Independent' } },
@@ -615,8 +603,7 @@ describe.each(appInterfaces)(
               }),
             ).toHaveValue(createdProject.title);
           if (phase === 'confirmed') {
-            if (appInterface === 'clarity')
-              await showProjectsList(appInterface, projects);
+            await showProjectsList(appInterface, projects);
             fireEvent.click(
               await within(projects).findByRole('button', {
                 name: new RegExp(createdProject.title),

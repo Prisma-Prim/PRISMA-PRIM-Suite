@@ -30,7 +30,7 @@ for (const mode of missionInterfaces) {
       test.setTimeout(180_000);
       const narrow = info.project.name.endsWith('narrow');
       // Clarity frames a passage in a figure; its button sits beside the quote.
-      const passages = mode === 'current' ? 'blockquote' : 'figure, blockquote';
+      const passages = 'figure, blockquote';
       const fixture = await prepareDossier(
         page.request,
         narrow ? 'Narrow' : 'Desktop',

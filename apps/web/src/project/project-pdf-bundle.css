@@ -45,7 +45,6 @@
   flex-wrap: wrap;
   gap: 0.5rem;
 }
-.prisme-shell .project-workspace .project-pdf-actions button:last-child,
 .project-pdf-actions button:last-child {
   background: #6451e8;
   color: #fff;

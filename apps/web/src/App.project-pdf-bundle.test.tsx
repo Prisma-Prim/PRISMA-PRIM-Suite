@@ -4,8 +4,11 @@ import {
   openProjectsSection,
   showProjectList,
 } from './test/project-interface';
-import type { InterfacePreference } from './clarity/interface-preference';
-import { appInterfaces, renderInInterface } from './test/app-interface';
+import {
+  appInterfaces,
+  renderInInterface,
+  type AppInterface,
+} from './test/app-interface';
 import { useInterfaceLocale } from './localization/interface-locale';
 import {
   act,
@@ -297,17 +300,11 @@ function LocaleProbe() {
     </>
   );
 }
-async function open(appInterface: InterfacePreference) {
-  const projects = await openProjectsSection(appInterface);
-  if (
-    appInterface === 'clarity' &&
-    !within(projects).queryByRole('article', { name: 'Project DEMO' })
-  )
+async function open(appInterface: AppInterface) {
+  const projects = await openProjectsSection();
+  if (!within(projects).queryByRole('article', { name: 'Project DEMO' }))
     showProjectList(appInterface, projects);
-  if (
-    appInterface === 'current' ||
-    !within(projects).queryByRole('article', { name: 'Project DEMO' })
-  ) {
+  if (!within(projects).queryByRole('article', { name: 'Project DEMO' })) {
     fireEvent.click(
       await within(projects).findByRole('button', {
         name: 'Project DEMO Client: Client DEMO',
@@ -321,7 +318,7 @@ async function open(appInterface: InterfacePreference) {
   if (tab) fireEvent.click(tab);
   return screen.findByRole('region', { name: 'Selected Project PDFs' });
 }
-/** Prisme shows one Project detail tab at a time. */
+/** The Project shows one detail tab at a time. */
 function showTab(name: 'Tasks' | 'Working Documents') {
   fireEvent.click(
     within(screen.getByRole('region', { name: 'Projects' })).getByRole('tab', {
@@ -620,7 +617,7 @@ describe.each(appInterfaces)(
         );
         await waitFor(() => expect(state.downloads).toHaveLength(1));
         for (const readerId of [id(90), id(13)]) {
-          const access = await openCompanyAccessSection(appInterface);
+          const access = await openCompanyAccessSection();
           const grant = await companyGrantControl(appInterface, access, {
             member: { id: id(9), name: 'Ada' },
             company: { id: company.id, name: company.displayName },

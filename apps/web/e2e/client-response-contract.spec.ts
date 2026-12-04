@@ -68,10 +68,7 @@ async function recoverMalformedClientList(
 
   await openClientApp(page, clientInterface);
   const clients = page.getByRole('region', {
-    name:
-      clientInterface === 'clarity'
-        ? `Clients in ${company.displayName}`
-        : 'Clients',
+    name: `Clients in ${company.displayName}`,
     exact: true,
   });
   const listError = clients.getByRole('alert').filter({
@@ -133,10 +130,7 @@ async function recoverMalformedClientList(
   await clients
     .getByRole('button', { name: 'New Client', exact: true })
     .click();
-  const registration =
-    clientInterface === 'clarity'
-      ? page.getByRole('dialog', { name: 'Register a Client' })
-      : clients;
+  const registration = page.getByRole('dialog', { name: 'Register a Client' });
   await expect(registration.getByLabel('Client display name')).toBeFocused();
   await expect(
     registration.getByRole('button', { name: 'Create Client', exact: true }),

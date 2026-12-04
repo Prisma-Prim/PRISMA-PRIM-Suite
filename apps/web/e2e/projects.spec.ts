@@ -131,17 +131,13 @@ for (const mode of missionInterfaces) {
       ).toBeVisible();
       await openPreparatoryProjectForm(missionProjects(page, mode), mode);
       const create = page.getByRole('button', {
-        name:
-          mode === 'current' ? 'Create Project' : 'Create preparatory Project',
+        name: 'Create preparatory Project',
         exact: true,
       });
-      const clientLabel =
-        mode === 'current'
-          ? page.locator('label[for="project-client"]')
-          : page
-              .getByRole('dialog')
-              .locator('label')
-              .filter({ hasText: /^Client$/u });
+      const clientLabel = page
+        .getByRole('dialog')
+        .locator('label')
+        .filter({ hasText: /^Client$/u });
       const clientSelect = page.getByLabel('Client', { exact: true });
       const [clientLabelBounds, clientSelectBounds] = await Promise.all([
         clientLabel.boundingBox(),
@@ -171,32 +167,16 @@ for (const mode of missionInterfaces) {
       ).toBeVisible();
       await page.reload();
       const projectRow = missionProjectRows(missionProjects(page, mode), mode)
-        .getByRole(mode === 'current' ? 'listitem' : 'row')
+        .getByRole('row')
         .filter({ hasText: project.title });
-      const rowRegistration =
-        mode === 'current'
-          ? projectRow.getByText('Registered:')
-          : projectRow.getByRole('time');
+      const rowRegistration = projectRow.getByRole('time');
       await expect(rowRegistration).toBeVisible();
-      await expect(
-        mode === 'current'
-          ? rowRegistration.getByRole('time')
-          : rowRegistration,
-      ).toHaveAttribute('datetime', project.createdAt);
+      await expect(rowRegistration).toHaveAttribute(
+        'datetime',
+        project.createdAt,
+      );
       await expect(projectRow).not.toContainText(project.createdAt);
-      if (mode === 'current') {
-        const [rowButtonBounds, rowRegistrationBounds] = await Promise.all([
-          projectRow.getByRole('button').boundingBox(),
-          rowRegistration.boundingBox(),
-        ]);
-        if (!rowButtonBounds || !rowRegistrationBounds)
-          throw new Error(
-            'The Project row and its registration time must be visible',
-          );
-        expect(rowRegistrationBounds.y).toBeGreaterThanOrEqual(
-          rowButtonBounds.y + rowButtonBounds.height,
-        );
-      }
+
       await projectRow.getByRole('button').click();
       await expect(
         page.getByRole('heading', { name: project.title }),
@@ -225,7 +205,7 @@ for (const mode of missionInterfaces) {
       await expect(
         lifecycle.getByText('Preparatory', { exact: true }),
       ).toBeVisible();
-      if (mode === 'clarity') await page.keyboard.press('Escape');
+      await page.keyboard.press('Escape');
       expect(
         await page.evaluate(
           () => document.documentElement.scrollWidth <= window.innerWidth,
@@ -249,6 +229,9 @@ for (const mode of missionInterfaces) {
         activity.getByText(`Target: Project: ${project.title}`),
       ).toBeVisible();
       await openMissionInterface(page, mode, '/#projects');
+      // A hash-only navigation keeps the Project opened above; on narrow
+      // screens it replaces the list, so go back to the list first.
+      await showMissionList(missionProjects(page, mode), mode);
       await page
         .getByRole('button', {
           name: `${project.title} Client: ${project.clientDisplayName}`,

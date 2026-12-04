@@ -27,7 +27,6 @@ import { removeRoute } from './route-removal';
 import { replaceSourceBeforePdfReply } from './document-held-download.fixture';
 import { selectOption } from './select-option';
 import {
-  openPaymentEvidence,
   preparePaymentEvidenceCase,
   paymentIdentities,
   paymentApiOrigin,
@@ -74,17 +73,14 @@ function createPaymentEvidenceAdapter(
   browserInterface: DocumentInterface,
 ): BrowserSequenceAdapter<Payer, Values> {
   return {
-    caseId:
-      browserInterface === 'clarity'
-        ? 'payment-evidence-clarity'
-        : 'payment-evidence',
+    caseId: 'payment-evidence-clarity',
     initial: fc.constantFrom<Payer>('PRIMARY', 'ADDITIONAL'),
     values: fc.record({
       locale: fc.constantFrom<InterfaceLocale>('en', 'ro', 'ru', 'fr'),
       variant: fc.constantFrom<Variant>('a', 'b', 'c'),
       payer: fc.constantFrom<Payer>('PRIMARY', 'ADDITIONAL'),
     }),
-    async open({ page, info, trial, initial }) {
+    async open({ page, trial, initial }) {
       const ready = await preparePaymentEvidenceCase(
         page,
         `${trial}-${randomUUID()}`,
@@ -107,7 +103,7 @@ function createPaymentEvidenceAdapter(
       let payerAvailable = true;
       const sent: Sent[] = [];
       const contentReads: string[] = [];
-      const browser = documentBrowser(page, browserInterface);
+      const browser = documentBrowser(page);
       const proofs = page.locator('section#payment-proofs');
       const source = page.locator('.payment-evidence-source');
       async function closeProof() {
@@ -254,8 +250,8 @@ function createPaymentEvidenceAdapter(
             exact: true,
           });
           if (!(await form.isVisible())) {
-            if (browser.clarity) await closeProof();
-            await (browser.clarity ? proofs : source)
+            await closeProof();
+            await proofs
               .getByRole('button', { name: word('register'), exact: true })
               .click();
           }
@@ -694,7 +690,7 @@ function createPaymentEvidenceAdapter(
         expect(sent).toHaveLength(before);
       }
       async function openRecord(evidence: Evidence) {
-        if (browser.clarity) {
+        {
           await closeProof();
           const exactTitle = proofs.getByRole('button', {
             name: evidence.title,
@@ -705,16 +701,6 @@ function createPaymentEvidenceAdapter(
             exact: true,
           });
           await exactTitle.or(original).click();
-        } else {
-          await source
-            .locator('.payment-evidence-inventory li')
-            .filter({
-              has: page
-                .getByText(evidence.title, { exact: true })
-                .or(page.getByText(title(evidence.index), { exact: true })),
-            })
-            .getByRole('button', { name: word('open'), exact: true })
-            .click();
         }
         current = evidence;
         selectedVersion = evidence.versions.length;
@@ -1032,17 +1018,9 @@ function createPaymentEvidenceAdapter(
         await page.route('**/api/**', identify);
         await page.route('**/api/documents/**', denyRead);
         page.on('request', observe);
-        if (browser.clarity) {
-          await browser.start();
-          await browser.selectCompany(ready.companyId);
-          await browser.navigate('Working Documents', 'Finance', 'Proofs');
-        } else {
-          await openPaymentEvidence(
-            page,
-            ready,
-            info.project.name.endsWith('narrow'),
-          );
-        }
+        await browser.start();
+        await browser.selectCompany(ready.companyId);
+        await browser.navigate('Working Documents', 'Finance', 'Proofs');
         await commit(
           { kind: 'registration', payer: initial, index: 1 },
           'none',
@@ -1255,7 +1233,5 @@ function createPaymentEvidenceAdapter(
   };
 }
 
-export const paymentEvidenceSequenceAdapter =
-  createPaymentEvidenceAdapter('current');
 export const clarityPaymentEvidenceSequenceAdapter =
   createPaymentEvidenceAdapter('clarity');

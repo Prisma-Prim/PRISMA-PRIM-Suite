@@ -352,6 +352,16 @@ test('administers access from the Settings console and switches the interface la
   await openSection(page, 'Team & access');
   const team = page.getByRole('region', { name: 'Team & access', exact: true });
   await expect(team.getByRole('button', { name: 'Ion Popa' })).toBeVisible();
+  if (isPhoneLayout(page)) {
+    const member = team.getByRole('row').filter({
+      has: page.getByRole('button', { name: 'Ion Popa' }),
+    });
+    await expect(member.locator('td[data-label]').first()).toHaveCSS(
+      'text-align',
+      'end',
+    );
+    await expect(member).toHaveCSS('border-bottom-width', '1px');
+  }
   await expect(
     team.getByRole('region', { name: 'How rights work' }),
   ).toContainText(/Activity Log.*version/u);
@@ -400,6 +410,7 @@ test('administers access from the Settings console and switches the interface la
   const confirmation = page.getByRole('alertdialog', {
     name: 'Confirm Workspace access suspension',
   });
+  await expect(confirmation.locator('footer')).toHaveCSS('flex-wrap', 'wrap');
   await expect(
     confirmation.getByRole('button', { name: 'Cancel' }),
   ).toBeFocused();
@@ -440,7 +451,14 @@ test('administers access from the Settings console and switches the interface la
   await screenshot(page, 'clarity-settings-activity');
   await log.getByRole('button', { name: 'Open Offer Version' }).click();
   await expect(page).toHaveURL(/#requests$/u);
+  // This journey serves no deal, so the deal page shows no heading of its
+  // own and the frame keeps its title.
   await expect(screenTitle(page)).toHaveText('Deals');
+  const dealsDescription = page.locator('.clarity-screen-description:visible');
+  await expect(dealsDescription).toHaveText([
+    'Capture manual requests and their initial Opportunities.',
+  ]);
+  await expect(page.locator('.clarity-deals-intro:visible')).toHaveCount(0);
 
   // Language and region: French, as in the user menu.
   await openClarityEntry(page, 'Settings');

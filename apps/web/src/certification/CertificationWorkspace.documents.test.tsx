@@ -7,8 +7,11 @@ import {
 } from '../test/render-with-interface-locale';
 import { selectOptionByLabel, selectOptionLabels } from '../test/select-option';
 import type { ActorContext } from '../access-types';
-import { appInterfaces, renderInInterface } from '../test/app-interface';
-import type { InterfacePreference } from '../clarity/interface-preference';
+import {
+  appInterfaces,
+  renderInInterface,
+  type AppInterface,
+} from '../test/app-interface';
 import {
   caseHeading,
   showCaseSection,
@@ -21,7 +24,7 @@ import {
   certificationIds,
 } from './certification.test-fixture';
 
-let appInterface: InterfacePreference;
+let appInterface: AppInterface;
 
 const ARCHIVE = 'Document archive';
 const AGREEMENT = 'Certification agreement';
@@ -81,7 +84,7 @@ async function expectAttached(title: string) {
   await waitFor(() =>
     expect(
       within(region(ARCHIVE)).getByText(title, {
-        selector: appInterface === 'clarity' ? 'span' : 'strong',
+        selector: 'span',
       }),
     ).toBeVisible(),
   );
@@ -218,57 +221,32 @@ describe.each(appInterfaces)('Certification originals (%s)', (mode) => {
     await openSeededCase('CERT-READ-DOSSIER');
 
     const archive = region(ARCHIVE);
-    const rows =
-      appInterface === 'clarity'
-        ? within(within(archive).getByRole('table', { name: ARCHIVE }))
-            .getAllByRole('row')
-            .slice(1)
-        : within(archive).getAllByRole('listitem');
+    const rows = within(within(archive).getByRole('table', { name: ARCHIVE }))
+      .getAllByRole('row')
+      .slice(1);
     const [first, second] = rows;
     if (!first || !second) throw new Error('Expected two attachments.');
     expect(within(first).getByText(SIGNED)).toBeVisible();
-    if (appInterface === 'clarity') {
-      const size = new Intl.NumberFormat('en', {
-        style: 'unit',
-        unit: 'byte',
-        unitDisplay: 'short',
-      }).format(signed.bytes.length);
-      expect(within(first).getByRole('rowheader')).toHaveTextContent(
-        'signed-certification-agreement.pdf · ' + size,
-      );
-      expect(
-        within(first).getByRole('cell', { name: 'Certification agreement' }),
-      ).toBeVisible();
-      expect(
-        within(first).getByText(`${signed.sha256.slice(0, 10)}…`),
-      ).toBeVisible();
-      expect(within(first).getByText(signed.sha256)).toBeInTheDocument();
-      expect(within(first).getByText('Boris Demo')).toBeVisible();
-      expect(
-        within(second).getByRole('cell', { name: 'Application questionnaire' }),
-      ).toBeVisible();
-      expect(within(second).getByText('Signed by the director.')).toBeVisible();
-    } else {
-      expect(definition(first, 'Role')).toBe('Certification agreement');
-      expect(definition(first, 'File')).toBe(
-        'signed-certification-agreement.pdf',
-      );
-      expect(definition(first, 'Size')).toBe(
-        new Intl.NumberFormat('en', {
-          style: 'unit',
-          unit: 'byte',
-          unitDisplay: 'short',
-        }).format(signed.bytes.length),
-      );
-      // A shortened fingerprint, with the full value one disclosure away.
-      expect(
-        within(first).getByText(`${signed.sha256.slice(0, 12)}…`),
-      ).toBeVisible();
-      expect(within(first).getByText(signed.sha256)).toBeInTheDocument();
-      expect(definition(first, 'Attached by')).toBe('Boris Demo');
-      expect(definition(second, 'Role')).toBe('Application questionnaire');
-      expect(definition(second, 'Note')).toBe('Signed by the director.');
-    }
+    const size = new Intl.NumberFormat('en', {
+      style: 'unit',
+      unit: 'byte',
+      unitDisplay: 'short',
+    }).format(signed.bytes.length);
+    expect(within(first).getByRole('rowheader')).toHaveTextContent(
+      'signed-certification-agreement.pdf · ' + size,
+    );
+    expect(
+      within(first).getByRole('cell', { name: 'Certification agreement' }),
+    ).toBeVisible();
+    expect(
+      within(first).getByText(`${signed.sha256.slice(0, 10)}…`),
+    ).toBeVisible();
+    expect(within(first).getByText(signed.sha256)).toBeInTheDocument();
+    expect(within(first).getByText('Boris Demo')).toBeVisible();
+    expect(
+      within(second).getByRole('cell', { name: 'Application questionnaire' }),
+    ).toBeVisible();
+    expect(within(second).getByText('Signed by the director.')).toBeVisible();
     expect(
       within(archive).queryByRole('button', { name: /^Download/u }),
     ).not.toBeInTheDocument();
@@ -435,14 +413,10 @@ describe.each(appInterfaces)('Certification originals (%s)', (mode) => {
         'Saved. The confirmed result remains recorded even if a later refresh fails.',
       ),
     ).toBeVisible();
-    if (appInterface === 'clarity') {
-      const row = within(region(ARCHIVE)).getByRole('row', {
-        name: /^Signed application questionnaire — version 1/u,
-      });
-      expect(within(row).getByText('Ana Demo')).toBeVisible();
-    } else {
-      expect(definition(region(ARCHIVE), 'Attached by')).toBe('Ana Demo');
-    }
+    const row = within(region(ARCHIVE)).getByRole('row', {
+      name: /^Signed application questionnaire — version 1/u,
+    });
+    expect(within(row).getByText('Ana Demo')).toBeVisible();
 
     // The attached PDF stays listed for reference but cannot be chosen again.
     const again = await openAttachForm();

@@ -1064,10 +1064,6 @@ it('creates, reloads and reopens a preparatory Project in the selected Company',
       'Preparation only. This record does not authorize work to start.',
     ),
   ).toBeInTheDocument();
-  // Prisme leads the detail with an overview block holding its heading.
-  expect(projectDetail.firstElementChild).toContainElement(
-    screen.getByRole('heading', { name: 'ISO preparation' }),
-  );
   view.unmount();
   render(<ProjectWorkspace {...props} />);
   fireEvent.click(
@@ -1213,72 +1209,6 @@ function LocaleSwitch() {
     </button>
   );
 }
-
-it('presents the existing preparatory Project detail in Prisme without changing its public controls', async () => {
-  document.documentElement.lang = 'en';
-  const project = {
-    id: 'project',
-    title: 'ISO preparation',
-    status: 'preparatory',
-    companyId: 'company',
-    clientAccountId: 'client',
-    clientDisplayName: 'Synthetic Client',
-    createdAt: '2026-09-19T00:00:00.000Z',
-  };
-  stubFetch(
-    'fetch',
-    vi.fn(async (url: string) => {
-      if (url === '/api/clients')
-        return Response.json([
-          { id: 'client', displayName: 'Synthetic Client' },
-        ]);
-      if (url === '/api/projects') return Response.json([project]);
-      if (url === '/api/projects/project') return Response.json(project);
-      return new Response(null, { status: 403 });
-    }),
-  );
-  render(
-    <ProjectWorkspace
-      actor={actor}
-      identity={deterministicBrowserIdentity()}
-    />,
-  );
-  const workspace = await screen.findByRole('region', { name: 'Projects' });
-  expect(workspace).toHaveClass('project-workspace--prisme');
-  fireEvent.click(
-    within(workspace).getByRole('button', {
-      name: `${project.title} Client: ${project.clientDisplayName}`,
-    }),
-  );
-  const detail = await within(workspace).findByRole('article', {
-    name: project.title,
-  });
-  expect(detail).toHaveClass('project-detail-card');
-  expect(detail).toHaveTextContent(
-    `Registered: ${applicationDateTime(project.createdAt)}`,
-  );
-  const tasksPanel = await within(workspace).findByRole('tabpanel', {
-    name: 'Tasks',
-  });
-  const documentsPanel = workspace.querySelector<HTMLElement>(
-    '#project-documents-panel',
-  );
-  expect(documentsPanel).not.toBeNull();
-  if (!documentsPanel) throw new Error('Working Documents panel is missing.');
-  expect(
-    await within(tasksPanel).findByRole('region', { name: 'Tasks' }),
-  ).toHaveClass('project-tasks--prisme');
-  expect(tasksPanel).toBeVisible();
-  expect(documentsPanel).not.toBeVisible();
-
-  fireEvent.click(
-    within(workspace).getByRole('tab', { name: 'Working Documents' }),
-  );
-  expect(tasksPanel).not.toBeVisible();
-  expect(documentsPanel).toBeVisible();
-  expect(tasksPanel).toBeInTheDocument();
-  expect(documentsPanel).toBeInTheDocument();
-});
 it('passes Open Document unchanged to the opened Project’s linked Documents', async () => {
   const linked = {
     id: 'document-linked',

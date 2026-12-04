@@ -107,11 +107,9 @@ for (const mode of missionInterfaces) {
           );
           expect(independent.status()).toBe(200);
           const expectedActor = record(await independent.json());
-          if (mode === 'clarity') {
-            await activePage.addInitScript(() =>
-              localStorage.setItem('prisma-prim.interface', 'clarity'),
-            );
-          }
+          await activePage.addInitScript(() =>
+            localStorage.setItem('prisma-prim.interface', 'clarity'),
+          );
           await activePage.goto(`${pilot.origin}/__pilot?lang=${locale}`);
           const current = activePage.waitForResponse(
             (response) =>

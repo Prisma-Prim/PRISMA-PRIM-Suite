@@ -355,7 +355,7 @@ function view(options: {
   return (
     <>
       <SectionVisibility value={true}>
-        <div className="prisme-shell">
+        <div>
           <PaymentWorkspace
             actor={options.actor ?? actor}
             identity={options.identity ?? browserIdentity}

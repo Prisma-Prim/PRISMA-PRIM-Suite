@@ -70,7 +70,7 @@ export async function expectSelectAppearance(
   await trigger.press('ArrowLeft');
   await expect(trigger).toBeFocused();
   await expect(trigger).toHaveCSS('outline-style', 'solid');
-  // Clarity's focus ring is 2 px (clarity-tokens.css), Prisme's is 3 px.
+  // The focus ring is 2 px inside the Clarity frame (clarity-tokens.css), 3 px outside it.
   const inClarity =
     (await trigger
       .locator('xpath=ancestor::*[contains(@class, "clarity-frame")]')

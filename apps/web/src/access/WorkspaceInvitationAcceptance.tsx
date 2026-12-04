@@ -8,9 +8,7 @@ import {
   saveAcceptanceIntent,
   type AcceptanceIntent,
 } from './invitation-acceptance-intent';
-import { useInvitationAcceptanceCopy } from './invitation-acceptance.copy';
 import { isUuid, selectWorkspace } from './workspace-selection';
-import { useInterfacePreference } from '../clarity/InterfacePreferenceProvider';
 import {
   ClarityInvitationAcceptance,
   ClarityInvitationIdentityCheck,
@@ -26,8 +24,6 @@ export function WorkspaceInvitationAcceptance({
   identity: BrowserIdentity;
   intent: AcceptanceIntent;
 }) {
-  const copy = useInvitationAcceptanceCopy();
-  const { preference } = useInterfacePreference();
   const lifetime = useRequestLifetime(
     identity,
     JSON.stringify([
@@ -128,53 +124,16 @@ export function WorkspaceInvitationAcceptance({
     }
   }
 
-  if (!identity.loaded)
-    return preference === 'clarity' ? (
-      <ClarityInvitationIdentityCheck />
-    ) : (
-      <main className="production-access-state">
-        <p role="status">{copy.checking}</p>
-      </main>
-    );
+  if (!identity.loaded) return <ClarityInvitationIdentityCheck />;
   if (!identity.signedIn || state === 'unauthorized')
     return <>{identity.signedOutView}</>;
   if (state === 'accepted') return <App identity={identity} />;
-  if (preference === 'clarity')
-    return (
-      <ClarityInvitationAcceptance
-        step={state}
-        onAccept={() => void accept()}
-        onUseAnotherAccount={() => void identity.signOut()}
-      />
-    );
   return (
-    <main className="production-access-state">
-      <section className="production-content-surface invitation-entry">
-        <p className="eyebrow">PRISMA-PRIM Suite</p>
-        <h1>{copy.title}</h1>
-        <p>{copy.description}</p>
-        {state === 'loading' && <p role="status">{copy.loading}</p>}
-        {state === 'error' && <p role="alert">{copy.error}</p>}
-        {state === 'denied' ? (
-          <p role="alert">{copy.denied}</p>
-        ) : (
-          <button
-            type="button"
-            disabled={state === 'loading'}
-            onClick={() => void accept()}
-          >
-            {state === 'error' ? copy.retry : copy.accept}
-          </button>
-        )}
-        <button
-          type="button"
-          disabled={state === 'loading'}
-          onClick={() => void identity.signOut()}
-        >
-          {copy.signOut}
-        </button>
-      </section>
-    </main>
+    <ClarityInvitationAcceptance
+      step={state}
+      onAccept={() => void accept()}
+      onUseAnotherAccount={() => void identity.signOut()}
+    />
   );
 }
 

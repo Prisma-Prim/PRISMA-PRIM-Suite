@@ -29,7 +29,7 @@ function clientAffair(id: string, subject: string) {
   });
 }
 
-for (const interfaceName of ['current', 'clarity'] as const) {
+for (const interfaceName of ['clarity'] as const) {
   test(`keeps both pages of Client commercial affairs within the viewport [${interfaceName}]`, async ({
     page,
   }, testInfo) => {
@@ -79,8 +79,7 @@ for (const interfaceName of ['current', 'clarity'] as const) {
       return route.fulfill({ status: reply.status, json: reply.json });
     });
 
-    if (interfaceName === 'clarity') await openClarity(page, '/#clients');
-    else await page.goto('/#clients');
+    await openClarity(page, '/#clients');
     await page
       .getByRole('listitem')
       .filter({ hasText: orchardClient.displayName })
@@ -116,11 +115,9 @@ for (const interfaceName of ['current', 'clarity'] as const) {
       }),
     ).toBeVisible();
     await assertPageFits('Older commercial affair');
-    if (interfaceName === 'clarity') {
-      await page.getByRole('tab', { name: 'Deals', exact: true }).click();
-      await expect(commercial).toBeVisible();
-      await assertPageFits('Older commercial affair in the Deals view');
-    }
+    await page.getByRole('tab', { name: 'Deals', exact: true }).click();
+    await expect(commercial).toBeVisible();
+    await assertPageFits('Older commercial affair in the Deals view');
     await page.screenshot({
       path: testInfo.outputPath('older-affair.png'),
       fullPage: true,

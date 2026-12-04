@@ -28,14 +28,10 @@ import {
   taskDetail,
   taskInterfaces,
   taskTitleInput,
-  type TaskInterface,
 } from './task-interface';
 
-const clarityTitle = (appInterface: TaskInterface) =>
-  appInterface === 'clarity' ? ' [Clarity]' : '';
-
 for (const appInterface of taskInterfaces) {
-  test(`manages manual Tasks through the production shell with retained retry and attributable read-only history${clarityTitle(appInterface)}`, async ({
+  test(`manages manual Tasks through the production shell with retained retry and attributable read-only history [Clarity]`, async ({
     page,
   }, testInfo) => {
     const company = { id: 'task-company', displayName: 'PRISMA-PRIM' };
@@ -296,17 +292,13 @@ for (const appInterface of taskInterfaces) {
       return route.fulfill({ json: { mutable: !superseded, task } });
     });
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    const narrow = testInfo.project.name === 'narrow';
-    const clarity = appInterface === 'clarity';
     await openTaskApp(page, appInterface, '/#projects');
-    if (narrow && !clarity)
-      await page.getByRole('button', { name: 'Open navigation' }).click();
+
     await selectOption(
       page.getByLabel('Active Company', { exact: true }),
       company.id,
     );
-    if (narrow && !clarity)
-      await page.getByRole('button', { name: 'Close navigation' }).click();
+
     await openTaskApp(page, appInterface, '/#projects');
     const projectRow = page.getByRole('button', {
       name: `${project.title} Client: ${project.clientDisplayName}`,
@@ -314,7 +306,7 @@ for (const appInterface of taskInterfaces) {
     await projectRow.click();
     const tasks = projectTasks(page);
     // Clarity shows an opened Task in its side panel; a created Task stays inline.
-    const detail = taskDetail(tasks, appInterface);
+    const detail = taskDetail(tasks);
     await expect(
       tasks.getByText('No manual Tasks for this Project yet.'),
     ).toBeVisible();
@@ -340,17 +332,15 @@ for (const appInterface of taskInterfaces) {
     await projectRow.click();
     // The current list labels the priority; a Clarity row shows it as a chip.
     await expect(
-      tasks
-        .getByRole('navigation', { name: 'Tasks' })
-        .getByText(clarity ? 'Critical' : 'Priority: Critical', {
-          exact: true,
-        }),
+      tasks.getByRole('navigation', { name: 'Tasks' }).getByText('Critical', {
+        exact: true,
+      }),
     ).toBeVisible();
     await openProjectTask(tasks, appInterface, 'Collect preparation notes');
     await expect(
       detail.locator('dd').getByText('Critical', { exact: true }),
     ).toBeVisible();
-    await taskTitleInput(detail, appInterface);
+    await taskTitleInput(detail);
     await selectOption(
       detail.locator('form').getByLabel('Responsible member'),
       member.workspaceMembershipId,
@@ -366,9 +356,7 @@ for (const appInterface of taskInterfaces) {
     await expect(
       detail.locator('dd').getByText('Important', { exact: true }),
     ).toBeVisible();
-    await (
-      await taskTitleInput(detail, appInterface)
-    ).fill('Review preparation notes');
+    await (await taskTitleInput(detail)).fill('Review preparation notes');
     await detail.getByLabel('Due date').fill('2026-10-20');
     await detail
       .getByRole('button', { name: 'Save Task', exact: true })
@@ -380,24 +368,15 @@ for (const appInterface of taskInterfaces) {
     await expect(
       detail.getByRole('button', { name: 'Retry pending Task change' }),
     ).toBeVisible();
-    if (clarity) {
-      // The panel holds the uncertain change: it cannot be dismissed.
-      await expect(
-        detail.getByRole('button', { name: 'Close', exact: true }),
-      ).toBeDisabled();
-      // Finding: the modal panel keeps the menu out of reach meanwhile, so
-      // the retry is proved held through a refused dismissal instead of a
-      // trip to another section.
-      await detail.press('Escape');
-      await expect(detail).toBeVisible();
-    } else {
-      if (narrow)
-        await page.getByRole('button', { name: 'Open navigation' }).click();
-      await page.getByRole('link', { name: 'Overview', exact: true }).click();
-      if (narrow)
-        await page.getByRole('button', { name: 'Open navigation' }).click();
-      await page.getByRole('link', { name: 'Projects', exact: true }).click();
-    }
+    // The panel holds the uncertain change: it cannot be dismissed.
+    await expect(
+      detail.getByRole('button', { name: 'Close', exact: true }),
+    ).toBeDisabled();
+    // Finding: the modal panel keeps the menu out of reach meanwhile, so
+    // the retry is proved held through a refused dismissal instead of a
+    // trip to another section.
+    await detail.press('Escape');
+    await expect(detail).toBeVisible();
     await detail
       .getByRole('button', { name: 'Retry pending Task change' })
       .click();
@@ -426,11 +405,9 @@ for (const appInterface of taskInterfaces) {
       detail.getByRole('button', { name: 'Mark done' }),
     ).toBeVisible();
     await expect(
-      detail.locator(
-        clarity ? '.clarity-task-panel-facts time' : '.task-facts time',
-      ),
+      detail.locator('.clarity-task-panel-facts time'),
     ).toHaveAttribute('datetime', '2026-10-20');
-    await taskTitleInput(detail, appInterface);
+    await taskTitleInput(detail);
     await expect(detail.getByLabel('Due date')).toHaveValue('2026-10-20');
     const history = detail.getByRole('region', { name: 'Task history' });
     await showTaskPart(tasks, appInterface, 'History');
@@ -444,11 +421,9 @@ for (const appInterface of taskInterfaces) {
     await expect(history.getByText('Priority: Critical')).toBeVisible();
     await expect(history.getByText('Critical → Important')).toBeVisible();
     const article = page.getByRole('article', { name: project.title });
-    if (clarity) {
-      await showTaskPart(tasks, appInterface, 'Task');
-      await closeTaskPanel(detail, appInterface);
-      await expect(detail).toBeHidden();
-    }
+    await showTaskPart(tasks, appInterface, 'Task');
+    await closeTaskPanel(detail, appInterface);
+    await expect(detail).toBeHidden();
     const lifecycle = await openMissionDetailSection(
       article,
       appInterface,
@@ -468,10 +443,8 @@ for (const appInterface of taskInterfaces) {
       path: testInfo.outputPath('tasks-history.png'),
       fullPage: true,
     });
-    if (clarity) {
-      await dismissMissionPanel(page, appInterface);
-      await openProjectTask(tasks, appInterface, 'Review preparation notes');
-    }
+    await dismissMissionPanel(page);
+    await openProjectTask(tasks, appInterface, 'Review preparation notes');
     conflict = true;
     await detail.getByRole('button', { name: 'Mark done' }).click();
     await expect(detail.getByRole('status')).toHaveText(
@@ -503,7 +476,7 @@ for (const appInterface of taskInterfaces) {
     });
     denied = true;
     await reloadTask({ reopen: false });
-    await expect((clarity ? tasks : detail).getByRole('alert')).toHaveText(
+    await expect(tasks.getByRole('alert')).toHaveText(
       'Task, Project and Client read access are required for this Company.',
     );
     await expect(history).toHaveCount(0);
@@ -524,21 +497,15 @@ for (const appInterface of taskInterfaces) {
      * Task opens again from its row.
      */
     async function reloadTask({ reopen = true } = {}) {
-      if (clarity) {
-        await closeTaskPanel(detail, appInterface);
-        await tasks.getByRole('button', { name: 'Reload Task' }).click();
-        if (reopen)
-          await openProjectTask(
-            tasks,
-            appInterface,
-            'Review preparation notes',
-          );
-      } else await tasks.getByRole('button', { name: 'Reload Task' }).click();
+      await closeTaskPanel(detail, appInterface);
+      await tasks.getByRole('button', { name: 'Reload Task' }).click();
+      if (reopen)
+        await openProjectTask(tasks, appInterface, 'Review preparation notes');
     }
   });
 }
 for (const appInterface of taskInterfaces) {
-  test(`tracks Task execution with reasoned blockage and cancellation across reload, reopening and My Tasks${clarityTitle(appInterface)}`, async ({
+  test(`tracks Task execution with reasoned blockage and cancellation across reload, reopening and My Tasks [Clarity]`, async ({
     page,
   }, testInfo) => {
     const narrow = testInfo.project.name === 'narrow';
@@ -778,20 +745,12 @@ for (const appInterface of taskInterfaces) {
       } else return route.fulfill({ status: 409 });
       return route.fulfill({ json: task });
     });
-    const clarity = appInterface === 'clarity';
     const navigate = async (label: string) => {
-      if (clarity) {
-        // An open modal Task panel closes before the menu can be reached.
-        if (await detail.isVisible())
-          await closeTaskPanel(detail, appInterface);
-        if (label === 'Activity Log')
-          await openCommercialSection(page, appInterface, label, 'activity');
-        else await navigateTaskApp(page, appInterface, narrow, label);
-        return;
-      }
-      if (narrow)
-        await page.getByRole('button', { name: 'Open navigation' }).click();
-      await page.getByRole('link', { name: label, exact: true }).click();
+      // An open modal Task panel closes before the menu can be reached.
+      if (await detail.isVisible()) await closeTaskPanel(detail, appInterface);
+      if (label === 'Activity Log')
+        await openCommercialSection(page, appInterface, label, 'activity');
+      else await navigateTaskApp(page, appInterface, narrow, label);
     };
     const openTask = async () => {
       await page
@@ -804,33 +763,27 @@ for (const appInterface of taskInterfaces) {
     /** Back in the Project, Clarity opens the Task's panel from its row again. */
     const returnToTask = async () => {
       await navigate('Projects');
-      if (clarity) await openProjectTask(tasks, appInterface, common.title);
+      await openProjectTask(tasks, appInterface, common.title);
     };
     const tasks = projectTasks(page);
-    const detail = taskDetail(tasks, appInterface);
-    const state = clarity
-      ? detail
-          .locator('.clarity-task-panel-facts > div')
-          .filter({ has: page.getByText('Status', { exact: true }) })
-          .getByRole('definition')
-      : tasks.locator('.task-panel .task-status');
-    const facts = detail.locator(
-      clarity ? '.clarity-task-panel-facts dd' : '.task-panel dd',
-    );
+    const detail = taskDetail(tasks);
+    const state = detail
+      .locator('.clarity-task-panel-facts > div')
+      .filter({ has: page.getByText('Status', { exact: true }) })
+      .getByRole('definition');
+    const facts = detail.locator('.clarity-task-panel-facts dd');
     const myTasks = page.getByRole('region', {
       name: 'My Tasks',
       exact: true,
     });
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await openTaskApp(page, appInterface, '/#projects');
-    if (narrow && !clarity)
-      await page.getByRole('button', { name: 'Open navigation' }).click();
+
     await selectOption(
       page.getByLabel('Active Company', { exact: true }),
       company.id,
     );
-    if (narrow && !clarity)
-      await page.getByRole('button', { name: 'Close navigation' }).click();
+
     await openTaskApp(page, appInterface, '/#projects');
     await openTask();
     await expect(state).toHaveText('To do');
@@ -858,7 +811,7 @@ for (const appInterface of taskInterfaces) {
     // A move changes no priority; the blocked Task keeps it editable.
     const priorityFact = facts.getByText('Critical', { exact: true });
     await expect(priorityFact).toBeVisible();
-    await taskTitleInput(detail, appInterface);
+    await taskTitleInput(detail);
     await expectValue(detail.getByLabel('Priority'), 'critical');
     await page.evaluate(() => window.scrollTo(0, 0));
     await page.screenshot({

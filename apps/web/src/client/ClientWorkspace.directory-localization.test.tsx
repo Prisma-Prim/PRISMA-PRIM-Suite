@@ -12,7 +12,7 @@ import {
   InterfaceLocaleProvider,
   interfaceLocaleStorageKey,
 } from '../localization/interface-locale';
-import { InterfaceLocaleSelect } from '../localization/InterfaceLocaleSelect';
+import { ClarityLocaleSelect } from '../clarity/entry/ClarityLocaleSelect';
 import { ClientWorkspace } from './ClientWorkspace';
 import { selectOption } from '../test/select-option';
 
@@ -141,7 +141,7 @@ const actor: ActorContext = {
 function renderWorkspace(workspaceActor: ActorContext = actor) {
   return render(
     <InterfaceLocaleProvider>
-      <InterfaceLocaleSelect />
+      <ClarityLocaleSelect />
       <ClientWorkspace
         actor={workspaceActor}
         identity={deterministicBrowserIdentity()}

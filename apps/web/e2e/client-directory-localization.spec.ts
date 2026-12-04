@@ -12,7 +12,6 @@ import {
   actorContextFixture,
   operationalHomeFixture,
 } from './actor-context.fixture';
-import { selectOption } from './select-option';
 
 const locales = [
   {
@@ -178,14 +177,7 @@ for (const locale of locales) {
     ).toBeVisible();
     await workspace.getByLabel('Find a shared Client').fill(query);
     const loadedDirectoryReads = observed.directoryReads();
-    if (mode === 'clarity') await changeBrowserLocale(page, locale.code);
-    else
-      await selectOption(
-        page.getByLabel('Interface language', { exact: true }),
-        {
-          label: locale.name,
-        },
-      );
+    await changeBrowserLocale(page, locale.code);
     await expect(workspace.getByLabel(locale.searchLabel)).toHaveValue(query);
     expect(observed.searches).toHaveLength(0);
     expect(observed.commands).toHaveLength(0);
@@ -216,11 +208,7 @@ for (const locale of locales) {
       workspace.getByRole('button', { name: locale.linking, exact: true }),
     ).toBeDisabled();
     const alternate = locale.code === 'en' ? locales[0] : locales[3];
-    if (mode === 'clarity') await changeBrowserLocale(page, alternate.code);
-    else
-      await selectOption(page.getByLabel(locale.localeLabel, { exact: true }), {
-        label: alternate.name,
-      });
+    await changeBrowserLocale(page, alternate.code);
     await expect(
       workspace.getByRole('button', { name: alternate.linking, exact: true }),
     ).toBeDisabled();
@@ -232,12 +220,7 @@ for (const locale of locales) {
     expect(observed.directoryReads()).toBe(loadedDirectoryReads);
     await observed.failFirstLink();
     await expect(workspace.getByRole('alert')).toHaveText(alternate.error);
-    if (mode === 'clarity') await changeBrowserLocale(page, locale.code);
-    else
-      await selectOption(
-        page.getByLabel(alternate.localeLabel, { exact: true }),
-        { label: locale.name },
-      );
+    await changeBrowserLocale(page, locale.code);
     await expect(workspace.getByRole('alert')).toHaveText(locale.error);
     await expect(workspace.getByLabel(locale.searchLabel)).toHaveValue(query);
     expect(observed.commands).toHaveLength(1);
@@ -291,12 +274,7 @@ for (const locale of locales) {
     await expect(
       workspace.getByText(locale.available, { exact: true }),
     ).toBeVisible();
-    if (mode === 'clarity')
-      await expect(page.locator('html')).toHaveAttribute('lang', locale.code);
-    else
-      await expect(
-        page.getByLabel(locale.localeLabel, { exact: true }),
-      ).toHaveAttribute('data-value', locale.code);
+    await expect(page.locator('html')).toHaveAttribute('lang', locale.code);
     expect(observed.commands).toHaveLength(2);
     expect(observed.searches).toHaveLength(2);
     expect(

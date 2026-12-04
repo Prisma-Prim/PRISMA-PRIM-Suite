@@ -499,7 +499,7 @@ function ProjectList({
             )}
             {session.filteredProjects.length > 0 && (
               <div className="clarity-table-wrap">
-                <table className="clarity-table clarity-missions-table">
+                <table className="clarity-table clarity-missions-table clarity-table--phone-fields">
                   <caption className="clarity-visually-hidden">
                     {copy.title}
                   </caption>

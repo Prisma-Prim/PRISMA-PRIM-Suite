@@ -268,45 +268,6 @@
 }
 
 /* Side panels */
-.clarity-frame .clarity-document-parts {
-  position: sticky;
-  z-index: 2;
-  top: -18px;
-  display: flex;
-  gap: 4px;
-  margin: -18px -20px 16px;
-  padding: 0 20px;
-  overflow-x: auto;
-  border-bottom: 1px solid var(--clarity-line);
-  background: var(--clarity-surface);
-}
-
-.clarity-frame .clarity-document-parts button {
-  flex: none;
-  min-height: 42px;
-  padding: 0 10px;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  border-radius: 0;
-  background: transparent;
-  color: var(--clarity-muted);
-  font: inherit;
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.clarity-frame .clarity-document-parts + *,
-.clarity-frame .clarity-document-version-panel,
-.clarity-frame .clarity-document-corrections {
-  scroll-margin-top: 46px;
-}
-
-.clarity-frame .clarity-document-parts button:hover {
-  border-bottom-color: var(--clarity-accent-line);
-  color: var(--clarity-accent-text);
-}
-
 .clarity-frame .clarity-document-stack {
   display: grid;
   gap: 16px;

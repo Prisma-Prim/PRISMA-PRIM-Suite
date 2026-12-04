@@ -4,7 +4,6 @@ import {
   openToday,
   todayGreeting,
   todayInterfaces,
-  type TodayInterface,
 } from './today-browser.fixture';
 import { removeRoute } from './route-removal';
 import { randomUUID } from 'node:crypto';
@@ -298,26 +297,14 @@ async function selectWorkingCompany(
 async function openSection(
   page: Page,
   label: 'Clients' | 'Projects' | 'Overview',
-  narrow: boolean,
-  appInterface: TodayInterface,
 ) {
-  if (appInterface === 'clarity') {
-    const entries = {
-      Clients: 'Clients',
-      Projects: 'Missions and audits',
-      Overview: 'Today',
-    };
-    await openClarityEntry(page, entries[label]);
-    return;
-  }
-  if (narrow)
-    await page
-      .getByRole('button', { name: 'Open navigation', exact: true })
-      .click();
-  await page
-    .getByRole('navigation', { name: 'Primary navigation' })
-    .getByRole('link', { name: label, exact: true })
-    .click();
+  const entries = {
+    Clients: 'Clients',
+    Projects: 'Missions and audits',
+    Overview: 'Today',
+  };
+  await openClarityEntry(page, entries[label]);
+  return;
 }
 async function openView(page: Page, company: Company) {
   // Fence the initial discovery and qualification/read before any later locale
@@ -393,13 +380,9 @@ for (const appInterface of todayInterfaces) {
       test.setTimeout(120_000);
       const narrow = testInfo.project.name.endsWith('narrow');
       const width = narrow ? '390' : '1440';
-      const suffix = appInterface === 'current' ? width : width + '-clarity';
-      const clarity = appInterface === 'clarity';
-      const menuCompany = narrow && !clarity;
-      const clients = page.locator(clarity ? '#clients' : '.client-workspace');
-      const projects = page.locator(
-        clarity ? '#projects' : '.project-workspace',
-      );
+      const suffix = width + '-clarity';
+      const clients = page.locator('#clients');
+      const projects = page.locator('#projects');
       const fixture = await seed(request, suffix);
       const pending = pendingApiRequests(page);
       const calls: string[] = [];
@@ -453,9 +436,9 @@ for (const appInterface of todayInterfaces) {
             { kind: 'overdue_tasks', count: expected[2] },
           ]);
         }
-        await openToday(page, appInterface);
-        await expect(todayGreeting(page, appInterface)).toBeVisible();
-        await selectWorkingCompany(page, fixture.a, menuCompany);
+        await openToday(page);
+        await expect(todayGreeting(page)).toBeVisible();
+        await selectWorkingCompany(page, fixture.a, false);
         const beforeEvents = rows(
           (await read(request, '/activity-log', { companyId: fixture.a.id }))
             .events,
@@ -577,7 +560,7 @@ for (const appInterface of todayInterfaces) {
             exact: true,
           })
           .click();
-        await openSection(page, 'Clients', narrow, appInterface);
+        await openSection(page, 'Clients');
         const clientDraft = `Independent registration — Brouillon ${suffix}`;
         await clients
           .getByRole('button', { name: 'New Client', exact: true })
@@ -585,12 +568,11 @@ for (const appInterface of todayInterfaces) {
         await clients
           .getByLabel('Client display name', { exact: true })
           .fill(clientDraft);
-        if (clarity)
-          await clients
-            .getByRole('button', { name: 'Close registration' })
-            .click();
-        await openSection(page, 'Projects', narrow, appInterface);
-        const projectList = projects.getByRole(clarity ? 'table' : 'list', {
+        await clients
+          .getByRole('button', { name: 'Close registration' })
+          .click();
+        await openSection(page, 'Projects');
+        const projectList = projects.getByRole('table', {
           name: 'Projects',
           exact: true,
         });
@@ -599,10 +581,7 @@ for (const appInterface of todayInterfaces) {
           .filter({ hasText: fixture.aProjectTitle })
           .click();
         const tasks = projects.locator('.project-tasks');
-        if (clarity)
-          await projects
-            .getByRole('tab', { name: 'Tasks', exact: true })
-            .click();
+        await projects.getByRole('tab', { name: 'Tasks', exact: true }).click();
         const pendingTaskTitle = `Independent undated command — Черновик ${suffix}`;
         await tasks
           .getByLabel('Task title', { exact: true })
@@ -633,7 +612,7 @@ for (const appInterface of todayInterfaces) {
           await expect(
             tasks.getByRole('button', { name: 'Create Task', exact: true }),
           ).toBeDisabled();
-          await openSection(page, 'Overview', narrow, appInterface);
+          await openSection(page, 'Overview');
           const independentView = await openView(page, fixture.b);
           await expect.poll(() => pending.size).toBe(1);
           const beforeCancel = [...calls];
@@ -657,19 +636,17 @@ for (const appInterface of todayInterfaces) {
             page.getByLabel('Active Company', { exact: true }),
             fixture.a.id,
           );
-          await openSection(page, 'Clients', narrow, appInterface);
-          if (clarity)
-            await clients
-              .getByRole('button', { name: 'New Client', exact: true })
-              .click();
+          await openSection(page, 'Clients');
+          await clients
+            .getByRole('button', { name: 'New Client', exact: true })
+            .click();
           await expect(
             clients.getByLabel('Client display name', { exact: true }),
           ).toHaveValue(clientDraft);
-          if (clarity)
-            await clients
-              .getByRole('button', { name: 'Close registration' })
-              .click();
-          await openSection(page, 'Projects', narrow, appInterface);
+          await clients
+            .getByRole('button', { name: 'Close registration' })
+            .click();
+          await openSection(page, 'Projects');
           await expect(
             tasks.getByLabel('Task title', { exact: true }),
           ).toHaveValue(pendingTaskTitle);
@@ -680,11 +657,10 @@ for (const appInterface of todayInterfaces) {
           await expect(
             tasks.getByRole('heading', { name: pendingTaskTitle, exact: true }),
           ).toBeVisible();
-          await openSection(page, 'Clients', narrow, appInterface);
-          if (clarity)
-            await clients
-              .getByRole('button', { name: 'New Client', exact: true })
-              .click();
+          await openSection(page, 'Clients');
+          await clients
+            .getByRole('button', { name: 'New Client', exact: true })
+            .click();
           await expect(
             clients.getByLabel('Client display name', { exact: true }),
           ).toHaveValue(clientDraft);
@@ -723,8 +699,8 @@ for (const appInterface of todayInterfaces) {
             previous: ['Primary overdue'],
           },
         ]) {
-          await openToday(page, appInterface);
-          await selectWorkingCompany(page, fixture.a, menuCompany);
+          await openToday(page);
+          await selectWorkingCompany(page, fixture.a, false);
           const region = await openView(page, fixture.b);
           await summary(
             region.getByRole('region', { name: fixture.b.name, exact: true }),
@@ -769,25 +745,25 @@ for (const appInterface of todayInterfaces) {
 
         // Switching again while A's reads are still in flight: UI chaos (#1376)
         // holds them, so they can answer after B's.
-        await openToday(page, appInterface);
-        await selectWorkingCompany(page, fixture.a, menuCompany);
-        await selectWorkingCompany(page, fixture.b, menuCompany);
-        await openSection(page, 'Projects', narrow, appInterface);
+        await openToday(page);
+        await selectWorkingCompany(page, fixture.a, false);
+        await selectWorkingCompany(page, fixture.b, false);
+        await openSection(page, 'Projects');
         const switchedProjects = projects;
         await expect(switchedProjects).toContainText(fixture.bProjectTitle);
         await expectNoneOnceSettled(switchedProjects, [
           fixture.aProjectTitle,
           fixture.aSecondProjectTitle,
         ]);
-        await openSection(page, 'Clients', narrow, appInterface);
+        await openSection(page, 'Clients');
         const switchedClients = clients;
         await expect(switchedClients).toContainText(fixture.bOnlyName);
         await expectNoneOnceSettled(switchedClients, fixture.aOnlyClientNames);
 
         // A genuine current server denial must retire Company context according to
         // its existing owner; Cancel's preservation is not a promise to restore A.
-        await openToday(page, appInterface);
-        await selectWorkingCompany(page, fixture.a, menuCompany);
+        await openToday(page);
+        await selectWorkingCompany(page, fixture.a, false);
         const lastView = await openView(page, fixture.b);
         await summary(
           lastView.getByRole('region', { name: fixture.b.name, exact: true }),

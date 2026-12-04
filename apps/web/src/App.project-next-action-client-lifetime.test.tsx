@@ -213,7 +213,7 @@ describe.each(appInterfaces)(
           fireEvent.click(checkbox);
         fireEvent.submit(form);
         await screen.findByRole('region', { name: canonical.displayName });
-        const projects = await openProjectsSection(appInterface);
+        const projects = await openProjectsSection();
         returnToOpenProject(appInterface, projects);
         await within(panel).findByText(
           'This closed or historical Project is read-only.',

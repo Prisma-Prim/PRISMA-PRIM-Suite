@@ -122,10 +122,10 @@ for (const mode of missionInterfaces) {
           { exact: true },
         ),
       ).toBeVisible();
-      const analysis =
-        mode === 'current'
-          ? page.locator('.dossier-analysis')
-          : page.getByRole('region', { name: 'Dossier analysis', exact: true });
+      const analysis = page.getByRole('region', {
+        name: 'Dossier analysis',
+        exact: true,
+      });
       if (mode === 'clarity')
         await openClarityProposal(analysis, 'Проверить документ');
       await expect(

@@ -51,7 +51,7 @@ for (const interfaceMode of financeInterfaces) {
       expect(report.trials).toHaveLength(1);
       expect(report.status).toBe('interrupted');
       async function expectActor(name: string) {
-        if (finance.sidePanels) await finance.userMenuButton().press('Enter');
+        await finance.userMenuButton().press('Enter');
         await expect(page.getByText(name, { exact: true })).toHaveCount(1);
       }
       await expectActor(paymentIdentities.confirmer['x-test-display-name']);

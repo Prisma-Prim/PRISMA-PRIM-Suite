@@ -9,8 +9,11 @@ import {
   within,
 } from '../test/render-with-interface-locale';
 import { selectOptionByLabel } from '../test/select-option';
-import { appInterfaces, renderInInterface } from '../test/app-interface';
-import type { InterfacePreference } from '../clarity/interface-preference';
+import {
+  appInterfaces,
+  renderInInterface,
+  type AppInterface,
+} from '../test/app-interface';
 import {
   openCaseSection,
   showCaseSection,
@@ -29,7 +32,7 @@ import {
   recordIssuedCaseCommand,
 } from './certification-revisions.test-fixture';
 
-let appInterface: InterfacePreference;
+let appInterface: AppInterface;
 
 afterEach(() => {
   vi.unstubAllGlobals();

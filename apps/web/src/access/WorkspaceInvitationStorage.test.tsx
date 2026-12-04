@@ -1,5 +1,4 @@
 import { appInterfaces } from '../test/app-interface';
-import { storeInterfacePreference } from '../test/entry-interface';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, beforeEach, expect, it, vi } from 'vitest';
 import { ApplicationRoot } from '../ApplicationRoot';
@@ -26,10 +25,7 @@ const identity: BrowserIdentity = {
   rejectSession: async () => {},
   signedOutView: null,
 };
-describe.each(appInterfaces)('Application entry (%s)', (appInterface) => {
-  beforeEach(() => {
-    storeInterfacePreference(appInterface);
-  });
+describe.each(appInterfaces)('Application entry (%s)', () => {
   beforeEach(() => {
     vi.stubGlobal(
       'matchMedia',
@@ -92,11 +88,7 @@ describe.each(appInterfaces)('Application entry (%s)', (appInterface) => {
     fireEvent.click(
       screen.getByRole('button', { name: 'Acceptați invitația' }),
     );
-    expect(
-      await (appInterface === 'clarity'
-        ? screen.findByText('Bună ziua, Recipient.')
-        : screen.findByRole('heading', { name: 'Bună, Recipient.' })),
-    ).toBeVisible();
+    expect(await screen.findByText('Bună ziua, Recipient.')).toBeVisible();
     expect(requestedWorkspaces.length).toBeGreaterThanOrEqual(3);
     expect(requestedWorkspaces.every((value) => value === workspaceId)).toBe(
       true,
@@ -138,7 +130,7 @@ describe.each(appInterfaces)('Application entry (%s)', (appInterface) => {
     );
     expect(
       document.querySelector('main.clarity-page--invitation') !== null,
-    ).toBe(appInterface === 'clarity');
+    ).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: 'Accept invitation' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'could not be confirmed',

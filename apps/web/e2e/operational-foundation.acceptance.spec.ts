@@ -1,9 +1,9 @@
+import { companyAccessAdministrationResponse } from '../src/access/company-access-administration-response';
 import { openClarityEntry } from './clarity.fixture';
 import {
   openToday,
   todayGreeting,
   todayInterfaces,
-  type TodayInterface,
 } from './today-browser.fixture';
 import { removeRoute } from './route-removal';
 import { expectValue, openSelect, selectOption } from './select-option';
@@ -25,8 +25,7 @@ for (const appInterface of todayInterfaces) {
       test.setTimeout(120_000);
       const narrow = testInfo.project.name.endsWith('narrow');
       const width = narrow ? 'Narrow' : 'Desktop';
-      const clarity = appInterface === 'clarity';
-      const suffix = clarity ? width + '-Clarity' : width;
+      const suffix = width + '-Clarity';
       const clientName = `Acceptance Client ${suffix}`;
       const projectTitle = `Acceptance preparation Project ${suffix}`;
       const taskTitle = `Prepare the acceptance questionnaire ${suffix}`;
@@ -40,43 +39,30 @@ for (const appInterface of todayInterfaces) {
       // existing Company assignment administration; the fresh grant captures v2.
       await regrantProjectAccess(page);
       await page.emulateMedia({ reducedMotion: 'reduce' });
-      await openToday(page, appInterface);
+      await openToday(page);
       await expect(page).toHaveURL(/\/$/u);
-      await expect(todayGreeting(page, appInterface)).toBeVisible();
+      await expect(todayGreeting(page)).toBeVisible();
       const company = page.getByLabel('Active Company', { exact: true });
       const navigation = page.getByRole('navigation', {
         name: 'Primary navigation',
       });
-      const clients = page.locator(clarity ? '#clients' : '.client-workspace');
-      const projects = page.locator(
-        clarity ? '#projects' : '.project-workspace',
-      );
-      const projectList = projects.getByRole(clarity ? 'table' : 'list', {
+      const clients = page.locator('#clients');
+      const projects = page.locator('#projects');
+      const projectList = projects.getByRole('table', {
         name: 'Projects',
       });
       const tasks = page.locator('.project-tasks').filter({ visible: true });
-      const myTasks = page.locator(clarity ? '#my-tasks' : '.my-tasks');
-      const workingDocuments = page.locator(
-        clarity ? '#documents' : '.working-documents',
-      );
-      const projectDocuments = clarity
-        ? projects
-            .getByRole('tabpanel', { name: 'Working Documents', exact: true })
-            .locator('.project-documents')
-        : page.locator('.project-documents');
-      const activity = page.locator(
-        clarity ? '.clarity-activity-list' : '.activity-log',
-      );
-
-      if (narrow && !clarity)
-        await page.getByRole('button', { name: 'Open navigation' }).click();
+      const myTasks = page.locator('#my-tasks');
+      const workingDocuments = page.locator('#documents');
+      const projectDocuments = projects
+        .getByRole('tabpanel', { name: 'Working Documents', exact: true })
+        .locator('.project-documents');
+      const activity = page.locator('.clarity-activity-list');
       await selectOption(company, { label: 'PRISMA-PRIM' });
       await expect(company).toBeEnabled();
       await expect(company).toHaveText('PRISMA-PRIM');
-      if (narrow && !clarity)
-        await page.getByRole('button', { name: 'Close navigation' }).click();
 
-      await navigate(page, navigation, 'Clients', narrow, appInterface);
+      await navigate(page, navigation, 'Clients');
       await expect(
         clients.getByRole('heading', { name: clientName, exact: true }),
       ).toHaveCount(0);
@@ -94,20 +80,17 @@ for (const appInterface of todayInterfaces) {
       await expect(
         clients.getByRole('heading', { name: clientName, exact: true }),
       ).toBeVisible();
-      if (clarity) await expect(clients.getByRole('dialog')).toHaveCount(0);
-      else
-        await clients
-          .getByRole('button', { name: 'Close registration' })
-          .click();
+      await expect(clients.getByRole('dialog')).toHaveCount(0);
 
       await page.reload();
       const clientRow = clients.getByRole('listitem').filter({
         has: page.getByRole('heading', { name: clientName, exact: true }),
       });
       await clientRow.getByRole('button', { name: 'Open dossier' }).click();
-      const clientDossier = clarity
-        ? clients.getByRole('region', { name: clientName, exact: true })
-        : page.locator('.client-dossier-detail');
+      const clientDossier = clients.getByRole('region', {
+        name: clientName,
+        exact: true,
+      });
       await expect(
         clientDossier.getByRole('heading', { name: clientName, exact: true }),
       ).toBeVisible();
@@ -128,7 +111,7 @@ for (const appInterface of todayInterfaces) {
       await expect(
         projects.getByRole('heading', { name: projectTitle, exact: true }),
       ).toHaveCount(0);
-      if (clarity) await openClarityPreparatoryProject(projects);
+      await openClarityPreparatoryProject(projects);
       await projects.getByLabel('Project title').fill(projectTitle);
       await selectOption(projects.getByLabel('Client', { exact: true }), {
         label: clientName,
@@ -138,7 +121,7 @@ for (const appInterface of todayInterfaces) {
       );
       await projects
         .getByRole('button', {
-          name: clarity ? 'Create preparatory Project' : 'Create Project',
+          name: 'Create preparatory Project',
           exact: true,
         })
         .click();
@@ -155,8 +138,7 @@ for (const appInterface of todayInterfaces) {
       ).toBeVisible();
       await expectNoHorizontalOverflow(page);
 
-      if (clarity)
-        await projects.getByRole('tab', { name: 'Tasks', exact: true }).click();
+      await projects.getByRole('tab', { name: 'Tasks', exact: true }).click();
       await tasks.getByLabel('Task title').fill(taskTitle);
       const priority = tasks.locator('form').getByLabel('Priority');
       await selectOption(priority, { label: 'Critical' });
@@ -192,7 +174,7 @@ for (const appInterface of todayInterfaces) {
           .getByRole('region', { name: 'Task history' })
           .getByText('Critical → Important'),
       ).toBeVisible();
-      if (clarity) {
+      {
         // The due date chip keeps its whole date on one line, also at 390 px.
         const dueLines = await tasks
           .locator('.clarity-task-due time')
@@ -211,28 +193,19 @@ for (const appInterface of todayInterfaces) {
         tasks.getByRole('heading', { name: taskTitle, exact: true }),
       ).toHaveCount(0);
 
-      await navigate(page, navigation, 'My Tasks', narrow, appInterface);
+      await navigate(page, navigation, 'My Tasks');
       expect(await refreshMyTasks(page, myTasks)).toContain(taskId);
       const assignedTask = myTasks.getByRole('listitem').filter({
         has: page.getByRole('heading', { name: taskTitle, exact: true }),
       });
-      if (clarity) {
-        for (const fact of [projectTitle, clientName, 'Important'])
-          await expect(
-            assignedTask.getByText(fact, { exact: true }),
-          ).toBeVisible();
-        await expect(assignedTask.locator('time')).toHaveAttribute(
-          'title',
-          'Oct 15, 2026',
-        );
-      } else {
-        await expect(assignedTask.getByRole('definition')).toHaveText([
-          projectTitle,
-          clientName,
-          'Oct 15, 2026',
-          'Important',
-        ]);
-      }
+      for (const fact of [projectTitle, clientName, 'Important'])
+        await expect(
+          assignedTask.getByText(fact, { exact: true }),
+        ).toBeVisible();
+      await expect(assignedTask.locator('time')).toHaveAttribute(
+        'title',
+        'Oct 15, 2026',
+      );
       await expect(assignedTask.locator('time')).toHaveAttribute(
         'datetime',
         '2026-10-15',
@@ -268,20 +241,17 @@ for (const appInterface of todayInterfaces) {
       ).toBeVisible();
       // Clarity repeats the due date on the Task row and in the Task history,
       // both inside list items; the open Task's own facts are the other values.
-      const openTaskFacts = clarity
-        ? tasks.locator('dd:not(li dd)')
-        : tasks.locator('dd');
+      const openTaskFacts = tasks.locator('dd:not(li dd)');
       await expect(
         openTaskFacts.getByText('Oct 15, 2026', { exact: true }),
       ).toBeVisible();
       await expect(
         tasks.locator('dd').getByText('Important', { exact: true }),
       ).toBeVisible();
-      await expect(
-        clarity
-          ? openTaskFacts.locator('time')
-          : tasks.locator('.task-facts time'),
-      ).toHaveAttribute('datetime', '2026-10-15');
+      await expect(openTaskFacts.locator('time')).toHaveAttribute(
+        'datetime',
+        '2026-10-15',
+      );
       await capture(
         page,
         testInfo,
@@ -322,11 +292,9 @@ for (const appInterface of todayInterfaces) {
       await expect(
         projects.getByRole('heading', { name: projectTitle, exact: true }),
       ).toBeVisible();
-      const noOwner = clarity
-        ? projects.getByText('No owner designated', { exact: true })
-        : projects
-            .getByRole('region', { name: 'Responsible member' })
-            .getByText('No responsible member', { exact: true });
+      const noOwner = projects.getByText('No owner designated', {
+        exact: true,
+      });
       await expect(noOwner).toBeVisible();
       await expectNoHorizontalOverflow(page);
       await capture(
@@ -349,24 +317,18 @@ for (const appInterface of todayInterfaces) {
       expect(completionKeys).toHaveLength(2);
       expect(completionKeys[1]).toBe(completionKeys[0]);
 
-      await navigate(page, navigation, 'My Tasks', narrow, appInterface);
+      await navigate(page, navigation, 'My Tasks');
       expect(await refreshMyTasks(page, myTasks)).not.toContain(taskId);
       await expect(
         myTasks.getByRole('heading', { name: taskTitle, exact: true }),
       ).toHaveCount(0);
       await expectNoHorizontalOverflow(page);
 
-      await navigate(
-        page,
-        navigation,
-        'Working Documents',
-        narrow,
-        appInterface,
-      );
-      if (clarity)
-        await workingDocuments
-          .getByRole('button', { name: 'Register a Document', exact: true })
-          .click();
+      await navigate(page, navigation, 'Working Documents');
+      await page
+        .locator('.clarity-screen-head')
+        .getByRole('button', { name: 'Register a Document', exact: true })
+        .click();
       await selectOption(
         workingDocuments.getByLabel('Client', { exact: true }),
         {
@@ -399,12 +361,10 @@ for (const appInterface of todayInterfaces) {
       await workingDocuments
         .getByRole('button', { name: documentTitle })
         .click();
-      const registeredDocument = clarity
-        ? workingDocuments.getByRole('dialog', {
-            name: documentTitle,
-            exact: true,
-          })
-        : workingDocuments;
+      const registeredDocument = workingDocuments.getByRole('dialog', {
+        name: documentTitle,
+        exact: true,
+      });
       await expect(
         registeredDocument.getByText(
           'Draft questionnaire · Company-confidential',
@@ -415,8 +375,8 @@ for (const appInterface of todayInterfaces) {
       ).toHaveAttribute('href', documentUrl);
       await expectNoHorizontalOverflow(page);
 
-      if (clarity) await closeClarityPanel(registeredDocument);
-      await navigate(page, navigation, 'Projects', narrow, appInterface);
+      await closeClarityPanel(registeredDocument);
+      await navigate(page, navigation, 'Projects');
       await projects.getByRole('searchbox', { name: 'Find Projects' }).fill('');
       await projectList
         .getByRole('button', {
@@ -451,10 +411,9 @@ for (const appInterface of todayInterfaces) {
         name: `${projectTitle} Client: ${clientName}`,
       });
       await projectRow.click();
-      if (clarity)
-        await projects
-          .getByRole('button', { name: 'Owner', exact: true })
-          .click();
+      await projects
+        .getByRole('button', { name: 'Owner', exact: true })
+        .click();
       const responsible = projects.getByRole('region', {
         name: 'Responsible member',
       });
@@ -464,10 +423,9 @@ for (const appInterface of todayInterfaces) {
       await expect(projectResponsible).toHaveText(/^Ion Popa · /u);
       await page.reload();
       await projectRow.click();
-      if (clarity)
-        await projects
-          .getByRole('button', { name: 'Owner', exact: true })
-          .click();
+      await projects
+        .getByRole('button', { name: 'Owner', exact: true })
+        .click();
       await expect(projectResponsible).toHaveText(/^Ion Popa · /u);
       await expect(
         responsible.getByText(/^Last changed by Ada Ionescu on /u),
@@ -486,15 +444,15 @@ for (const appInterface of todayInterfaces) {
         .click();
       expect((await cleared).ok()).toBe(true);
       await expect(projectResponsible).toHaveText('No responsible member');
-      if (clarity)
-        await closeClarityPanel(
-          projects.getByRole('dialog', { name: 'Project owner', exact: true }),
-        );
+      await closeClarityPanel(
+        projects.getByRole('dialog', { name: 'Project owner', exact: true }),
+      );
       await projects.getByRole('tab', { name: 'Tasks', exact: true }).click();
       await tasks.getByRole('button', { name: taskTitle, exact: true }).click();
-      const reopenedTask = clarity
-        ? tasks.getByRole('dialog', { name: taskTitle, exact: true })
-        : tasks;
+      const reopenedTask = tasks.getByRole('dialog', {
+        name: taskTitle,
+        exact: true,
+      });
       await expect(
         reopenedTask.getByRole('button', { name: 'Reopen Task' }),
       ).toBeVisible();
@@ -506,7 +464,7 @@ for (const appInterface of todayInterfaces) {
           exact: false,
         }),
       ).toBeVisible();
-      if (clarity) await closeClarityPanel(reopenedTask);
+      await closeClarityPanel(reopenedTask);
       await projects
         .getByRole('tab', { name: 'Working Documents', exact: true })
         .click();
@@ -522,7 +480,7 @@ for (const appInterface of todayInterfaces) {
       await capture(
         page,
         testInfo,
-        `operational-foundation-${narrow ? 'narrow' : 'desktop'}-${clarity ? 'clarity' : 'prisme'}.png`,
+        `operational-foundation-${narrow ? 'narrow' : 'desktop'}-${'clarity'}.png`,
       );
 
       // Opening the linked Document keeps the Project's Task draft and records nothing.
@@ -541,12 +499,11 @@ for (const appInterface of todayInterfaces) {
         })
         .getByRole('button', { name: 'Open Document', exact: true })
         .click();
-      const openedDocument = clarity
-        ? registeredDocument
-        : workingDocuments.getByRole('article');
-      const documentFocus = clarity
-        ? openedDocument.getByRole('button', { name: 'Close', exact: true })
-        : page.locator('#documents');
+      const openedDocument = registeredDocument;
+      const documentFocus = openedDocument.getByRole('button', {
+        name: 'Close',
+        exact: true,
+      });
       await expect(documentFocus).toBeFocused();
       await expect(
         openedDocument.getByRole('heading', {
@@ -568,12 +525,8 @@ for (const appInterface of todayInterfaces) {
       );
       // The opened detail replaces the references; return to them so the journey
       // below opens the same Document from its row.
-      if (clarity) await closeClarityPanel(openedDocument);
-      else
-        await openedDocument
-          .getByRole('button', { name: 'Back to references', exact: true })
-          .click();
-      await navigate(page, navigation, 'Projects', narrow, appInterface);
+      await closeClarityPanel(openedDocument);
+      await navigate(page, navigation, 'Projects');
       await projects.getByRole('tab', { name: 'Tasks', exact: true }).click();
       await expectValue(tasks.getByLabel('Task title'), documentOpenDraft);
 
@@ -581,12 +534,10 @@ for (const appInterface of todayInterfaces) {
       // Task draft and records nothing.
       const otherProjectTitle = `Acceptance other preparation Project ${suffix}`;
       const otherProjectDraft = `Draft kept while opening the linked Project ${suffix}`;
-      if (clarity) {
-        await projects
-          .getByRole('button', { name: 'Back to Projects', exact: true })
-          .click();
-        await openClarityPreparatoryProject(projects);
-      }
+      await projects
+        .getByRole('button', { name: 'Back to Projects', exact: true })
+        .click();
+      await openClarityPreparatoryProject(projects);
       await projects.getByLabel('Project title').fill(otherProjectTitle);
       await selectOption(projects.getByLabel('Client', { exact: true }), {
         label: clientName,
@@ -596,7 +547,7 @@ for (const appInterface of todayInterfaces) {
       );
       await projects
         .getByRole('button', {
-          name: clarity ? 'Create preparatory Project' : 'Create Project',
+          name: 'Create preparatory Project',
           exact: true,
         })
         .click();
@@ -604,35 +555,19 @@ for (const appInterface of todayInterfaces) {
       await expect(
         projects.getByRole('heading', { name: otherProjectTitle, exact: true }),
       ).toBeVisible();
-      if (clarity)
-        await projects.getByRole('tab', { name: 'Tasks', exact: true }).click();
+      await projects.getByRole('tab', { name: 'Tasks', exact: true }).click();
       await tasks.getByLabel('Task title').fill(otherProjectDraft);
 
-      await navigate(
-        page,
-        navigation,
-        'Working Documents',
-        narrow,
-        appInterface,
-      );
+      await navigate(page, navigation, 'Working Documents');
       await workingDocuments
         .getByRole('button', { name: documentTitle })
         .click();
       const documentDetail = openedDocument;
-      if (clarity) {
-        await expect(
-          documentDetail
-            .getByRole('definition')
-            .getByText(projectTitle, { exact: true }),
-        ).toBeVisible();
-      } else {
-        await expect(
-          documentDetail
-            .locator('dl')
-            .filter({ hasText: /^Project/u })
-            .getByRole('definition'),
-        ).toHaveText(projectTitle);
-      }
+      await expect(
+        documentDetail
+          .getByRole('definition')
+          .getByText(projectTitle, { exact: true }),
+      ).toBeVisible();
       const openLinkedProject = documentDetail.getByRole('button', {
         name: 'Open Project',
         exact: true,
@@ -653,10 +588,9 @@ for (const appInterface of todayInterfaces) {
         testInfo,
         `operational-foundation-${narrow ? 'narrow' : 'desktop'}-document-project.png`,
       );
-      if (clarity)
-        await projects
-          .getByRole('button', { name: 'Back to Projects', exact: true })
-          .click();
+      await projects
+        .getByRole('button', { name: 'Back to Projects', exact: true })
+        .click();
       await projectList
         .getByRole('button', {
           name: `${otherProjectTitle} Client: ${clientName}`,
@@ -665,8 +599,7 @@ for (const appInterface of todayInterfaces) {
       await expect(
         projects.getByRole('heading', { name: otherProjectTitle, exact: true }),
       ).toBeVisible();
-      if (clarity)
-        await projects.getByRole('tab', { name: 'Tasks', exact: true }).click();
+      await projects.getByRole('tab', { name: 'Tasks', exact: true }).click();
       await expectValue(tasks.getByLabel('Task title'), otherProjectDraft);
 
       await page.goto('/#activity');
@@ -727,27 +660,20 @@ for (const appInterface of todayInterfaces) {
       test.setTimeout(120_000);
       const narrow = testInfo.project.name.endsWith('narrow');
       const width = narrow ? 'Narrow' : 'Desktop';
-      const clarity = appInterface === 'clarity';
-      const suffix = clarity ? width + '-Clarity' : width;
+      const suffix = width + '-Clarity';
       await page.emulateMedia({ reducedMotion: 'reduce' });
-      await openToday(page, appInterface);
-      await expect(todayGreeting(page, appInterface)).toBeVisible();
+      await openToday(page);
+      await expect(todayGreeting(page)).toBeVisible();
       const company = page.getByLabel('Active Company', { exact: true });
       const navigation = page.getByRole('navigation', {
         name: 'Primary navigation',
       });
-      const clients = page.locator(clarity ? '#clients' : '.client-workspace');
-      const activity = page.locator(
-        clarity ? '.clarity-activity-list' : '.activity-log',
-      );
-      if (narrow && !clarity)
-        await page.getByRole('button', { name: 'Open navigation' }).click();
+      const clients = page.locator('#clients');
+      const activity = page.locator('.clarity-activity-list');
       await selectOption(company, { label: 'PRISMA-PRIM' });
       await expect(company).toBeEnabled();
       await expect(company).toHaveText('PRISMA-PRIM');
-      if (narrow && !clarity)
-        await page.getByRole('button', { name: 'Close navigation' }).click();
-      await navigate(page, navigation, 'Clients', narrow, appInterface);
+      await navigate(page, navigation, 'Clients');
 
       // Three real registrations each produce a Client and Company-link event.
       // This case owns its data and does not depend on the longer journey above.
@@ -768,14 +694,10 @@ for (const appInterface of todayInterfaces) {
         await expect(
           clients.getByRole('heading', { name: clientName, exact: true }),
         ).toBeVisible();
-        if (clarity) await expect(clients.getByRole('dialog')).toHaveCount(0);
-        else
-          await clients
-            .getByRole('button', { name: 'Close registration' })
-            .click();
+        await expect(clients.getByRole('dialog')).toHaveCount(0);
       }
 
-      await navigate(page, navigation, 'Activity Log', narrow, appInterface);
+      await navigate(page, navigation, 'Activity Log');
       await expect(activity).toBeVisible();
       const read = page.waitForResponse(
         mutationResponse('GET', '/api/activity-log'),
@@ -830,11 +752,10 @@ for (const appInterface of todayInterfaces) {
           additionalActivityReads.push(request);
       };
       page.on('request', recordActivityRead);
-      await navigate(page, navigation, 'Overview', narrow, appInterface);
-      if (clarity)
-        await page
-          .getByRole('button', { name: 'Recent changes', exact: true })
-          .press('Enter');
+      await navigate(page, navigation, 'Overview');
+      await page
+        .getByRole('button', { name: 'Recent changes', exact: true })
+        .press('Enter');
       const recent = page.getByRole('region', {
         name: 'Recent changes',
         exact: true,
@@ -951,6 +872,39 @@ const apiAdministratorHeaders = {
 async function regrantProjectAccess(page: Page): Promise<void> {
   const membershipId = requiredEnvironment('ACCEPTANCE_PRIMARY_MEMBERSHIP_ID');
   const companyId = requiredEnvironment('ACCEPTANCE_PRIMARY_COMPANY_ID');
+  // The template journeys grant the same fixture member Plan access. This
+  // journey verifies the default Tasks view for a member without that grant.
+  const administration = await page.request.get(
+    'http://127.0.0.1:4174/api/company-context-assignments/administration',
+    { headers: apiAdministratorHeaders },
+  );
+  expect(administration.status()).toBe(200);
+  const { assignments } = companyAccessAdministrationResponse(
+    await administration.json(),
+  );
+  const templateAccess = assignments.find(
+    (assignment) =>
+      assignment.workspaceMembershipId === membershipId &&
+      assignment.companyId === companyId &&
+      assignment.bundle === 'Company Project Template User' &&
+      assignment.active,
+  );
+  if (templateAccess) {
+    const revokedTemplate = await page.request.delete(
+      `http://127.0.0.1:4174/api/company-project-template-user-assignments/${membershipId}/${companyId}`,
+      {
+        headers: {
+          ...apiAdministratorHeaders,
+          'idempotency-key': `acceptance-revoke-template-${crypto.randomUUID()}`,
+        },
+      },
+    );
+    expect(revokedTemplate.status()).toBe(200);
+    expect(await revokedTemplate.json()).toMatchObject({
+      id: templateAccess.id,
+      active: false,
+    });
+  }
   const revoked = await page.request.delete(
     `http://127.0.0.1:4174/api/company-project-assignments/${membershipId}/${companyId}`,
     {
@@ -1243,29 +1197,22 @@ async function navigate(
     | 'Working Documents'
     | 'Overview'
     | 'Activity Log',
-  narrow: boolean,
-  appInterface: TodayInterface,
 ): Promise<void> {
-  if (appInterface === 'clarity') {
-    const entries = {
-      Clients: 'Clients',
-      Projects: 'Missions and audits',
-      'My Tasks': 'Tasks',
-      'Working Documents': 'Documents',
-      Overview: 'Today',
-      'Activity Log': 'Settings',
-    };
-    await openClarityEntry(page, entries[label]);
-    if (label === 'Activity Log')
-      await page
-        .getByRole('link', { name: /^Activity Log/u })
-        .first()
-        .click();
-    return;
-  }
-  if (narrow)
-    await page.getByRole('button', { name: 'Open navigation' }).click();
-  await navigation.getByRole('link', { name: label, exact: true }).click();
+  const entries = {
+    Clients: 'Clients',
+    Projects: 'Missions and audits',
+    'My Tasks': 'Tasks',
+    'Working Documents': 'Documents',
+    Overview: 'Today',
+    'Activity Log': 'Settings',
+  };
+  await openClarityEntry(page, entries[label]);
+  if (label === 'Activity Log')
+    await page
+      .getByRole('link', { name: /^Activity Log/u })
+      .first()
+      .click();
+  return;
 }
 
 // My Tasks re-reads only on an explicit Refresh; returns the raw server reply.
