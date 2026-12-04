@@ -182,6 +182,26 @@ function routeApi(page: Page, documentPermissions: DocumentPermission[]) {
   };
 }
 
+async function selectCompanyBeforeClientReload(
+  page: Page,
+  mode: BrowserInterface,
+): Promise<void> {
+  // The reload must find the choice kept. The Clients read starts after the
+  // selected Company context is confirmed and the preference is stored.
+  await Promise.all([
+    page.waitForResponse((response) => {
+      const request = response.request();
+      return (
+        request.method() === 'GET' &&
+        new URL(response.url()).pathname === '/api/clients' &&
+        request.headers()['x-company-context-id'] === company.id &&
+        response.ok()
+      );
+    }),
+    selectBrowserCompany(page, mode, company.id),
+  ]);
+}
+
 async function navigateClientDocuments(
   { page }: { page: Page },
   testInfo: TestInfo,
@@ -191,15 +211,7 @@ async function navigateClientDocuments(
   await api.install();
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await openClientApp(page, mode);
-  // The reload below must find the choice kept: wait until the Clients read
-  // made under the chosen Company has been answered.
-  const clientsRead = page.waitForResponse(
-    (response) =>
-      new URL(response.url()).pathname === '/api/clients' &&
-      response.request().headers()['x-company-context-id'] === company.id,
-  );
-  await selectBrowserCompany(page, mode, company.id);
-  await clientsRead;
+  await selectCompanyBeforeClientReload(page, mode);
   await openClientApp(page, mode);
 
   const workingDocuments = page.locator('.clarity-documents');
@@ -313,7 +325,7 @@ async function hideUnpermittedDocuments(
   await api.install();
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await openClientApp(page, mode);
-  await selectBrowserCompany(page, mode, company.id);
+  await selectCompanyBeforeClientReload(page, mode);
   await openClientApp(page, mode);
 
   await openDossier(page, client.displayName, 0);
