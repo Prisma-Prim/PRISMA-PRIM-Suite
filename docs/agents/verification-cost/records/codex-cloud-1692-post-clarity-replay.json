@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "runId": "codex-cloud-1692-post-clarity-replay",
+  "date": "2026-12-04",
+  "runType": "pull-request-proof",
+  "issue": 1684,
+  "pullRequest": 1692,
+  "harness": "codex-cloud",
+  "figuresSource": "self-reported",
+  "time": {
+    "start": "2026-12-04T12:29:22.000Z",
+    "end": "2026-12-04T12:32:50.000Z",
+    "durationSeconds": 208
+  },
+  "tokens": {
+    "input": "not reported",
+    "output": "not reported",
+    "cacheCreation": "not reported",
+    "cacheRead": "not reported"
+  },
+  "models": [],
+  "price": {
+    "estimatedUsd": "not reported",
+    "priceTable": "2026-11-11"
+  },
+  "outcome": {
+    "result": "pass",
+    "findings": {
+      "P0": 0,
+      "P1": 0,
+      "P2": 0,
+      "P3": 0
+    },
+    "notes": "Replayed the Active Company readiness and EX-180 two-heading assertions on the switch squash and the integrated test patch. Full Finance Vitest file passed 17 tests with one worker. Web typecheck, Prettier and ESLint passed."
+  }
+}
