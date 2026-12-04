@@ -1,8 +1,15 @@
+import {
+  companyGrantControl,
+  openCompanyAccessSection,
+  openProjectsSection,
+  showProjectList,
+} from './test/project-interface';
+import type { InterfacePreference } from './clarity/interface-preference';
+import { appInterfaces, renderInInterface } from './test/app-interface';
 import { useInterfaceLocale } from './localization/interface-locale';
 import {
   act,
   fireEvent,
-  render,
   screen,
   waitFor,
   within,
@@ -290,17 +297,23 @@ function LocaleProbe() {
     </>
   );
 }
-async function open() {
-  const nav = await screen.findByRole('navigation', {
-    name: 'Primary navigation',
-  });
-  fireEvent.click(within(nav).getByRole('link', { name: 'Projects' }));
-  const projects = await screen.findByRole('region', { name: 'Projects' });
-  fireEvent.click(
-    await within(projects).findByRole('button', {
-      name: 'Project DEMO Client: Client DEMO',
-    }),
-  );
+async function open(appInterface: InterfacePreference) {
+  const projects = await openProjectsSection(appInterface);
+  if (
+    appInterface === 'clarity' &&
+    !within(projects).queryByRole('article', { name: 'Project DEMO' })
+  )
+    showProjectList(appInterface, projects);
+  if (
+    appInterface === 'current' ||
+    !within(projects).queryByRole('article', { name: 'Project DEMO' })
+  ) {
+    fireEvent.click(
+      await within(projects).findByRole('button', {
+        name: 'Project DEMO Client: Client DEMO',
+      }),
+    );
+  }
   await within(projects).findByRole('article', { name: 'Project DEMO' });
   const tab = within(projects).queryByRole('tab', {
     name: 'Working Documents',
@@ -316,13 +329,6 @@ function showTab(name: 'Tasks' | 'Working Documents') {
     }),
   );
 }
-function openSection(name: string) {
-  fireEvent.click(
-    within(
-      screen.getByRole('navigation', { name: 'Primary navigation' }),
-    ).getByRole('link', { name }),
-  );
-}
 async function choose(panel: HTMLElement) {
   fireEvent.click(within(panel).getByRole('button', { name: 'Choose PDFs' }));
   fireEvent.click(
@@ -336,565 +342,625 @@ const scrolling: {
   scrollIntoView?: (options?: ScrollIntoViewOptions) => void;
 } = Element.prototype;
 const nativeScroll = scrolling.scrollIntoView;
-describe('Selected Project PDFs through actual App HTTP', () => {
-  beforeEach(() => {
-    localStorage.clear();
-    sessionStorage.clear();
-    window.history.replaceState(null, '', '/#projects');
-    scrolling.scrollIntoView = vi.fn();
-    vi.stubGlobal(
-      'matchMedia',
-      vi.fn(
-        (query: string) =>
-          ({
-            matches: true,
-            media: query,
-            onchange: null,
-            addListener: vi.fn(),
-            removeListener: vi.fn(),
-            addEventListener: vi.fn(),
-            removeEventListener: vi.fn(),
-            dispatchEvent: vi.fn(() => false),
-          }) satisfies MediaQueryList,
-      ),
-    );
-  });
-  afterEach(() => {
-    scrolling.scrollIntoView = nativeScroll;
-    vi.restoreAllMocks();
-    vi.unstubAllGlobals();
-  });
-  it('requires deliberate Version discovery and exact selection before an explicit download', async () => {
-    const state = install();
-    render(<App identity={deterministicBrowserIdentity()} />);
-    const panel = await open();
-    expect(state.reads).toBe(0);
-    expect(state.downloads).toHaveLength(0);
-    await choose(panel);
-    expect(state.reads).toBe(1);
-    const urls = vi.fn(() => 'blob:selected');
-    Object.defineProperty(URL, 'createObjectURL', {
-      configurable: true,
-      value: urls,
+describe.each(appInterfaces)(
+  'Selected Project PDFs through actual App HTTP in %s',
+  (appInterface) => {
+    beforeEach(() => {
+      localStorage.clear();
+      sessionStorage.clear();
+      window.history.replaceState(null, '', '/#projects');
+      scrolling.scrollIntoView = vi.fn();
+      vi.stubGlobal(
+        'matchMedia',
+        vi.fn(
+          (query: string) =>
+            ({
+              matches: true,
+              media: query,
+              onchange: null,
+              addListener: vi.fn(),
+              removeListener: vi.fn(),
+              addEventListener: vi.fn(),
+              removeEventListener: vi.fn(),
+              dispatchEvent: vi.fn(() => false),
+            }) satisfies MediaQueryList,
+        ),
+      );
     });
-    Object.defineProperty(URL, 'revokeObjectURL', {
-      configurable: true,
-      value: vi.fn(),
+    afterEach(() => {
+      scrolling.scrollIntoView = nativeScroll;
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
     });
-    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
-    fireEvent.click(
-      within(panel).getByRole('button', { name: 'Download selected PDFs' }),
-    );
-    await waitFor(() => expect(urls).toHaveBeenCalledOnce());
-    expect(JSON.parse(state.downloads[0] ?? '')).toEqual({
-      items: [
-        {
-          documentId: document.id,
-          versionId: id(6),
-          representationId: id(7),
-          expectedProjectRevision: 1,
-        },
-      ],
-    });
-    fireEvent.click(
-      within(panel).getByRole('button', { name: 'Clear PDF selection' }),
-    );
-    expect(
-      within(panel).getByRole('button', { name: 'Download selected PDFs' }),
-    ).toBeDisabled();
-  });
-  it.each([500, 413, 409] as const)(
-    'preserves deliberate retry intent and reports %s safely',
-    async (status) => {
+    it('requires deliberate Version discovery and exact selection before an explicit download', async () => {
       const state = install();
-      render(<App identity={deterministicBrowserIdentity()} />);
-      const panel = await open();
+      renderInInterface(
+        appInterface,
+        <App identity={deterministicBrowserIdentity()} />,
+      );
+      const panel = await open(appInterface);
+      expect(state.reads).toBe(0);
+      expect(state.downloads).toHaveLength(0);
       await choose(panel);
-      state.status = status;
+      expect(state.reads).toBe(1);
+      const urls = vi.fn(() => 'blob:selected');
+      Object.defineProperty(URL, 'createObjectURL', {
+        configurable: true,
+        value: urls,
+      });
+      Object.defineProperty(URL, 'revokeObjectURL', {
+        configurable: true,
+        value: vi.fn(),
+      });
+      vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(
+        () => {},
+      );
+      fireEvent.click(
+        within(panel).getByRole('button', { name: 'Download selected PDFs' }),
+      );
+      await waitFor(() => expect(urls).toHaveBeenCalledOnce());
+      expect(JSON.parse(state.downloads[0] ?? '')).toEqual({
+        items: [
+          {
+            documentId: document.id,
+            versionId: id(6),
+            representationId: id(7),
+            expectedProjectRevision: 1,
+          },
+        ],
+      });
+      fireEvent.click(
+        within(panel).getByRole('button', { name: 'Clear PDF selection' }),
+      );
+      expect(
+        within(panel).getByRole('button', { name: 'Download selected PDFs' }),
+      ).toBeDisabled();
+    });
+    it.each([500, 413, 409] as const)(
+      'preserves deliberate retry intent and reports %s safely',
+      async (status) => {
+        const state = install();
+        renderInInterface(
+          appInterface,
+          <App identity={deterministicBrowserIdentity()} />,
+        );
+        const panel = await open(appInterface);
+        await choose(panel);
+        state.status = status;
+        fireEvent.click(
+          within(panel).getByRole('button', { name: 'Download selected PDFs' }),
+        );
+        await within(panel).findByRole('alert');
+        expect(state.downloads).toHaveLength(1);
+        if (status === 409) {
+          expect(
+            within(panel).getByRole('button', {
+              name: 'Download selected PDFs',
+            }),
+          ).toBeDisabled();
+          fireEvent.click(
+            within(panel).getByRole('button', { name: 'Reload PDF choices' }),
+          );
+          await within(panel).findByRole('button', {
+            name: /Load PDF Versions/,
+          });
+          expect(
+            within(panel).getByRole('button', {
+              name: 'Download selected PDFs',
+            }),
+          ).toBeDisabled();
+        } else {
+          fireEvent.click(
+            within(panel).getByRole('button', {
+              name: 'Download selected PDFs',
+            }),
+          );
+          await waitFor(() => expect(state.downloads).toHaveLength(2));
+          expect(state.downloads[1]).toBe(state.downloads[0]);
+        }
+      },
+    );
+    it('rejects the entire malformed Versions read before showing any selectable good prefix', async () => {
+      const state = install();
+      state.versionValue = {
+        ...versions,
+        versions: [
+          versions.versions[0],
+          { ...versions.versions[0], number: 0 },
+        ],
+      };
+      renderInInterface(
+        appInterface,
+        <App identity={deterministicBrowserIdentity()} />,
+      );
+      const panel = await open(appInterface);
+      fireEvent.click(
+        within(panel).getByRole('button', { name: 'Choose PDFs' }),
+      );
+      fireEvent.click(
+        await within(panel).findByRole('button', { name: /Load PDF Versions/ }),
+      );
+      await within(panel).findByText(
+        'The PDF choices could not be validated. Reload to try again.',
+      );
+      expect(
+        within(panel).queryByRole('button', { name: /Select.*Version/ }),
+      ).toBeNull();
+    });
+    it('keeps literal selection, focus and held reads through every locale without I/O', async () => {
+      const state = install();
+      renderInInterface(
+        appInterface,
+        <>
+          <LocaleProbe />
+          <App identity={deterministicBrowserIdentity()} />
+        </>,
+      );
+      const panel = await open(appInterface);
+      await choose(panel);
+      const selected = within(panel).getByRole('button', {
+        name: 'Clear PDF selection',
+      });
+      selected.focus();
+      const calls = vi.mocked(fetch).mock.calls.length;
+      for (const locale of ['ro', 'ru', 'fr', 'en']) {
+        fireEvent.click(
+          screen.getByRole('button', { name: `Change to ${locale}` }),
+        );
+        expect(selected).toHaveFocus();
+        expect(panel.textContent).toContain('original-șablon.pdf');
+        expect(panel.textContent).toContain('Literal Șablon DEMO');
+        expect(vi.mocked(fetch).mock.calls).toHaveLength(calls);
+      }
+      state.held = deferred();
+      fireEvent.click(
+        within(panel).getByRole('button', { name: /Load PDF Versions/ }),
+      );
+      await waitFor(() => expect(state.reads).toBe(2));
+      const heldCalls = vi.mocked(fetch).mock.calls.length;
+      fireEvent.click(screen.getByRole('button', { name: 'Change to fr' }));
+      expect(vi.mocked(fetch).mock.calls).toHaveLength(heldCalls);
+      await act(async () => state.held?.resolve(response(versions)));
+      expect(
+        await within(panel).findByRole('button', {
+          name: /Sélectionner.*Version 1/,
+        }),
+      ).toBeDisabled();
+    });
+    it.each([200, 403] as const)(
+      'never clicks a held late%s download after Company A→B→A',
+      async (status) => {
+        const state = install();
+        renderInInterface(
+          appInterface,
+          <App identity={deterministicBrowserIdentity()} />,
+        );
+        let panel = await open(appInterface);
+        await choose(panel);
+        state.held = deferred();
+        const clicked = vi
+          .spyOn(HTMLAnchorElement.prototype, 'click')
+          .mockImplementation(() => {});
+        fireEvent.click(
+          within(panel).getByRole('button', { name: 'Download selected PDFs' }),
+        );
+        await waitFor(() => expect(state.downloads).toHaveLength(1));
+        const selector = screen.getByLabelText('Active Company', {
+          exact: true,
+        });
+        changeValue(selector, companyB.id);
+        await waitFor(() =>
+          expect(
+            screen.queryByRole('region', { name: 'Selected Project PDFs' }),
+          ).toBeNull(),
+        );
+        changeValue(selector, company.id);
+        panel = await open(appInterface);
+        await act(async () =>
+          state.held?.resolve(
+            status === 200
+              ? new Response(new Uint8Array([80, 75, 3, 4, 1]), {
+                  headers: { 'content-type': 'application/zip' },
+                })
+              : response({}, 403),
+          ),
+        );
+        expect(clicked).not.toHaveBeenCalled();
+        expect(
+          within(panel).getByRole('button', { name: 'Choose PDFs' }),
+        ).toBeEnabled();
+      },
+    );
+    it.each(['pending', 'uncertain'] as const)(
+      'preserves an independent native Task %s exact intent while collecting',
+      async (mode) => {
+        const state = install();
+        renderInInterface(
+          appInterface,
+          <App identity={deterministicBrowserIdentity()} />,
+        );
+        const panel = await open(appInterface);
+        showTab('Tasks');
+        const title = await screen.findByLabelText('Task title');
+        changeValue(title, 'Independent exact Task DEMO');
+        if (mode === 'pending') state.taskHold = deferred();
+        fireEvent.click(screen.getByRole('button', { name: 'Create Task' }));
+        await waitFor(() => expect(state.taskPosts).toHaveLength(1));
+        showTab('Working Documents');
+        await choose(panel);
+        expect(title).toHaveValue('Independent exact Task DEMO');
+        expect(state.taskPosts).toHaveLength(1);
+        if (mode === 'pending')
+          await act(async () => state.taskHold?.resolve(response({}, 500)));
+        showTab('Tasks');
+        const retry = await screen.findByRole('button', {
+          name: 'Retry pending Task change',
+        });
+        fireEvent.click(retry);
+        await waitFor(() => expect(state.taskPosts).toHaveLength(2));
+        expect(state.taskPosts[1]).toEqual(state.taskPosts[0]);
+      },
+    );
+    it.each([200, 403] as const)(
+      'retires a held late%s response permanently across a consumed grant A→B→A',
+      async (status) => {
+        const state = install();
+        renderInInterface(
+          appInterface,
+          <App identity={deterministicBrowserIdentity()} />,
+        );
+        let panel = await open(appInterface);
+        await choose(panel);
+        state.held = deferred();
+        const clicked = vi
+          .spyOn(HTMLAnchorElement.prototype, 'click')
+          .mockImplementation(() => {});
+        fireEvent.click(
+          within(panel).getByRole('button', { name: 'Download selected PDFs' }),
+        );
+        await waitFor(() => expect(state.downloads).toHaveLength(1));
+        for (const readerId of [id(90), id(13)]) {
+          const access = await openCompanyAccessSection(appInterface);
+          const grant = await companyGrantControl(appInterface, access, {
+            member: { id: id(9), name: 'Ada' },
+            company: { id: company.id, name: company.displayName },
+            bundle: 'document-content-reader',
+          });
+
+          state.readerId = readerId;
+          fireEvent.click(grant);
+          await waitFor(() => expect(grant).toBeEnabled());
+          await screen.findByText('Access granted. Server state refreshed.');
+          panel = await open(appInterface);
+          expect(
+            within(panel).getByRole('button', { name: 'Choose PDFs' }),
+          ).toBeEnabled();
+        }
+        await act(async () =>
+          state.held?.resolve(
+            status === 200
+              ? new Response(new Uint8Array([80, 75, 3, 4, 1]), {
+                  headers: { 'content-type': 'application/zip' },
+                })
+              : response({}, 403),
+          ),
+        );
+        expect(clicked).not.toHaveBeenCalled();
+        expect(
+          within(panel).getByRole('button', { name: 'Choose PDFs' }),
+        ).toBeEnabled();
+      },
+    );
+    it.each([200, 403] as const)(
+      'retires a held late%s response across Project A→B→A',
+      async (status) => {
+        const state = install();
+        renderInInterface(
+          appInterface,
+          <App identity={deterministicBrowserIdentity()} />,
+        );
+        let panel = await open(appInterface);
+        await choose(panel);
+        state.held = deferred();
+        const clicked = vi
+          .spyOn(HTMLAnchorElement.prototype, 'click')
+          .mockImplementation(() => {});
+        fireEvent.click(
+          within(panel).getByRole('button', { name: 'Download selected PDFs' }),
+        );
+        await waitFor(() => expect(state.downloads).toHaveLength(1));
+        showProjectList(
+          appInterface,
+          screen.getByRole('region', { name: 'Projects' }),
+        );
+        fireEvent.click(
+          screen.getByRole('button', {
+            name: 'Other Project DEMO Client: Client DEMO',
+          }),
+        );
+        await screen.findByRole('article', { name: 'Other Project DEMO' });
+        panel = await open(appInterface);
+        await act(async () =>
+          state.held?.resolve(
+            status === 200
+              ? new Response(new Uint8Array([80, 75, 3, 4, 1]), {
+                  headers: { 'content-type': 'application/zip' },
+                })
+              : response({}, 403),
+          ),
+        );
+        expect(clicked).not.toHaveBeenCalled();
+        expect(
+          within(panel).getByRole('button', { name: 'Choose PDFs' }),
+        ).toBeEnabled();
+      },
+    );
+    it.each([200, 403] as const)(
+      'retires a held late%s response across an identity/session A→B→A',
+      async (status) => {
+        const state = install();
+        const identity = deterministicBrowserIdentity();
+        const view = renderInInterface(
+          appInterface,
+          <App identity={identity} />,
+        );
+        let panel = await open(appInterface);
+        await choose(panel);
+        state.held = deferred();
+        const clicked = vi
+          .spyOn(HTMLAnchorElement.prototype, 'click')
+          .mockImplementation(() => {});
+        fireEvent.click(
+          within(panel).getByRole('button', { name: 'Download selected PDFs' }),
+        );
+        await waitFor(() => expect(state.downloads).toHaveLength(1));
+        view.rerender(<App identity={{ ...identity, signedIn: false }} />);
+        await waitFor(() =>
+          expect(
+            screen.queryByRole('region', { name: 'Selected Project PDFs' }),
+          ).toBeNull(),
+        );
+        view.rerender(<App identity={identity} />);
+        panel = await open(appInterface);
+        await act(async () =>
+          state.held?.resolve(
+            status === 200
+              ? new Response(new Uint8Array([80, 75, 3, 4, 1]), {
+                  headers: { 'content-type': 'application/zip' },
+                })
+              : response({}, 403),
+          ),
+        );
+        expect(clicked).not.toHaveBeenCalled();
+        expect(
+          within(panel).getByRole('button', { name: 'Choose PDFs' }),
+        ).toBeEnabled();
+      },
+    );
+    it.each(['empty', 'absent', 'denied'] as const)(
+      'distinguishes %s choices and exposes no invented selection',
+      async (kind) => {
+        const state = install();
+        if (kind === 'empty')
+          state.associationValue = { mutable: true, documents: [] };
+        else
+          state.versionValue = {
+            ...versions,
+            versions: [
+              {
+                ...versions.versions[0],
+                pdfContent:
+                  kind === 'absent'
+                    ? { state: 'absent' }
+                    : { state: 'stored', access: 'denied' },
+              },
+            ],
+          };
+        renderInInterface(
+          appInterface,
+          <App identity={deterministicBrowserIdentity()} />,
+        );
+        const panel = await open(appInterface);
+        fireEvent.click(
+          within(panel).getByRole('button', { name: 'Choose PDFs' }),
+        );
+        if (kind === 'empty')
+          await within(panel).findByText('No associated Documents.');
+        else {
+          fireEvent.click(
+            await within(panel).findByRole('button', {
+              name: /Load PDF Versions/,
+            }),
+          );
+          await within(panel).findByText(
+            kind === 'absent'
+              ? 'No preserved PDF in these Versions.'
+              : 'Current Project, Document, Client, family and PDF read access is required.',
+          );
+        }
+        expect(
+          within(panel).queryByRole('button', { name: /Select.*Version/ }),
+        ).toBeNull();
+        expect(state.downloads).toHaveLength(0);
+      },
+    );
+    it('rejects a malformed later association before exposing the good prefix for selection', async () => {
+      const state = install();
+      state.associationValue = {
+        mutable: true,
+        documents: [
+          { document, revision: 1 },
+          {
+            document: { ...document, id: id(55), clientId: id(56) },
+            revision: 1,
+          },
+        ],
+      };
+      renderInInterface(
+        appInterface,
+        <App identity={deterministicBrowserIdentity()} />,
+      );
+      const panel = await open(appInterface);
+      fireEvent.click(
+        within(panel).getByRole('button', { name: 'Choose PDFs' }),
+      );
+      await within(panel).findByText(
+        'The PDF choices could not be validated. Reload to try again.',
+      );
+      expect(
+        within(panel).queryByRole('button', { name: /Load PDF Versions/ }),
+      ).toBeNull();
+      expect(state.reads).toBe(0);
+    });
+    it('retains the exact earlier draft Representation after a deliberate fresh Version read, until explicitly removed', async () => {
+      const state = install();
+      renderInInterface(
+        appInterface,
+        <App identity={deterministicBrowserIdentity()} />,
+      );
+      const panel = await open(appInterface);
+      await choose(panel);
+      state.versionValue = {
+        ...versions,
+        workingRevision: 3,
+        versions: [
+          {
+            ...versions.versions[0],
+            pdfContent: {
+              ...pdf,
+              representationId: id(17),
+              revision: 3,
+              fileName: 'later-original.pdf',
+            },
+          },
+        ],
+      };
+      fireEvent.click(
+        within(panel).getByRole('button', { name: /Load PDF Versions/ }),
+      );
+      await within(panel).findByText('later-original.pdf');
+      state.status = 500;
       fireEvent.click(
         within(panel).getByRole('button', { name: 'Download selected PDFs' }),
       );
       await within(panel).findByRole('alert');
-      expect(state.downloads).toHaveLength(1);
-      if (status === 409) {
-        expect(
-          within(panel).getByRole('button', { name: 'Download selected PDFs' }),
-        ).toBeDisabled();
-        fireEvent.click(
-          within(panel).getByRole('button', { name: 'Reload PDF choices' }),
-        );
-        await within(panel).findByRole('button', { name: /Load PDF Versions/ });
-        expect(
-          within(panel).getByRole('button', { name: 'Download selected PDFs' }),
-        ).toBeDisabled();
-      } else {
-        fireEvent.click(
-          within(panel).getByRole('button', { name: 'Download selected PDFs' }),
-        );
-        await waitFor(() => expect(state.downloads).toHaveLength(2));
-        expect(state.downloads[1]).toBe(state.downloads[0]);
-      }
-    },
-  );
-  it('rejects the entire malformed Versions read before showing any selectable good prefix', async () => {
-    const state = install();
-    state.versionValue = {
-      ...versions,
-      versions: [versions.versions[0], { ...versions.versions[0], number: 0 }],
-    };
-    render(<App identity={deterministicBrowserIdentity()} />);
-    const panel = await open();
-    fireEvent.click(within(panel).getByRole('button', { name: 'Choose PDFs' }));
-    fireEvent.click(
-      await within(panel).findByRole('button', { name: /Load PDF Versions/ }),
-    );
-    await within(panel).findByText(
-      'The PDF choices could not be validated. Reload to try again.',
-    );
-    expect(
-      within(panel).queryByRole('button', { name: /Select.*Version/ }),
-    ).toBeNull();
-  });
-  it('keeps literal selection, focus and held reads through every locale without I/O', async () => {
-    const state = install();
-    render(
-      <>
-        <LocaleProbe />
-        <App identity={deterministicBrowserIdentity()} />
-      </>,
-    );
-    const panel = await open();
-    await choose(panel);
-    const selected = within(panel).getByRole('button', {
-      name: 'Clear PDF selection',
-    });
-    selected.focus();
-    const calls = vi.mocked(fetch).mock.calls.length;
-    for (const locale of ['ro', 'ru', 'fr', 'en']) {
-      fireEvent.click(
-        screen.getByRole('button', { name: `Change to ${locale}` }),
-      );
-      expect(selected).toHaveFocus();
-      expect(panel.textContent).toContain('original-șablon.pdf');
-      expect(panel.textContent).toContain('Literal Șablon DEMO');
-      expect(vi.mocked(fetch).mock.calls).toHaveLength(calls);
-    }
-    state.held = deferred();
-    fireEvent.click(
-      within(panel).getByRole('button', { name: /Load PDF Versions/ }),
-    );
-    await waitFor(() => expect(state.reads).toBe(2));
-    const heldCalls = vi.mocked(fetch).mock.calls.length;
-    fireEvent.click(screen.getByRole('button', { name: 'Change to fr' }));
-    expect(vi.mocked(fetch).mock.calls).toHaveLength(heldCalls);
-    await act(async () => state.held?.resolve(response(versions)));
-    expect(
-      await within(panel).findByRole('button', {
-        name: /Sélectionner.*Version 1/,
-      }),
-    ).toBeDisabled();
-  });
-  it.each([200, 403] as const)(
-    'never clicks a held late%s download after Company A→B→A',
-    async (status) => {
-      const state = install();
-      render(<App identity={deterministicBrowserIdentity()} />);
-      let panel = await open();
-      await choose(panel);
-      state.held = deferred();
-      const clicked = vi
-        .spyOn(HTMLAnchorElement.prototype, 'click')
-        .mockImplementation(() => {});
-      fireEvent.click(
-        within(panel).getByRole('button', { name: 'Download selected PDFs' }),
-      );
-      await waitFor(() => expect(state.downloads).toHaveLength(1));
-      const selector = screen.getByLabelText('Active Company', { exact: true });
-      changeValue(selector, companyB.id);
-      await waitFor(() =>
-        expect(
-          screen.queryByRole('region', { name: 'Selected Project PDFs' }),
-        ).toBeNull(),
-      );
-      changeValue(selector, company.id);
-      panel = await open();
-      await act(async () =>
-        state.held?.resolve(
-          status === 200
-            ? new Response(new Uint8Array([80, 75, 3, 4, 1]), {
-                headers: { 'content-type': 'application/zip' },
-              })
-            : response({}, 403),
-        ),
-      );
-      expect(clicked).not.toHaveBeenCalled();
       expect(
-        within(panel).getByRole('button', { name: 'Choose PDFs' }),
-      ).toBeEnabled();
-    },
-  );
-  it.each(['pending', 'uncertain'] as const)(
-    'preserves an independent native Task %s exact intent while collecting',
-    async (mode) => {
-      const state = install();
-      render(<App identity={deterministicBrowserIdentity()} />);
-      const panel = await open();
-      showTab('Tasks');
-      const title = await screen.findByLabelText('Task title');
-      changeValue(title, 'Independent exact Task DEMO');
-      if (mode === 'pending') state.taskHold = deferred();
-      fireEvent.click(screen.getByRole('button', { name: 'Create Task' }));
-      await waitFor(() => expect(state.taskPosts).toHaveLength(1));
-      showTab('Working Documents');
-      await choose(panel);
-      expect(title).toHaveValue('Independent exact Task DEMO');
-      expect(state.taskPosts).toHaveLength(1);
-      if (mode === 'pending')
-        await act(async () => state.taskHold?.resolve(response({}, 500)));
-      showTab('Tasks');
-      const retry = await screen.findByRole('button', {
-        name: 'Retry pending Task change',
-      });
-      fireEvent.click(retry);
-      await waitFor(() => expect(state.taskPosts).toHaveLength(2));
-      expect(state.taskPosts[1]).toEqual(state.taskPosts[0]);
-    },
-  );
-  it.each([200, 403] as const)(
-    'retires a held late%s response permanently across a consumed grant A→B→A',
-    async (status) => {
-      const state = install();
-      render(<App identity={deterministicBrowserIdentity()} />);
-      let panel = await open();
-      await choose(panel);
-      state.held = deferred();
-      const clicked = vi
-        .spyOn(HTMLAnchorElement.prototype, 'click')
-        .mockImplementation(() => {});
+        requestedItems(state.downloads[0] ?? '')[0]?.representationId,
+      ).toBe(id(7));
       fireEvent.click(
-        within(panel).getByRole('button', { name: 'Download selected PDFs' }),
-      );
-      await waitFor(() => expect(state.downloads).toHaveLength(1));
-      for (const readerId of [id(90), id(13)]) {
-        openSection('Team & access');
-        const access = await screen.findByRole('region', {
-          name: 'Company access',
-        });
-        changeValue(within(access).getByLabelText('Workspace member'), id(9));
-        changeValue(
-          within(access).getByLabelText('Company', { exact: true }),
-          company.id,
-        );
-        changeValue(
-          within(access).getByLabelText('Access bundle'),
-          'document-content-reader',
-        );
-        state.readerId = readerId;
-        fireEvent.click(
-          within(access).getByRole('button', { name: 'Grant access' }),
-        );
-        await waitFor(() =>
-          expect(
-            within(access).getByRole('button', { name: 'Grant access' }),
-          ).toBeEnabled(),
-        );
-        await screen.findByText('Access granted. Server state refreshed.');
-        panel = await open();
-        expect(
-          within(panel).getByRole('button', { name: 'Choose PDFs' }),
-        ).toBeEnabled();
-      }
-      await act(async () =>
-        state.held?.resolve(
-          status === 200
-            ? new Response(new Uint8Array([80, 75, 3, 4, 1]), {
-                headers: { 'content-type': 'application/zip' },
-              })
-            : response({}, 403),
-        ),
-      );
-      expect(clicked).not.toHaveBeenCalled();
-      expect(
-        within(panel).getByRole('button', { name: 'Choose PDFs' }),
-      ).toBeEnabled();
-    },
-  );
-  it.each([200, 403] as const)(
-    'retires a held late%s response across Project A→B→A',
-    async (status) => {
-      const state = install();
-      render(<App identity={deterministicBrowserIdentity()} />);
-      let panel = await open();
-      await choose(panel);
-      state.held = deferred();
-      const clicked = vi
-        .spyOn(HTMLAnchorElement.prototype, 'click')
-        .mockImplementation(() => {});
-      fireEvent.click(
-        within(panel).getByRole('button', { name: 'Download selected PDFs' }),
-      );
-      await waitFor(() => expect(state.downloads).toHaveLength(1));
-      fireEvent.click(
-        screen.getByRole('button', {
-          name: 'Other Project DEMO Client: Client DEMO',
+        within(panel).getByRole('button', {
+          name: /Remove selected original-șablon.pdf/,
         }),
       );
-      await screen.findByRole('article', { name: 'Other Project DEMO' });
-      panel = await open();
-      await act(async () =>
-        state.held?.resolve(
-          status === 200
-            ? new Response(new Uint8Array([80, 75, 3, 4, 1]), {
-                headers: { 'content-type': 'application/zip' },
-              })
-            : response({}, 403),
-        ),
-      );
-      expect(clicked).not.toHaveBeenCalled();
       expect(
-        within(panel).getByRole('button', { name: 'Choose PDFs' }),
-      ).toBeEnabled();
-    },
-  );
-  it.each([200, 403] as const)(
-    'retires a held late%s response across an identity/session A→B→A',
-    async (status) => {
+        within(panel).getByRole('button', { name: 'Download selected PDFs' }),
+      ).toBeDisabled();
+    });
+    it('refuses a malformed ZIP success before creating any download URL and retains explicit retry selection', async () => {
       const state = install();
-      const identity = deterministicBrowserIdentity();
-      const view = render(<App identity={identity} />);
-      let panel = await open();
+      state.malformedArchive = true;
+      renderInInterface(
+        appInterface,
+        <App identity={deterministicBrowserIdentity()} />,
+      );
+      const panel = await open(appInterface);
       await choose(panel);
-      state.held = deferred();
-      const clicked = vi
-        .spyOn(HTMLAnchorElement.prototype, 'click')
-        .mockImplementation(() => {});
+      const created = vi.fn(() => 'blob:unsafe');
+      Object.defineProperty(URL, 'createObjectURL', {
+        configurable: true,
+        value: created,
+      });
+      fireEvent.click(
+        within(panel).getByRole('button', { name: 'Download selected PDFs' }),
+      );
+      await within(panel).findByRole('alert');
+      expect(created).not.toHaveBeenCalled();
+      expect(
+        within(panel).getByRole('button', { name: 'Download selected PDFs' }),
+      ).toBeEnabled();
+    });
+    it('bounds selection to 20 exact Versions and requires an explicit retry after a read server failure', async () => {
+      const state = install();
+      state.versionStatus = 503;
+      renderInInterface(
+        appInterface,
+        <App identity={deterministicBrowserIdentity()} />,
+      );
+      const panel = await open(appInterface);
+      fireEvent.click(
+        within(panel).getByRole('button', { name: 'Choose PDFs' }),
+      );
+      fireEvent.click(
+        await within(panel).findByRole('button', { name: /Load PDF Versions/ }),
+      );
+      await within(panel).findByText(
+        'PDF choices could not be loaded. Reload to try again.',
+      );
+      expect(state.reads).toBe(1);
+      state.versionStatus = 200;
+      state.versionValue = {
+        workingRevision: 90,
+        mutable: true,
+        versions: Array.from({ length: 21 }, (_, index) => {
+          const number = 21 - index;
+          return {
+            ...versions.versions[0],
+            id: id(200 + number),
+            number,
+            status:
+              number === 21
+                ? 'draft'
+                : number === 20
+                  ? 'official'
+                  : 'superseded',
+            designatedAt: pdf.storedAt,
+            designatedBy: { displayName: 'Ada' },
+            frozen: { title: document.title, purpose: document.purpose },
+            supersededAt: pdf.storedAt,
+            supersededByVersionNumber: number + 1,
+            pdfContent: {
+              ...pdf,
+              revision: number + 2,
+              representationId: id(100 + number),
+              fileName: `file-${number}.pdf`,
+            },
+          };
+        }),
+      };
+      fireEvent.click(
+        within(panel).getByRole('button', { name: /Load PDF Versions/ }),
+      );
+      const choices = await within(panel).findAllByRole('button', {
+        name: /Select.*Version/,
+      });
+      expect(choices).toHaveLength(21);
+      for (const choice of choices) fireEvent.click(choice);
+      await within(panel).findByText('Select at most 20 Document Versions.');
+      expect(
+        within(panel).getByRole('heading', { name: 'Selected PDFs (20/20)' }),
+      ).toBeVisible();
+      state.status = 500;
       fireEvent.click(
         within(panel).getByRole('button', { name: 'Download selected PDFs' }),
       );
       await waitFor(() => expect(state.downloads).toHaveLength(1));
-      view.rerender(<App identity={{ ...identity, signedIn: false }} />);
-      await waitFor(() =>
-        expect(
-          screen.queryByRole('region', { name: 'Selected Project PDFs' }),
-        ).toBeNull(),
-      );
-      view.rerender(<App identity={identity} />);
-      panel = await open();
-      await act(async () =>
-        state.held?.resolve(
-          status === 200
-            ? new Response(new Uint8Array([80, 75, 3, 4, 1]), {
-                headers: { 'content-type': 'application/zip' },
-              })
-            : response({}, 403),
-        ),
-      );
-      expect(clicked).not.toHaveBeenCalled();
-      expect(
-        within(panel).getByRole('button', { name: 'Choose PDFs' }),
-      ).toBeEnabled();
-    },
-  );
-  it.each(['empty', 'absent', 'denied'] as const)(
-    'distinguishes %s choices and exposes no invented selection',
-    async (kind) => {
-      const state = install();
-      if (kind === 'empty')
-        state.associationValue = { mutable: true, documents: [] };
-      else
-        state.versionValue = {
-          ...versions,
-          versions: [
-            {
-              ...versions.versions[0],
-              pdfContent:
-                kind === 'absent'
-                  ? { state: 'absent' }
-                  : { state: 'stored', access: 'denied' },
-            },
-          ],
-        };
-      render(<App identity={deterministicBrowserIdentity()} />);
-      const panel = await open();
-      fireEvent.click(
-        within(panel).getByRole('button', { name: 'Choose PDFs' }),
-      );
-      if (kind === 'empty')
-        await within(panel).findByText('No associated Documents.');
-      else {
-        fireEvent.click(
-          await within(panel).findByRole('button', {
-            name: /Load PDF Versions/,
-          }),
-        );
-        await within(panel).findByText(
-          kind === 'absent'
-            ? 'No preserved PDF in these Versions.'
-            : 'Current Project, Document, Client, family and PDF read access is required.',
-        );
-      }
-      expect(
-        within(panel).queryByRole('button', { name: /Select.*Version/ }),
-      ).toBeNull();
-      expect(state.downloads).toHaveLength(0);
-    },
-  );
-  it('rejects a malformed later association before exposing the good prefix for selection', async () => {
-    const state = install();
-    state.associationValue = {
-      mutable: true,
-      documents: [
-        { document, revision: 1 },
-        {
-          document: { ...document, id: id(55), clientId: id(56) },
-          revision: 1,
-        },
-      ],
-    };
-    render(<App identity={deterministicBrowserIdentity()} />);
-    const panel = await open();
-    fireEvent.click(within(panel).getByRole('button', { name: 'Choose PDFs' }));
-    await within(panel).findByText(
-      'The PDF choices could not be validated. Reload to try again.',
-    );
-    expect(
-      within(panel).queryByRole('button', { name: /Load PDF Versions/ }),
-    ).toBeNull();
-    expect(state.reads).toBe(0);
-  });
-  it('retains the exact earlier draft Representation after a deliberate fresh Version read, until explicitly removed', async () => {
-    const state = install();
-    render(<App identity={deterministicBrowserIdentity()} />);
-    const panel = await open();
-    await choose(panel);
-    state.versionValue = {
-      ...versions,
-      workingRevision: 3,
-      versions: [
-        {
-          ...versions.versions[0],
-          pdfContent: {
-            ...pdf,
-            representationId: id(17),
-            revision: 3,
-            fileName: 'later-original.pdf',
-          },
-        },
-      ],
-    };
-    fireEvent.click(
-      within(panel).getByRole('button', { name: /Load PDF Versions/ }),
-    );
-    await within(panel).findByText('later-original.pdf');
-    state.status = 500;
-    fireEvent.click(
-      within(panel).getByRole('button', { name: 'Download selected PDFs' }),
-    );
-    await within(panel).findByRole('alert');
-    expect(requestedItems(state.downloads[0] ?? '')[0]?.representationId).toBe(
-      id(7),
-    );
-    fireEvent.click(
-      within(panel).getByRole('button', {
-        name: /Remove selected original-șablon.pdf/,
-      }),
-    );
-    expect(
-      within(panel).getByRole('button', { name: 'Download selected PDFs' }),
-    ).toBeDisabled();
-  });
-  it('refuses a malformed ZIP success before creating any download URL and retains explicit retry selection', async () => {
-    const state = install();
-    state.malformedArchive = true;
-    render(<App identity={deterministicBrowserIdentity()} />);
-    const panel = await open();
-    await choose(panel);
-    const created = vi.fn(() => 'blob:unsafe');
-    Object.defineProperty(URL, 'createObjectURL', {
-      configurable: true,
-      value: created,
+      const payload: unknown = JSON.parse(state.downloads[0] ?? '');
+      if (
+        !payload ||
+        typeof payload !== 'object' ||
+        !('items' in payload) ||
+        !Array.isArray(payload.items)
+      )
+        throw new Error('Expected selection');
+      expect(payload.items).toHaveLength(20);
+      expect(payload.items[0]).toMatchObject({
+        versionId: id(221),
+        representationId: id(121),
+      });
+      expect(payload.items.at(-1)).toMatchObject({
+        versionId: id(202),
+        representationId: id(102),
+      });
     });
-    fireEvent.click(
-      within(panel).getByRole('button', { name: 'Download selected PDFs' }),
-    );
-    await within(panel).findByRole('alert');
-    expect(created).not.toHaveBeenCalled();
-    expect(
-      within(panel).getByRole('button', { name: 'Download selected PDFs' }),
-    ).toBeEnabled();
-  });
-  it('bounds selection to 20 exact Versions and requires an explicit retry after a read server failure', async () => {
-    const state = install();
-    state.versionStatus = 503;
-    render(<App identity={deterministicBrowserIdentity()} />);
-    const panel = await open();
-    fireEvent.click(within(panel).getByRole('button', { name: 'Choose PDFs' }));
-    fireEvent.click(
-      await within(panel).findByRole('button', { name: /Load PDF Versions/ }),
-    );
-    await within(panel).findByText(
-      'PDF choices could not be loaded. Reload to try again.',
-    );
-    expect(state.reads).toBe(1);
-    state.versionStatus = 200;
-    state.versionValue = {
-      workingRevision: 90,
-      mutable: true,
-      versions: Array.from({ length: 21 }, (_, index) => {
-        const number = 21 - index;
-        return {
-          ...versions.versions[0],
-          id: id(200 + number),
-          number,
-          status:
-            number === 21 ? 'draft' : number === 20 ? 'official' : 'superseded',
-          designatedAt: pdf.storedAt,
-          designatedBy: { displayName: 'Ada' },
-          frozen: { title: document.title, purpose: document.purpose },
-          supersededAt: pdf.storedAt,
-          supersededByVersionNumber: number + 1,
-          pdfContent: {
-            ...pdf,
-            revision: number + 2,
-            representationId: id(100 + number),
-            fileName: `file-${number}.pdf`,
-          },
-        };
-      }),
-    };
-    fireEvent.click(
-      within(panel).getByRole('button', { name: /Load PDF Versions/ }),
-    );
-    const choices = await within(panel).findAllByRole('button', {
-      name: /Select.*Version/,
-    });
-    expect(choices).toHaveLength(21);
-    for (const choice of choices) fireEvent.click(choice);
-    await within(panel).findByText('Select at most 20 Document Versions.');
-    expect(
-      within(panel).getByRole('heading', { name: 'Selected PDFs (20/20)' }),
-    ).toBeVisible();
-    state.status = 500;
-    fireEvent.click(
-      within(panel).getByRole('button', { name: 'Download selected PDFs' }),
-    );
-    await waitFor(() => expect(state.downloads).toHaveLength(1));
-    const payload: unknown = JSON.parse(state.downloads[0] ?? '');
-    if (
-      !payload ||
-      typeof payload !== 'object' ||
-      !('items' in payload) ||
-      !Array.isArray(payload.items)
-    )
-      throw new Error('Expected selection');
-    expect(payload.items).toHaveLength(20);
-    expect(payload.items[0]).toMatchObject({
-      versionId: id(221),
-      representationId: id(121),
-    });
-    expect(payload.items.at(-1)).toMatchObject({
-      versionId: id(202),
-      representationId: id(102),
-    });
-  });
-});
+  },
+);

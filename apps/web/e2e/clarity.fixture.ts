@@ -1,3 +1,6 @@
+import { clarityMissionsMessages } from '../src/clarity/missions/clarity-missions.copy';
+import { companyContextMessages } from '../src/company/company-context.copy';
+import { projectMessages } from '../src/project/project-localized.copy';
 import { clientLegalEntitiesMessages } from '../src/client/client-legal-entities.copy';
 import { clarityClientMessages } from '../src/clarity/clients/clarity-clients.copy';
 import {
@@ -190,6 +193,232 @@ export async function jumpToBrowserSection(page: Page, section: string) {
     .getByRole('option')
     .and(page.locator('[id$="-' + section + '"]'))
     .click();
+}
+
+export const missionInterfaces = ['current', 'clarity'] as const;
+export type MissionInterface = (typeof missionInterfaces)[number];
+
+export async function openMissionInterface(
+  page: Page,
+  mode: MissionInterface,
+  path = '/',
+  locale: InterfaceLocale = 'en',
+) {
+  if (mode === 'clarity') await openClarity(page, path, locale);
+  else await page.goto(path);
+}
+
+/**
+ * The greeting of the opening screen: the current interface heads it, Clarity
+ * shows it as the Today description.
+ */
+export async function expectMissionGreeting(
+  page: Page,
+  mode: MissionInterface,
+  name: string,
+) {
+  const greeting = `Hello, ${name}.`;
+  await expect(
+    mode === 'current'
+      ? page.getByRole('heading', { name: greeting })
+      : page.getByText(greeting, { exact: true }),
+  ).toBeVisible();
+}
+
+export async function chooseMissionCompany(
+  page: Page,
+  mode: MissionInterface,
+  companyId: string,
+  locale: InterfaceLocale = 'en',
+) {
+  const drawer = mode === 'current' && isPhoneLayout(page);
+  if (drawer) await page.locator('.production-menu-button').click();
+  await selectOption(
+    page.getByRole('combobox', {
+      name: resolveMessage(companyContextMessages, locale, 'activeCompany'),
+      exact: true,
+    }),
+    companyId,
+  );
+  if (drawer) await page.locator('.production-menu-button').click();
+}
+
+export async function openMissionSection(
+  page: Page,
+  mode: MissionInterface,
+  name: string,
+) {
+  if (mode === 'clarity') {
+    await openClarityEntry(
+      page,
+      name === 'Projects'
+        ? 'Missions and audits'
+        : name === 'Working Documents'
+          ? 'Documents'
+          : name === 'My Tasks'
+            ? 'Tasks'
+            : name,
+    );
+  } else {
+    if (isPhoneLayout(page))
+      await page.getByRole('button', { name: 'Open navigation' }).click();
+    await page
+      .getByRole('navigation', { name: 'Primary navigation' })
+      .getByRole('link', { name, exact: true })
+      .click();
+  }
+}
+
+export function missionProjects(
+  page: Page,
+  mode: MissionInterface,
+  locale: InterfaceLocale = 'en',
+) {
+  return mode === 'current'
+    ? page.locator('.project-workspace')
+    : page.getByRole('region', {
+        name: resolveMessage(projectMessages, locale, 'title'),
+        exact: true,
+      });
+}
+
+export function missionProjectRows(
+  projects: Locator,
+  mode: MissionInterface,
+  locale: InterfaceLocale = 'en',
+) {
+  return projects.getByRole(mode === 'current' ? 'list' : 'table', {
+    name: resolveMessage(projectMessages, locale, 'title'),
+    exact: true,
+  });
+}
+
+export async function selectMissionView(
+  projects: Locator,
+  mode: MissionInterface,
+  tab: 'Applicability' | 'Current work' | 'Plan' | 'Tasks',
+) {
+  if (mode === 'clarity')
+    await projects.getByRole('tab', { name: tab, exact: true }).click();
+}
+
+export async function showMissionList(
+  projects: Locator,
+  mode: MissionInterface,
+  locale: InterfaceLocale = 'en',
+) {
+  if (mode === 'current') return;
+  const back = projects.getByRole('button', {
+    name: resolveMessage(clarityMissionsMessages, locale, 'backToProjects'),
+    exact: true,
+  });
+  if (await back.isVisible()) await back.click();
+}
+
+/**
+ * Closes the Clarity side panel that is open, if any. Escape goes to the
+ * panel itself, because the page holds no focus after a click disabled the
+ * control that had it.
+ */
+export async function dismissMissionPanel(page: Page, mode: MissionInterface) {
+  if (mode === 'current') return;
+  const panel = page.getByRole('dialog');
+  if ((await panel.count()) > 0) await panel.last().press('Escape');
+}
+
+export async function changeMissionLocale(
+  page: Page,
+  mode: MissionInterface,
+  from: InterfaceLocale,
+  to: InterfaceLocale,
+) {
+  if (from === to) return;
+  const label = resolveMessage(interfaceLocaleMessages, from, 'label');
+  if (mode === 'current') {
+    await selectOption(
+      page.getByRole('combobox', { name: label, exact: true }),
+      to,
+    );
+  } else {
+    const menu = page.getByRole('button', {
+      name: resolveMessage(clarityFrameMessages, from, 'userMenu'),
+      exact: true,
+    });
+    await menu.click();
+    await page
+      .getByRole('group', { name: label, exact: true })
+      .getByRole('radio')
+      .and(page.locator(`input[value="${to}"]`))
+      .check();
+    await page.keyboard.press('Escape');
+  }
+  await expect(page.locator('html')).toHaveAttribute('lang', to);
+}
+
+export async function openPreparatoryProjectForm(
+  projects: Locator,
+  mode: MissionInterface,
+  locale: InterfaceLocale = 'en',
+) {
+  if (mode === 'current') return projects;
+  // "New Project" opens the dialog in which the source is chosen.
+  const newProject = resolveMessage(
+    clarityMissionsMessages,
+    locale,
+    'newProject',
+  );
+  await projects.getByRole('button', { name: newProject, exact: true }).click();
+  await projects
+    .getByRole('dialog', { name: newProject, exact: true })
+    .getByRole('button', {
+      name: resolveMessage(clarityMissionsMessages, locale, 'newPreparatory'),
+      exact: true,
+    })
+    .click();
+  return projects.page().getByRole('dialog', {
+    name: resolveMessage(
+      clarityMissionsMessages,
+      locale,
+      'preparatoryPanelTitle',
+    ),
+    exact: true,
+  });
+}
+
+export async function openMissionDetailSection(
+  detail: Locator,
+  mode: MissionInterface,
+  section: 'owner' | 'lifecycle' | 'next-action',
+  region: string,
+  locale: InterfaceLocale = 'en',
+) {
+  if (mode === 'current')
+    return detail.getByRole('region', { name: region, exact: true });
+  const copy = <Key extends (typeof clarityMissionsMessages.keys)[number]>(
+    key: Key,
+  ) => resolveMessage(clarityMissionsMessages, locale, key);
+  const labels = {
+    owner: { button: copy('ownerAction'), dialog: copy('ownerPanelTitle') },
+    lifecycle: {
+      button: copy('lifecycleAction'),
+      dialog: copy('lifecyclePanelTitle'),
+    },
+    'next-action': {
+      button: copy('nextActionChange'),
+      dialog: copy('nextActionKicker'),
+    },
+  }[section];
+  const button =
+    section === 'next-action'
+      ? detail
+          .getByRole('group', { name: labels.dialog, exact: true })
+          .getByRole('button')
+      : detail.getByRole('button', { name: labels.button, exact: true });
+  await button.click();
+  return detail
+    .page()
+    .getByRole('dialog', { name: labels.dialog, exact: true })
+    .getByRole('region', { name: region, exact: true });
 }
 
 export async function openClientHistory(

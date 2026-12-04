@@ -34,6 +34,7 @@ import {
   type DealSummary,
 } from './deal-response';
 import { useDealCopy } from './deals.copy';
+import { showsLostStage } from './lost-stage';
 import { ContractNextStep } from './AgreementStage';
 import { useCommercialStageCopy } from './commercial-stages.copy';
 import { pendingDecision, type PendingDecision } from './pending-decision';
@@ -138,15 +139,18 @@ export function DealPage({
   const summary = useRef(onSummary);
   const latestRequest = useRef(requests.request);
   const projection = useRef(readAuthority);
+  const access = useRef({ actor: context.actor, recover: requests.recover });
   useLayoutEffect(() => {
     summary.current = onSummary;
     latestRequest.current = requests.request;
     projection.current = readAuthority;
+    access.current = { actor: context.actor, recover: requests.recover };
   });
 
   const load = useCallback(async () => {
     const request = latestRequest.current;
     const readUnder = projection.current;
+    const readAs = access.current;
     const attempt = ++sequence.current;
     const current = () => attempt === sequence.current;
     if (!opportunity.current && target.kind === 'request') {
@@ -179,6 +183,10 @@ export function DealPage({
       const deal = parseDealDetail(result.value, opportunityId);
       setState({ kind: 'ready', deal, projection: readUnder });
       summary.current({ summary: deal, projection: readUnder });
+      // A grant lost after the actor was read: read the actor again, as a
+      // refused owner read does, so the owners it gates follow.
+      if (showsLostStage(deal, readAs.actor))
+        readAs.recover({ status: 'forbidden' });
     } catch {
       setState({ kind: 'error' });
     }
@@ -259,11 +267,15 @@ export function DealPage({
       </div>
     );
 
-  const deal: DealDetail =
-    state.projection === readAuthority ? state.deal : withdrawn(state.deal);
+  const refreshingAuthority = state.projection !== readAuthority;
+  const deal = refreshingAuthority ? withdrawn(state.deal) : state.deal;
   const current =
     deal.thread.kind === 'in_progress' ? deal.thread.currentStage : undefined;
   const shown: DealStage = selected ?? current ?? 'request';
+  const previousStage =
+    state.deal.thread.kind === 'in_progress'
+      ? state.deal.thread.currentStage
+      : undefined;
   const panelContext: DealStagePanelContext = {
     ...context,
     onDealChanged,
@@ -314,6 +326,9 @@ export function DealPage({
           context={panelContext}
           onReturn={() => setSelected(current)}
           selectionHeld={agreementProtected}
+          holdOffer={
+            refreshingAuthority && (selected ?? previousStage) === 'offer'
+          }
         />
       </div>
     </div>
@@ -602,8 +617,10 @@ function StagePanel({
   onReturn,
   panelRef,
   selectionHeld,
+  holdOffer,
 }: Readonly<{
   selectionHeld: boolean;
+  holdOffer: boolean;
   deal: DealDetail;
   shown: DealStage;
   current: DealStage | undefined;
@@ -615,6 +632,18 @@ function StagePanel({
   const titleId = useId();
   const Panel = dealStagePanels[shown];
   const view = deal.stages.find((stage) => stage.stage === shown);
+  const OfferPanel = dealStagePanels.offer;
+  const offer =
+    view?.stage === 'offer' && view.marker !== 'not_available'
+      ? view
+      : undefined;
+  // Keep the independent PDF owner through authority revalidation. Stage facts
+  // are withdrawn, and the owner still reevaluates access with the new actor.
+  const offerView: DealStageView | undefined =
+    offer ??
+    (holdOffer
+      ? { stage: 'offer', marker: 'upcoming', offer: null }
+      : undefined);
   const requestView = deal.stages.find((stage) => stage.stage === 'request');
   const RequestPanel = dealStagePanels.request;
   // The agreement owner keeps its drafts when a read under changed
@@ -687,11 +716,16 @@ function StagePanel({
           />
         </div>
       ) : null}
+      {offerView ? (
+        <div hidden={!offer}>
+          <OfferPanel deal={deal} view={offerView} context={context} />
+        </div>
+      ) : null}
       {shown === 'request' || !view ? null : !available(view) ? (
         <ClarityEmptyState title={copy('panelNotAvailable')}>
           <p>{copy('panelNotAvailableHelp')}</p>
         </ClarityEmptyState>
-      ) : showingAgreement ? null : (
+      ) : showingAgreement || shown === 'offer' ? null : (
         <Panel deal={deal} view={view} context={context} />
       )}
     </section>

@@ -1,3 +1,13 @@
+import {
+  commercialInterfaces,
+  openCommercialApp,
+  selectCommercialCompany,
+  openCommercialSection,
+  openCommercialRequest,
+  changeCommercialLocale,
+  mockDealRead,
+  leaveCommercialRequest,
+} from './commercial-browser.fixture';
 import { expect, test, type Page } from '@playwright/test';
 import {
   actorContextFixture,
@@ -173,6 +183,8 @@ async function installRoutes(page: Page) {
       return route.fulfill({
         json: operationalHomeFixture(company.id, { active_clients: 1 }),
       });
+    if (path === '/api/deals' || path.startsWith('/api/deals/'))
+      return mockDealRead(route, [saved]);
     if (path === '/api/commercial-intake/requests')
       return route.fulfill({ json: { items: [requestListItemFor(saved)] } });
     if (path === '/api/commercial-intake/requests/request-follow-up')
@@ -244,178 +256,161 @@ async function installRoutes(page: Page) {
   return { nextActions, responsibilities, memberReadCount: () => memberReads };
 }
 
-for (const locale of locales) {
-  test(`updates and reopens Opportunity follow-up in ${locale.code} with exact retries`, async ({
-    page,
-  }, testInfo) => {
-    test.setTimeout(90_000);
-    const commands = await installRoutes(page);
-    await page.emulateMedia({ reducedMotion: 'reduce' });
-    await page.goto('/');
-    if (testInfo.project.name === 'narrow')
-      await page.getByRole('button', { name: 'Open navigation' }).click();
-    await selectOption(page.getByLabel('Active Company', { exact: true }), {
-      label: company.displayName,
-    });
-    await page
-      .getByRole('navigation', { name: 'Primary navigation' })
-      .getByRole('link', { name: 'Client Requests', exact: true })
-      .click();
-    await selectOption(page.getByLabel('Interface language', { exact: true }), {
-      label: locale.name,
-    });
-    const intake = page.locator('.commercial-intake-workspace');
-    await intake
-      .getByRole('button')
-      .filter({ has: page.getByText('Source {original}', { exact: true }) })
-      .click();
-    await intake
-      .getByRole('button', { name: locale.edit, exact: true })
-      .click();
-    await intake.getByLabel(locale.next, { exact: true }).fill(nextAction);
-    const alternate = locale.code === 'en' ? locales[0] : locales[3];
-    await selectOption(page.getByLabel(locale.localeLabel, { exact: true }), {
-      label: alternate.name,
-    });
-    await expect(
-      intake.getByLabel(alternate.next, { exact: true }),
-    ).toHaveValue(nextAction);
-    expect(commands.nextActions).toHaveLength(0);
-    await selectOption(
-      page.getByLabel(alternate.localeLabel, { exact: true }),
-      { label: locale.name },
-    );
-    await intake
-      .getByRole('button', { name: locale.save, exact: true })
-      .click();
-    await expect(intake.locator(':scope > [role="alert"]')).toHaveText(
-      locale.nextUncertain,
-    );
-    await selectOption(page.getByLabel(locale.localeLabel, { exact: true }), {
-      label: alternate.name,
-    });
-    await expect(intake.locator(':scope > [role="alert"]')).toHaveText(
-      alternate.nextUncertain,
-    );
-    await expect(
-      intake.getByLabel(alternate.next, { exact: true }),
-    ).toHaveValue(nextAction);
-    await expect(
-      intake.getByLabel(alternate.next, { exact: true }),
-    ).toBeDisabled();
-    expect(commands.nextActions).toHaveLength(1);
-    await intake
-      .getByRole('button', { name: alternate.retry, exact: true })
-      .click();
-    await expect(intake.locator(':scope > [role="alert"]')).toHaveText(
-      alternate.nextSaved,
-    );
-    expect(commands.nextActions).toHaveLength(2);
-    expect(commands.nextActions[0]?.key).toBeTruthy();
-    expect(commands.nextActions[1]).toEqual(commands.nextActions[0]);
-    expect(commands.nextActions[0]?.companyId).toBe(company.id);
-    expect(commands.nextActions[0]?.body).toBe(
-      JSON.stringify({ expectedVersion: 1, nextAction }),
-    );
-    await selectOption(
-      page.getByLabel(alternate.localeLabel, { exact: true }),
-      { label: locale.name },
-    );
-    await expect(intake.locator(':scope > [role="alert"]')).toHaveText(
-      locale.nextSaved,
-    );
-    await intake
-      .getByRole('button', { name: locale.responsible, exact: true })
-      .click();
-    await selectOption(
-      intake.getByRole('combobox', { name: locale.choice, exact: true }),
-      { label: memberLabel },
-    );
-    await selectOption(page.getByLabel(locale.localeLabel, { exact: true }), {
-      label: alternate.name,
-    });
-    await expect(
-      intake.getByRole('combobox', { name: alternate.choice, exact: true }),
-    ).toHaveText(memberLabel);
-    await expect(
-      intake.getByRole('combobox', { name: alternate.choice, exact: true }),
-    ).toHaveAttribute('data-value', member.workspaceMembershipId);
-    expect(commands.responsibilities).toHaveLength(0);
-    expect(commands.memberReadCount()).toBe(1);
-    await selectOption(
-      page.getByLabel(alternate.localeLabel, { exact: true }),
-      { label: locale.name },
-    );
-    await intake
-      .getByRole('button', { name: locale.saveResponsible, exact: true })
-      .click();
-    await expect(intake.locator(':scope > [role="alert"]')).toHaveText(
-      locale.responsibleUncertain,
-    );
-    await selectOption(page.getByLabel(locale.localeLabel, { exact: true }), {
-      label: alternate.name,
-    });
-    await expect(intake.locator(':scope > [role="alert"]')).toHaveText(
-      alternate.responsibleUncertain,
-    );
-    await expect(
-      intake.getByRole('combobox', { name: alternate.choice, exact: true }),
-    ).toBeDisabled();
-    await expect(
-      intake.getByRole('combobox', { name: alternate.choice, exact: true }),
-    ).toHaveText(memberLabel);
-    await expect(
-      intake.getByRole('combobox', { name: alternate.choice, exact: true }),
-    ).toHaveAttribute('data-value', member.workspaceMembershipId);
-    expect(commands.responsibilities).toHaveLength(1);
-    await intake
-      .getByRole('button', { name: alternate.retry, exact: true })
-      .click();
-    await expect(intake.locator(':scope > [role="alert"]')).toHaveText(
-      alternate.responsibleSaved,
-    );
-    expect(commands.responsibilities).toHaveLength(2);
-    expect(commands.responsibilities[0]?.key).toBeTruthy();
-    expect(commands.responsibilities[1]).toEqual(commands.responsibilities[0]);
-    expect(commands.responsibilities[0]?.companyId).toBe(company.id);
-    expect(commands.responsibilities[0]?.body).toBe(
-      JSON.stringify({
-        expectedVersion: 2,
-        workspaceMembershipId: member.workspaceMembershipId,
-      }),
-    );
-    expect(commands.memberReadCount()).toBe(1);
-    await selectOption(
-      page.getByLabel(alternate.localeLabel, { exact: true }),
-      { label: locale.name },
-    );
-    await expect(intake.locator(':scope > [role="alert"]')).toHaveText(
-      locale.responsibleSaved,
-    );
-    await intake
-      .getByRole('button', { name: locale.back, exact: true })
-      .click();
-    await page.reload();
-    await expect(page.locator('html')).toHaveAttribute('lang', locale.code);
-    await intake
-      .getByRole('button')
-      .filter({ has: page.getByText('Source {original}', { exact: true }) })
-      .click();
-    await expect(intake.getByText(source, { exact: true })).toBeVisible();
-    const detail = intake.locator('.commercial-intake-detail');
-    await expect(detail).toContainText(member.displayName);
-    await expect(detail).toContainText(`${locale.version}: 3`);
-    expect(await detail.textContent()).toContain(nextAction);
-    expect(commands.nextActions).toHaveLength(2);
-    expect(commands.responsibilities).toHaveLength(2);
-    await expect(page.getByRole('banner')).toContainText(company.displayName);
-    expect(
-      await page.evaluate(() => document.documentElement.scrollWidth),
-    ).toBeLessThanOrEqual(testInfo.project.name === 'narrow' ? 390 : 1440);
-    await page.evaluate(() => window.scrollTo(0, 0));
-    await page.screenshot({
-      path: testInfo.outputPath(`follow-up-${locale.code}.png`),
-      fullPage: true,
-    });
+for (const mode of commercialInterfaces) {
+  test.describe(mode, () => {
+    for (const locale of locales) {
+      test(`updates and reopens Opportunity follow-up in ${locale.code} with exact retries`, async ({
+        page,
+      }, testInfo) => {
+        test.setTimeout(90_000);
+        const commands = await installRoutes(page);
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        await openCommercialApp(page, mode);
+        await selectCommercialCompany(page, mode, company.displayName);
+        await openCommercialSection(page, mode, 'Client Requests', 'requests');
+        await changeCommercialLocale(page, mode, 'en', locale.code);
+        const intake = page.locator(
+          mode === 'clarity'
+            ? '.commercial-intake-request-stage:visible'
+            : '.commercial-intake-workspace',
+        );
+        await openCommercialRequest(page, mode, {
+          subject: 'Source {original}',
+          stage: 'request',
+          locale: locale.code,
+        });
+        await intake
+          .getByRole('button', { name: locale.edit, exact: true })
+          .click();
+        await intake.getByLabel(locale.next, { exact: true }).fill(nextAction);
+        const alternate = locale.code === 'en' ? locales[0] : locales[3];
+        await changeCommercialLocale(page, mode, locale.code, alternate.code);
+        await expect(
+          intake.getByLabel(alternate.next, { exact: true }),
+        ).toHaveValue(nextAction);
+        expect(commands.nextActions).toHaveLength(0);
+        await changeCommercialLocale(page, mode, alternate.code, locale.code);
+        await intake
+          .getByRole('button', { name: locale.save, exact: true })
+          .click();
+        await expect(intake.locator(':scope > [role="alert"]')).toHaveText(
+          locale.nextUncertain,
+        );
+        await changeCommercialLocale(page, mode, locale.code, alternate.code);
+        await expect(intake.locator(':scope > [role="alert"]')).toHaveText(
+          alternate.nextUncertain,
+        );
+        await expect(
+          intake.getByLabel(alternate.next, { exact: true }),
+        ).toHaveValue(nextAction);
+        await expect(
+          intake.getByLabel(alternate.next, { exact: true }),
+        ).toBeDisabled();
+        expect(commands.nextActions).toHaveLength(1);
+        await intake
+          .getByRole('button', { name: alternate.retry, exact: true })
+          .click();
+        await expect(intake.locator(':scope > [role="alert"]')).toHaveText(
+          alternate.nextSaved,
+        );
+        expect(commands.nextActions).toHaveLength(2);
+        expect(commands.nextActions[0]?.key).toBeTruthy();
+        expect(commands.nextActions[1]).toEqual(commands.nextActions[0]);
+        expect(commands.nextActions[0]?.companyId).toBe(company.id);
+        expect(commands.nextActions[0]?.body).toBe(
+          JSON.stringify({ expectedVersion: 1, nextAction }),
+        );
+        await changeCommercialLocale(page, mode, alternate.code, locale.code);
+        await expect(intake.locator(':scope > [role="alert"]')).toHaveText(
+          locale.nextSaved,
+        );
+        await intake
+          .getByRole('button', { name: locale.responsible, exact: true })
+          .click();
+        await selectOption(
+          intake.getByRole('combobox', { name: locale.choice, exact: true }),
+          { label: memberLabel },
+        );
+        await changeCommercialLocale(page, mode, locale.code, alternate.code);
+        await expect(
+          intake.getByRole('combobox', { name: alternate.choice, exact: true }),
+        ).toHaveText(memberLabel);
+        await expect(
+          intake.getByRole('combobox', { name: alternate.choice, exact: true }),
+        ).toHaveAttribute('data-value', member.workspaceMembershipId);
+        expect(commands.responsibilities).toHaveLength(0);
+        expect(commands.memberReadCount()).toBe(1);
+        await changeCommercialLocale(page, mode, alternate.code, locale.code);
+        await intake
+          .getByRole('button', { name: locale.saveResponsible, exact: true })
+          .click();
+        await expect(intake.locator(':scope > [role="alert"]')).toHaveText(
+          locale.responsibleUncertain,
+        );
+        await changeCommercialLocale(page, mode, locale.code, alternate.code);
+        await expect(intake.locator(':scope > [role="alert"]')).toHaveText(
+          alternate.responsibleUncertain,
+        );
+        await expect(
+          intake.getByRole('combobox', { name: alternate.choice, exact: true }),
+        ).toBeDisabled();
+        await expect(
+          intake.getByRole('combobox', { name: alternate.choice, exact: true }),
+        ).toHaveText(memberLabel);
+        await expect(
+          intake.getByRole('combobox', { name: alternate.choice, exact: true }),
+        ).toHaveAttribute('data-value', member.workspaceMembershipId);
+        expect(commands.responsibilities).toHaveLength(1);
+        await intake
+          .getByRole('button', { name: alternate.retry, exact: true })
+          .click();
+        await expect(intake.locator(':scope > [role="alert"]')).toHaveText(
+          alternate.responsibleSaved,
+        );
+        expect(commands.responsibilities).toHaveLength(2);
+        expect(commands.responsibilities[0]?.key).toBeTruthy();
+        expect(commands.responsibilities[1]).toEqual(
+          commands.responsibilities[0],
+        );
+        expect(commands.responsibilities[0]?.companyId).toBe(company.id);
+        expect(commands.responsibilities[0]?.body).toBe(
+          JSON.stringify({
+            expectedVersion: 2,
+            workspaceMembershipId: member.workspaceMembershipId,
+          }),
+        );
+        expect(commands.memberReadCount()).toBe(1);
+        await changeCommercialLocale(page, mode, alternate.code, locale.code);
+        await expect(intake.locator(':scope > [role="alert"]')).toHaveText(
+          locale.responsibleSaved,
+        );
+        await leaveCommercialRequest(page, mode, locale.back, locale.code);
+        await page.reload();
+        await expect(page.locator('html')).toHaveAttribute('lang', locale.code);
+        await openCommercialRequest(page, mode, {
+          subject: 'Source {original}',
+          stage: 'request',
+          locale: locale.code,
+        });
+        await expect(intake.getByText(source, { exact: true })).toBeVisible();
+        const detail = intake.locator('.commercial-intake-detail');
+        await expect(detail).toContainText(member.displayName);
+        await expect(detail).toContainText(`${locale.version}: 3`);
+        expect(await detail.textContent()).toContain(nextAction);
+        expect(commands.nextActions).toHaveLength(2);
+        expect(commands.responsibilities).toHaveLength(2);
+        await expect(page.getByRole('banner')).toContainText(
+          company.displayName,
+        );
+        expect(
+          await page.evaluate(() => document.documentElement.scrollWidth),
+        ).toBeLessThanOrEqual(testInfo.project.name === 'narrow' ? 390 : 1440);
+        await page.evaluate(() => window.scrollTo(0, 0));
+        await page.screenshot({
+          path: testInfo.outputPath(`follow-up-${locale.code}.png`),
+          fullPage: true,
+        });
+      });
+    }
   });
 }

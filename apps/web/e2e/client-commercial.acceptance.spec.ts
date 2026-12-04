@@ -180,6 +180,15 @@ async function continueClientDeal(
   await expect(
     commercial.locator('.client-commercial-affairs-list > li'),
   ).toHaveCount(25);
+  if (mode === 'clarity') {
+    const dossier = browserClientDossier(page, mode);
+    await expect(
+      dossier.locator('.clarity-client-part:visible:empty'),
+    ).toHaveCount(0);
+    await expect(dossier.getByRole('tab', { name: 'Documents' })).toHaveCount(
+      0,
+    );
+  }
   await expect(
     commercial.getByText(companyName, { exact: true }),
   ).toBeVisible();
