@@ -96,30 +96,18 @@ export async function openReceivedDocuments(
   page: Page,
   name: string,
   narrow: boolean,
-  mode: ContractInterface = 'current',
+  mode: ContractInterface = 'clarity',
 ) {
   await openInInterface(page, mode);
   await selectContractCompany(page, mode, name);
-  await navigateContractSection(
-    page,
-    mode,
-    'Working Documents',
-    'documents',
-    narrow,
-  );
-  return mode === 'clarity'
-    ? page.locator('main')
-    : page.locator('.working-documents');
+  await navigateContractSection(page, mode, 'Working Documents', 'documents');
+  return page.locator('main');
 }
-export async function openReceivedVersionDetails(
-  page: Page,
-  mode: ContractInterface,
-) {
-  if (mode === 'clarity')
-    await page
-      .getByRole('dialog')
-      .getByRole('button', { name: 'Show version details', exact: true })
-      .click();
+export async function openReceivedVersionDetails(page: Page) {
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: 'Show version details', exact: true })
+    .click();
 }
 export async function exactReceivedDownload(
   page: Page,

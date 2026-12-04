@@ -12,10 +12,7 @@ import {
   text,
 } from './external-invoice-source.acceptance.fixture';
 import { selectOption } from './select-option';
-import {
-  exactReceivedDownload,
-  openReceivedDocuments,
-} from './received-contract.acceptance.fixture';
+import { exactReceivedDownload } from './received-contract.acceptance.fixture';
 
 for (const browserInterface of documentInterfaces) {
   test.describe(browserInterface, () => {
@@ -25,7 +22,7 @@ for (const browserInterface of documentInterfaces) {
       }, info) => {
         // The existing received-Contract source journey uses the same bounded budget.
         test.setTimeout(180_000);
-        const browser = documentBrowser(page, browserInterface);
+        const browser = documentBrowser(page);
         const narrow = info.project.name.endsWith('narrow');
         const suffix = `invoice-${browserInterface}-${partyKind.toLowerCase()}-${narrow ? 'narrow' : 'desktop'}`;
         const ready = await prepareExternalInvoiceSourceCase(
@@ -61,7 +58,7 @@ for (const browserInterface of documentInterfaces) {
           // A fragment navigation keeps the previous App Actor. Rehydrate the
           // actual Owner session before invoking its assignment administration.
           await page.reload();
-          if (browser.clarity) {
+          {
             const team = page.getByRole('region', {
               name: 'Team & access',
               exact: true,
@@ -100,11 +97,11 @@ for (const browserInterface of documentInterfaces) {
               );
             // Clarity states a withdrawn right by its switch alone, with no
             // version line, so there the row must stop naming a version.
-            else if (browser.clarity)
+            else {
               await expect(right.locator('..')).not.toContainText(
                 'captured version',
               );
-            else await expect(right.locator('..')).toContainText('Not granted');
+            }
             return;
           }
           const admin = page.locator('.company-access');
@@ -188,8 +185,6 @@ for (const browserInterface of documentInterfaces) {
 
         identity = modelContractIdentities.preparer;
         async function openDocuments() {
-          if (!browser.clarity)
-            return openReceivedDocuments(page, ready.companyName, narrow);
           await browser.start();
           await browser.selectCompany({ label: ready.companyName });
           await browser.navigate('Working Documents', 'Documents');
@@ -509,10 +504,9 @@ for (const browserInterface of documentInterfaces) {
           documents.getByRole('heading', { name: title, exact: true }),
         ).toBeVisible();
         await expect(
-          (browser.clarity ? browser.detail : documents).getByText(
-            text(saved.clientDisplayName),
-            { exact: true },
-          ),
+          browser.detail.getByText(text(saved.clientDisplayName), {
+            exact: true,
+          }),
         ).toBeVisible();
         await expect(
           version(1).getByRole('heading', { name: 'Version 1', exact: true }),

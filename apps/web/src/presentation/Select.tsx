@@ -99,7 +99,6 @@ export function Select({
   const [position, setPosition] = useState<MenuPosition>();
   const [menuTypography, setMenuTypography] =
     useState<Pick<CSSProperties, 'fontFamily' | 'fontSize'>>();
-  const [prismePortal, setPrismePortal] = useState(false);
   const [listboxLabel, setListboxLabel] = useState('');
 
   const menuOptions = useMemo(
@@ -161,7 +160,6 @@ export function Select({
       fontFamily: triggerStyle.fontFamily,
       fontSize: triggerStyle.fontSize,
     });
-    setPrismePortal(trigger.closest('.prisme-shell') !== null);
     setListboxLabel(accessibleLabel(trigger, title, displayValue));
     const viewportWidth = document.documentElement.clientWidth;
     const viewportHeight = document.documentElement.clientHeight;
@@ -498,7 +496,7 @@ export function Select({
         createPortal(
           <div
             ref={popupRef}
-            className={`shared-select__portal${prismePortal ? ' shared-select__portal--prisme' : ''}`}
+            className="shared-select__portal"
             style={{ ...menuStyle, ...menuTypography }}
             data-placement={position.placement}
           >

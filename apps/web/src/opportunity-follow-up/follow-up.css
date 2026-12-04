@@ -85,24 +85,6 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.prisme-shell .opportunity-follow-up {
-  border-color: #e6eaf1;
-  color: #15233b;
-  background: #fff;
-}
-.prisme-shell .opportunity-follow-up .commercial-intake-primary-action {
-  color: #fff;
-  background: #6d4aff;
-  border-color: #6d4aff;
-}
-.prisme-shell .opportunity-follow-up .commercial-intake-secondary-action {
-  color: #5940b7;
-  background: #fff;
-  border-color: #dcd4f5;
-}
-.prisme-shell .opportunity-follow-up :focus-visible {
-  outline-color: #7958db;
-}
 @media (max-width: 40rem) {
   .opportunity-follow-up {
     padding: 0.75rem;

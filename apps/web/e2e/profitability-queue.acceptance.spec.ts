@@ -35,8 +35,7 @@ for (const mode of commercialInterfaces) {
     }, testInfo) => {
       test.setTimeout(120_000);
       const narrow = testInfo.project.name.endsWith('narrow');
-      const suffix =
-        (narrow ? 'Narrow' : 'Desktop') + (mode === 'clarity' ? '-C' : '');
+      const suffix = (narrow ? 'Narrow' : 'Desktop') + '-C';
       const companyName = `Decision queue DEMO ${suffix}`,
         title = `Pending estimate DEMO ${suffix}`;
       async function command(
@@ -149,12 +148,7 @@ for (const mode of commercialInterfaces) {
         queue.getByRole('button', { name: 'Review version 2', exact: true }),
       ).toBeVisible();
       await expect(
-        queue.getByText(
-          mode === 'clarity'
-            ? 'Earlier version'
-            : 'Version 1 — Earlier version',
-          { exact: true },
-        ),
+        queue.getByText('Earlier version', { exact: true }),
       ).toBeVisible();
       await queue.screenshot({
         path: testInfo.outputPath(`pending-queue-${suffix.toLowerCase()}.png`),
@@ -162,7 +156,7 @@ for (const mode of commercialInterfaces) {
       await queue
         .getByRole('button', { name: 'Review version 1', exact: true })
         .click();
-      const review = mode === 'clarity' ? page.getByRole('dialog') : queue;
+      const review = page.getByRole('dialog');
       const exact = review.getByRole('article', {
         name: 'Version 1',
         exact: true,
@@ -202,7 +196,7 @@ for (const mode of commercialInterfaces) {
         exact: true,
       });
       const back = review.getByRole('button', {
-        name: mode === 'clarity' ? 'Close' : 'Back to pending estimates',
+        name: 'Close',
         exact: true,
       });
       await expect(retry).toBeVisible();

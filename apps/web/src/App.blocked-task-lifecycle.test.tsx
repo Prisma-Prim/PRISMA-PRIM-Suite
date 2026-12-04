@@ -16,12 +16,15 @@ import {
   companyGrants,
   withoutCompanyGrants,
 } from './access/company-grants.test-fixture';
-import type { InterfacePreference } from './clarity/interface-preference';
-import { appInterfaces, renderInInterface } from './test/app-interface';
+import {
+  appInterfaces,
+  renderInInterface,
+  type AppInterface,
+} from './test/app-interface';
 import { navigateIn } from './test/task-views-interface';
 
 /** The interface of the running case; `describe.each` below sets it. */
-let appInterface: InterfacePreference = 'current';
+let appInterface: AppInterface = 'clarity';
 const render = (
   ui: Parameters<typeof renderInInterface>[1],
   options?: Parameters<typeof renderInInterface>[2],

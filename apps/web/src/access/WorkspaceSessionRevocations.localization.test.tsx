@@ -9,7 +9,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { deterministicBrowserIdentity } from '../access-composition';
 import type { ActorContext } from '../access-types';
 import { InterfaceLocaleProvider } from '../localization/interface-locale';
-import { InterfaceLocaleSelect } from '../localization/InterfaceLocaleSelect';
+import { ClarityLocaleSelect } from '../clarity/entry/ClarityLocaleSelect';
 import { WorkspaceSessionRevocations } from './WorkspaceSessionRevocations';
 
 const actor: ActorContext = {
@@ -30,7 +30,7 @@ it('starts the session-revocation journey in Romanian without a saved locale', (
   vi.stubGlobal('fetch', fetch);
   render(
     <InterfaceLocaleProvider>
-      <InterfaceLocaleSelect />
+      <ClarityLocaleSelect />
       <WorkspaceSessionRevocations
         actor={actor}
         identity={deterministicBrowserIdentity()}
@@ -187,7 +187,7 @@ it('preserves loaded members, all canonical statuses and a delayed explicit retr
   const rejectSession = vi.fn();
   render(
     <InterfaceLocaleProvider>
-      <InterfaceLocaleSelect />
+      <ClarityLocaleSelect />
       <WorkspaceSessionRevocations
         actor={actor}
         identity={{ ...deterministicBrowserIdentity(), rejectSession }}
@@ -256,7 +256,7 @@ it('translates delayed reads, failed status verification and empty-page continua
   vi.stubGlobal('fetch', fetch);
   render(
     <InterfaceLocaleProvider>
-      <InterfaceLocaleSelect />
+      <ClarityLocaleSelect />
       <WorkspaceSessionRevocations
         actor={actor}
         identity={deterministicBrowserIdentity()}
@@ -333,7 +333,7 @@ it.each(['identity', 'Workspace', 'membership', 'permission'] as const)(
     };
     const tree = (current: typeof props) => (
       <InterfaceLocaleProvider>
-        <InterfaceLocaleSelect />
+        <ClarityLocaleSelect />
         <WorkspaceSessionRevocations {...current} />
       </InterfaceLocaleProvider>
     );

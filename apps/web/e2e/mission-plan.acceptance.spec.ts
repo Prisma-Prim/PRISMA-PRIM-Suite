@@ -68,8 +68,7 @@ for (const mode of missionInterfaces) {
       await openMissionInterface(page, mode);
       await chooseMissionCompany(page, mode, companyId);
       async function openConfiguration() {
-        if (mode === 'clarity') await page.goto('/#project-templates');
-        else await openMissionSection(page, mode, 'Projects');
+        await page.goto('/#project-templates');
       }
       await openConfiguration();
       const config = page.getByRole('region', {
@@ -80,10 +79,10 @@ for (const mode of missionInterfaces) {
         .getByRole('button', { name: 'New plan', exact: true })
         .click();
       // Clarity edits a plan in the side panel "New plan" opens.
-      const planForm =
-        mode === 'current'
-          ? config
-          : page.getByRole('dialog', { name: 'New plan', exact: true });
+      const planForm = page.getByRole('dialog', {
+        name: 'New plan',
+        exact: true,
+      });
       await planForm
         .getByRole('textbox', { name: 'Plan name', exact: true })
         .fill(name);
@@ -168,10 +167,7 @@ for (const mode of missionInterfaces) {
         exact: true,
       });
       await manualTitle.fill(manualDraft);
-      if (mode === 'clarity')
-        await manual
-          .getByRole('button', { name: 'Cancel', exact: true })
-          .click();
+      await manual.getByRole('button', { name: 'Cancel', exact: true }).click();
       // Clarity chooses the source in the dialog "New Project" opens.
       const openMissionPlan = async () => {
         await native
@@ -182,7 +178,7 @@ for (const mode of missionInterfaces) {
           .getByRole('button', { name: 'From a Mission Plan', exact: true })
           .click();
       };
-      if (mode === 'clarity') await openMissionPlan();
+      await openMissionPlan();
       const creator = page.getByRole('region', {
         name: 'Project from a mission plan',
         exact: true,
@@ -239,28 +235,21 @@ for (const mode of missionInterfaces) {
       await expect(
         creator.getByRole('textbox', { name: 'New Project title' }),
       ).toBeDisabled();
-      if (mode === 'current') {
-        await expect(manualTitle).toHaveValue(manualDraft);
-        await native
-          .getByRole('button', { name: 'Reload Projects', exact: true })
-          .click();
-      } else {
-        await page
-          .getByRole('dialog', { name: 'Create a Project from a Mission Plan' })
-          .getByRole('button', { name: 'Close', exact: true })
-          .click();
-        const draftForm = await openPreparatoryProjectForm(native, mode);
-        await expect(
-          draftForm.getByRole('textbox', {
-            name: 'Project title',
-            exact: true,
-          }),
-        ).toHaveValue(manualDraft);
-        await draftForm
-          .getByRole('button', { name: 'Cancel', exact: true })
-          .click();
-        await openMissionPlan();
-      }
+      await page
+        .getByRole('dialog', { name: 'Create a Project from a Mission Plan' })
+        .getByRole('button', { name: 'Close', exact: true })
+        .click();
+      const draftForm = await openPreparatoryProjectForm(native, mode);
+      await expect(
+        draftForm.getByRole('textbox', {
+          name: 'Project title',
+          exact: true,
+        }),
+      ).toHaveValue(manualDraft);
+      await draftForm
+        .getByRole('button', { name: 'Cancel', exact: true })
+        .click();
+      await openMissionPlan();
       await expect(
         creator.getByRole('textbox', {
           name: 'New Project title',
@@ -276,7 +265,7 @@ for (const mode of missionInterfaces) {
       await expect(
         creator.getByRole('button', { name: 'Retry identical command' }),
       ).toBeVisible();
-      if (mode === 'current') await manualTitle.fill(manualDraft);
+
       await creator
         .getByRole('button', { name: 'Retry identical command' })
         .click();
@@ -319,41 +308,21 @@ for (const mode of missionInterfaces) {
         }),
       ).toBeVisible();
       // Explicitly load the existing source and publish a reordered, corrected successor.
-      if (mode === 'clarity') {
-        await page.keyboard.press('Escape');
-        await openConfiguration();
-      }
-      if (mode === 'current') {
-        await config
-          .getByRole('button', { name: 'Open Version: ' + name, exact: true })
-          .click();
-        await config
-          .getByRole('button', {
-            name: 'Open Version: ' + name + ' · Version 1',
-            exact: true,
-          })
-          .click();
-        await config
-          .getByRole('button', { name: 'Successor Version', exact: true })
-          .click();
-      } else {
-        await config
-          .getByRole('button')
-          .filter({ hasText: name })
-          .first()
-          .click();
-        await page
-          .getByRole('dialog', { name, exact: true })
-          .getByRole('button', { name: 'Successor Version', exact: true })
-          .click();
-      }
-      const successorForm =
-        mode === 'current'
-          ? config
-          : page.getByRole('dialog', {
-              name: 'Successor Version',
-              exact: true,
-            });
+      await page.keyboard.press('Escape');
+      await openConfiguration();
+      await config
+        .getByRole('button')
+        .filter({ hasText: name })
+        .first()
+        .click();
+      await page
+        .getByRole('dialog', { name, exact: true })
+        .getByRole('button', { name: 'Successor Version', exact: true })
+        .click();
+      const successorForm = page.getByRole('dialog', {
+        name: 'Successor Version',
+        exact: true,
+      });
       await successorForm.getByRole('button', { name: 'Move up 2' }).click();
       await successorForm
         .getByRole('textbox', { name: 'Intended result', exact: true })
@@ -368,7 +337,7 @@ for (const mode of missionInterfaces) {
       expect(
         object(object(await (await successor).json()).version).versionNumber,
       ).toBe(2);
-      if (mode === 'clarity') await openMissionSection(page, mode, 'Projects');
+      await openMissionSection(page, mode, 'Projects');
       await showMissionList(native, mode);
       const directoryProject = missionProjectRows(native, mode).getByRole(
         'button',
@@ -383,8 +352,7 @@ for (const mode of missionInterfaces) {
       ).toBeVisible();
       await expect(copy.getByText('Expected A', { exact: true })).toBeVisible();
       await expect(copy.getByText('Changed successor result')).toHaveCount(0);
-      if (mode === 'current')
-        await expect(manualTitle).toHaveValue(manualDraft);
+
       await copy.screenshot({
         path: info.outputPath('unchanged-original-copy.png'),
       });
@@ -401,15 +369,7 @@ for (const mode of missionInterfaces) {
       }
       await revoke('company-mission-plan-user');
       // The nested creator itself must revalidate App authority after its denied command.
-      if (mode === 'current') {
-        await creator
-          .getByRole('button', {
-            name: 'Create Project with selected activities',
-          })
-          .click();
-        await expect(creator).toHaveCount(0);
-        await expect(config).toBeVisible();
-      }
+
       await expect(
         tasks.getByRole('textbox', { name: 'Task title', exact: true }),
       ).toHaveValue('Independent native draft DEMO');
@@ -425,8 +385,7 @@ for (const mode of missionInterfaces) {
       await expect(
         tasks.getByRole('textbox', { name: 'Task title', exact: true }),
       ).toHaveValue('Independent native draft DEMO');
-      if (mode === 'current')
-        await expect(manualTitle).toHaveValue(manualDraft);
+
       await tasks
         .getByRole('button', { name: 'Save Task', exact: true })
         .click();

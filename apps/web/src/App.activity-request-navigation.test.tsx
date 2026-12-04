@@ -8,8 +8,11 @@ import {
 } from './test/render-with-interface-locale';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
-import { appInterfaces, renderInInterface } from './test/app-interface';
-import type { InterfacePreference as AppInterface } from './clarity/interface-preference';
+import {
+  appInterfaces,
+  renderInInterface,
+  type AppInterface,
+} from './test/app-interface';
 import { companyGrants } from './access/company-grants.test-fixture';
 import { deterministicBrowserIdentity } from './access-composition';
 import type { ActorContext } from './access-types';
@@ -224,12 +227,7 @@ type Section = 'Activity Log' | 'Client Requests';
  * Requests, and the Settings console lists the Activity Log).
  */
 function queryMenuLink(appInterface: AppInterface, section: Section) {
-  const name =
-    appInterface === 'current'
-      ? section
-      : section === 'Client Requests'
-        ? 'Deals'
-        : 'Settings';
+  const name = section === 'Client Requests' ? 'Deals' : 'Settings';
   return within(navigation()).queryByRole('link', { name });
 }
 function menuLink(appInterface: AppInterface, section: Section) {
@@ -239,7 +237,7 @@ function menuLink(appInterface: AppInterface, section: Section) {
 }
 function navigateTo(appInterface: AppInterface, section: Section) {
   fireEvent.click(menuLink(appInterface, section));
-  if (appInterface === 'clarity' && section === 'Activity Log')
+  if (section === 'Activity Log')
     fireEvent.click(
       within(
         screen.getByRole('navigation', { name: 'Settings sections' }),
@@ -250,33 +248,26 @@ function navigateTo(appInterface: AppInterface, section: Section) {
  * Where the Requests show: their own section in the current interface; in
  * Clarity, the Deals screen that lists them and opens each deal's page.
  */
-function requestsRegion(appInterface: AppInterface) {
-  if (appInterface === 'current')
-    return screen.getByRole('region', { name: 'Client Requests' });
+function requestsRegion() {
   const deals = document.getElementById('requests');
   if (!(deals instanceof HTMLElement)) throw new Error('Expected the Deals.');
   return deals;
 }
-/** The opened Request takes focus: its section, or its deal page's heading. */
-async function expectOpenedRequestFocused(appInterface: AppInterface) {
+/** The opened Request takes focus: the deal page's heading. */
+async function expectOpenedRequestFocused() {
   await waitFor(() =>
     expect(
-      appInterface === 'current'
-        ? requestsRegion(appInterface)
-        : within(requestsRegion(appInterface)).getByRole('heading', {
-            level: 2,
-            name: requestDetail().initialOpportunity.title,
-          }),
+      within(requestsRegion()).getByRole('heading', {
+        level: 1,
+        name: requestDetail().initialOpportunity.title,
+      }),
     ).toHaveFocus(),
   );
 }
 /** The listed Request: its row in the current interface, its deal's row in Clarity. */
-function findListedRequest(appInterface: AppInterface) {
+function findListedRequest() {
   return screen.findByRole('button', {
-    name:
-      appInterface === 'current'
-        ? new RegExp(`^${subject}`, 'u')
-        : requestDetail().initialOpportunity.title,
+    name: requestDetail().initialOpportunity.title,
   });
 }
 async function activityRow(description: string): Promise<HTMLElement> {
@@ -349,17 +340,15 @@ describe.each(appInterfaces)(
       openRequestIn(row);
 
       expect(
-        await within(requestsRegion(appInterface)).findByText(
+        await within(requestsRegion()).findByText(
           `Original source of ${subject}`,
         ),
       ).toBeVisible();
       expect(window.location.hash).toBe('#requests');
-      await expectOpenedRequestFocused(appInterface);
+      await expectOpenedRequestFocused();
       // Clarity's deal page first reads the Request to find its Opportunity;
       // its Request stage then reads it once, as the current section does.
-      expect(transport.detailReads).toEqual(
-        appInterface === 'current' ? [companyA.id] : [companyA.id, companyA.id],
-      );
+      expect(transport.detailReads).toEqual([companyA.id, companyA.id]);
       expect(transport.mutations).toEqual([]);
     });
 
@@ -371,14 +360,14 @@ describe.each(appInterfaces)(
       );
 
       openRequestIn(await activityRow('captured a Client Request'));
-      await within(requestsRegion(appInterface)).findByText(
+      await within(requestsRegion()).findByText(
         `Original source of ${subject}`,
       );
       navigateTo(appInterface, 'Activity Log');
       openRequestIn(await activityRow('created an initial Opportunity'));
       await waitFor(() => expect(transport.detailReads).toHaveLength(2));
       expect(
-        await within(requestsRegion(appInterface)).findByText(
+        await within(requestsRegion()).findByText(
           `Original source of ${subject}`,
         ),
       ).toBeVisible();
@@ -524,21 +513,20 @@ describe.each(appInterfaces)(
         appInterface,
         <App identity={deterministicBrowserIdentity()} />,
       );
-      fireEvent.click(await findListedRequest(appInterface));
+      fireEvent.click(await findListedRequest());
       fireEvent.click(
-        await within(requestsRegion(appInterface)).findByRole('button', {
+        await within(requestsRegion()).findByRole('button', {
           name: 'Edit next action',
         }),
       );
       changeValue(
-        within(requestsRegion(appInterface)).getByLabelText('Next action'),
+        within(requestsRegion()).getByLabelText('Next action'),
         'Book the audit window',
       );
 
-      if (appInterface === 'clarity')
-        expect(
-          screen.getByRole('button', { name: 'Back to deals' }),
-        ).toBeEnabled();
+      expect(
+        screen.getByRole('button', { name: 'Back to deals' }),
+      ).toBeEnabled();
       navigateTo(appInterface, 'Activity Log');
       const event = await activityRow('updated an Opportunity next action');
       await act(async () => {
@@ -546,38 +534,30 @@ describe.each(appInterfaces)(
       });
       expect(window.location.hash).toBe('#requests');
       expect(
-        within(requestsRegion(appInterface)).getByText(
-          requestedAfterNextActionEdit,
-          { selector: '[role="status"]' },
-        ),
+        within(requestsRegion()).getByText(requestedAfterNextActionEdit, {
+          selector: '[role="status"]',
+        }),
       ).toBeVisible();
       expect(
-        within(requestsRegion(appInterface)).getByLabelText('Next action'),
+        within(requestsRegion()).getByLabelText('Next action'),
       ).toHaveValue('Book the audit window');
       expect(transport.detailReads).toHaveLength(1);
 
       fireEvent.click(
-        within(requestsRegion(appInterface)).getByRole('button', {
+        within(requestsRegion()).getByRole('button', {
           name: 'Cancel',
         }),
       );
-      await waitFor(() =>
-        expect(transport.detailReads).toHaveLength(
-          appInterface === 'current' ? 2 : 3,
-        ),
-      );
+      await waitFor(() => expect(transport.detailReads).toHaveLength(3));
       expect(
-        await within(requestsRegion(appInterface)).findByRole('button', {
+        await within(requestsRegion()).findByRole('button', {
           name: 'Edit next action',
         }),
       ).toBeVisible();
       expect(
-        within(requestsRegion(appInterface)).queryByText(
-          requestedAfterNextActionEdit,
-          {
-            selector: '[role="status"]',
-          },
-        ),
+        within(requestsRegion()).queryByText(requestedAfterNextActionEdit, {
+          selector: '[role="status"]',
+        }),
       ).not.toBeInTheDocument();
       expect(transport.mutations).toEqual([]);
     });
@@ -600,20 +580,14 @@ describe.each(appInterfaces)(
       await late.settle(requestDetail());
       navigateTo(appInterface, 'Client Requests');
       expect(
-        await within(requestsRegion(appInterface)).findByText(
-          appInterface === 'current'
-            ? 'No Client Requests for Company B yet.'
-            : 'No deal yet.',
-        ),
+        await within(requestsRegion()).findByText('No deal yet.'),
       ).toBeVisible();
 
       selectCompany(companyA.id);
       // The remounted workspace of Company A lists its Request.
-      await findListedRequest(appInterface);
+      await findListedRequest();
       expect(
-        within(requestsRegion(appInterface)).queryByText(
-          `Original source of ${subject}`,
-        ),
+        within(requestsRegion()).queryByText(`Original source of ${subject}`),
       ).not.toBeInTheDocument();
       expect(transport.detailReads).toEqual([companyA.id]);
     });
@@ -646,14 +620,11 @@ describe.each(appInterfaces)(
         expect(menuLink(appInterface, 'Client Requests')).toBeVisible(),
       );
       selectCompany(companyA.id);
-      if (appInterface === 'current')
-        await screen.findByText('Company: Company A');
+
       navigateTo(appInterface, 'Client Requests');
-      await findListedRequest(appInterface);
+      await findListedRequest();
       expect(
-        within(requestsRegion(appInterface)).queryByText(
-          `Original source of ${subject}`,
-        ),
+        within(requestsRegion()).queryByText(`Original source of ${subject}`),
       ).not.toBeInTheDocument();
       expect(transport.detailReads).toEqual([companyA.id]);
     });

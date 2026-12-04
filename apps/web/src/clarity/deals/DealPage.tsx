@@ -38,6 +38,7 @@ import {
   type DealSummary,
 } from './deal-response';
 import { useDealCopy } from './deals.copy';
+import { showsLostStage } from './lost-stage';
 import { ContractNextStep } from './AgreementStage';
 import { useCommercialStageCopy } from './commercial-stages.copy';
 import { pendingDecision, type PendingDecision } from './pending-decision';
@@ -55,7 +56,13 @@ export type DealTarget =
 
 type PageState =
   | { kind: 'loading' }
-  | { kind: 'ready'; deal: DealDetail; projection: string }
+  | {
+      kind: 'ready';
+      deal: DealDetail;
+      projection: string;
+      /** The authority the latest failed reread ran under. */
+      failedUnder?: string;
+    }
   | { kind: 'unavailable' | 'denied' | 'error' };
 
 /** A reread deal and the Client projection it was read under. */
@@ -157,15 +164,18 @@ export function DealPage({
   const summary = useRef(onSummary);
   const latestRequest = useRef(requests.request);
   const projection = useRef(readAuthority);
+  const access = useRef({ actor: context.actor, recover: requests.recover });
   useLayoutEffect(() => {
     summary.current = onSummary;
     latestRequest.current = requests.request;
     projection.current = readAuthority;
+    access.current = { actor: context.actor, recover: requests.recover };
   });
 
   const load = useCallback(async () => {
     const request = latestRequest.current;
     const readUnder = projection.current;
+    const readAs = access.current;
     const attempt = ++sequence.current;
     const current = () => attempt === sequence.current;
     if (!opportunity.current && target.kind === 'request') {
@@ -186,10 +196,11 @@ export function DealPage({
     const result = await request(`/deals/${encodeURIComponent(opportunityId)}`);
     if (result.status === 'retired' || !current()) return;
     if (result.status !== 'ok') {
-      // A failed reread keeps the shown deal; a refusal never does.
+      // A failed reread keeps the shown deal and its drafts; a refusal never
+      // does.
       setState((shown) =>
         shown.kind === 'ready' && result.status === 'error'
-          ? shown
+          ? { ...shown, failedUnder: readUnder }
           : failure(result.status),
       );
       return;
@@ -198,6 +209,10 @@ export function DealPage({
       const deal = parseDealDetail(result.value, opportunityId);
       setState({ kind: 'ready', deal, projection: readUnder });
       summary.current({ summary: deal, projection: readUnder });
+      // A grant lost after the actor was read: read the actor again, as a
+      // refused owner read does, so the owners it gates follow.
+      if (showsLostStage(deal, readAs.actor))
+        readAs.recover({ status: 'forbidden' });
     } catch {
       setState({ kind: 'error' });
     }
@@ -248,6 +263,9 @@ export function DealPage({
       {copy('backToList')}
     </ClarityButton>
   );
+  const retry = (
+    <ClarityButton onClick={() => void load()}>{copy('retry')}</ClarityButton>
+  );
   if (state.kind === 'loading')
     return (
       <div className="clarity-deal">
@@ -267,19 +285,18 @@ export function DealPage({
                 ? copy('dealDenied')
                 : copy('dealError')
           }
-          action={
-            state.kind === 'error' ? (
-              <ClarityButton onClick={() => void load()}>
-                {copy('retry')}
-              </ClarityButton>
-            ) : undefined
-          }
+          action={state.kind === 'error' ? retry : undefined}
         />
       </div>
     );
 
   const refreshingAuthority = state.projection !== readAuthority;
   const deal = refreshingAuthority ? withdrawn(state.deal) : state.deal;
+  // A failed read never withdraws stages: the shown deal predates the current
+  // authority and its reread failed, so the read error and its retry show,
+  // while the hidden stage panels keep their drafts.
+  const rereadFailed =
+    refreshingAuthority && state.failedUnder === readAuthority;
   const current =
     deal.thread.kind === 'in_progress' ? deal.thread.currentStage : undefined;
   const shown: DealStage = selected ?? current ?? 'request';
@@ -340,14 +357,20 @@ export function DealPage({
   return (
     <div className="clarity-deal">
       {back}
-      <DealHeader deal={deal} heading={heading} context={context} />
-      <DealThread
-        deal={deal}
-        shown={shown}
-        onSelect={selectStage}
-        selectionHeld={agreementProtected}
-      />
-      <div className="clarity-deal-layout">
+      {rereadFailed ? (
+        <ClarityErrorState title={copy('dealError')} action={retry} />
+      ) : (
+        <>
+          <DealHeader deal={deal} heading={heading} context={context} />
+          <DealThread
+            deal={deal}
+            shown={shown}
+            onSelect={selectStage}
+            selectionHeld={agreementProtected}
+          />
+        </>
+      )}
+      <div className="clarity-deal-layout" hidden={rereadFailed}>
         <aside className="clarity-deal-side">
           <NextStepCard
             deal={deal}
@@ -422,9 +445,9 @@ function DealHeader({
           </ClarityBadge>
         ) : null}
       </p>
-      <h2 ref={heading} tabIndex={-1}>
+      <h1 ref={heading} tabIndex={-1}>
         {deal.title}
-      </h2>
+      </h1>
       {deal.subject ? (
         <p className="clarity-deal-subject">{deal.subject}</p>
       ) : null}

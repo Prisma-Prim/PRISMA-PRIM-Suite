@@ -311,13 +311,8 @@ export const profitabilityOwnerSequenceAdapter = (
       selected = 0;
       mode = 'ready';
     }
-    const queue = page.locator(
-      interfaceMode === 'clarity'
-        ? '[data-queue="profitability"]:visible'
-        : '.profitability-decision-queue:visible',
-    );
-    const review =
-      interfaceMode === 'clarity' ? page.getByRole('dialog') : queue;
+    const queue = page.locator('[data-queue="profitability"]:visible');
+    const review = page.getByRole('dialog');
     async function openQueue() {
       await browser.navigate('#overview');
       await expect(
@@ -448,11 +443,7 @@ export const profitabilityOwnerSequenceAdapter = (
               ],
               start: () =>
                 page
-                  .locator(
-                    interfaceMode === 'clarity'
-                      ? '[data-queue="offer"]'
-                      : '.offer-decision-queue',
-                  )
+                  .locator('[data-queue="offer"]')
                   .getByRole('button', {
                     name:
                       browser.locale() === 'ro'
@@ -477,7 +468,7 @@ export const profitabilityOwnerSequenceAdapter = (
       mode = 'away';
     }
     async function leaveQueue() {
-      if (interfaceMode === 'clarity' && (await review.isVisible()))
+      if (await review.isVisible())
         await review
           .getByRole('button', { name: /^(?:Close|Închideți|Закрыть)$/u })
           .click();

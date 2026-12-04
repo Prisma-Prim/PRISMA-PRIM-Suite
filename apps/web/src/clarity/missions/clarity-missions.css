@@ -21,7 +21,7 @@
     > .clarity-sections > .clarity-section:not([hidden]) .clarity-missions
   )
   > .clarity-screen-head
-  > .clarity-screen-description,
+  .clarity-screen-description,
 .clarity-content:has(
     > .clarity-sections
       > .clarity-section:not([hidden])
@@ -226,6 +226,7 @@
 .clarity-frame .clarity-mission-identity h1 {
   margin: 0;
   font-family: var(--clarity-font-heading);
+  word-spacing: var(--clarity-heading-word-spacing);
   font-size: 28px;
   line-height: 1.15;
   overflow-wrap: anywhere;
@@ -740,23 +741,17 @@
     border: 0;
   }
 
-  .clarity-frame .clarity-missions-table td[data-label],
   .clarity-frame .clarity-mission-table td[data-label] {
     display: grid;
     grid-template-columns: minmax(6.5rem, 36%) minmax(0, 1fr);
     gap: 2px 12px;
   }
 
-  .clarity-frame .clarity-missions-table td[data-label]::before,
   .clarity-frame .clarity-mission-table td[data-label]::before {
     grid-row: span 2;
     color: var(--clarity-muted);
     font-size: 12.5px;
     content: attr(data-label);
-  }
-
-  .clarity-frame .clarity-missions-table td > .clarity-badge {
-    justify-self: start;
   }
 
   .clarity-frame .clarity-missions-open {

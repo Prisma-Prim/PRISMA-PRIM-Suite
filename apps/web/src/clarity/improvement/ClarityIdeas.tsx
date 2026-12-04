@@ -21,7 +21,8 @@ import {
   ClarityLoadingState,
 } from '../components/ClarityState';
 import { useClarityComponentCopy } from '../components/clarity-components.copy';
-import { ClarityPanelParts } from './ClarityPanelParts';
+import { ClarityPageActions } from '../components/ClarityPageActions';
+import { ClarityPanelSections } from '../components/ClarityPanelSections';
 import { RowChevron, RowChevronHead, openRowButton } from './ClarityRow';
 import { useClarityImprovementCopy } from './clarity-improvement.copy';
 import './clarity-improvement.css';
@@ -67,25 +68,22 @@ function ClarityIdeasRegistry(props: IdeasWorkspaceProps) {
       className="clarity-improvement"
       aria-label={copy('label')}
     >
+      {authority.record && (
+        <ClarityPageActions>
+          <ClarityButton variant="primary" onClick={() => setProposing(true)}>
+            <Plus aria-hidden="true" />
+            {text('proposeIdea')}
+          </ClarityButton>
+        </ClarityPageActions>
+      )}
       {!selectedId && !proposing && recordNotices}
       <ClarityCard
         title={text('ideasHeading')}
         actions={
-          <>
-            <ClarityButton disabled={busy} onClick={registry.refresh}>
-              <RotateCw aria-hidden="true" />
-              {copy('refresh')}
-            </ClarityButton>
-            {authority.record && (
-              <ClarityButton
-                variant="primary"
-                onClick={() => setProposing(true)}
-              >
-                <Plus aria-hidden="true" />
-                {text('proposeIdea')}
-              </ClarityButton>
-            )}
-          </>
+          <ClarityButton disabled={busy} onClick={registry.refresh}>
+            <RotateCw aria-hidden="true" />
+            {copy('refresh')}
+          </ClarityButton>
         }
       >
         {page.status === 'loading' && (
@@ -347,22 +345,31 @@ function IdeaPanel({
       title={title}
       description={shown ? `${copy('origin')}: ${shown.origin}` : undefined}
       icon={<Lightbulb />}
+      navigation={
+        ready && (
+          <ClarityPanelSections
+            key={selectedId}
+            label={text('panelParts')}
+            sections={[
+              {
+                id: 'decision',
+                label: text('decisionPart'),
+                target: registry.heading,
+              },
+              {
+                id: 'history',
+                label: text('historyPart'),
+                target: historyHeading,
+              },
+            ]}
+          />
+        )
+      }
       dismissible={!busy}
       onClose={onClose}
     >
       <div className="clarity-improvement-panel">
         <div className="clarity-improvement-toolbar">
-          {ready && (
-            <ClarityPanelParts
-              parts={[
-                {
-                  label: text('decisionPart'),
-                  heading: registry.heading,
-                },
-                { label: text('historyPart'), heading: historyHeading },
-              ]}
-            />
-          )}
           <ClarityButton
             size="small"
             disabled={busy}

@@ -1,30 +1,26 @@
 import { expect, type Page } from '@playwright/test';
-import type { InterfacePreference } from '../src/clarity/interface-preference';
 import type { InterfaceLocale } from '../src/localization/interface-locale';
-import { openClarity } from './clarity.fixture';
+import { openClarity, type BrowserInterface } from './clarity.fixture';
 
 export const clientInterfaces = [
-  'current',
   'clarity',
-] as const satisfies readonly InterfacePreference[];
+] as const satisfies readonly BrowserInterface[];
 
 export async function openClientApp(
   page: Page,
-  clientInterface: InterfacePreference,
+  clientInterface: BrowserInterface,
   path = '/#clients',
   locale: InterfaceLocale = 'en',
 ) {
-  if (clientInterface === 'clarity') await openClarity(page, path, locale);
-  else await page.goto(path);
+  await openClarity(page, path, locale);
 }
 
 export async function showClientDossierView(
   page: Page,
-  clientInterface: InterfacePreference,
+  clientInterface: BrowserInterface,
   name: string,
   tabListName = 'Client dossier sections',
 ) {
-  if (clientInterface === 'current') return;
   const tab = page
     .getByRole('tablist', { name: tabListName, exact: true })
     .getByRole('tab', { name, exact: true });

@@ -160,9 +160,9 @@ for (const interfaceMode of financeInterfaces) {
       await detail
         .getByRole('button', { name: en.source, exact: true })
         .click();
-      const nativeSource = finance.sidePanels
-        ? page.locator('section#payment-proofs').getByRole('dialog')
-        : page.locator('.payment-evidence-source').first();
+      const nativeSource = page
+        .locator('section#payment-proofs')
+        .getByRole('dialog');
       await expect(
         nativeSource.getByRole('heading', { name: 'Version 1 · Superseded' }),
       ).toBeVisible();

@@ -1,6 +1,5 @@
 import { ClarityClients } from '../clarity/clients/ClarityClients';
-import type { InterfacePreference } from '../clarity/interface-preference';
-import { ClientWorkspace } from '../client/ClientWorkspace';
+import type { AppInterface } from './app-interface';
 import { fireEvent, screen, within } from './render-with-interface-locale';
 
 /**
@@ -27,14 +26,7 @@ const clarityScreenOf: Readonly<Record<string, string>> = {
  * Opens a section by its current-interface label: its left menu link, or
  * Clarity's jump list, which reaches every screen whatever entry holds it.
  */
-export function goToSection(appInterface: InterfacePreference, label: string) {
-  if (appInterface === 'current') {
-    const primary = screen.getByRole('navigation', {
-      name: 'Primary navigation',
-    });
-    fireEvent.click(within(primary).getByRole('link', { name: label }));
-    return;
-  }
+export function goToSection(appInterface: AppInterface, label: string) {
   fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
   const field = screen.getByRole('combobox', { name: 'Screen name' });
   fireEvent.change(field, {
@@ -48,10 +40,9 @@ export function goToSection(appInterface: InterfacePreference, label: string) {
  * the current interface shows every part at once.
  */
 export async function showDossierView(
-  appInterface: InterfacePreference,
+  appInterface: AppInterface,
   view: ClientDossierView,
 ) {
-  if (appInterface === 'current') return;
   const views = await screen.findByRole('tablist', {
     name: 'Client dossier sections',
   });
@@ -60,13 +51,11 @@ export async function showDossierView(
 
 /** The Clients screen each interface renders for the same composition. */
 export const clientScreenOf = {
-  current: ClientWorkspace,
   clarity: ClarityClients,
-} as const satisfies Record<InterfacePreference, unknown>;
+} as const satisfies Record<AppInterface, unknown>;
 
 /** Returns from an open dossier page to the Clarity directory; the current interface shows both. */
-export function showClientDirectory(appInterface: InterfacePreference) {
-  if (appInterface === 'current') return;
+export function showClientDirectory() {
   const back = screen.queryByRole('button', { name: 'Back to Clients' });
   if (back) fireEvent.click(back);
 }
@@ -76,10 +65,10 @@ export function showClientDirectory(appInterface: InterfacePreference) {
  * dossier page Clarity shows, and returns the dossier region.
  */
 export async function openClientDossierInInterface(
-  appInterface: InterfacePreference,
+  appInterface: AppInterface,
   displayName: string,
 ) {
-  showClientDirectory(appInterface);
+  showClientDirectory();
   const heading = await screen.findByRole('heading', { name: displayName });
   const row = heading.closest('li');
   if (!row) throw new Error(`Expected a directory entry for ${displayName}`);

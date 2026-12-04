@@ -9,7 +9,6 @@ import type {
 } from './browser-sequences.fixture';
 import { expect, expectApiFailure } from './ui-chaos.fixture';
 import { preparePricingOwnerSource } from './pricing-owner-sequence-source.fixture';
-import { commercialOwnerBrowser } from './commercial-owner-browser.fixture';
 import { clarityPricingOwnerBrowser } from './pricing-owner-clarity.fixture';
 import {
   accessIdentities,
@@ -25,7 +24,7 @@ import { pricingSnapshotMessages } from '../src/pricing-configuration/pricing-sn
 type Values = { quantity: '1' | '3'; locale: 'ro' | 'ru' };
 type Adapter = BrowserSequenceAdapter<'empty', Values>;
 type OpenInput = Parameters<Adapter['open']>[0] & {
-  appInterface?: 'current' | 'clarity';
+  appInterface?: 'clarity';
 };
 type Sent = { body: string; key: string };
 type Stored = { id: string; quantity: Values['quantity']; rule: number };
@@ -40,20 +39,17 @@ export const pricingOwnerSequenceAdapter = {
     quantity: fc.constantFrom('1', '3'),
     locale: fc.constantFrom('ro', 'ru'),
   }),
-  async open({ page, info, trial, appInterface = 'current' }: OpenInput) {
+  async open({ page, info, trial }: OpenInput) {
     const source = await preparePricingOwnerSource(
       page,
       `${info.project.name}-${trial}-${randomUUID()}`,
     );
-    const browser =
-      appInterface === 'clarity'
-        ? clarityPricingOwnerBrowser(
-            page,
-            source.companies,
-            source.subject,
-            info.project.name.endsWith('narrow') ? 'ru' : 'ro',
-          )
-        : commercialOwnerBrowser(page, info, source.companies, source.subject);
+    const browser = clarityPricingOwnerBrowser(
+      page,
+      source.companies,
+      source.subject,
+      info.project.name.endsWith('narrow') ? 'ru' : 'ro',
+    );
     const panel = page.locator('.pricing-snapshot-panel:visible');
     const copy = (key: (typeof pricingSnapshotMessages.keys)[number]) =>
       resolveMessage(pricingSnapshotMessages, browser.locale(), key);
@@ -61,12 +57,10 @@ export const pricingOwnerSequenceAdapter = {
       key: (typeof pricingConfigurationMessages.keys)[number],
     ) => resolveMessage(pricingConfigurationMessages, browser.locale(), key);
     const ruleConfiguration = () =>
-      appInterface === 'clarity'
-        ? page.getByRole('region', {
-            name: ruleCopy('versionsList'),
-            exact: true,
-          })
-        : page.locator('.pricing-configuration:visible');
+      page.getByRole('region', {
+        name: ruleCopy('versionsList'),
+        exact: true,
+      });
     const base = `/pricing/opportunities/${source.opportunityId}/snapshots`;
     const writes: Sent[] = [];
     const stored: Stored[] = [];
@@ -232,13 +226,11 @@ export const pricingOwnerSequenceAdapter = {
       await draft('3');
       await browser.navigate('#pricing');
       let configuration = ruleConfiguration();
-      if (appInterface === 'clarity') {
-        const title = ruleCopy('publishTitle');
-        await configuration
-          .getByRole('button', { name: title, exact: true })
-          .click();
-        configuration = page.getByRole('dialog', { name: title, exact: true });
-      }
+      const title = ruleCopy('publishTitle');
+      await configuration
+        .getByRole('button', { name: title, exact: true })
+        .click();
+      configuration = page.getByRole('dialog', { name: title, exact: true });
       const label = `Literal native Rule ${rule + 1} Ș Я`;
       await configuration
         .getByLabel(ruleCopy('label'), { exact: true })
@@ -326,6 +318,11 @@ export const pricingOwnerSequenceAdapter = {
           exact: true,
           includeHidden: true,
         });
+      const mountedRules = page.getByRole('region', {
+        name: ruleCopy('versionsList'),
+        exact: true,
+        includeHidden: true,
+      });
       try {
         await replaceScopeBeforeFinancialReply({
           page,
@@ -334,10 +331,19 @@ export const pricingOwnerSequenceAdapter = {
           reply: { kind: 'authorized' },
           start: () => oldest.click(),
           replace: async () => {
+            await browser.navigate('#pricing');
+            const reload = ruleConfiguration().getByRole('button', {
+              name: ruleCopy('reload'),
+              exact: true,
+            });
+            // Reload is enabled only once Pricing's own load has ended. A grant
+            // revoked during that load is refused to its next read, whose
+            // recovery removes Pricing before any click (#1672).
+            await expect(reload).toBeVisible();
+            await expect(reload).toBeEnabled();
             revoked = true;
             await source.revoke('company-pricing-user', 'a');
             await source.revoke('company-pricing-configuration', 'a');
-            await browser.navigate('#pricing');
             await publishNativeGrantLoss({
               page,
               path: '/pricing-configuration/rule-scope',
@@ -347,21 +353,15 @@ export const pricingOwnerSequenceAdapter = {
                 'company_pricing_user',
                 'company_pricing_configuration',
               ],
-              start: async () => {
-                const reload = ruleConfiguration().getByRole('button', {
-                  name: ruleCopy('reload'),
-                  exact: true,
-                });
-                await expect(reload).toBeVisible();
-                await expect(reload).toBeEnabled();
-                await reload.click();
-              },
+              start: () => reload.click(),
             });
+            await expect(mountedRules).toHaveCount(0);
             // Request source stays mounted behind the Pricing frame. Hidden controls
             // must be removed by revoked authority, not merely hidden by navigation.
             await expect(calculate).toHaveCount(0);
           },
         });
+        await expect(mountedRules).toHaveCount(0);
         await expect(calculate).toHaveCount(0);
       } finally {
         if (revoked) {
@@ -382,7 +382,6 @@ export const pricingOwnerSequenceAdapter = {
       mode = 'ready';
     }
     try {
-      if (appInterface === 'current') await page.goto('/#requests');
       await browser.open();
       await expect(
         panel.getByRole('button', { name: copy('calculate'), exact: true }),

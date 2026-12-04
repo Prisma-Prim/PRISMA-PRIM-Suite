@@ -23,7 +23,7 @@ for (const interfaceMode of commercialInterfaces) {
       page,
     }, info) => {
       // Clarity reopens the deal page between native recipe steps.
-      test.setTimeout(interfaceMode === 'clarity' ? 300_000 : 150_000);
+      test.setTimeout(300_000);
       const world = await adapter.open({
         page,
         info,

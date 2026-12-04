@@ -9,6 +9,7 @@ const keys = [
   'layoutList',
   'layoutBoard',
   'filterLabel',
+  'clearFilter',
   'filterHint',
   'columnClient',
   'columnDeal',
@@ -122,7 +123,7 @@ export type DealMessageKey = (typeof keys)[number];
 export const dealMessages = defineMessages(keys, {
   ro: {
     listIntro:
-      'Fiecare afacere urmează același fir, de la Solicitare la Încasare.',
+      'Solicitările manuale se înregistrează cu Oportunitățile lor inițiale. Fiecare afacere urmează același fir, de la Solicitare la Încasare.',
     viewsLabel: 'Afaceri afișate',
     viewAll: 'Toate afacerile',
     viewMine: 'Dosarele mele deschise',
@@ -130,6 +131,7 @@ export const dealMessages = defineMessages(keys, {
     layoutList: 'Listă',
     layoutBoard: 'Panou',
     filterLabel: 'Filtrează afacerile încărcate',
+    clearFilter: 'Șterge filtrul',
     filterHint: 'Subiect, titlu sau responsabil',
     columnClient: 'Client',
     columnDeal: 'Afacere',
@@ -241,7 +243,8 @@ export const dealMessages = defineMessages(keys, {
     requestLoading: 'Se încarcă Solicitarea…',
   },
   ru: {
-    listIntro: 'Каждая сделка проходит один путь — от Запроса до Оплаты.',
+    listIntro:
+      'Запросы регистрируются вручную вместе с их начальными Возможностями. Каждая сделка проходит один путь — от Запроса до Оплаты.',
     viewsLabel: 'Показанные сделки',
     viewAll: 'Все сделки',
     viewMine: 'Мои открытые дела',
@@ -249,6 +252,7 @@ export const dealMessages = defineMessages(keys, {
     layoutList: 'Список',
     layoutBoard: 'Доска',
     filterLabel: 'Фильтр загруженных сделок',
+    clearFilter: 'Очистить фильтр',
     filterHint: 'Тема, название или ответственный',
     columnClient: 'Клиент',
     columnDeal: 'Сделка',
@@ -361,7 +365,7 @@ export const dealMessages = defineMessages(keys, {
   },
   fr: {
     listIntro:
-      'Chaque affaire suit le même fil, de la Demande à l’Encaissement.',
+      'Les demandes manuelles sont saisies avec leurs Opportunités initiales. Chaque affaire suit le même fil, de la Demande à l’Encaissement.',
     viewsLabel: 'Affaires affichées',
     viewAll: 'Toutes les affaires',
     viewMine: 'Mes dossiers ouverts',
@@ -369,6 +373,7 @@ export const dealMessages = defineMessages(keys, {
     layoutList: 'Liste',
     layoutBoard: 'Tableau',
     filterLabel: 'Filtrer les affaires chargées',
+    clearFilter: 'Effacer le filtre',
     filterHint: 'Objet, titre ou responsable',
     columnClient: 'Client',
     columnDeal: 'Affaire',
@@ -481,7 +486,7 @@ export const dealMessages = defineMessages(keys, {
   },
   en: {
     listIntro:
-      'Every deal follows the same thread, from the Request to the Collection.',
+      'Manual requests are captured with their initial Opportunities. Every deal follows the same thread, from the Request to the Collection.',
     viewsLabel: 'Deals shown',
     viewAll: 'All deals',
     viewMine: 'My open dossiers',
@@ -489,6 +494,7 @@ export const dealMessages = defineMessages(keys, {
     layoutList: 'List',
     layoutBoard: 'Board',
     filterLabel: 'Filter loaded deals',
+    clearFilter: 'Clear filter',
     filterHint: 'Subject, title or owner',
     columnClient: 'Client',
     columnDeal: 'Deal',

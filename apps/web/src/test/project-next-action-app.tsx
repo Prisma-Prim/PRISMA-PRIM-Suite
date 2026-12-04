@@ -9,15 +9,14 @@ import {
 import { StrictMode } from 'react';
 import { App } from '../App';
 import { deterministicBrowserIdentity } from '../access-composition';
-import { InterfaceLocaleSelect } from '../localization/InterfaceLocaleSelect';
+import { ClarityLocaleSelect } from '../clarity/entry/ClarityLocaleSelect';
 import {
   fireEvent,
   screen,
   within,
   waitFor,
 } from './render-with-interface-locale';
-import type { InterfacePreference } from '../clarity/interface-preference';
-import { renderInInterface } from './app-interface';
+import { renderInInterface, type AppInterface } from './app-interface';
 import {
   actor,
   companyId,
@@ -161,12 +160,12 @@ export function installNextActionPublication(
  */
 export async function openNextActionApp(
   identity = deterministicBrowserIdentity(),
-  appInterface: InterfacePreference = 'current',
+  appInterface: AppInterface = 'clarity',
 ) {
   const view = renderInInterface(
     appInterface,
     <StrictMode>
-      <InterfaceLocaleSelect />
+      <ClarityLocaleSelect />
       <App identity={identity} />
     </StrictMode>,
   );
@@ -195,10 +194,8 @@ function expectEnabled(element: HTMLElement) {
   if (element.hasAttribute('disabled'))
     throw new Error('Waiting for native lifecycle read.');
 }
-export async function publishNextActionActor(
-  appInterface: InterfacePreference,
-) {
-  const access = await openCompanyAccessSection(appInterface);
+export async function publishNextActionActor(appInterface: AppInterface) {
+  const access = await openCompanyAccessSection();
   const grant = await companyGrantControl(appInterface, access, {
     member: {
       id: nextActionActor.workspaceMembershipId,
@@ -210,5 +207,5 @@ export async function publishNextActionActor(
 
   fireEvent.click(grant);
   await findActorName(appInterface, 'Fresh parent Actor DEMO');
-  await openProjectsSection(appInterface);
+  await openProjectsSection();
 }

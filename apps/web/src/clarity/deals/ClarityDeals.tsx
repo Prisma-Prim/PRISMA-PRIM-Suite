@@ -135,8 +135,8 @@ export function ClarityDeals({
     });
   }, [requestedRequest]);
 
-  // A held opening whose source cancels it is retired at once, so the
-  // Request stage stops announcing it, as the current workspace does.
+  // Retire a held opening when its source cancels it so the Request stage
+  // stops announcing an opening that can no longer happen.
   useEffect(() => {
     const source = held?.sourceSignal;
     if (!source) return;
@@ -188,10 +188,17 @@ export function ClarityDeals({
       );
   };
   return (
-    <div id="requests" tabIndex={-1} className="clarity-deals">
+    <div
+      id="requests"
+      tabIndex={-1}
+      className="clarity-deals"
+      data-page-header={opened && !versionShown ? 'owned' : undefined}
+      data-page-description={listShown ? 'owned' : undefined}
+    >
       <div hidden={opened !== undefined || versionShown}>
         {entered ? (
           <DealList
+            showPageActions={listShown}
             companyId={company.id}
             context={context}
             readAuthority={readAuthority}

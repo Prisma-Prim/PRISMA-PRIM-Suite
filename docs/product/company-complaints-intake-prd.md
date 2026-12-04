@@ -255,7 +255,7 @@ No new Activity read, staff-directory, upload or final-resolution grant exists.
 
 ## 13. Configuration, localization and accessibility
 
-Reuse the UX owner and accepted [Prisme source](../../apps/web/src/production-shell/prisme/README.md).
+Reuse the UX owner and the [Clarity interface](../../apps/web/src/clarity/README.md) ([ADR 0011](../adr/0011-clarity-interface-replaces-the-previous-design.md)).
 Use coherent violet/yellow presentation, deliberate primary/secondary actions,
 custom styled accessible controls/buttons and progressive intake/detail/history.
 No raw browser checkbox/select appearance or plain unstyled action buttons.

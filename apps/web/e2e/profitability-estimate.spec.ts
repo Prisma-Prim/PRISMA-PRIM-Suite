@@ -109,19 +109,11 @@ async function choose(page: Page, label: string, option: string) {
 }
 async function openRequest(page: Page, mode: CommercialInterface) {
   await openCommercialApp(page, mode, '/#requests');
-  if (mode === 'clarity') {
-    await openCommercialRequest(page, mode, {
-      subject: 'Synthetic confirmed-cost request',
-      stage: 'costing',
-    });
-    return;
-  }
-  const back = page.getByRole('button', { name: 'Back to Requests' });
-  if (await back.isVisible()) await back.click();
-  await page
-    .getByRole('list', { name: 'Client Requests' })
-    .getByRole('button')
-    .click();
+  await openCommercialRequest(page, mode, {
+    subject: 'Synthetic confirmed-cost request',
+    stage: 'costing',
+  });
+  return;
 }
 async function fill(page: Page) {
   const panel = page.locator('.profitability-estimate');
@@ -158,7 +150,7 @@ async function openEstimateVersion(
     exact: true,
   });
   await expect(source).toBeVisible();
-  if (mode === 'current' || (await source.isEnabled())) await source.click();
+  if (await source.isEnabled()) await source.click();
 }
 
 for (const mode of commercialInterfaces) {
@@ -357,33 +349,14 @@ for (const mode of commercialInterfaces) {
         return route.fulfill({ status: 404 });
       });
       await page.emulateMedia({ reducedMotion: 'reduce' });
-      if (mode === 'current') {
-        await page.goto('/#access');
-        await choose(
-          page,
-          'Workspace member',
-          `${actorContextFixture.displayName} — ${actorContextFixture.email}`,
-        );
-        await choose(page, 'Company', company.displayName);
-        await choose(
-          page,
-          'Access bundle',
-          'Company Profitability Contributor',
-        );
-        await page.getByRole('button', { name: 'Grant access' }).click();
-      } else {
-        await openCommercialApp(page, mode, '/#access');
-        await toggleCommercialAccess(page, {
-          member: actorContextFixture.displayName,
-          company: company.displayName,
-          bundle: 'Company Profitability Contributor',
-          enabled: true,
-        });
-      }
-      if (mode === 'current')
-        await expect(
-          page.getByText('Access granted. Server state refreshed.'),
-        ).toBeVisible();
+      await openCommercialApp(page, mode, '/#access');
+      await toggleCommercialAccess(page, {
+        member: actorContextFixture.displayName,
+        company: company.displayName,
+        bundle: 'Company Profitability Contributor',
+        enabled: true,
+      });
+
       expect(contributor).toBe(true);
       expect(director).toBe(false);
       await openRequest(page, mode);
@@ -417,34 +390,14 @@ for (const mode of commercialInterfaces) {
         fullPage: true,
       });
 
-      if (mode === 'current') {
-        await page.goto('/#access');
-        await choose(
-          page,
-          'Workspace member',
-          `${actorContextFixture.displayName} — ${actorContextFixture.email}`,
-        );
-        await choose(page, 'Company', company.displayName);
-        await choose(
-          page,
-          'Workspace member',
-          `${directorMember.displayName} — ${directorMember.email}`,
-        );
-        await choose(page, 'Access bundle', 'Company Profitability Director');
-        await page.getByRole('button', { name: 'Grant access' }).click();
-      } else {
-        await openCommercialApp(page, mode, '/#access');
-        await toggleCommercialAccess(page, {
-          member: directorMember.displayName,
-          company: company.displayName,
-          bundle: 'Company Profitability Director',
-          enabled: true,
-        });
-      }
-      if (mode === 'current')
-        await expect(
-          page.getByText('Access granted. Server state refreshed.'),
-        ).toBeVisible();
+      await openCommercialApp(page, mode, '/#access');
+      await toggleCommercialAccess(page, {
+        member: directorMember.displayName,
+        company: company.displayName,
+        bundle: 'Company Profitability Director',
+        enabled: true,
+      });
+
       expect(contributor && director).toBe(true);
       actingAsDirector = true;
       await page.reload();
@@ -509,11 +462,7 @@ for (const mode of commercialInterfaces) {
       ).toBeVisible();
       await expect(
         panel
-          .locator(
-            mode === 'clarity'
-              ? '.profitability-version-record'
-              : '.profitability-version',
-          )
+          .locator('.profitability-version-record')
           .getByText('50.00%', { exact: true }),
       ).toBeVisible();
       await overflow(page);
@@ -527,33 +476,14 @@ for (const mode of commercialInterfaces) {
       expect(oldVersion?.inputs.proposedPrice).toBe('125.00');
       expect(oldVersion?.decision?.code).toBe('MODIFY');
 
-      if (mode === 'current') {
-        await page.goto('/#access');
-        await choose(
-          page,
-          'Workspace member',
-          `${actorContextFixture.displayName} — ${actorContextFixture.email}`,
-        );
-        await choose(page, 'Company', company.displayName);
-        await choose(
-          page,
-          'Access bundle',
-          'Company Profitability Contributor',
-        );
-        await page.getByRole('button', { name: 'Revoke access' }).click();
-      } else {
-        await openCommercialApp(page, mode, '/#access');
-        await toggleCommercialAccess(page, {
-          member: actorContextFixture.displayName,
-          company: company.displayName,
-          bundle: 'Company Profitability Contributor',
-          enabled: false,
-        });
-      }
-      if (mode === 'current')
-        await expect(
-          page.getByText('Access revoked. Server state refreshed.'),
-        ).toBeVisible();
+      await openCommercialApp(page, mode, '/#access');
+      await toggleCommercialAccess(page, {
+        member: actorContextFixture.displayName,
+        company: company.displayName,
+        bundle: 'Company Profitability Contributor',
+        enabled: false,
+      });
+
       await openRequest(page, mode);
       await expect(
         panel.getByRole('button', { name: 'Open version 2' }),
@@ -561,34 +491,14 @@ for (const mode of commercialInterfaces) {
       await expect(
         panel.getByRole('button', { name: 'Save confirmed version' }),
       ).toHaveCount(0);
-      if (mode === 'current') {
-        await page.goto('/#access');
-        await choose(
-          page,
-          'Workspace member',
-          `${actorContextFixture.displayName} — ${actorContextFixture.email}`,
-        );
-        await choose(page, 'Company', company.displayName);
-        await choose(
-          page,
-          'Workspace member',
-          `${directorMember.displayName} — ${directorMember.email}`,
-        );
-        await choose(page, 'Access bundle', 'Company Profitability Director');
-        await page.getByRole('button', { name: 'Revoke access' }).click();
-      } else {
-        await openCommercialApp(page, mode, '/#access');
-        await toggleCommercialAccess(page, {
-          member: directorMember.displayName,
-          company: company.displayName,
-          bundle: 'Company Profitability Director',
-          enabled: false,
-        });
-      }
-      if (mode === 'current')
-        await expect(
-          page.getByText('Access revoked. Server state refreshed.'),
-        ).toBeVisible();
+      await openCommercialApp(page, mode, '/#access');
+      await toggleCommercialAccess(page, {
+        member: directorMember.displayName,
+        company: company.displayName,
+        bundle: 'Company Profitability Director',
+        enabled: false,
+      });
+
       await openRequest(page, mode);
       await expect(panel).toHaveCount(0);
       expect(versions).toHaveLength(2);
@@ -665,26 +575,11 @@ for (const mode of commercialInterfaces) {
         panel.getByText('No Profitability Estimate Versions yet.'),
       ).toBeVisible();
       await fill(page);
-      if (mode === 'clarity')
-        await changeCommercialLocale(page, mode, 'en', 'fr');
-      else {
-        await page.getByLabel('Interface language', { exact: true }).focus();
-        await page.keyboard.press('Enter');
-        await page
-          .getByRole('option', { name: 'Français', exact: true })
-          .click();
-      }
+      await changeCommercialLocale(page, mode, 'en', 'fr');
       await expect(panel.getByLabel('Prix commercial proposé')).toHaveValue(
         '125.00',
       );
-      if (mode === 'clarity')
-        await changeCommercialLocale(page, mode, 'fr', 'en');
-      else {
-        await page.getByLabel('Langue de l’interface', { exact: true }).click();
-        await page
-          .getByRole('option', { name: 'English', exact: true })
-          .click();
-      }
+      await changeCommercialLocale(page, mode, 'fr', 'en');
       await panel
         .getByRole('button', { name: 'Save confirmed version' })
         .click();
@@ -713,11 +608,7 @@ for (const mode of commercialInterfaces) {
       ).toBeVisible();
       await expect(
         panel
-          .locator(
-            mode === 'clarity'
-              ? '.profitability-version-record'
-              : '.profitability-version',
-          )
+          .locator('.profitability-version-record')
           .getByText('−25.00%', { exact: true }),
       ).toBeVisible();
       await overflow(page);

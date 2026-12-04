@@ -268,6 +268,36 @@ describe('Clarity Clients directory', () => {
 });
 
 describe('Clarity Client dossier', () => {
+  it('omits empty cards when the member has no Document access', async () => {
+    const { api } = serve({ documentAccess: false });
+    openClients();
+    fireEvent.click(
+      within(await card(orchardClient.displayName)).getByRole('button', {
+        name: 'Open dossier',
+      }),
+    );
+    expect(screen.getByText('Loading Client dossier…')).toBeVisible();
+    expect(
+      document.querySelectorAll('.clarity-client-part:not([hidden]):empty'),
+    ).toHaveLength(0);
+
+    const dossier = await screen.findByRole('region', {
+      name: orchardClient.displayName,
+    });
+    expect(
+      await within(dossier).findByRole('region', {
+        name: 'Commercial affairs',
+      }),
+    ).toBeVisible();
+    expect(
+      dossier.querySelectorAll('.clarity-client-part:not([hidden]):empty'),
+    ).toHaveLength(0);
+    expect(
+      within(dossier).queryByRole('tab', { name: 'Documents' }),
+    ).not.toBeInTheDocument();
+    expect(api.requests).not.toContain('GET /api/documents');
+  });
+
   it('shows the identity, legal entities and status, then each view of the dossier', async () => {
     serve();
     openClients();
@@ -433,7 +463,7 @@ describe('Clarity Client dossier', () => {
     });
 
     expect(
-      screen.getByRole('heading', { name: 'HACCP training', level: 2 }),
+      screen.getByRole('heading', { name: 'HACCP training', level: 1 }),
     ).toBeVisible();
     expect(api.requests).not.toContain(queuedRead);
   });
@@ -459,7 +489,11 @@ describe('Clarity Client dossier', () => {
       screen.queryByRole('button', { name: 'HACCP training' }),
     ).not.toBeInTheDocument();
     const show = screen.getByRole('button', { name: 'Show all deals' });
+    show.focus();
     fireEvent.click(show);
+    expect(
+      screen.getByRole('searchbox', { name: 'Filter loaded deals' }),
+    ).toHaveFocus();
     await waitFor(() =>
       expect(
         screen.queryByText(`Deals of the Client ${orchardClient.displayName}`),

@@ -1,13 +1,9 @@
-import { interfacePreferences } from '../src/clarity/interface-preference';
-import { useBrowserInterface } from './access-interface.fixture';
+import { browserInterfaces } from './clarity.fixture';
 import { expect, test } from '@playwright/test';
 import { actorContextFixture } from './actor-context.fixture';
 
-for (const appInterface of interfacePreferences) {
+for (const appInterface of browserInterfaces) {
   test.describe(appInterface, () => {
-    test.beforeEach(async ({ page }) =>
-      useBrowserInterface(page, appInterface),
-    );
     test('invited visitors reach sign-in from a focused public welcome', async ({
       page,
     }, testInfo) => {
@@ -22,18 +18,12 @@ for (const appInterface of interfacePreferences) {
 
       await page.goto('/');
 
-      if (appInterface === 'clarity') {
-        await expect(
-          page.getByRole('heading', { name: 'PRISMA-PRIM Suite' }),
-        ).toBeVisible();
-        await expect(
-          page.getByText('Make every decision traceable.'),
-        ).toBeVisible();
-      } else {
-        await expect(
-          page.getByRole('heading', { name: 'Make every decision traceable.' }),
-        ).toBeVisible();
-      }
+      await expect(
+        page.getByRole('heading', { name: 'PRISMA-PRIM Suite' }),
+      ).toBeVisible();
+      await expect(
+        page.getByText('Make every decision traceable.'),
+      ).toBeVisible();
       await expect(page.getByText('Access is invitation-only.')).toBeVisible();
       await expect(page.getByRole('link', { name: /sign up/i })).toHaveCount(0);
       expect(protectedRequests).toBe(0);
@@ -44,39 +34,18 @@ for (const appInterface of interfacePreferences) {
       ).toBe(true);
 
       const signIn = page.getByRole('link', { name: 'Continue to sign in' });
-      if (appInterface === 'clarity') {
-        await page.keyboard.press('Tab');
-        await expect(page.locator('.clarity-skip-link')).toHaveCount(0);
-        await expect(signIn).toBeFocused();
-        await page.keyboard.press('Tab');
-        const english = page.getByRole('radio', { name: 'English' });
-        await expect(english).toBeFocused();
-        await expect(english).toBeChecked();
-        await page.keyboard.press('ArrowLeft');
-        await expect(
-          page.getByRole('radio', { name: 'Français' }),
-        ).toBeChecked();
-        await page.keyboard.press('ArrowRight');
-        await expect(english).toBeChecked();
-        await page.keyboard.press('Shift+Tab');
-      } else {
-        await page.keyboard.press('Tab');
-        const language = page.getByRole('combobox', {
-          name: 'Interface language',
-        });
-        await expect(language).toBeFocused();
-        expect(
-          await language.evaluate(
-            (element) => getComputedStyle(element).outlineStyle,
-          ),
-        ).not.toBe('none');
-        await page.keyboard.press('Enter');
-        await expect(page.getByRole('listbox')).toBeVisible();
-        await page.keyboard.press('Escape');
-        await expect(language).toBeFocused();
-        await expect(page.getByRole('listbox')).toHaveCount(0);
-        await page.keyboard.press('Tab');
-      }
+      await page.keyboard.press('Tab');
+      await expect(page.locator('.clarity-skip-link')).toHaveCount(0);
+      await expect(signIn).toBeFocused();
+      await page.keyboard.press('Tab');
+      const english = page.getByRole('radio', { name: 'English' });
+      await expect(english).toBeFocused();
+      await expect(english).toBeChecked();
+      await page.keyboard.press('ArrowLeft');
+      await expect(page.getByRole('radio', { name: 'Français' })).toBeChecked();
+      await page.keyboard.press('ArrowRight');
+      await expect(english).toBeChecked();
+      await page.keyboard.press('Shift+Tab');
       await expect(signIn).toBeFocused();
       expect(
         await signIn.evaluate(
@@ -119,11 +88,7 @@ for (const appInterface of interfacePreferences) {
 
       await page.goto('/');
 
-      await expect(
-        appInterface === 'clarity'
-          ? page.getByText('Hello, Ada Ionescu.')
-          : page.getByRole('heading', { name: 'Hello, Ada Ionescu.' }),
-      ).toBeVisible();
+      await expect(page.getByText('Hello, Ada Ionescu.')).toBeVisible();
       await expect(
         page.getByText('Make every decision traceable.'),
       ).toHaveCount(0);

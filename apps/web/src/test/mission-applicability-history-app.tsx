@@ -1,10 +1,9 @@
-import type { InterfacePreference } from '../clarity/interface-preference';
-import { renderInInterface } from './app-interface';
+import { renderInInterface, type AppInterface } from './app-interface';
 import {
   openApplicabilityView,
   selectApplicabilityActivity,
 } from './project-interface';
-import { InterfaceLocaleSelect } from '../localization/InterfaceLocaleSelect';
+import { ClarityLocaleSelect } from '../clarity/entry/ClarityLocaleSelect';
 import { StrictMode } from 'react';
 import { fireEvent, screen, within } from './render-with-interface-locale';
 import { App } from '../App';
@@ -20,10 +19,9 @@ import {
 } from './mission-applicability-history-fixture';
 /** Clarity lists the activities; the history shows once one is selected. */
 export async function selectFirstHistoryActivity(
-  appInterface: InterfacePreference,
+  appInterface: AppInterface,
   panel: HTMLElement,
 ) {
-  if (appInterface !== 'clarity') return;
   const first = historyActivity(0);
   await selectApplicabilityActivity(appInterface, panel, {
     id: first.taskId,
@@ -37,7 +35,7 @@ export async function openDistantHistory({
   readActor = () => actor,
   beforeOpen,
 }: {
-  appInterface: InterfacePreference;
+  appInterface: AppInterface;
   override?: Parameters<typeof installParentServer>[1];
   readActor?: () => unknown;
   /** Runs with the Projects section before the Project opens. */
@@ -60,7 +58,7 @@ export async function openDistantHistory({
   const view = renderInInterface(
     appInterface,
     <StrictMode>
-      <InterfaceLocaleSelect />
+      <ClarityLocaleSelect />
       <App identity={deterministicBrowserIdentity()} />
     </StrictMode>,
   );

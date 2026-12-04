@@ -172,40 +172,6 @@
   margin-left: auto;
 }
 
-/* The parts of a long panel, shown as the panel's tabs */
-.clarity-frame .clarity-improvement-parts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-
-.clarity-frame .clarity-improvement-parts button {
-  min-height: 34px;
-  padding: 0 10px;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  color: var(--clarity-ink-soft);
-  background: none;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.clarity-frame .clarity-improvement-parts button:hover {
-  border-bottom-color: var(--clarity-accent-line);
-  color: var(--clarity-accent-text);
-}
-
-.clarity-frame .clarity-improvement-parts button[aria-pressed='true'] {
-  border-bottom-color: var(--clarity-accent-text);
-  color: var(--clarity-accent-text);
-}
-
-.clarity-frame .clarity-improvement-parts button:focus-visible {
-  border-radius: 6px;
-  outline: none;
-  box-shadow: var(--clarity-focus);
-}
-
 .clarity-frame .clarity-improvement-form .clarity-improvement-actions {
   justify-content: flex-end;
   padding-top: 4px;

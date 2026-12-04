@@ -17,7 +17,7 @@ import {
 } from './clarity.fixture';
 import { selectOption } from './select-option';
 
-export const commercialInterfaces = ['current', 'clarity'] as const;
+export const commercialInterfaces = ['clarity'] as const;
 export type CommercialInterface = (typeof commercialInterfaces)[number];
 
 export async function openCommercialApp(
@@ -26,8 +26,7 @@ export async function openCommercialApp(
   path = '/',
   locale: InterfaceLocale = 'en',
 ) {
-  if (mode === 'clarity') await openClarity(page, path, locale);
-  else await page.goto(path);
+  await openClarity(page, path, locale);
 }
 
 export async function selectCommercialCompany(
@@ -35,14 +34,9 @@ export async function selectCommercialCompany(
   mode: CommercialInterface,
   label: string,
 ) {
-  const drawer = mode === 'current' && isPhoneLayout(page);
-  if (drawer)
-    await page.getByRole('button', { name: 'Open navigation' }).click();
   await selectOption(page.getByLabel('Active Company', { exact: true }), {
     label,
   });
-  if (drawer)
-    await page.getByRole('button', { name: 'Close navigation' }).click();
 }
 
 export async function openCommercialSection(
@@ -51,46 +45,34 @@ export async function openCommercialSection(
   currentLabel: string,
   destination: string,
 ) {
-  if (mode === 'clarity') {
-    if (
-      destination === 'requests' ||
-      destination === 'clients' ||
-      destination === 'projects' ||
-      destination === 'overview'
-    ) {
-      const name = {
-        requests: 'Deals',
-        clients: 'Clients',
-        projects: 'Missions and audits',
-        overview: 'Today',
-      }[destination];
-      await openClarityEntry(page, name);
-    } else {
-      await openClarityEntry(page, 'Settings');
-      const settings = page.locator(
-        isPhoneLayout(page)
-          ? '.clarity-settings-home'
-          : '.clarity-settings-nav',
-      );
-      await settings
-        .getByRole('link')
-        .and(settings.locator('a[href="#' + destination + '"]'))
-        .click();
-    }
-    return;
+  if (
+    destination === 'requests' ||
+    destination === 'clients' ||
+    destination === 'projects' ||
+    destination === 'overview'
+  ) {
+    const name = {
+      requests: 'Deals',
+      clients: 'Clients',
+      projects: 'Missions and audits',
+      overview: 'Today',
+    }[destination];
+    await openClarityEntry(page, name);
+  } else {
+    await openClarityEntry(page, 'Settings');
+    const settings = page.locator(
+      isPhoneLayout(page) ? '.clarity-settings-home' : '.clarity-settings-nav',
+    );
+    await settings
+      .getByRole('link')
+      .and(settings.locator('a[href="#' + destination + '"]'))
+      .click();
   }
-  if (isPhoneLayout(page))
-    await page.getByRole('button', { name: 'Open navigation' }).click();
-  await page
-    .getByRole('navigation', { name: 'Primary navigation' })
-    .getByRole('link', { name: currentLabel, exact: true })
-    .click();
+  return;
 }
 
-export function commercialWorkspace(page: Page, mode: CommercialInterface) {
-  return page.locator(
-    mode === 'clarity' ? '#requests' : '.commercial-intake-workspace',
-  );
+export function commercialWorkspace(page: Page) {
+  return page.locator('#requests');
 }
 
 export async function showDealStage(
@@ -99,7 +81,6 @@ export async function showDealStage(
   stage: DealStage,
   locale: InterfaceLocale = 'en',
 ) {
-  if (mode === 'current') return;
   const copy = (key: DealMessageKey) =>
     resolveMessage(dealMessages, locale, key);
   const label = copy(stageLabelKeys[stage]);
@@ -129,36 +110,25 @@ export async function openCommercialRequest(
     locale?: InterfaceLocale;
   },
 ) {
-  const workspace = commercialWorkspace(page, mode);
-  if (mode === 'clarity') {
-    const copy = (key: DealMessageKey) =>
-      resolveMessage(dealMessages, request.locale ?? 'en', key);
-    const back = workspace.getByRole('button', {
-      name: copy('backToList'),
-      exact: true,
-    });
-    if (await back.isVisible()) await back.click();
-    const rows = workspace.locator('.clarity-row-link');
-    const open = request.title
-      ? rows.filter({ hasText: request.title })
-      : workspace
-          .getByRole('row')
-          .filter({ hasText: request.subject })
-          .locator('.clarity-row-link');
-    await open.click();
-    if (request.stage)
-      await showDealStage(page, mode, request.stage, request.locale);
-    return;
-  }
-  await workspace
-    .getByRole('button')
-    .filter({
-      has: page.getByText(request.subject, { exact: true }),
-    })
-    .click();
-  await expect(
-    workspace.getByRole('article', { name: request.subject, exact: true }),
-  ).toBeVisible();
+  const workspace = commercialWorkspace(page);
+  const copy = (key: DealMessageKey) =>
+    resolveMessage(dealMessages, request.locale ?? 'en', key);
+  const back = workspace.getByRole('button', {
+    name: copy('backToList'),
+    exact: true,
+  });
+  if (await back.isVisible()) await back.click();
+  const rows = workspace.locator('.clarity-row-link');
+  const open = request.title
+    ? rows.filter({ hasText: request.title })
+    : workspace
+        .getByRole('row')
+        .filter({ hasText: request.subject })
+        .locator('.clarity-row-link');
+  await open.click();
+  if (request.stage)
+    await showDealStage(page, mode, request.stage, request.locale);
+  return;
 }
 
 export async function changeCommercialLocale(
@@ -176,11 +146,8 @@ export async function leaveCommercialRequest(
   currentLabel: string,
   locale: InterfaceLocale = 'en',
 ) {
-  const label =
-    mode === 'clarity'
-      ? resolveMessage(dealMessages, locale, 'backToList')
-      : currentLabel;
-  await commercialWorkspace(page, mode)
+  const label = resolveMessage(dealMessages, locale, 'backToList');
+  await commercialWorkspace(page)
     .getByRole('button', { name: label, exact: true })
     .click();
 }

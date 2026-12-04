@@ -7,13 +7,7 @@ import {
   type BrowserIdentity,
 } from './access-composition';
 import { InterfaceLocaleProvider } from './localization/interface-locale';
-import { InterfaceLocaleSelect } from './localization/InterfaceLocaleSelect';
-import { PublicWelcome } from './welcome/PublicWelcome';
 import { ChatGptCallback } from './dossier-analysis/ChatGptCallback';
-import {
-  InterfacePreferenceProvider,
-  useInterfacePreference,
-} from './clarity/InterfacePreferenceProvider';
 import { ClarityPublicWelcome } from './clarity/entry/ClarityPublicWelcome';
 
 const PrismaCertUiBaseline = lazy(async () => {
@@ -27,17 +21,7 @@ interface ApplicationRootProps {
 }
 
 function getPublicSignedOutView(pathname: string): ReactNode | undefined {
-  return pathname === '/' ? <InterfacePublicWelcome /> : undefined;
-}
-
-/** The public welcome of the interface this browser chose. */
-function InterfacePublicWelcome() {
-  const { preference } = useInterfacePreference();
-  return preference === 'clarity' ? (
-    <ClarityPublicWelcome />
-  ) : (
-    <PublicWelcome />
-  );
+  return pathname === '/' ? <ClarityPublicWelcome /> : undefined;
 }
 
 function withPublicWelcome(
@@ -60,22 +44,13 @@ export function ApplicationRoot({ pathname, identity }: ApplicationRootProps) {
     );
   return (
     <InterfaceLocaleProvider>
-      <InterfacePreferenceProvider>
-        <FloatingInterfaceLocaleSelect />
-        {pathname === '/chatgpt/callback' ? (
-          <ChatGptCallback />
-        ) : (
-          <ProductionApplicationRoot pathname={pathname} identity={identity} />
-        )}
-      </InterfacePreferenceProvider>
+      {pathname === '/chatgpt/callback' ? (
+        <ChatGptCallback />
+      ) : (
+        <ProductionApplicationRoot pathname={pathname} identity={identity} />
+      )}
     </InterfaceLocaleProvider>
   );
-}
-
-/** The floating language selector, unless the Clarity frame offers the language. */
-function FloatingInterfaceLocaleSelect() {
-  const { frameOffersLanguage } = useInterfacePreference();
-  return frameOffersLanguage ? null : <InterfaceLocaleSelect />;
 }
 
 function ProductionApplicationRoot({

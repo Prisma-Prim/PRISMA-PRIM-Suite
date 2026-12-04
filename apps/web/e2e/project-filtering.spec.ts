@@ -176,7 +176,7 @@ for (const mode of missionInterfaces) {
       ).toHaveCount(0);
       // The current interface reads the Projects once; Clarity may read them
       // again while it settles, and a search must add no read either way.
-      expect(projectReads).toBe(mode === 'current' ? 1 : readsAfterLoad);
+      expect(projectReads).toBe(readsAfterLoad);
 
       await list
         .getByRole('button', {
@@ -187,34 +187,20 @@ for (const mode of missionInterfaces) {
       await expect(
         page.getByRole('heading', { name: reopenedProject.title }),
       ).toBeVisible();
-      if (mode === 'current')
-        await expect(
-          list.getByRole('button', {
-            name: `${reopenedProject.title} Client: ${reopenedProject.clientDisplayName}`,
-            exact: true,
-          }),
-        ).toBeVisible();
+
       const taskDraft = 'Keep this draft while its Project row is hidden';
       await page.getByLabel('Task title').fill(taskDraft);
-      if (mode === 'current') {
-        await search.fill('beta');
-        await expect(
-          page.getByRole('heading', { name: reopenedProject.title }),
-        ).toBeVisible();
-        await expectValue(page.getByLabel('Task title'), taskDraft);
-      } else {
-        await showMissionList(projectsRegion, mode);
-        await expect(search).toHaveValue('aLpHa');
-        await search.fill('alpha');
-        await list
-          .getByRole('button', { name: new RegExp(reopenedProject.title, 'u') })
-          .click();
-        await expect(
-          page.getByRole('heading', { name: reopenedProject.title }),
-        ).toBeVisible();
-        await expectValue(page.getByLabel('Task title'), taskDraft);
-        await showMissionList(projectsRegion, mode);
-      }
+      await showMissionList(projectsRegion, mode);
+      await expect(search).toHaveValue('aLpHa');
+      await search.fill('alpha');
+      await list
+        .getByRole('button', { name: new RegExp(reopenedProject.title, 'u') })
+        .click();
+      await expect(
+        page.getByRole('heading', { name: reopenedProject.title }),
+      ).toBeVisible();
+      await expectValue(page.getByLabel('Task title'), taskDraft);
+      await showMissionList(projectsRegion, mode);
 
       await search.fill('no matching project');
       await expect(
@@ -227,8 +213,7 @@ for (const mode of missionInterfaces) {
       await search.fill('new');
       await openPreparatoryProjectForm(projectsRegion, mode);
       const create = page.getByRole('button', {
-        name:
-          mode === 'current' ? 'Create Project' : 'Create preparatory Project',
+        name: 'Create preparatory Project',
         exact: true,
       });
       await page.getByLabel('Project title').fill(createdProject.title);
@@ -240,7 +225,7 @@ for (const mode of missionInterfaces) {
       await expect(page.getByRole('alert')).toHaveText(
         'The Project could not be loaded or saved. Please try again.',
       );
-      if (mode === 'current') await search.fill('new audit');
+
       await create.click();
       await expect(
         page.getByRole('heading', { name: createdProject.title }),
@@ -262,7 +247,7 @@ for (const mode of missionInterfaces) {
         await search.evaluate((element, clarity) => {
           const style = getComputedStyle(element);
           return clarity ? style.boxShadow : style.outlineStyle;
-        }, mode === 'clarity'),
+        }, true),
       ).not.toBe('none');
       expect(
         await page.evaluate(

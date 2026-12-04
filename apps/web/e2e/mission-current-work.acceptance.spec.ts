@@ -268,7 +268,7 @@ for (const mode of missionInterfaces) {
       await expect(
         projects.getByText('Task change recorded.', { exact: true }),
       ).toBeVisible();
-      if (mode === 'clarity') await page.keyboard.press('Escape');
+      await page.keyboard.press('Escape');
       await selectMissionView(projects, mode, 'Current work');
       await panel
         .getByRole('button', { name: 'Return to fresh current work' })

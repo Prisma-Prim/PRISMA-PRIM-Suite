@@ -20,6 +20,7 @@
   margin: 0 0 0.5rem;
   color: var(--clarity-ink);
   font-family: var(--clarity-font-heading);
+  word-spacing: var(--clarity-heading-word-spacing);
 }
 
 .clarity-mission-work-view

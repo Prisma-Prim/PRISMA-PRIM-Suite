@@ -85,10 +85,6 @@ const origin = 'http://127.0.0.1:4174/api';
 const warnings = ['ANNEX_SCOPE_REVIEWED', 'MODEL_WORDING_REVIEWED'];
 
 /** The native recipe is the existing reported-signing journey, not a second business implementation. */
-export const contractSigningSequenceAdapter = signingAdapter(
-  'current',
-  'contract-signing',
-);
 export const clarityContractSigningSequenceAdapter = signingAdapter(
   'clarity',
   'contract-signing-clarity',
@@ -105,8 +101,7 @@ function signingAdapter(
       locale: fc.constantFrom<InterfaceLocale>('en', 'ro', 'ru', 'fr'),
       variant: fc.constantFrom<'a' | 'b'>('a', 'b'),
     }),
-    async open({ page, info, trial, initial }) {
-      const narrow = info.project.name.endsWith('narrow');
+    async open({ page, trial, initial }) {
       const suffix = `${trial}-${randomUUID()}`;
       const ready = await prepareReceivedContractCase(page, suffix);
       for (const bundle of [
@@ -284,7 +279,7 @@ function signingAdapter(
         await openInInterface(page, mode, '/', desiredLocale);
         // Clarity's controls resolve in any language, so it skips the two
         // language switches the current interface needs around this step.
-        const working = mode === 'clarity' ? desiredLocale : 'en';
+        const working = desiredLocale;
         await selectContractLanguage(page, mode, working);
         locale = working;
         await selectContractCompany(page, mode, ready.companyName, working);
@@ -293,7 +288,6 @@ function signingAdapter(
           mode,
           'Client Requests',
           'requests',
-          narrow,
         );
         await openAgreement(
           page,
@@ -590,7 +584,7 @@ function signingAdapter(
         expect(sent[before]).toEqual(intent.sent);
         phase = { kind: intent.kind === 'declare' ? 'declared' : 'linked' };
         await showAgreementStage(page, mode, 'contract', locale);
-        if (mode === 'clarity' && intent.kind === 'link' && !contentAllowed) {
+        if (intent.kind === 'link' && !contentAllowed) {
           await expect(
             panel.getByRole('heading', { name: word('recorded'), exact: true }),
           ).toBeVisible();
@@ -689,7 +683,7 @@ function signingAdapter(
       async function denyIndependentPdf() {
         await ready.revoke('company-contract-signature-declarer');
         await ready.revoke('company-document-content-reader');
-        if (mode === 'clarity' && phase.kind === 'uncertain') {
+        if (phase.kind === 'uncertain') {
           // Delivery holds stage navigation until the exact Project retry.
           // Check the denied PDF at its real endpoint while that retry is held.
           expect(phase.intent.kind).toBe('link');
@@ -750,15 +744,6 @@ function signingAdapter(
             .getByText('sequence-signing.pdf', { exact: false })
             .filter({ visible: true }),
         ).toHaveCount(0);
-        if (phase.kind === 'uncertain') {
-          expect(phase.intent.kind).toBe('link');
-          await expect(
-            projects().getByRole('button', {
-              name: projectWord('retry'),
-              exact: true,
-            }),
-          ).toBeEnabled();
-        }
       }
       async function downloadSurvivesDeclarerLoss() {
         let release: (() => void) | undefined;
@@ -884,7 +869,7 @@ function signingAdapter(
               .click(),
           replace: async () => {
             const previousLocale = locale;
-            const working = mode === 'clarity' ? locale : 'en';
+            const working = locale;
             await selectContractLanguage(page, mode, working);
             locale = working;
             await selectContractCompany(
@@ -972,7 +957,7 @@ function signingAdapter(
         if (!contentAllowed) {
           expect(actual.version.signature?.pdf).toEqual({ access: 'denied' });
           // In Clarity the Contract stage becomes reachable after retry().
-          if (mode !== 'clarity' || phase.kind !== 'uncertain')
+          if (phase.kind !== 'uncertain')
             await expect(
               panel
                 .getByText('sequence-signing.pdf', { exact: false })

@@ -226,7 +226,7 @@ export async function administerPaymentRoles(
     'payment-reverser',
     'payment-evidence-access',
   ] as const;
-  if (finance.sidePanels) {
+  {
     const panel = await finance.openMemberRights(
       paymentIdentities.owner['x-test-display-name'],
       ready.companyName,
@@ -243,30 +243,6 @@ export async function administerPaymentRoles(
           .getByRole('listitem')
           .filter({ hasText: label })
           .getByText('Granted — captured version v1', { exact: true }),
-      ).toBeVisible();
-    }
-  } else {
-    const administration = page.locator('.company-access');
-    await selectOption(administration.getByLabel('Workspace member'), {
-      value: ready.ownerId,
-    });
-    await selectOption(administration.getByLabel('Company', { exact: true }), {
-      value: ready.companyId,
-    });
-    for (const bundle of bundles) {
-      await selectOption(administration.getByLabel('Access bundle'), {
-        value: bundle,
-      });
-      await expect(
-        administration.getByText('Not granted', { exact: true }),
-      ).toBeVisible();
-      await administration
-        .getByRole('button', { name: 'Grant access', exact: true })
-        .click();
-      await expect(
-        administration.getByText('Granted — captured version v1', {
-          exact: true,
-        }),
       ).toBeVisible();
     }
   }
@@ -288,7 +264,7 @@ export async function openPaymentEvidence(
   title?: string,
   finance?: FinanceBrowser,
 ) {
-  if (finance?.sidePanels) {
+  if (finance) {
     await page.goto('/');
     await finance.chooseCompany(ready.companyId);
     await finance.openView('payment-proofs');

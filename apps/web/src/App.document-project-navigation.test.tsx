@@ -26,7 +26,7 @@ import { registrationForm } from './test/project-interface';
 import { clarityScreenName } from './test/clarity-screen-name';
 
 /** The interface the running parameterized test renders. */
-let shown: (typeof appInterfaces)[number] = 'current';
+let shown: (typeof appInterfaces)[number] = 'clarity';
 
 const companyA = { id: 'company-a', displayName: 'Company A' };
 const companyB = { id: 'company-b', displayName: 'Company B' };
@@ -265,14 +265,6 @@ function installServer() {
 }
 
 function navigateTo(label: string) {
-  if (shown === 'current') {
-    fireEvent.click(
-      within(
-        screen.getByRole('navigation', { name: 'Primary navigation' }),
-      ).getByRole('link', { name: label }),
-    );
-    return;
-  }
   // Clarity groups sections under entries; its jump list reaches any of them.
   fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
   const field = screen.getByRole('combobox', { name: 'Screen name' });
@@ -284,7 +276,7 @@ const projectsLink = () =>
   within(
     screen.getByRole('navigation', { name: 'Primary navigation' }),
   ).getByRole('link', {
-    name: shown === 'current' ? 'Projects' : 'Missions and audits',
+    name: 'Missions and audits',
   });
 const projectsRegion = () => screen.getByRole('region', { name: 'Projects' });
 /** The Documents section; Project detail also has a Working Documents panel. */
@@ -305,42 +297,28 @@ const visibleTaskTitle = () =>
  */
 function showProjectList() {
   const region = screen.queryByRole('region', { name: 'Projects' });
-  if (shown === 'clarity' && region && projectDetail())
+  if (region && projectDetail())
     fireEvent.click(
       within(region).getByRole('button', { name: 'Back to Projects' }),
     );
 }
 /** The listed Projects: a list in the current interface, a table in Clarity. */
 function listedProjects() {
-  return within(projectsRegion()).getByRole(
-    shown === 'current' ? 'list' : 'table',
-    { name: 'Projects' },
-  );
+  return within(projectsRegion()).getByRole('table', { name: 'Projects' });
 }
 /** Chooses the All or open-only view: a select, or two buttons in Clarity. */
 function chooseView(view: 'all' | 'mine_open') {
-  if (shown === 'current')
-    changeValue(
-      within(projectsRegion()).getByRole('combobox', { name: 'Project view' }),
-      view,
-    );
-  else
-    fireEvent.click(
-      within(projectsRegion()).getByRole('button', {
-        name: view === 'all' ? 'All Projects' : 'My open Projects',
-      }),
-    );
+  fireEvent.click(
+    within(projectsRegion()).getByRole('button', {
+      name: view === 'all' ? 'All Projects' : 'My open Projects',
+    }),
+  );
 }
 /** Whether the named view is the chosen one. */
 function expectView(label: 'All Projects' | 'My open Projects') {
-  if (shown === 'current')
-    expect(
-      within(projectsRegion()).getByRole('combobox', { name: 'Project view' }),
-    ).toHaveTextContent(label);
-  else
-    expect(
-      within(projectsRegion()).getByRole('button', { name: label }),
-    ).toHaveAttribute('aria-pressed', 'true');
+  expect(
+    within(projectsRegion()).getByRole('button', { name: label }),
+  ).toHaveAttribute('aria-pressed', 'true');
 }
 /** Waits for a row of the currently mounted Projects owner. */
 const projectRow = (row: string) => {
@@ -368,9 +346,7 @@ async function openLinkedDocument() {
     ),
   );
   // Clarity opens the Document in a side panel instead of an inline article.
-  return shown === 'current'
-    ? waitFor(() => within(documentsRegion()).getByRole('article'))
-    : screen.findByRole('dialog', { name: workingDocument.title });
+  return screen.findByRole('dialog', { name: workingDocument.title });
 }
 async function selectCompany(companyId: string) {
   const selector = () =>
@@ -396,7 +372,7 @@ describe.each(appInterfaces)(
       localStorage.clear();
       sessionStorage.clear();
       scrollable.scrollIntoView = vi.fn();
-      // The Prisme overview renders the motion hero when no section is selected.
+      // jsdom has no matchMedia; a screen may query it.
       vi.stubGlobal(
         'matchMedia',
         vi.fn(
@@ -608,10 +584,7 @@ describe.each(appInterfaces)(
           server.hold('POST /api/projects');
           fireEvent.click(
             within(projectsRegion()).getByRole('button', {
-              name:
-                shown === 'current'
-                  ? 'Create Project'
-                  : 'Create preparatory Project',
+              name: 'Create preparatory Project',
             }),
           );
           await server.requested('POST /api/projects');
@@ -628,9 +601,7 @@ describe.each(appInterfaces)(
           <App identity={deterministicBrowserIdentity()} />,
         );
         await prepare(server);
-        if (shown === 'current')
-          await screen.findByRole('link', { name: 'Working Documents' });
-        else await screen.findByRole('button', { name: 'Go to a screen' });
+        await screen.findByRole('button', { name: 'Go to a screen' });
         navigateTo('Working Documents');
         fireEvent.click(
           within(await openLinkedDocument()).getByRole('button', {

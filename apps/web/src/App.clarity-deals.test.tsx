@@ -7,6 +7,7 @@ import type { DealStageView } from './clarity/deals/deal-response';
 import type { ClientRequest } from './commercial-intake/CommercialIntakeWorkspace';
 import { dealDetailFor, dealSummaryFor } from './test/deal-responses';
 import { renderInInterface } from './test/app-interface';
+import { navigateInInterface } from './test/deal-interface';
 import {
   buildClientRequest,
   buildOutcomeHistoryEntry,
@@ -203,6 +204,9 @@ function server(initialActor = actor()) {
       if (path === '/api/companies') return Response.json([company]);
       if (path === '/api/activity-log') return Response.json({ events: [] });
       if (path === '/api/clients') return Response.json([]);
+      // A refused Client search makes App read the current Actor again.
+      if (path.startsWith('/api/clients/search?'))
+        return Response.json({}, { status: 403 });
       if (path.startsWith('/api/client-duplicate-reviews?'))
         return Response.json({ items: [], next_cursor: null });
       if (path.startsWith('/api/deals?')) {
@@ -410,7 +414,7 @@ async function openOfferDeal() {
     fireEvent.click(row);
   });
   await screen.findByRole('heading', {
-    level: 2,
+    level: 1,
     name: 'Certification ISO 22000',
   });
   // The Request stage stays mounted, hidden while another stage is shown.
@@ -436,6 +440,54 @@ afterEach(() => {
 });
 
 describe('Deals in the Clarity interface', () => {
+  // The styles hide the frame's description where Deals owns it; the browser
+  // journey proves that only one introduction is visible.
+  it.each([
+    [
+      'Română',
+      'Solicitările manuale se înregistrează cu Oportunitățile lor inițiale. Fiecare afacere urmează același fir, de la Solicitare la Încasare.',
+    ],
+    [
+      'Русский',
+      'Запросы регистрируются вручную вместе с их начальными Возможностями. Каждая сделка проходит один путь — от Запроса до Оплаты.',
+    ],
+    [
+      'Français',
+      'Les demandes manuelles sont saisies avec leurs Opportunités initiales. Chaque affaire suit le même fil, de la Demande à l’Encaissement.',
+    ],
+    [
+      'English',
+      'Manual requests are captured with their initial Opportunities. Every deal follows the same thread, from the Request to the Collection.',
+    ],
+  ])('introduces the list once in %s', async (language, introduction) => {
+    server();
+    renderClarity();
+    await screen.findByRole('button', { name: 'HACCP set-up' });
+    fireEvent.click(screen.getByRole('button', { name: 'User menu' }));
+    fireEvent.click(screen.getByRole('radio', { name: language }));
+
+    const intro = screen.getByText(introduction);
+    expect(intro).toBeVisible();
+    expect(document.querySelectorAll('.clarity-deals-intro')).toHaveLength(1);
+    expect(document.getElementById('requests')).toHaveAttribute(
+      'data-page-description',
+      'owned',
+    );
+    // Title, introduction, then the page actions: the order a phone shows.
+    const head = intro.closest('.clarity-screen-head');
+    const actions = head?.querySelector('.clarity-screen-actions');
+    expect(head?.querySelector('h1')).toBe(
+      screen.getByRole('heading', { level: 1 }),
+    );
+    expect(head?.querySelector('h1')?.compareDocumentPosition(intro)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    expect(actions?.childElementCount).toBeGreaterThan(0);
+    expect(actions && intro.compareDocumentPosition(actions)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+  });
+
   it('lists deals with their current stage, sorts and filters the loaded rows, loads older ones and shows My open dossiers', async () => {
     const api = server();
     renderClarity();
@@ -459,7 +511,7 @@ describe('Deals in the Clarity interface', () => {
       screen.queryByRole('button', { name: 'Load older deals' }),
     ).not.toBeInTheDocument();
 
-    const stage = screen.getByRole('columnheader', { name: /Stage/u });
+    const stage = screen.getByRole('columnheader', { name: 'Stage' });
     fireEvent.click(within(stage).getByRole('button'));
     expect(stage).toHaveAttribute('aria-sort', 'ascending');
     expect(rowTitles()).toEqual([
@@ -483,10 +535,16 @@ describe('Deals in the Clarity interface', () => {
     expect(
       screen.getByText('No loaded deal matches the filter.'),
     ).toBeVisible();
-    changeValue(
-      screen.getByRole('searchbox', { name: 'Filter loaded deals' }),
-      '',
-    );
+    expect(screen.queryByText('No deal yet.')).not.toBeInTheDocument();
+    const filter = screen.getByRole('searchbox', {
+      name: 'Filter loaded deals',
+    });
+    const clear = screen.getByRole('button', { name: 'Clear filter' });
+    clear.focus();
+    fireEvent.click(clear);
+    expect(filter).toHaveValue('');
+    expect(filter).toHaveFocus();
+    expect(rowTitles()).toHaveLength(3);
 
     fireEvent.click(screen.getByRole('button', { name: 'My open dossiers' }));
     expect(
@@ -530,7 +588,7 @@ describe('Deals in the Clarity interface', () => {
       );
     });
     await screen.findByRole('heading', {
-      level: 2,
+      level: 1,
       name: 'Certification ISO 22000',
     });
     expect(api.unexpected).toEqual([]);
@@ -694,6 +752,21 @@ describe('Deals in the Clarity interface', () => {
     ).toBeVisible();
     // Each confirmed command reread the deal once.
     expect(api.dealReads()).toBe(4);
+    fireEvent.click(screen.getByRole('button', { name: 'Back to deals' }));
+    const rows = screen.getByRole('table');
+    expect(
+      within(rows).getByRole('columnheader', { name: 'Sales Stage' }),
+    ).toBeVisible();
+    expect(
+      within(
+        within(rows).getByRole('row', { name: /Certification ISO 22000/u }),
+      ).getByRole('cell', { name: 'Negotiation' }),
+    ).toBeVisible();
+    expect(
+      within(
+        within(rows).getByRole('row', { name: /HACCP set-up/u }),
+      ).getByRole('cell', { name: 'No Sales Stage' }),
+    ).toBeVisible();
     expect(api.unexpected).toEqual([]);
   });
 
@@ -770,8 +843,19 @@ describe('Deals in the Clarity interface', () => {
     expect(
       await screen.findByText('This deal is not available.'),
     ).toBeVisible();
+    // Without a deal title, the frame keeps its own title and description.
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
+      'Deals',
+    );
+    expect(document.getElementById('requests')).not.toHaveAttribute(
+      'data-page-description',
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Back to deals' }));
     expect(screen.getByRole('button', { name: 'HACCP set-up' })).toBeVisible();
+    expect(document.getElementById('requests')).toHaveAttribute(
+      'data-page-description',
+      'owned',
+    );
     expect(api.unexpected).toEqual([]);
   });
 
@@ -847,9 +931,12 @@ describe('Deals in the Clarity interface', () => {
     ).toBeVisible();
     expect(screen.queryByText('Version 1')).not.toBeInTheDocument();
     const header = screen
-      .getByRole('heading', { level: 2, name: 'Certification ISO 22000' })
+      .getByRole('heading', { level: 1, name: 'Certification ISO 22000' })
       .closest('header');
     if (!header) throw new Error('Expected the deal header.');
+    // The stage and status come first, then the title.
+    expect(header.firstElementChild).toHaveClass('clarity-deal-kicker');
+    expect(header.children[1]).toBe(within(header).getByRole('heading'));
     expect(
       within(header).queryByText('Valea Verde SRL'),
     ).not.toBeInTheDocument();
@@ -867,6 +954,192 @@ describe('Deals in the Clarity interface', () => {
       ).toHaveTextContent('Current stage'),
     );
     expect(screen.getByText('Version 1')).toBeVisible();
+  });
+
+  describe('when the reread under changed grants fails once', () => {
+    // The revalidated Actor keeps Commercial Intake and Client access but
+    // loses the Opportunity manager grant. The refused save closes its own
+    // editor, as Commercial Intake does, and says why.
+    async function failRereadAfterGrantChange() {
+      const api = server();
+      await openOfferDeal();
+      expect(screen.getByRole('region', { name: 'Offer' })).toHaveTextContent(
+        'Version 1',
+      );
+      const readsBefore = api.dealReads();
+      api.setActor(actor('intake'));
+      api.respondToNextCommand(() => Response.json({}, { status: 403 }));
+      api.respondToDeal(() => {
+        api.respondToDeal(undefined);
+        return Response.json({}, { status: 500 });
+      });
+      fireEvent.click(
+        within(nextStep()).getByRole('button', {
+          name: 'Change the next action',
+        }),
+      );
+      changeValue(await screen.findByLabelText('Next action'), 'Refused draft');
+      await act(async () => {
+        fireEvent.click(
+          screen.getByRole('button', { name: 'Save next action' }),
+        );
+      });
+      await waitFor(() => expect(api.dealReads()).toBe(readsBefore + 1));
+      const error = await screen.findByRole('alert');
+      expect(error).toHaveTextContent('The deal could not be loaded.');
+      return { api, error, readsBefore };
+    }
+
+    const refusal =
+      'You no longer have permission to update the next action of this Opportunity.';
+
+    async function retry(error: HTMLElement) {
+      await act(async () => {
+        fireEvent.click(
+          within(error).getByRole('button', { name: 'Try again' }),
+        );
+      });
+    }
+
+    it('shows the deal read error with a retry instead of withdrawn stages, then rereads the stages the grants allow', async () => {
+      const { api, error, readsBefore } = await failRereadAfterGrantChange();
+      // The deal list stays mounted, hidden, behind the deal page.
+      const page = screen
+        .getByRole('button', { name: 'Back to deals' })
+        .closest('.clarity-deal');
+      if (!(page instanceof HTMLElement))
+        throw new Error('Expected the deal page.');
+      expect(
+        screen.queryByRole('list', { name: 'Deal stages' }),
+      ).not.toBeInTheDocument();
+      expect(
+        within(page).queryByText('Not available to you'),
+      ).not.toBeInTheDocument();
+      expect(
+        within(page).queryByText('This stage is not available to you.'),
+      ).not.toBeInTheDocument();
+      expect(within(page).queryByText('No Client')).not.toBeInTheDocument();
+      expect(screen.queryByText('Version 1')).not.toBeInTheDocument();
+      // The Request stage stays mounted, hidden, with its own refusal.
+      expect(screen.getByText(refusal)).not.toBeVisible();
+
+      await retry(error);
+      const thread = await screen.findByRole('list', { name: 'Deal stages' });
+      expect(
+        within(thread).getByRole('button', { name: /Offer/u }),
+      ).toHaveTextContent('Current stage');
+      expect(api.dealReads()).toBe(readsBefore + 2);
+      expect(
+        screen.queryByText('The deal could not be loaded.'),
+      ).not.toBeInTheDocument();
+      const header = screen
+        .getByRole('heading', { level: 1, name: 'Certification ISO 22000' })
+        .closest('header');
+      if (!header) throw new Error('Expected the deal header.');
+      expect(within(header).getByText('Valea Verde SRL')).toBeVisible();
+      expect(screen.getByText(refusal)).toBeVisible();
+      fireEvent.click(within(thread).getByRole('button', { name: /Offer/u }));
+      expect(screen.getByText('Version 1')).toBeVisible();
+      expect(api.unexpected).toEqual([]);
+    });
+
+    it('keeps an open draft through the failed reread and shows it again after the retry', async () => {
+      const api = server();
+      await openOfferDeal();
+      fireEvent.click(
+        within(nextStep()).getByRole('button', {
+          name: 'Change the next action',
+        }),
+      );
+      changeValue(await screen.findByLabelText('Next action'), 'Kept draft');
+      const readsBefore = api.dealReads();
+      // A refused search elsewhere revalidates the Actor, who has lost the
+      // Opportunity manager grant but may still change the next action.
+      api.setActor(actor('intake'));
+      api.respondToDeal(() => {
+        api.respondToDeal(undefined);
+        return Response.json({}, { status: 500 });
+      });
+      navigateInInterface('clarity', 'Clients');
+      changeValue(
+        await screen.findByLabelText('Find a shared Client'),
+        'Revalidate',
+      );
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Search Clients' }));
+      });
+      await waitFor(() => expect(api.dealReads()).toBe(readsBefore + 1));
+      navigateInInterface('clarity', 'Client Requests');
+      const error = await screen.findByRole('alert');
+      expect(error).toHaveTextContent('The deal could not be loaded.');
+      expect(screen.getByLabelText('Next action')).toHaveValue('Kept draft');
+      expect(screen.getByLabelText('Next action')).not.toBeVisible();
+
+      await retry(error);
+      await screen.findByRole('list', { name: 'Deal stages' });
+      expect(screen.getByLabelText('Next action')).toHaveValue('Kept draft');
+      expect(screen.getByLabelText('Next action')).toBeVisible();
+      expect(api.dealReads()).toBe(readsBefore + 2);
+      expect(api.unexpected).toEqual([]);
+    });
+
+    it('keeps the stages that the changed grants really remove withdrawn after the retry', async () => {
+      const { api, error } = await failRereadAfterGrantChange();
+      const request = dealRequest(
+        'offer',
+        'Certification ISO 22000',
+        ada,
+        '2026-11-20T08:00:00.000Z',
+      );
+      api.respondToDeal(() =>
+        Response.json({
+          ...dealDetailFor(request, {
+            lastChangedAt: '2026-11-27T09:00:00.000Z',
+          }),
+          stages: offerStages(request).map((view): DealStageView =>
+            view.stage === 'request'
+              ? { ...view, marker: 'current' }
+              : view.stage === 'collection'
+                ? view
+                : { stage: view.stage, marker: 'not_available' },
+          ),
+        }),
+      );
+      await retry(error);
+      const thread = await screen.findByRole('list', { name: 'Deal stages' });
+      expect(
+        within(thread).getByRole('button', { name: /Offer/u }),
+      ).toHaveTextContent('Not available to you');
+      fireEvent.click(within(thread).getByRole('button', { name: /Offer/u }));
+      expect(
+        screen.getByText('This stage is not available to you.'),
+      ).toBeVisible();
+      expect(screen.queryByText('Version 1')).not.toBeInTheDocument();
+      const header = screen
+        .getByRole('heading', { level: 1, name: 'Certification ISO 22000' })
+        .closest('header');
+      if (!header) throw new Error('Expected the deal header.');
+      expect(within(header).getByText('No Client')).toBeVisible();
+      expect(api.unexpected).toEqual([]);
+    });
+
+    it('answers a retried read of a deal that became hidden with the one unavailable state', async () => {
+      const { api, error } = await failRereadAfterGrantChange();
+      api.respondToDeal(() => Response.json({}, { status: 404 }));
+      await retry(error);
+      expect(
+        await screen.findByText('This deal is not available.'),
+      ).toBeVisible();
+      expect(
+        screen.queryByRole('heading', {
+          level: 1,
+          name: 'Certification ISO 22000',
+        }),
+      ).not.toBeInTheDocument();
+      expect(screen.queryByText('Version 1')).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+      expect(api.unexpected).toEqual([]);
+    });
   });
 
   it('keeps the deal open while a Request command is pending', async () => {
@@ -893,7 +1166,7 @@ describe('Deals in the Clarity interface', () => {
     fireEvent.click(back);
     expect(
       screen.getByRole('heading', {
-        level: 2,
+        level: 1,
         name: 'Certification ISO 22000',
       }),
     ).toBeVisible();

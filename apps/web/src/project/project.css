@@ -107,69 +107,6 @@
 .project-documents {
   margin-top: 1.5rem;
 }
-.prisme-shell .project-workspace--prisme {
-  gap: 1.4rem;
-  max-width: 76rem;
-}
-.prisme-shell .project-workspace-heading h2 {
-  margin: 0.2rem 0 0.45rem;
-  font-size: clamp(1.55rem, 2.2vw, 2rem);
-  letter-spacing: -0.045em;
-}
-.prisme-shell .project-workspace-heading p:last-child {
-  margin: 0;
-  color: var(--shell-muted);
-}
-.prisme-shell .project-workspace--prisme .project-warning {
-  margin: 0;
-  padding: 0.8rem 0.95rem;
-  border-color: #ded8f4;
-  border-radius: 8px;
-  color: #51447e;
-  background: #faf9ff;
-}
-.prisme-shell .project-workspace--prisme > button,
-.prisme-shell
-  .project-workspace--prisme
-  button:not(:where(.shared-select__trigger)) {
-  min-height: 36px;
-  border: 1px solid var(--shell-line);
-  border-radius: 6px;
-  padding: 0.45rem 0.75rem;
-  color: var(--shell-ink);
-  background: #fff;
-  cursor: pointer;
-}
-.prisme-shell
-  .project-workspace--prisme
-  button:not(:where(.shared-select__trigger)):focus-visible,
-.prisme-shell .project-workspace--prisme input:focus-visible,
-.prisme-shell .project-workspace--prisme select:focus-visible {
-  outline: 3px solid color-mix(in srgb, var(--shell-focus) 42%, transparent);
-  outline-offset: 2px;
-}
-.prisme-shell .project-workspace--prisme .project-list {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
-  gap: 0.7rem;
-  padding: 0;
-  margin: 0;
-  list-style: none;
-}
-.prisme-shell .project-workspace--prisme .project-list li button {
-  width: 100%;
-  min-height: 48px;
-  text-align: left;
-  font-weight: 600;
-}
-.prisme-shell .project-workspace--prisme .project-list .project-registered {
-  padding-inline: 0.75rem;
-}
-.prisme-shell .project-workspace--prisme .project-search input {
-  border: 1px solid var(--shell-line);
-  border-radius: 6px;
-  background: #fff;
-}
 .project-workspace .project-closed-filter {
   min-height: 44px;
   cursor: pointer;
@@ -220,99 +157,9 @@
   outline: 3px solid #eec55c;
   outline-offset: 3px;
 }
-.prisme-shell .project-workspace--prisme .project-registration,
-.prisme-shell .project-detail-card {
-  max-width: none;
-  padding: 1.2rem;
-  border: 1px solid var(--shell-line);
-  border-radius: 9px;
-  background: var(--shell-surface);
-}
-.prisme-shell .project-workspace--prisme .project-registration {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: end;
-}
-.prisme-shell .project-workspace--prisme .project-client-field {
-  display: grid;
-  gap: 0.5rem;
-  min-width: 0;
-}
-.prisme-shell .project-workspace--prisme .project-registration > p,
-.prisme-shell .project-workspace--prisme .project-registration > button {
-  grid-column: 1 / -1;
-}
-.prisme-shell .project-workspace--prisme .project-registration > button {
-  border-color: #6652e7;
-  color: #fff;
-  background: #6451e8;
-}
-.prisme-shell .project-workspace--prisme .project-registration input,
-.prisme-shell .project-workspace--prisme .project-registration select {
-  border: 1px solid var(--shell-line);
-  border-radius: 6px;
-  background: #fff;
-}
-.prisme-shell .project-detail-card {
-  display: grid;
-  gap: 0;
-  overflow: visible;
-}
-.prisme-shell .project-detail-overview {
-  padding-bottom: 1rem;
-  border-bottom: 1px solid var(--shell-line);
-}
-.prisme-shell .project-detail-overview h3 {
-  margin: 0.2rem 0 0.4rem;
-  font-size: 1.25rem;
-}
-.prisme-shell .project-detail-overview p.project-detail-client {
-  margin: 0;
-  color: var(--shell-muted);
-}
-.prisme-shell .project-detail-overview p.project-registered {
-  margin: 0.3rem 0 0;
-}
-@media (max-width: 650px) {
-  .prisme-shell .project-workspace--prisme .project-registration {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
 
 .project-detail-panel:not([role]) {
   display: contents;
-}
-.prisme-shell .project-detail-tabs {
-  display: flex;
-  gap: 1.1rem;
-  margin-top: 1rem;
-  border-bottom: 1px solid var(--shell-line);
-}
-.prisme-shell .project-workspace--prisme .project-detail-tabs > button {
-  min-height: 42px;
-  margin-bottom: -1px;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  border-radius: 0;
-  padding-inline: 0.15rem;
-  color: var(--shell-muted);
-  background: transparent;
-  font-weight: 600;
-}
-.prisme-shell
-  .project-workspace--prisme
-  .project-detail-tabs
-  > button[aria-selected='true'] {
-  border-bottom-color: #6652e7;
-  color: var(--shell-ink);
-}
-.prisme-shell .project-detail-panel[role='tabpanel'] {
-  min-width: 0;
-}
-.prisme-shell .project-detail-card > .project-detail-panel[role='tabpanel'] {
-  padding-top: 0.35rem;
-}
-.prisme-shell .project-detail-panel[role='tabpanel'][hidden] {
-  display: none;
 }
 
 /* The /ui-baseline Projects Status pill with the delivered fine border. */
@@ -363,12 +210,6 @@
 .project-list-status,
 .project-detail-status {
   margin: 0.3rem 0 0;
-}
-.prisme-shell .project-workspace--prisme .project-list .project-list-status {
-  padding-inline: 0.75rem;
-}
-.prisme-shell .project-detail-overview p.project-detail-status {
-  margin: 0 0 0.35rem;
 }
 .project-detail-overview .project-warning,
 .project-workspace article > .project-warning {
@@ -493,12 +334,6 @@
   outline: 3px solid
     color-mix(in srgb, var(--shell-focus, currentColor) 42%, transparent);
   outline-offset: 2px;
-}
-.prisme-shell .project-workspace--prisme .project-lifecycle fieldset,
-.prisme-shell .project-workspace--prisme .project-lifecycle textarea {
-  border-color: var(--shell-line);
-  border-radius: 6px;
-  background: #fff;
 }
 
 .project-template-choice,

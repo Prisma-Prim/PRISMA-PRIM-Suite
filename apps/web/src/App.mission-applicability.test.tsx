@@ -37,8 +37,11 @@ import {
 import { changeValue } from './test/select-option';
 import { waitFor } from './test/render-with-interface-locale';
 import type { TaskView } from './project/task-response';
-import { appInterfaces, renderInInterface } from './test/app-interface';
-import type { InterfacePreference } from './clarity/interface-preference';
+import {
+  appInterfaces,
+  renderInInterface,
+  type AppInterface,
+} from './test/app-interface';
 
 beforeEach(() => {
   localStorage.clear();
@@ -51,20 +54,15 @@ afterEach(() => {
 });
 
 /** Clarity shows a Task's fields once its panel's edit form is opened. */
-async function openTaskEditor(appInterface: InterfacePreference) {
-  if (appInterface === 'current') return;
+async function openTaskEditor(appInterface: AppInterface) {
   showTaskPart(appInterface, 'Task');
   if (screen.queryByRole('textbox', { name: 'Task title' })) return;
   fireEvent.click(await screen.findByRole('button', { name: 'Edit the Task' }));
 }
 
 /** Clarity splits a Task's panel into parts; the current interface does not. */
-function showTaskPart(
-  appInterface: InterfacePreference,
-  part: 'Task' | 'Result',
-) {
-  if (appInterface === 'clarity')
-    fireEvent.click(screen.getByRole('tab', { name: part }));
+function showTaskPart(appInterface: AppInterface, part: 'Task' | 'Result') {
+  fireEvent.click(screen.getByRole('tab', { name: part }));
 }
 
 describe.each(appInterfaces)('Applicability commands in %s', (appInterface) => {
@@ -162,35 +160,24 @@ describe.each(appInterfaces)('Applicability commands in %s', (appInterface) => {
       await within(form).findByRole('textbox', { name: 'Project title' }),
       { target: { value: 'Independent native draft DEMO' } },
     );
-    if (appInterface === 'clarity')
-      fireEvent.click(within(form).getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(within(form).getByRole('button', { name: 'Cancel' }));
     fireEvent.click(
       await within(projects).findByRole('button', {
         name: new RegExp(project.title),
       }),
     );
-    if (appInterface === 'clarity')
-      fireEvent.click(
-        await within(projects).findByRole('tab', { name: 'Applicability' }),
-      );
+    fireEvent.click(
+      await within(projects).findByRole('tab', { name: 'Applicability' }),
+    );
     const region = await screen.findByRole('region', {
       name: 'Mission activity applicability',
     });
-    if (appInterface === 'clarity') {
-      const table = await within(region).findByRole('table');
-      fireEvent.click(
-        within(table).getByRole('button', {
-          name: 'Elaborarea documentației SMI',
-        }),
-      );
-    } else {
-      changeValue(
-        await within(region).findByRole('combobox', {
-          name: 'Source activity',
-        }),
-        '40000000-0000-4000-8000-000000000007',
-      );
-    }
+    const table = await within(region).findByRole('table');
+    fireEvent.click(
+      within(table).getByRole('button', {
+        name: 'Elaborarea documentației SMI',
+      }),
+    );
     fireEvent.change(
       within(region).getByRole('textbox', {
         name: 'Proposal reason (1–1000 characters)',
@@ -404,15 +391,8 @@ describe.each(appInterfaces)('Applicability commands in %s', (appInterface) => {
       );
       const applicability = await openApplicabilityView(appInterface, projects);
       await waitForApplicabilityActivities(appInterface, applicability);
-      if (appInterface === 'current')
-        fireEvent.click(
-          screen
-            .getByRole('navigation', { name: 'Primary navigation' })
-            .querySelector('a[href="#access"]') ??
-            screen.getByRole('link', { name: /Access/i }),
-        );
 
-      const access = await openCompanyAccessSection(appInterface);
+      const access = await openCompanyAccessSection();
       const grantControl = await companyGrantControl(appInterface, access, {
         member: { id: actor.workspaceMembershipId, name: actor.displayName },
         company: { id: companyId, name: 'Company DEMO' },
@@ -423,10 +403,7 @@ describe.each(appInterfaces)('Applicability commands in %s', (appInterface) => {
       await waitFor(() => expect(finishRecovery).toBeTypeOf('function'));
       currentActor = freshActor;
       readDenied = true;
-      returnToOpenProject(
-        appInterface,
-        await openProjectsSection(appInterface),
-      );
+      returnToOpenProject(appInterface, await openProjectsSection());
       fireEvent.click(
         within(applicability).getByRole('button', {
           name: 'Reload current applicability',
@@ -704,7 +681,7 @@ describe.each(appInterfaces)('Applicability commands in %s', (appInterface) => {
       if (phase === 'confirmed')
         await within(result).findByText('Result confirmed.');
       try {
-        const access = await openCompanyAccessSection(appInterface);
+        const access = await openCompanyAccessSection();
         const grantControl = await companyGrantControl(appInterface, access, {
           member: { id: actor.workspaceMembershipId, name: actor.displayName },
           company: { id: companyId, name: 'Company DEMO' },
@@ -718,7 +695,7 @@ describe.each(appInterfaces)('Applicability commands in %s', (appInterface) => {
 
         fireEvent.click(grantControl);
         await findActorName(appInterface, 'Fresh independent Actor DEMO');
-        await openProjectsSection(appInterface);
+        await openProjectsSection();
         showProjectList(appInterface, projects);
         fireEvent.click(
           within(projects).getByRole('button', {
@@ -728,7 +705,7 @@ describe.each(appInterfaces)('Applicability commands in %s', (appInterface) => {
         await within(projects).findByRole('heading', { name: sibling.title });
         await openProjectFromList(appInterface, projects, project.title);
         await within(projects).findByRole('heading', { name: project.title });
-        if (appInterface === 'clarity' && !screen.queryByRole('dialog')) {
+        if (!screen.queryByRole('dialog')) {
           await openProjectView(appInterface, projects, 'Tasks');
           fireEvent.click(
             await screen.findByRole('button', { name: task.title }),

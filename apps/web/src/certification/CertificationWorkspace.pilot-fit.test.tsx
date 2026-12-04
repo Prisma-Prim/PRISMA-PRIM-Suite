@@ -7,8 +7,11 @@ import {
 } from '../test/render-with-interface-locale';
 import { selectOption, selectOptionByLabel } from '../test/select-option';
 import type { ActorContext } from '../access-types';
-import { appInterfaces, renderInInterface } from '../test/app-interface';
-import type { InterfacePreference } from '../clarity/interface-preference';
+import {
+  appInterfaces,
+  renderInInterface,
+  type AppInterface,
+} from '../test/app-interface';
 import {
   caseHeading,
   caseStage,
@@ -32,7 +35,7 @@ import {
   teamMember,
 } from './certification.test-fixture';
 
-let appInterface: InterfacePreference;
+let appInterface: AppInterface;
 
 // Fictional people and organisations only.
 const ACTING =
@@ -952,20 +955,12 @@ describe.each(appInterfaces)(
         'Earlier versions of the decision (1)',
       );
       expect(earlier).toBeInTheDocument();
-      if (appInterface === 'clarity') {
-        fireEvent.click(earlier);
-        expect(
-          within(decided)
-            .getAllByRole('rowheader')
-            .map((cell) => cell.textContent),
-        ).toEqual(['ro', 'ro', 'en']);
-      } else {
-        expect(
-          within(decided)
-            .getAllByText('Language', { selector: 'dt' })
-            .map((term) => term.nextElementSibling?.textContent),
-        ).toEqual(['ro', 'ro', 'en']);
-      }
+      fireEvent.click(earlier);
+      expect(
+        within(decided)
+          .getAllByRole('rowheader')
+          .map((cell) => cell.textContent),
+      ).toEqual(['ro', 'ro', 'en']);
       expect(timelineTitles().at(-1)).toBe(
         'Certification Decision — Certification granted (version 2)',
       );

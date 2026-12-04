@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "runId": "9365ae03-c6be-4bc4-9c83-0fcb9ee33156:a7f37a680532bd3b2",
+  "date": "2026-12-04",
+  "runType": "pull-request-proof",
+  "issue": 1694,
+  "pullRequest": "not reported",
+  "harness": "claude-code-local",
+  "figuresSource": "claude-code-transcript",
+  "time": {
+    "start": "2026-12-04T01:12:11.590Z",
+    "end": "2026-12-04T01:19:16.794Z",
+    "durationSeconds": 425
+  },
+  "tokens": {
+    "input": 82,
+    "output": 16855,
+    "cacheCreation": 148496,
+    "cacheRead": 6044586
+  },
+  "models": [
+    {
+      "model": "claude-opus-5-5",
+      "tokens": {
+        "input": 82,
+        "output": 16855,
+        "cacheCreation": 148496,
+        "cacheRead": 6044586
+      },
+      "estimatedPriceUsd": 2.288825
+    }
+  ],
+  "price": {
+    "estimatedUsd": 2.288825,
+    "priceTable": "2026-11-11"
+  },
+  "outcome": {
+    "result": "pass",
+    "findings": {
+      "P0": 0,
+      "P1": 0,
+      "P2": 0,
+      "P3": 0
+    },
+    "notes": "Six acceptance jobs mirroring #1666; recorded before the only planned push, so CI follow-up and the once-each proof are not included."
+  }
+}
