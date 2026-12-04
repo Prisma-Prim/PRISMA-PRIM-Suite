@@ -1,6 +1,6 @@
 import { execFile, spawn } from 'node:child_process';
 import { createWriteStream } from 'node:fs';
-import { cp, mkdir, readdir, stat } from 'node:fs/promises';
+import { access, cp, mkdir, readdir, rename, stat } from 'node:fs/promises';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -139,7 +139,9 @@ async function assembleScanner(work, scratch, payload, source) {
   } else {
     await run('/usr/sbin/pkgutil', ['--expand-full', archive, unpacked]);
     await stageMacScanner(unpacked, destination);
+    await rename(join(destination, 'etc', 'certs'), join(destination, 'certs'));
   }
+  await access(join(destination, 'certs', 'clamav.crt'));
   for (const name of ['clamscan', 'freshclam']) {
     await run(join(destination, windows ? `${name}.exe` : join('bin', name)), [
       '--help',

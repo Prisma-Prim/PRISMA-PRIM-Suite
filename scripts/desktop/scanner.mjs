@@ -11,6 +11,7 @@ export async function provisionScanner(root, profile) {
   const windows = process.platform === 'win32';
   const program = (name) =>
     join(root, 'scanner', windows ? `${name}.exe` : join('bin', name));
+  const certificates = join(root, 'scanner', 'certs');
   const signatures = join(profile, 'scanner-signatures');
   const configuration = join(profile, 'freshclam.conf');
   await access(program('clamscan'));
@@ -35,7 +36,7 @@ export async function provisionScanner(root, profile) {
         timeout: initialSignatureUpdateTimeout,
         signal: controller.signal,
         windowsHide: true,
-        env: postgresEnvironment(),
+        env: { ...postgresEnvironment(), CVD_CERTS_DIR: certificates },
       },
     )
       .catch(() => {
@@ -52,6 +53,7 @@ export async function provisionScanner(root, profile) {
 
   return {
     environment: {
+      CVD_CERTS_DIR: certificates,
       PRISMA_DESKTOP_CLAMSCAN: program('clamscan'),
       PRISMA_DESKTOP_CLAM_SIGNATURES: signatures,
     },
