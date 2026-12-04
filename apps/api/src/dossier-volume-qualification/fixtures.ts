@@ -5,6 +5,13 @@ import fontkit from '@pdf-lib/fontkit';
 import { strToU8, zipSync } from 'fflate';
 import type { QualificationInput } from './index.js';
 
+/**
+ * Fictional tax identifier of the Word sample. Long and mixed-case so that it
+ * cannot appear by chance in generated report output (timestamps, durations,
+ * counters or lowercase hex digests), which keeps privacy assertions exact.
+ */
+export const fictionalPrivateTaxId = 'FICTIV-QXZK-7731-PRIVAT';
+
 const paragraph = (text: string) => `<w:p><w:r><w:t>${text}</w:t></w:r></w:p>`;
 const cell = (text: string) => `<w:tc>${paragraph(text)}</w:tc>`;
 function word(body: string) {
@@ -102,16 +109,19 @@ export async function preparedInputs(): Promise<QualificationInput[]> {
       language: 'ro',
       bytes: word(
         paragraph('Denumire juridică: Știință Fictivă') +
-          `<w:tbl><w:tr>${cell('Фискальный код')}${cell('00042')}</w:tr></w:tbl>`,
+          `<w:tbl><w:tr>${cell('Фискальный код')}${cell(fictionalPrivateTaxId)}</w:tr></w:tbl>`,
       ),
       pdfPages: null,
       expected: {
         state: 'complete',
         passages: [
           'Denumire juridică: Știință Fictivă',
-          'Фискальный код\t00042',
+          `Фискальный код\t${fictionalPrivateTaxId}`,
         ],
-        candidates: ['legalName:Știință Fictivă', 'taxId:00042'],
+        candidates: [
+          'legalName:Știință Fictivă',
+          `taxId:${fictionalPrivateTaxId}`,
+        ],
       },
     },
     {

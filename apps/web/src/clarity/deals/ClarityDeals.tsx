@@ -135,6 +135,21 @@ export function ClarityDeals({
     });
   }, [requestedRequest]);
 
+  // Retire a held opening when its source cancels it so the Request stage
+  // stops announcing an opening that can no longer happen.
+  useEffect(() => {
+    const source = held?.sourceSignal;
+    if (!source) return;
+    const retire = () =>
+      setHeld((current) => (current === held ? undefined : current));
+    if (source.aborted) {
+      retire();
+      return;
+    }
+    source.addEventListener('abort', retire, { once: true });
+    return () => source.removeEventListener('abort', retire);
+  }, [held]);
+
   useEffect(() => {
     if (!held || pageProtection !== 'clear') return;
     setHeld(undefined);

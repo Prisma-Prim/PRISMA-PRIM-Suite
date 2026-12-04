@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "runId": "codex-cloud-1706-restored-clarity-authority-proof",
+  "date": "2026-12-04",
+  "runType": "pull-request-proof",
+  "issue": 1706,
+  "pullRequest": "not reported",
+  "harness": "codex-cloud",
+  "figuresSource": "self-reported",
+  "time": {
+    "start": "2026-12-04T12:56:14.000Z",
+    "end": "2026-12-04T12:58:58.000Z",
+    "durationSeconds": 164
+  },
+  "tokens": {
+    "input": "not reported",
+    "output": "not reported",
+    "cacheCreation": "not reported",
+    "cacheRead": "not reported"
+  },
+  "models": [],
+  "price": {
+    "estimatedUsd": "not reported",
+    "priceTable": "2026-11-11"
+  },
+  "outcome": {
+    "result": "pass",
+    "findings": {
+      "P0": 0,
+      "P1": 0,
+      "P2": 0,
+      "P3": 0
+    },
+    "notes": "Restored and exercised the three Clarity authority cases. Both complete App test files passed all 33 tests; web typecheck, Prettier, ESLint and Git diff check passed."
+  }
+}

@@ -497,12 +497,17 @@ describe.each(appInterfaces)(
       },
     );
 
-    it.skipIf(true).each(['date', 'native'])(
+    it.each(['date', 'native'])(
       'retires optional Client pages and ignored-abort replies while preserving an independent %s draft',
       async (editor) => {
         const server = installTransport(projectionOwner());
-        await openRequest();
-        await screen.findByText('No follow-up declaration.');
+        renderInInterface(
+          appInterface,
+          <App identity={deterministicBrowserIdentity()} />,
+        );
+        fireEvent.click(
+          await screen.findByText('Deal follow-ups', { exact: true }),
+        );
         changeValue(
           screen.getByLabelText('Through chosen date, inclusive'),
           '2026-11-25',
@@ -516,6 +521,13 @@ describe.each(appInterfaces)(
           screen.getByRole('button', { name: 'Find follow-ups' }),
         );
         await waitFor(() => expect(held.signal()).toBeDefined());
+        // The list remains mounted behind the Deal page. Start its read from
+        // the visible list, then open the independent draft on the Deal page.
+        await openRequestInInterface(appInterface, {
+          subject: detail.subject,
+          title: detail.initialOpportunity.title,
+        });
+        await screen.findByText('No follow-up declaration.');
         const label =
           editor === 'date'
             ? 'Follow-up date (optional)'
@@ -551,7 +563,9 @@ describe.each(appInterfaces)(
         // unrelated administration refresh. Date authority stays identical.
         server.setActor(clientReplacement);
         await publishAssignment('grant', ideasReaderBundle);
-        expect(screen.getByText('New Client capture Actor DEMO')).toBeVisible();
+        expect(
+          actorNameShown(appInterface, 'New Client capture Actor DEMO'),
+        ).toBe(true);
         expect(screen.getByLabelText(label)).toBe(draft);
         expect(draft).toHaveValue(draftValue);
         expect(
@@ -578,8 +592,8 @@ describe.each(appInterfaces)(
         });
         await publishAssignment('revoke', ideasReaderBundle);
         expect(
-          screen.getByText('Client capture revoked Actor DEMO'),
-        ).toBeVisible();
+          actorNameShown(appInterface, 'Client capture revoked Actor DEMO'),
+        ).toBe(true);
         expect(screen.getByLabelText(label)).toBe(draft);
         expect(draft).toHaveValue(draftValue);
         expect(server.dateReads).toEqual(dateReads);
