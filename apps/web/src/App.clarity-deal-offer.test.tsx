@@ -789,9 +789,12 @@ describe('Costing and Offer stages in the Clarity interface', () => {
     await within(stage).findByText('All Quality Checks passed.', {
       selector: '[role="status"]',
     });
-    fireEvent.click(
-      within(stage).getByRole('button', { name: 'Prepare a new version' }),
-    );
+    // The checks release their command lock one commit after their result.
+    const prepare = within(stage).getByRole('button', {
+      name: 'Prepare a new version',
+    });
+    await waitFor(() => expect(prepare).toBeEnabled());
+    fireEvent.click(prepare);
     const conditions = await within(stage).findByLabelText(
       'Commercial conditions',
     );
