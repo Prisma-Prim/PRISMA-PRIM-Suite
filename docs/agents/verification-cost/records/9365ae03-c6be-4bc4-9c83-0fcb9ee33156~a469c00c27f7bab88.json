@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "runId": "9365ae03-c6be-4bc4-9c83-0fcb9ee33156:a469c00c27f7bab88",
+  "date": "2026-12-04",
+  "runType": "pull-request-proof",
+  "issue": 1684,
+  "pullRequest": 1692,
+  "harness": "claude-code-local",
+  "figuresSource": "claude-code-transcript",
+  "time": {
+    "start": "2026-12-04T00:09:36.352Z",
+    "end": "2026-12-04T01:04:06.004Z",
+    "durationSeconds": 3270
+  },
+  "tokens": {
+    "input": 86,
+    "output": 14589,
+    "cacheCreation": 134520,
+    "cacheRead": 4910681
+  },
+  "models": [
+    {
+      "model": "claude-opus-5-5",
+      "tokens": {
+        "input": 86,
+        "output": 14589,
+        "cacheCreation": 134520,
+        "cacheRead": 4910681
+      },
+      "estimatedPriceUsd": 1.94686
+    }
+  ],
+  "price": {
+    "estimatedUsd": 1.94686,
+    "priceTable": "2026-11-11"
+  },
+  "outcome": {
+    "result": "fail",
+    "findings": {
+      "P0": 0,
+      "P1": 0,
+      "P2": 0,
+      "P3": 0
+    },
+    "notes": "Resume run: no local Vitest (free RAM under floor); squashed, merged main, opened draft. Proof incomplete for EX-180 under the injected delay."
+  }
+}
