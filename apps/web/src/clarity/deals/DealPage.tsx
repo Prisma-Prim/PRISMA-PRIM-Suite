@@ -34,6 +34,7 @@ import {
   type DealSummary,
 } from './deal-response';
 import { useDealCopy } from './deals.copy';
+import { showsLostStage } from './lost-stage';
 import { ContractNextStep } from './AgreementStage';
 import { useCommercialStageCopy } from './commercial-stages.copy';
 import { pendingDecision, type PendingDecision } from './pending-decision';
@@ -138,15 +139,18 @@ export function DealPage({
   const summary = useRef(onSummary);
   const latestRequest = useRef(requests.request);
   const projection = useRef(readAuthority);
+  const access = useRef({ actor: context.actor, recover: requests.recover });
   useLayoutEffect(() => {
     summary.current = onSummary;
     latestRequest.current = requests.request;
     projection.current = readAuthority;
+    access.current = { actor: context.actor, recover: requests.recover };
   });
 
   const load = useCallback(async () => {
     const request = latestRequest.current;
     const readUnder = projection.current;
+    const readAs = access.current;
     const attempt = ++sequence.current;
     const current = () => attempt === sequence.current;
     if (!opportunity.current && target.kind === 'request') {
@@ -179,6 +183,10 @@ export function DealPage({
       const deal = parseDealDetail(result.value, opportunityId);
       setState({ kind: 'ready', deal, projection: readUnder });
       summary.current({ summary: deal, projection: readUnder });
+      // A grant lost after the actor was read: read the actor again, as a
+      // refused owner read does, so the owners it gates follow.
+      if (showsLostStage(deal, readAs.actor))
+        readAs.recover({ status: 'forbidden' });
     } catch {
       setState({ kind: 'error' });
     }
