@@ -148,12 +148,7 @@ export async function qualifyCombinedAudit(input: AuditProofInput) {
       await openMissionInterface(page, mode, '/', locale);
     }
     await chooseMissionCompany(page, mode, fixture.companyId, locale);
-    if (mode === 'clarity') {
-      await page.goto(new URL('#projects', page.url()).toString());
-    } else {
-      if (narrow) await page.locator('.production-menu-button').click();
-      await page.locator('nav a[href="#projects"]').click();
-    }
+    await page.goto(new URL('#projects', page.url()).toString());
     const projects = missionProjects(page, mode, locale);
     await projects.getByRole('searchbox').fill(fixture.projectTitle);
     await missionProjectRows(projects, mode, locale)
@@ -166,9 +161,7 @@ export async function qualifyCombinedAudit(input: AuditProofInput) {
     const projects = await openProject(manager);
     await projects.getByRole('tab', { name: words.title, exact: true }).click();
     // Clarity shows the analysis as the Project view's own tab panel.
-    return mode === 'current'
-      ? page.locator('.dossier-analysis')
-      : page.getByRole('tabpanel', { name: words.title, exact: true });
+    return page.getByRole('tabpanel', { name: words.title, exact: true });
   }
   async function openCase(
     next: Identity,
@@ -300,7 +293,7 @@ export async function qualifyCombinedAudit(input: AuditProofInput) {
   ] as const) {
     const download = page.waitForEvent('download');
     await analysis
-      .locator(mode === 'current' ? 'blockquote' : 'figure, blockquote')
+      .locator('figure, blockquote')
       .filter({ hasText: quote })
       .first()
       .getByRole('button', { name: words.original, exact: true })

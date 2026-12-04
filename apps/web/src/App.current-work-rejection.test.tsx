@@ -62,17 +62,19 @@ describe.each(appInterfaces)(
           draft,
           'Protected connected native draft during revalidation',
         );
-        if (appInterface === 'clarity') {
-          const projects = screen.getByRole('region', { name: 'Projects' });
-          showProjectView(appInterface, projects, 'Plan');
-        }
+        showProjectView(
+          appInterface,
+          screen.getByRole('region', { name: 'Projects' }),
+          'Plan',
+        );
         const source = await screen.findByRole('heading', {
           name: 'Preserved source DEMO · Version 1',
         });
-        if (appInterface === 'clarity') {
-          const projects = screen.getByRole('region', { name: 'Projects' });
-          showProjectView(appInterface, projects, 'Current work');
-        }
+        showProjectView(
+          appInterface,
+          screen.getByRole('region', { name: 'Projects' }),
+          'Current work',
+        );
         const selected = deferred(),
           workspace = deferred();
         state.actorHoldCompany = selected;
@@ -97,7 +99,7 @@ describe.each(appInterfaces)(
           'Protected native instructions during full Actor recovery\n  Ș / Я / 😀',
         );
         state.status = 200;
-        const access = await openCompanyAccess(appInterface);
+        const access = await openCompanyAccess();
         const grant = await currentWorkGrant(appInterface, access, bundle);
         for (const replacement of [
           id(90),

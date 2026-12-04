@@ -223,15 +223,7 @@ describe.each(appInterfaces)(
       });
       const lifecycle = projectDetailSection(appInterface, detail, 'Lifecycle');
       // Clarity shows the responsible member in its own panel instead.
-      if (appInterface === 'current') {
-        const responsible = within(detail).getByRole('region', {
-          name: 'Responsible member',
-        });
-        expect(
-          lifecycle.compareDocumentPosition(responsible) &
-            Node.DOCUMENT_POSITION_FOLLOWING,
-        ).toBeTruthy();
-      }
+
       // Only a preparatory Project repeats the preparation notice.
       expect(
         within(detail).queryByText(

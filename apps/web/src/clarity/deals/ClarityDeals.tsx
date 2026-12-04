@@ -173,10 +173,17 @@ export function ClarityDeals({
       );
   };
   return (
-    <div id="requests" tabIndex={-1} className="clarity-deals">
+    <div
+      id="requests"
+      tabIndex={-1}
+      className="clarity-deals"
+      data-page-header={opened && !versionShown ? 'owned' : undefined}
+      data-page-description={listShown ? 'owned' : undefined}
+    >
       <div hidden={opened !== undefined || versionShown}>
         {entered ? (
           <DealList
+            showPageActions={listShown}
             companyId={company.id}
             context={context}
             readAuthority={readAuthority}

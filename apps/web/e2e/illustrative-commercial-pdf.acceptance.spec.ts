@@ -20,7 +20,6 @@ import {
   object,
   text,
 } from './model-contract.acceptance.fixture';
-import { selectOption } from './select-option';
 
 for (const mode of commercialInterfaces) {
   test.describe(mode, () => {
@@ -31,7 +30,7 @@ for (const mode of commercialInterfaces) {
       const narrow = info.project.name.endsWith('narrow');
       const ready = await prepareModelContractCase(
         page,
-        `ILLPDF1005-${narrow ? 'N' : 'D'}${mode === 'clarity' ? 'C' : ''}`,
+        `ILLPDF1005-${narrow ? 'N' : 'D'}${'C'}`,
       );
       for (const bundle of [
         'company-service-catalogue',
@@ -77,7 +76,7 @@ for (const mode of commercialInterfaces) {
       const definition = object(
         (
           await command('/commercial-catalogue/service-definitions', {
-            code: `ILL-PDF-${narrow ? 'N' : 'D'}${mode === 'clarity' ? 'C' : ''}`,
+            code: `ILL-PDF-${narrow ? 'N' : 'D'}${'C'}`,
             name: 'Seven-column service Șț Русский Français a\u0306 e\u0301 ☀️',
             description: null,
           })
@@ -162,22 +161,18 @@ for (const mode of commercialInterfaces) {
           if (request.url().includes('/api/')) reads += 1;
         };
         page.on('request', count);
-        if (mode === 'current' && narrow)
-          await page.getByRole('button', { name: 'Open navigation' }).click();
-        const language = page.getByRole('combobox', {
+
+        page.getByRole('combobox', {
           name: /^(?:Interface language|Limba interfeței|Язык интерфейса|Langue de l’interface)$/u,
         });
         const beforeLocale = reads;
         let locale: InterfaceLocale = 'en';
         for (const value of ['ro', 'ru', 'fr', 'en'] as const) {
-          if (mode === 'clarity')
-            await changeCommercialLocale(page, mode, locale, value);
-          else await selectOption(language, { value });
+          await changeCommercialLocale(page, mode, locale, value);
           locale = value;
         }
         expect(reads).toBe(beforeLocale);
-        if (mode === 'current' && narrow)
-          await page.getByRole('button', { name: 'Close navigation' }).click();
+
         page.off('request', count);
         await command(path + '/versions', {
           ...intent,

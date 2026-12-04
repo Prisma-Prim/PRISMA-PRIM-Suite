@@ -229,32 +229,6 @@ it('keeps the Document search draft and requires a Project reload when closure w
   );
   expect(onProjectChanged).toHaveBeenCalledTimes(1);
 });
-
-it('presents real Project Documents in Prisme', async () => {
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(async () =>
-      Response.json({
-        mutable: true,
-        documents: [{ document, revision: 1 }],
-      }),
-    ),
-  );
-  const props = {
-    actor,
-    identity: deterministicBrowserIdentity(),
-    projectId: 'project',
-  };
-  render(<ProjectDocuments {...props} />);
-  const section = await screen.findByRole('region', {
-    name: 'Working Documents',
-  });
-  expect(section).toHaveClass('project-documents--prisme');
-  expect(section.querySelector('ul')).toHaveClass('project-document-list');
-  expect(
-    within(section).getByRole('link', { name: 'Open external reference' }),
-  ).toHaveAttribute('rel', 'noopener noreferrer');
-});
 it('attaches an existing reference, retries the unchanged uncertain command, reloads, opens and removes it', async () => {
   let linked = false;
   let revision = 0;

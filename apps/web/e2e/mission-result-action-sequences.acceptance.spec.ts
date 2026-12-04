@@ -1,25 +1,11 @@
 import { missionInterfaces } from './clarity.fixture';
 import { expect, test } from './ui-chaos.fixture';
 import { runBrowserSequences } from './browser-sequences.fixture';
-import {
-  missionResultSequenceAdapter,
-  clarityMissionResultSequenceAdapter,
-} from './mission-result-browser-sequences.fixture';
+import { clarityMissionResultSequenceAdapter } from './mission-result-browser-sequences.fixture';
 
 test.use({ actionTimeout: 20_000 });
 test.describe('generated mission result sequences', () => {
   test.use({ chaosOwner: 'sequence' });
-
-  test('explores generated native mission Task-result action sequences', async ({
-    page,
-  }, info) => {
-    test.setTimeout(150_000);
-    await runBrowserSequences({
-      page,
-      info,
-      adapter: missionResultSequenceAdapter,
-    });
-  });
 
   test('explores generated native mission Task-result action sequences [Clarity]', async ({
     page,
@@ -39,11 +25,7 @@ for (const mode of missionInterfaces) {
       page,
     }, info) => {
       test.setTimeout(150_000);
-      const world = await (
-        mode === 'current'
-          ? missionResultSequenceAdapter
-          : clarityMissionResultSequenceAdapter
-      ).open({
+      const world = await clarityMissionResultSequenceAdapter.open({
         page,
         info,
         trial: 0,

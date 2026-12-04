@@ -48,9 +48,6 @@ export function SettingsConsole({
   const titleId = useId();
   const sections = offeredSections(entry.views);
   const home = entry.views.find((view) => view.id === 'settings');
-  const current = settingsSections.find(
-    (section) => section.destination === screen.id,
-  );
   return (
     <div className="clarity-settings">
       <nav className="clarity-settings-nav" aria-label={copy.sections}>
@@ -81,23 +78,19 @@ export function SettingsConsole({
                 {copy.back}
               </a>
             )}
-            {current?.screen === 'current' ? (
-              screen.content
-            ) : (
-              <section
-                aria-labelledby={titleId}
-                // The section's own focus destination, when the frame leaves it to the screen.
-                id={ownsFocusTarget(screen.id) ? screen.id : undefined}
-                tabIndex={ownsFocusTarget(screen.id) ? -1 : undefined}
-                className="clarity-settings-section"
-              >
-                <div className="clarity-settings-head">
-                  <h2 id={titleId}>{screen.label}</h2>
-                  <p>{screen.description}</p>
-                </div>
-                {screen.clarityContent}
-              </section>
-            )}
+            <section
+              aria-labelledby={titleId}
+              // The section's own focus destination, when the frame leaves it to the screen.
+              id={ownsFocusTarget(screen.id) ? screen.id : undefined}
+              tabIndex={ownsFocusTarget(screen.id) ? -1 : undefined}
+              className="clarity-settings-section"
+            >
+              <div className="clarity-settings-head">
+                <h2 id={titleId}>{screen.label}</h2>
+                <p>{screen.description}</p>
+              </div>
+              {screen.content}
+            </section>
           </>
         )}
       </div>

@@ -1,12 +1,8 @@
 import {
-  interfacePreferences,
-  type InterfacePreference,
-} from '../src/clarity/interface-preference';
-import {
   chooseBrowserLocale,
   openClarityDestination,
-  useBrowserInterface,
 } from './access-interface.fixture';
+import { browserInterfaces, type BrowserInterface } from './clarity.fixture';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import {
   activityLocaleIds,
@@ -144,42 +140,18 @@ function gate() {
 async function chooseLocale(
   page: Page,
   locale: Locale,
-  appInterface: InterfacePreference,
+  appInterface: BrowserInterface,
 ) {
-  if (appInterface === 'clarity') {
-    await chooseBrowserLocale(page, appInterface, locale.code);
-    return;
-  }
-  const select = page.getByRole('combobox', {
-    name: /^(?:Interface language|Limba interfeței|Язык интерфейса|Langue de l’interface)$/u,
-  });
-  await select.focus();
-  await select.press('Enter');
-  const option = page.getByRole('option', { name: locale.name, exact: true });
-  await option.focus();
-  await option.press('Enter');
-  await expect(select).toHaveAttribute('data-value', locale.code);
-  await expect(select).toBeFocused();
+  await chooseBrowserLocale(page, appInterface, locale.code);
+  return;
 }
 async function go(
   page: Page,
   section: 'activity' | 'requests',
   locale: Locale,
-  appInterface: InterfacePreference,
 ) {
-  if (appInterface === 'clarity') {
-    await openClarityDestination(page, locale.code, section);
-    return;
-  }
-  const link = page
-    .getByRole('navigation', { name: locale.navigation })
-    .locator(`a[href="#${section}"]`);
-  if (!(await link.isVisible()))
-    await page
-      .getByRole('button', { name: locale.openNav, exact: true })
-      .click();
-  await link.click();
-  await expect(page).toHaveURL(new RegExp(`#${section}$`, 'u'));
+  await openClarityDestination(page, locale.code, section);
+  return;
 }
 async function fit(page: Page) {
   expect(
@@ -266,15 +238,10 @@ async function install(page: Page) {
   });
   return state;
 }
-for (const appInterface of interfacePreferences) {
+for (const appInterface of browserInterfaces) {
   test.describe(appInterface, () => {
-    test.beforeEach(async ({ page }) =>
-      useBrowserInterface(page, appInterface),
-    );
     const title = (locale: Locale) =>
-      appInterface === 'clarity' && locale.code === 'ru'
-        ? 'Журнал активности'
-        : locale.title;
+      locale.code === 'ru' ? 'Журнал активности' : locale.title;
     for (const locale of locales) {
       test(`reads localized Activity and opens exact historical versions with keyboard in ${locale.code}`, async ({
         page,
@@ -286,15 +253,7 @@ for (const appInterface of interfacePreferences) {
         await expect(
           page.getByText('Loading activity…', { exact: true }),
         ).toBeVisible();
-        if (appInterface === 'current')
-          await expect
-            .poll(
-              () =>
-                state.gets.filter(
-                  ({ path }) => path === '/api/commercial-intake/requests',
-                ).length,
-            )
-            .toBe(1);
+
         const beforeLocale = state.gets.length;
         await chooseLocale(page, locale, appInterface);
         await expect(
@@ -372,7 +331,7 @@ for (const appInterface of interfacePreferences) {
             exact: true,
           }),
         ).toBeVisible();
-        await go(page, 'activity', locale, appInterface);
+        await go(page, 'activity', locale);
         const openOffer = ledger.getByRole('button', {
           name: locale.offer,
           exact: true,
@@ -392,7 +351,7 @@ for (const appInterface of interfacePreferences) {
           ),
         ).toHaveLength(1);
         await capture(page, testInfo, `activity-exact-offer-${locale.code}`);
-        await go(page, 'activity', locale, appInterface);
+        await go(page, 'activity', locale);
         const openContract = ledger.getByRole('button', {
           name: locale.contract,
           exact: true,
@@ -416,11 +375,11 @@ for (const appInterface of interfacePreferences) {
         ).toHaveLength(1);
         expect(
           state.gets.filter(({ path }) => path === activityDetailPath),
-        ).toHaveLength(appInterface === 'clarity' ? 6 : 3);
+        ).toHaveLength(6);
         expect(state.commands).toEqual([]);
         expect(state.activityReads).toBe(1);
         await capture(page, testInfo, `activity-exact-contract-${locale.code}`);
-        await go(page, 'activity', locale, appInterface);
+        await go(page, 'activity', locale);
         // Returning to the retained Activity owner does not reload it.
         await expect(ledger).toBeVisible();
         await expect(rows).toHaveCount(11);
@@ -457,11 +416,8 @@ for (const appInterface of interfacePreferences) {
           .press('Enter');
         // Clarity also offers the same action on its Next step card; the
         // Request's own button is the one under test.
-        await (
-          appInterface === 'clarity'
-            ? page.getByLabel(/^Activity Request/)
-            : page
-        )
+        await page
+          .getByLabel(/^Activity Request/)
           .getByRole('button', { name: locale.edit, exact: true })
           .click();
         const draft = page.getByLabel(locale.next, { exact: true });
@@ -469,7 +425,7 @@ for (const appInterface of interfacePreferences) {
         const originalDraft = await draft.elementHandle();
         if (!originalDraft)
           throw new Error('The protected literal draft must be mounted.');
-        await go(page, 'activity', locale, appInterface);
+        await go(page, 'activity', locale);
         await ledger
           .getByRole('button', { name: locale.offer, exact: true })
           .press('Enter');
@@ -506,7 +462,7 @@ for (const appInterface of interfacePreferences) {
         expect(state.gets).toHaveLength(uncertainReads);
         expect(state.commands).toHaveLength(1);
         await chooseLocale(page, locale, appInterface);
-        await go(page, 'activity', locale, appInterface);
+        await go(page, 'activity', locale);
         await ledger
           .getByRole('button', { name: locale.contract, exact: true })
           .press('Enter');
@@ -566,7 +522,7 @@ for (const appInterface of interfacePreferences) {
           ),
         ).toEqual([]);
         await chooseLocale(page, locale, appInterface);
-        await go(page, 'activity', locale, appInterface);
+        await go(page, 'activity', locale);
         state.activityStatus = 503;
         await page.reload();
         await expect(

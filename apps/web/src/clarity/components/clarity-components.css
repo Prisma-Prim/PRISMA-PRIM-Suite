@@ -41,6 +41,15 @@
   background: var(--clarity-accent-strong);
 }
 
+.clarity-frame .clarity-button--soft {
+  color: var(--clarity-accent-text);
+  background: var(--clarity-accent-soft);
+}
+
+.clarity-frame .clarity-button--soft:hover:not(:disabled) {
+  background: var(--clarity-accent-line);
+}
+
 .clarity-frame .clarity-button--secondary {
   border-color: var(--clarity-line);
   color: var(--clarity-ink-soft);
@@ -273,6 +282,7 @@
   /* One row exactly as tall as the screen, so a long panel body scrolls. */
   grid-template-rows: minmax(0, 1fr);
   justify-items: end;
+  backdrop-filter: blur(3px);
 }
 
 .clarity-frame .clarity-layer--center {
@@ -290,6 +300,46 @@
   max-height: 100dvh;
   background: var(--clarity-bg);
   box-shadow: var(--clarity-shadow-raised);
+}
+
+.clarity-frame .clarity-side-panel[data-width='wide'] {
+  width: min(100vw, 680px);
+}
+
+.clarity-frame .clarity-panel-sections {
+  display: flex;
+  flex: none;
+  max-width: 100%;
+  overflow-x: auto;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--clarity-line);
+  background: var(--clarity-surface);
+}
+
+.clarity-frame .clarity-panel-sections button {
+  flex: none;
+  min-height: 38px;
+  padding: 0 10px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--clarity-muted);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.clarity-frame .clarity-panel-sections button:hover,
+.clarity-frame .clarity-panel-sections button[data-active] {
+  color: var(--clarity-accent-text);
+}
+
+.clarity-frame .clarity-panel-sections button[data-active] {
+  border-bottom-color: var(--clarity-accent);
+}
+
+.clarity-frame .clarity-panel-sections button:focus-visible {
+  outline-offset: -3px;
 }
 
 .clarity-frame .clarity-side-panel:focus {
@@ -358,22 +408,44 @@
 }
 
 .clarity-frame .clarity-dialog {
+  display: flex;
+  flex-direction: column;
   width: min(100%, 460px);
-  padding: 22px;
+  max-height: calc(100dvh - 40px);
   border: 1px solid var(--clarity-line);
   border-radius: 20px;
   background: var(--clarity-surface);
   box-shadow: var(--clarity-shadow-raised);
 }
 
-.clarity-frame .clarity-dialog h2 {
+.clarity-frame .clarity-dialog > h2 {
   margin: 0;
+  padding: 20px 22px 8px;
   font-size: 19px;
 }
 
-.clarity-frame .clarity-dialog p {
-  margin: 8px 0 18px;
+.clarity-frame .clarity-dialog-body {
+  min-height: 0;
+  overflow: auto;
+  padding: 4px 22px 18px;
+}
+
+.clarity-frame .clarity-dialog-body > p:first-child {
+  margin: 0;
   color: var(--clarity-ink-soft);
+}
+
+.clarity-frame .clarity-dialog-actions {
+  flex: none;
+  padding: 14px 22px;
+  border-top: 1px solid var(--clarity-line);
+  background: var(--clarity-surface-muted);
+  border-radius: 0 0 20px 20px;
+}
+
+.clarity-frame .clarity-dialog-actions .clarity-button {
+  max-width: 100%;
+  white-space: normal;
 }
 
 /* Empty, loading and error states */
@@ -412,13 +484,44 @@
 }
 
 @media (max-width: 768px) {
+  .clarity-frame .clarity-table.clarity-table--phone-fields td[data-label] {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    justify-items: end;
+    gap: 2px 12px;
+    border: 0;
+    text-align: end;
+    overflow-wrap: anywhere;
+  }
+
+  .clarity-frame
+    .clarity-table.clarity-table--phone-fields
+    td[data-label]::before {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+    justify-self: start;
+    color: var(--clarity-muted);
+    text-align: start;
+    font-size: 12.5px;
+    content: attr(data-label);
+  }
+
+  .clarity-frame .clarity-table.clarity-table--phone-fields td[data-label] > * {
+    grid-column: 2;
+    justify-self: end;
+    white-space: normal;
+    max-width: 100%;
+  }
+
   .clarity-frame .clarity-button,
   .clarity-frame .clarity-input,
-  .clarity-frame .clarity-list > li {
+  .clarity-frame .clarity-list > li,
+  .clarity-frame .clarity-panel-sections button {
     min-height: var(--clarity-touch-target);
   }
 
-  .clarity-frame .clarity-side-panel {
+  .clarity-frame .clarity-side-panel,
+  .clarity-frame .clarity-side-panel[data-width='wide'] {
     width: 100vw;
   }
 }

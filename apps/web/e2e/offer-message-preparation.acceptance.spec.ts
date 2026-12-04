@@ -33,7 +33,7 @@ for (const mode of commercialInterfaces) {
       await page.addInitScript(installOfferMessagePrivacyProbe);
       const ready = await prepareOfferMessageCase(
         page,
-        'MESSAGE1043-' + info.project.name + (mode === 'clarity' ? '-C' : ''),
+        'MESSAGE1043-' + info.project.name + '-C',
       );
       const base = `/offers/opportunities/${ready.opportunityId}`;
       const native = object(
@@ -73,7 +73,7 @@ for (const mode of commercialInterfaces) {
           },
         }),
       );
-      const narrow = info.project.name.endsWith('narrow');
+      info.project.name.endsWith('narrow');
       await openCommercialApp(page, mode);
       await selectCommercialCompany(page, mode, ready.companyName);
       await openCommercialSection(page, mode, 'Client Requests', 'requests');
@@ -220,21 +220,7 @@ for (const mode of commercialInterfaces) {
         locale: InterfaceLocale;
         names: [string, string, string];
       }[]) {
-        if (mode === 'clarity')
-          await changeCommercialLocale(page, mode, previousLocale, locale);
-        else {
-          const language = page.locator('#interface-locale');
-          if (!(await language.isVisible()))
-            await page.locator('.production-menu-button').click();
-          await selectOption(language, locale);
-          const menu = page.locator('.production-menu-button');
-          if (
-            mode === 'current' &&
-            narrow &&
-            (await menu.getAttribute('aria-expanded')) === 'true'
-          )
-            await menu.click();
-        }
+        await changeCommercialLocale(page, mode, previousLocale, locale);
         previousLocale = locale;
         await expect(page.locator('html')).toHaveAttribute('lang', locale);
         await expect(recipient).toHaveAccessibleName(names[0]);
@@ -267,11 +253,7 @@ for (const mode of commercialInterfaces) {
         .click();
       await expect(composer).toHaveCount(0);
       const nativeVersion = page
-        .locator(
-          mode === 'clarity'
-            ? '.offer-panel .offer-version-details .offer-summary'
-            : '.offer-panel .offer-summary',
-        )
+        .locator('.offer-panel .offer-version-details .offer-summary')
         .getByText('Version', { exact: true })
         .locator('xpath=following-sibling::dd[1]');
       await expect(nativeVersion).toHaveText('1');
@@ -331,16 +313,10 @@ for (const mode of commercialInterfaces) {
       await body.fill(literal.body);
       for (const name of [ready.otherCompanyName, ready.companyName]) {
         const company = page.getByLabel('Active Company', { exact: true });
-        if (mode === 'current' && !(await company.isVisible()))
-          await page.locator('.production-menu-button').click();
+
         await selectOption(company, { label: name });
-        const menu = page.locator('.production-menu-button');
-        if (
-          mode === 'current' &&
-          narrow &&
-          (await menu.getAttribute('aria-expanded')) === 'true'
-        )
-          await menu.click();
+        page.locator('.production-menu-button');
+
         await expect(composer).toHaveCount(0);
       }
       await openCommercialSection(page, mode, 'Client Requests', 'requests');

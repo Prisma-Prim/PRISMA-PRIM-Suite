@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "runId": "9365ae03-c6be-4bc4-9c83-0fcb9ee33156:a0c6e6a19c4956195",
+  "date": "2026-11-29",
+  "runType": "pull-request-proof",
+  "issue": 1575,
+  "pullRequest": 1616,
+  "harness": "claude-code-local",
+  "figuresSource": "claude-code-transcript",
+  "time": {
+    "start": "2026-11-29T11:04:39.576Z",
+    "end": "2026-11-29T12:04:39.615Z",
+    "durationSeconds": 3600
+  },
+  "tokens": {
+    "input": 290,
+    "output": 68268,
+    "cacheCreation": 894586,
+    "cacheRead": 28052897
+  },
+  "models": [
+    {
+      "model": "claude-opus-5-5",
+      "tokens": {
+        "input": 290,
+        "output": 68268,
+        "cacheCreation": 894586,
+        "cacheRead": 28052897
+      },
+      "estimatedPriceUsd": 11.450029
+    }
+  ],
+  "price": {
+    "estimatedUsd": 11.450029,
+    "priceTable": "2026-11-11"
+  },
+  "outcome": {
+    "result": "pass",
+    "findings": {
+      "P0": 0,
+      "P1": 3,
+      "P2": 2,
+      "P3": 0
+    },
+    "notes": "Resumed run: merged the Clarity rename, fixed the red App and journey tests without weakening, two merge regressions in shared CSS."
+  }
+}

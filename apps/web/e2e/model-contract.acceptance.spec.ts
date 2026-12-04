@@ -27,9 +27,7 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
     const releases: (() => void)[] = [];
     try {
       const narrow = info.project.name.endsWith('narrow'),
-        suffix =
-          (narrow ? 'Narrow' : 'Desktop') +
-          (mode === 'clarity' ? '-clarity' : '');
+        suffix = (narrow ? 'Narrow' : 'Desktop') + '-clarity';
       const ready = await prepareModelContractCase(page, suffix);
       let currentIdentity = modelContractIdentities.owner;
       await page.route('**/api/**', (route) =>
@@ -38,39 +36,12 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
         }),
       );
       await openInInterface(page, mode, '/#access');
-      if (mode === 'clarity') {
-        await grantClarityContractBundles(
-          page,
-          ready.companyName,
-          ['Company Contract Preparer', 'Company Contract Approver'],
-          'v2',
-        );
-      } else {
-        const admin = page.locator('.company-access');
-        await expect(
-          admin.getByRole('heading', { name: 'Company access', exact: true }),
-        ).toBeVisible();
-        await selectOption(admin.getByLabel('Workspace member'), {
-          value: ready.preparerId,
-        });
-        await selectOption(admin.getByLabel('Company', { exact: true }), {
-          label: ready.companyName,
-        });
-        for (const role of [
-          'Company Contract Preparer',
-          'Company Contract Approver',
-        ]) {
-          await selectOption(admin.getByLabel('Access bundle'), {
-            label: role,
-          });
-          await admin
-            .getByRole('button', { name: 'Grant access', exact: true })
-            .click();
-          await expect(
-            admin.getByText('Granted — captured version v2', { exact: true }),
-          ).toBeVisible();
-        }
-      }
+      await grantClarityContractBundles(
+        page,
+        ready.companyName,
+        ['Company Contract Preparer', 'Company Contract Approver'],
+        'v2',
+      );
       currentIdentity = modelContractIdentities.preparer;
       const base = `/contracts/opportunities/${ready.opportunityId}`;
       const attempts: { body: string | null; key: string | undefined }[] = [];
@@ -118,24 +89,12 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
           mode,
           'Client Requests',
           'requests',
-          narrow,
         );
-        if (mode === 'clarity') {
-          await openAgreement(page, mode, {
-            subject: ready.subject,
-            title: ready.subject,
-          });
-          return page.locator('.model-contract-panel');
-        }
-        const workspace = page.locator('.commercial-intake-workspace');
-        await workspace
-          .getByRole('button')
-          .filter({ has: page.getByText(ready.subject, { exact: true }) })
-          .click();
-        await expect(
-          workspace.getByRole('article', { name: ready.subject, exact: true }),
-        ).toBeVisible();
-        return workspace.locator('.model-contract-panel');
+        await openAgreement(page, mode, {
+          subject: ready.subject,
+          title: ready.subject,
+        });
+        return page.locator('.model-contract-panel');
       }
       let panel = await openCase(),
         form = panel.getByRole('form', {

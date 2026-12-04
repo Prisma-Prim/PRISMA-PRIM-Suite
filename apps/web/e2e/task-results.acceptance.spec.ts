@@ -2,7 +2,6 @@ import {
   taskInterfaces,
   openTaskApp,
   navigateTaskApp,
-  taskMenu,
   projectTasks,
   openProjectTask,
   showTaskPart,
@@ -98,11 +97,9 @@ for (const appInterface of taskInterfaces) {
       }
       async function openTask() {
         await openTaskApp(page, appInterface);
-        await taskMenu(page, appInterface, narrow, true);
         await selectOption(page.getByLabel('Active Company', { exact: true }), {
           label: 'PRISMA-PRIM',
         });
-        await taskMenu(page, appInterface, narrow, false);
         await navigateTaskApp(page, appInterface, narrow, 'Projects');
         const projects = page.getByRole('region', {
           name: 'Projects',
@@ -219,10 +216,9 @@ for (const appInterface of taskInterfaces) {
         await documents
           .getByRole('button', { name: title, exact: true })
           .click();
-        if (appInterface === 'clarity')
-          await documents
-            .getByRole('button', { name: 'Show version details', exact: true })
-            .click();
+        await documents
+          .getByRole('button', { name: 'Show version details', exact: true })
+          .click();
         await documents
           .getByRole('button', { name: 'Start new draft', exact: true })
           .click();
@@ -429,10 +425,8 @@ for (const appInterface of taskInterfaces) {
       }
       async function openProject() {
         await openTaskApp(page, appInterface);
-        await taskMenu(page, appInterface, narrow, true);
         await selectOption(companyPicker, companyId);
         await expect(companyPicker).toHaveAttribute('data-value', companyId);
-        await taskMenu(page, appInterface, narrow, false);
         await navigateTaskApp(page, appInterface, narrow, 'Projects');
         // Located by id: the region's accessible name changes with the
         // language this journey switches to.
@@ -577,10 +571,7 @@ for (const appInterface of taskInterfaces) {
         await expect(reviewRegion).toHaveAccessibleName(
           'Mission result review',
         );
-        const reviewForm = await openMissionReviewForm(
-          reviewRegion,
-          appInterface,
-        );
+        const reviewForm = await openMissionReviewForm(reviewRegion);
         await expect(reviewForm.getByRole('checkbox')).toHaveCount(13);
         await reviewForm
           .getByRole('checkbox', {
@@ -763,7 +754,6 @@ for (const appInterface of taskInterfaces) {
         // A real Company change retires the old App owner, then the same Project
         // is reopened under newly observed evidence denial before releasing old data.
         try {
-          await taskMenu(page, appInterface, narrow, true);
           const otherCompany = text(process.env.ACCEPTANCE_OTHER_COMPANY_ID);
           await selectOption(companyPicker, otherCompany);
           await expect(companyPicker).toHaveAttribute(
@@ -773,7 +763,6 @@ for (const appInterface of taskInterfaces) {
           await expect(readiness).toHaveCount(0);
           await selectOption(companyPicker, companyId);
           await expect(companyPicker).toHaveAttribute('data-value', companyId);
-          await taskMenu(page, appInterface, narrow, false);
           await navigateTaskApp(page, appInterface, narrow, 'Projects');
           await projects
             .getByRole('searchbox', { name: 'Find Projects' })

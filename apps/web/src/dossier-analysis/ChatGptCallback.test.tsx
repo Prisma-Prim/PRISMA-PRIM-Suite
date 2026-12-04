@@ -3,17 +3,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApplicationRoot } from '../ApplicationRoot';
 import { interfaceLocaleStorageKey } from '../localization/interface-locale';
 import { appInterfaces } from '../test/app-interface';
-import {
-  expectEntryInterface,
-  storeInterfacePreference,
-} from '../test/entry-interface';
+import { expectEntryInterface } from '../test/entry-interface';
 
 describe.each(appInterfaces)(
   'ChatGPT callback window in the %s interface',
-  (appInterface) => {
+  () => {
     beforeEach(() => {
       localStorage.setItem(interfaceLocaleStorageKey, 'en');
-      storeInterfacePreference(appInterface);
       window.history.replaceState(
         null,
         '',
@@ -42,7 +38,7 @@ describe.each(appInterfaces)(
       ).toBeVisible();
       expect(window.location.search).toBe('');
       expect(fetch).not.toHaveBeenCalled();
-      expectEntryInterface(appInterface);
+      expectEntryInterface();
     });
 
     it('returns the code to the opening window without navigating and closes once it confirms', () => {
@@ -73,7 +69,7 @@ describe.each(appInterfaces)(
       expect(screen.getByRole('status')).toHaveTextContent(
         'Completing the connection…',
       );
-      expectEntryInterface(appInterface);
+      expectEntryInterface();
 
       confirm({ type: 'prisma-chatgpt-received', state: 'another-state' });
       expect(close).not.toHaveBeenCalled();

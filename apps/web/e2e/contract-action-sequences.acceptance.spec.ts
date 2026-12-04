@@ -1,23 +1,10 @@
 import { expect, test } from './ui-chaos.fixture';
 import { runBrowserSequences } from './browser-sequences.fixture';
-import {
-  clarityContractSigningSequenceAdapter,
-  contractSigningSequenceAdapter,
-} from './contract-browser-sequences.fixture';
+import { clarityContractSigningSequenceAdapter } from './contract-browser-sequences.fixture';
 
 test.use({ actionTimeout: 20_000 });
 test.describe('generated Contract sequences', () => {
   test.use({ chaosOwner: 'sequence' });
-  test('explores generated native Contract signing action sequences', async ({
-    page,
-  }, info) => {
-    test.setTimeout(150_000);
-    await runBrowserSequences({
-      page,
-      info,
-      adapter: contractSigningSequenceAdapter,
-    });
-  });
   test('explores generated native Contract signing action sequences [Clarity]', async ({
     page,
   }, info) => {
@@ -34,7 +21,6 @@ test.describe('generated Contract sequences', () => {
 });
 
 for (const [suffix, adapter] of [
-  ['', contractSigningSequenceAdapter],
   [' [Clarity]', clarityContractSigningSequenceAdapter],
 ] as const) {
   test(`checks the Contract signing sequence adapter against the native reported-signing recipe${suffix}`, async ({

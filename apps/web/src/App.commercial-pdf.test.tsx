@@ -438,7 +438,6 @@ function control(kind: 'offer' | 'contract') {
   return within(element);
 }
 async function showStage(kind: 'offer' | 'contract') {
-  if (appInterface === 'current') return;
   const thread = await screen.findByRole('list', { name: 'Deal stages' });
   const label = kind === 'offer' ? 'Offer' : 'Contract';
   fireEvent.click(
@@ -459,22 +458,14 @@ async function waitForPdf(kind: 'offer' | 'contract') {
 
 async function open(kind: 'offer' | 'contract' = 'offer') {
   renderInInterface(appInterface, <App identity={identity} />);
-  if (appInterface === 'clarity') {
-    fireEvent.click(
-      await screen.findByRole('button', {
-        name: detail.initialOpportunity.title,
-      }),
-    );
-    await showStage(kind);
-    await waitForPdf(kind);
-    return;
-  }
-  const label = await screen.findByText('Exact PDF Request', { exact: true });
-  const button = label.closest('button');
-  if (!button) throw new Error('Missing Request opening action.');
-  fireEvent.click(button);
-  await waitForPdf('offer');
-  await waitForPdf('contract');
+  fireEvent.click(
+    await screen.findByRole('button', {
+      name: detail.initialOpportunity.title,
+    }),
+  );
+  await showStage(kind);
+  await waitForPdf(kind);
+  return;
 }
 
 async function revalidate(
@@ -483,10 +474,9 @@ async function revalidate(
 ) {
   const before = state.actorReads;
   state.actor = next;
-  const olderOffers =
-    appInterface === 'clarity'
-      ? screen.queryByRole('button', { name: /older.*versions/i })
-      : null;
+  const olderOffers = screen.queryByRole('button', {
+    name: /older.*versions/i,
+  });
   if (olderOffers) {
     state.denyOfferHistory = true;
     fireEvent.click(olderOffers);
@@ -595,10 +585,7 @@ describe.each(appInterfaces)('Commercial PDFs in the %s interface', (mode) => {
       saved.push(this.download);
     });
     await open();
-    const order =
-      appInterface === 'clarity'
-        ? (['contract', 'offer'] as const)
-        : (['offer', 'contract'] as const);
+    const order = ['contract', 'offer'] as const;
     for (const kind of order) {
       await showStage(kind);
       await waitForPdf(kind);
@@ -803,7 +790,7 @@ describe.each(appInterfaces)('Commercial PDFs in the %s interface', (mode) => {
     );
     await waitFor(() => expect(state.actorReads).toBe(before + 1));
     expect(state.actorSignals.at(-1)).toBeUndefined();
-    leaveRequestInInterface(appInterface);
+    leaveRequestInInterface();
     await act(async () =>
       gate.resolve(
         Response.json({

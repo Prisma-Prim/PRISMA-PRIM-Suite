@@ -171,13 +171,12 @@ async function runJourney(
     return consistency(article).getByRole('listitem', { name: heading });
   }
   async function nextDiscrepancy(article: Locator) {
-    if (interfaceMode === 'clarity')
-      await consistency(article)
-        .getByRole('button', {
-          name: resolveMessage(verificationMessages, 'en', 'next'),
-          exact: true,
-        })
-        .click();
+    await consistency(article)
+      .getByRole('button', {
+        name: resolveMessage(verificationMessages, 'en', 'next'),
+        exact: true,
+      })
+      .click();
   }
   function ruleHeading(rule: 'R01' | 'R04' | 'R16') {
     return `${rule} — ${consistencyCopy(
@@ -192,7 +191,7 @@ async function runJourney(
       | 'reverificationTitle' = 'registerTitle',
   ) {
     return article.getByRole('region', {
-      name: exchangeCopy(interfaceMode === 'clarity' ? section : 'title'),
+      name: exchangeCopy(section),
       exact: true,
     });
   }
@@ -281,20 +280,12 @@ async function runJourney(
     await button.click();
     await expect(button).toBeEnabled();
     // Only the current interface keeps the consistency check mounted.
-    if (interfaceMode === 'current')
-      await expect(consistency(article)).toBeVisible();
   }
 
   const registerButton = (article: Locator) =>
-    (interfaceMode === 'clarity'
-      ? article
-      : region(article, 'registerPdfTitle')
-    ).getByRole('button', {
+    article.getByRole('button', {
       // The aligned Clarity page labels its header button "Register PDF".
-      name:
-        interfaceMode === 'clarity'
-          ? resolveMessage(clarityCertificationMessages, 'en', 'registerPdf')
-          : copy('registerPdfDownload'),
+      name: resolveMessage(clarityCertificationMessages, 'en', 'registerPdf'),
       exact: true,
     });
 
@@ -367,13 +358,11 @@ async function runJourney(
     await expect(field).toHaveAttribute('aria-invalid', 'true');
     await field.blur();
     await expect(field).toHaveCSS('border-top-color', color);
-    if (interfaceMode === 'clarity') {
-      await page.keyboard.press('Tab');
-      await field.focus();
-      await expect(field).toBeFocused();
-      await expect(field).toHaveCSS('border-top-color', color);
-      await expect(field).not.toHaveCSS('box-shadow', 'none');
-    }
+    await page.keyboard.press('Tab');
+    await field.focus();
+    await expect(field).toBeFocused();
+    await expect(field).toHaveCSS('border-top-color', color);
+    await expect(field).not.toHaveCSS('box-shadow', 'none');
   }
 
   async function checkMissingApplicationFact() {
@@ -459,8 +448,7 @@ async function runJourney(
     );
   }
 
-  const screen =
-    interfaceMode === 'clarity' ? 'Clarity' : 'the current interface';
+  const screen = 'Clarity';
   await test.step(
     `a missing application fact marks only its text input with the error border in ${screen}`,
     checkMissingApplicationFact,
@@ -938,11 +926,7 @@ async function runJourney(
     ).toBeVisible();
     const labels = await article
       .getByRole('list', { name: copy('steps'), exact: true })
-      .locator(
-        interfaceMode === 'clarity'
-          ? ':scope > li > button b'
-          : ':scope > li > strong',
-      )
+      .locator(':scope > li > button b')
       .allTextContents();
     expect(labels).toContain(copy('stepRecommendation'));
     expect(labels.indexOf(copy('stepCertificateData'))).toBe(
@@ -966,20 +950,14 @@ async function runJourney(
       reviewForm.getByText(copy('dossierReviewHelp'), { exact: true }),
     ).toBeVisible();
     await show(article, copy('documentsTitle'));
-    const archive =
-      interfaceMode === 'clarity'
-        ? article.getByRole('table', {
-            name: copy('documentsTitle'),
-            exact: true,
-          })
-        : region(article, 'documentsTitle');
+    const archive = article.getByRole('table', {
+      name: copy('documentsTitle'),
+      exact: true,
+    });
     await archive.screenshot({
       path: info.outputPath(`certification-document-archive-${width}.png`),
     });
-    const register =
-      interfaceMode === 'clarity'
-        ? registerButton(article)
-        : region(article, 'registerPdfTitle');
+    const register = registerButton(article);
     await register.screenshot({
       path: info.outputPath(`certification-register-pdf-${width}.png`),
     });
@@ -1179,18 +1157,14 @@ async function runJourney(
   await test.step('a reader consults the open Case without any command', async () => {
     const article = await openCase(reader, copy('stepCertificate'));
     readerCase = article;
-    if (interfaceMode === 'clarity') {
-      // Where a Stage plan exists, Clarity states the restriction beside it.
-      await show(article, copy('stepStage1'));
-      await expect(
-        article.getByText(
-          resolveMessage(clarityCertificationMessages, 'en', 'planRestriction'),
-          { exact: true },
-        ),
-      ).toBeVisible();
-    } else {
-      await expect(article.getByText(copy('readOnly'))).toBeVisible();
-    }
+    // Where a Stage plan exists, Clarity states the restriction beside it.
+    await show(article, copy('stepStage1'));
+    await expect(
+      article.getByText(
+        resolveMessage(clarityCertificationMessages, 'en', 'planRestriction'),
+        { exact: true },
+      ),
+    ).toBeVisible();
     async function expectReadOnly() {
       await expect(article.getByRole('form')).toHaveCount(0);
       await expect(article.getByRole('button', { name: COMMAND })).toHaveCount(
@@ -1198,31 +1172,29 @@ async function runJourney(
       );
     }
     await expectReadOnly();
-    if (interfaceMode === 'clarity') {
-      // Only one panel is mounted at a time. Visit all the panels the reader can open.
-      for (const label of [
-        copy('stepApplication'),
-        copy('stepReview'),
-        copy('stepDuration'),
-        copy('stepAgreement'),
-        copy('stepTeam'),
-        copy('stepStage1'),
-        copy('stepStage2'),
-        copy('stepFindings'),
-        copy('stepRecommendation'),
-        copy('stepCertificateData'),
-        copy('stepDossierReview'),
-        copy('stepCertificationDecision'),
-        copy('documentsTitle'),
-        exchangeCopy('registerTitle'),
-        exchangeCopy('deadlinesTitle'),
-        exchangeCopy('reverificationTitle'),
-        consistencyCopy('title'),
-        copy('timelineTitle'),
-      ]) {
-        await show(article, label);
-        await expectReadOnly();
-      }
+    // Only one panel is mounted at a time. Visit all the panels the reader can open.
+    for (const label of [
+      copy('stepApplication'),
+      copy('stepReview'),
+      copy('stepDuration'),
+      copy('stepAgreement'),
+      copy('stepTeam'),
+      copy('stepStage1'),
+      copy('stepStage2'),
+      copy('stepFindings'),
+      copy('stepRecommendation'),
+      copy('stepCertificateData'),
+      copy('stepDossierReview'),
+      copy('stepCertificationDecision'),
+      copy('documentsTitle'),
+      exchangeCopy('registerTitle'),
+      exchangeCopy('deadlinesTitle'),
+      exchangeCopy('reverificationTitle'),
+      consistencyCopy('title'),
+      copy('timelineTitle'),
+    ]) {
+      await show(article, label);
+      await expectReadOnly();
     }
     await expect(registerButton(article)).toBeVisible();
   });

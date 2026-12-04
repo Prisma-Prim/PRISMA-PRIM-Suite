@@ -160,7 +160,7 @@
   gap: 16px;
 }
 
-.clarity-page--invitation > .interface-locale-control {
+.clarity-page--invitation > .clarity-locale-select {
   justify-self: end;
   margin: 0;
 }

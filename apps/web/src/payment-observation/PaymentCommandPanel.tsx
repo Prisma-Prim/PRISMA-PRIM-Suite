@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useInterfaceLocale } from '../localization/interface-locale';
 import {
   paymentDraft,
@@ -37,6 +37,7 @@ type CommandProps = ActorRequestProps & {
   onClose: () => void;
   onReload: (id: string) => Promise<PaymentCurrent | undefined>;
   onSaved: (receipt: PaymentReceipt) => Promise<boolean>;
+  renderSubmit?: (label: string) => ReactNode;
 };
 type Phase =
   'editing' | 'pending' | 'uncertain' | 'conflict' | 'saved' | 'denied';
@@ -346,7 +347,12 @@ export function PaymentCommandPanel(props: CommandProps) {
             {copy.invalid}
           </p>
         )}
-        {editing && <button type="submit">{label}</button>}
+        {editing &&
+          (props.renderSubmit ? (
+            props.renderSubmit(label)
+          ) : (
+            <button type="submit">{label}</button>
+          ))}
       </form>
       {phase === 'pending' && <p role="status">{copy.saving}</p>}
       {phase === 'uncertain' && (

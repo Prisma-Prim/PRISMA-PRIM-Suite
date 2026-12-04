@@ -182,13 +182,10 @@ for (const appInterface of todayInterfaces) {
         await page.addInitScript(() =>
           localStorage.setItem('prisma-prim.interface-locale', 'en'),
         );
-        await openToday(page, appInterface);
-        await expect(todayGreeting(page, appInterface)).toBeVisible();
-        const narrow = testInfo.project.name.endsWith('narrow');
-        if (narrow && appInterface === 'current')
-          await page
-            .getByRole('button', { name: 'Open navigation', exact: true })
-            .click();
+        await openToday(page);
+        await expect(todayGreeting(page)).toBeVisible();
+        testInfo.project.name.endsWith('narrow');
+
         const homeResponse = page.waitForResponse(
           (response) =>
             new URL(response.url()).pathname === '/api/operational-home' &&
@@ -201,10 +198,7 @@ for (const appInterface of todayInterfaces) {
         await expect(
           page.getByLabel('Active Company', { exact: true }),
         ).toHaveText(fixture.companyName);
-        if (narrow && appInterface === 'current')
-          await page
-            .getByRole('button', { name: 'Close navigation', exact: true })
-            .click();
+
         const summary: unknown = await (await homeResponse).json();
         expect(object(summary).summaries).toContainEqual({
           kind: 'overdue_tasks',

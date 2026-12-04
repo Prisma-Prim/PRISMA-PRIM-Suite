@@ -16,13 +16,11 @@ import { expect, type Locator, type Page } from '@playwright/test';
 for (const mode of clientInterfaces)
   test(
     'keeps a Client registration across an equivalent Company refresh through the real API and PostgreSQL' +
-      (mode === 'clarity' ? ' [Clarity]' : ''),
+      ' [Clarity]',
     async ({ page, clientDiagnostics }, testInfo) => {
       test.setTimeout(120_000);
       const narrow = testInfo.project.name.endsWith('narrow');
-      const suffix =
-        (narrow ? 'Narrow' : 'Desktop') +
-        (mode === 'clarity' ? ' Clarity' : '');
+      const suffix = (narrow ? 'Narrow' : 'Desktop') + ' Clarity';
       const settledName = `Refresh-settled Client ${suffix}`;
       const retriedName = `Refresh-retried Client ${suffix}`;
       const created = 'Client created and linked to the active Company.';
@@ -51,14 +49,12 @@ for (const mode of clientInterfaces)
       );
       await openClientApp(page, mode, '/');
       const company = page.getByLabel('Active Company', { exact: true });
-      if (narrow && mode === 'current')
-        await page.getByRole('button', { name: 'Open navigation' }).click();
+
       // A previous test may leave another readable Company after failing. Select
       // this journey's Company before waiting for its Company-scoped actor.
       await selectOption(company, { label: 'PRISMA-PRIM' });
       await expect(company).toHaveText('PRISMA-PRIM');
-      if (narrow && mode === 'current')
-        await page.getByRole('button', { name: 'Close navigation' }).click();
+
       const initialActorResponse = await initialActor;
       expect(initialActorResponse.status()).toBe(200);
       const expectedActor: unknown = await initialActorResponse.json();
@@ -67,16 +63,11 @@ for (const mode of clientInterfaces)
       ];
       if (!companyId)
         throw new Error('Expected the initial active Company context.');
-      if (mode === 'current')
-        await expect(
-          page.getByRole('heading', { name: 'Hello, Ada Ionescu.' }),
-        ).toBeVisible();
-      else
-        await expect(
-          page.getByRole('heading', { name: 'Today', exact: true }),
-        ).toBeVisible();
+      await expect(
+        page.getByRole('heading', { name: 'Today', exact: true }),
+      ).toBeVisible();
 
-      const clients = browserClientDirectory(page, mode);
+      const clients = browserClientDirectory(page);
       await expect(company).toHaveText('PRISMA-PRIM');
       await openBrowserSection(page, mode, 'Clients');
       const openRegistration = () =>
@@ -118,7 +109,7 @@ for (const mode of clientInterfaces)
       ).toHaveCount(1);
       expect(commands).toHaveLength(1);
 
-      if (mode === 'clarity') await openRegistration();
+      await openRegistration();
       const lost = await holdNextClientRegistration(
         page,
         'lose',
@@ -201,8 +192,6 @@ async function refreshActiveCompany({
   page,
   company,
   clients,
-  narrow,
-  mode,
   companyId,
   expectedActor,
 }: {
@@ -214,19 +203,15 @@ async function refreshActiveCompany({
   companyId: string;
   expectedActor: unknown;
 }): Promise<void> {
-  if (mode === 'clarity')
-    await clients
-      .getByRole('button', { name: 'Close registration', exact: true })
-      .click();
-  if (narrow && mode === 'current')
-    await page.getByRole('button', { name: 'Open navigation' }).click();
+  await clients
+    .getByRole('button', { name: 'Close registration', exact: true })
+    .click();
+
   await expect(company).toHaveText('PRISMA-PRIM');
   // Re-selecting the committed value is a no-op; it must not refresh Access.
   await selectOption(company, { label: 'PRISMA-PRIM' });
   await expect(company).toBeEnabled();
   await expect(company).toHaveText('PRISMA-PRIM');
-  if (narrow && mode === 'current')
-    await page.getByRole('button', { name: 'Close navigation' }).click();
 
   // Inject only the search refusal. The existing public recovery path performs
   // the actor and Activity Log reads against the real API, with unchanged rights.
@@ -279,10 +264,9 @@ async function refreshActiveCompany({
   await clients
     .getByRole('button', { name: 'Back to Company Clients', exact: true })
     .click();
-  if (mode === 'clarity')
-    await clients
-      .getByRole('button', { name: 'New Client', exact: true })
-      .click();
+  await clients
+    .getByRole('button', { name: 'New Client', exact: true })
+    .click();
 }
 
 function clientCreations(

@@ -1,5 +1,4 @@
-import { interfacePreferences } from '../src/clarity/interface-preference';
-import { useBrowserInterface } from './access-interface.fixture';
+import { browserInterfaces } from './clarity.fixture';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import type { ActorContext } from '../src/access-types';
@@ -15,11 +14,8 @@ const actor: ActorContext = {
   workspacePermissions: ['member.invite'],
 };
 
-for (const appInterface of interfacePreferences) {
+for (const appInterface of browserInterfaces) {
   test.describe(appInterface, () => {
-    test.beforeEach(async ({ page }) =>
-      useBrowserInterface(page, appInterface),
-    );
     test('Owner retries an uncertain issue exactly, refreshes it and revokes it without granting access', async ({
       page,
     }, testInfo) => {
@@ -74,24 +70,17 @@ for (const appInterface of interfacePreferences) {
 
       await page.goto('/#invitations');
       const invitations = page.getByRole('region', {
-        name:
-          appInterface === 'clarity' ? 'Invitations' : 'Workspace invitations',
+        name: 'Invitations',
       });
-      if (appInterface === 'clarity')
-        await page.getByRole('button', { name: 'Invite' }).click();
-      else
-        await expect(invitations).toHaveClass(/workspace-invitations--prisme/);
-      if (appInterface === 'clarity')
-        await expect(
-          page
-            .getByRole('dialog')
-            .getByText(/An invitation does not grant membership/),
-        ).toBeVisible();
+      await page.getByRole('button', { name: 'Invite' }).click();
+      await expect(
+        page
+          .getByRole('dialog')
+          .getByText(/An invitation does not grant membership/),
+      ).toBeVisible();
       await page.getByLabel('Recipient email').fill('recipient@example.test');
       const send = page.getByRole('button', { name: 'Send invitation' });
-      if (appInterface === 'clarity')
-        await page.getByLabel('Expires in days').press('Tab');
-      else await send.focus();
+      await page.getByLabel('Expires in days').press('Tab');
       await expect(send).toBeFocused();
       expect(
         await send.evaluate(
@@ -99,8 +88,7 @@ for (const appInterface of interfacePreferences) {
         ),
       ).toBe('solid');
       await send.click();
-      const form =
-        appInterface === 'clarity' ? page.getByRole('dialog') : invitations;
+      const form = page.getByRole('dialog');
       await expect(form.getByRole('alert')).toContainText(
         'Retry the same request',
       );
@@ -115,10 +103,7 @@ for (const appInterface of interfacePreferences) {
 
       await page
         .getByRole('button', {
-          name:
-            appInterface === 'clarity'
-              ? 'Check status'
-              : 'Check invitation status',
+          name: 'Check status',
         })
         .click();
       await expect(
@@ -127,26 +112,20 @@ for (const appInterface of interfacePreferences) {
         }),
       ).toBeVisible();
       expect(refreshed).toBe(true);
-      if (appInterface === 'current')
-        await expect(
-          invitations.getByText(/An invitation does not grant membership/),
-        ).toBeVisible();
 
       await page
         .getByRole('button', {
-          name: appInterface === 'clarity' ? 'Revoke' : 'Revoke invitation',
+          name: 'Revoke',
           exact: true,
         })
         .click();
       expect(revoked).toBe(false);
       await page.getByRole('button', { name: 'Confirm revocation' }).click();
       const revokedStatus = invitations.getByText('Revoked', { exact: true });
-      await expect(
-        appInterface === 'clarity' ? revokedStatus.first() : revokedStatus,
-      ).toBeVisible();
+      await expect(revokedStatus.first()).toBeVisible();
       await expect(
         invitations.getByRole('button', {
-          name: appInterface === 'clarity' ? 'Revoke' : 'Revoke invitation',
+          name: 'Revoke',
           exact: true,
         }),
       ).toHaveCount(0);
@@ -156,10 +135,7 @@ for (const appInterface of interfacePreferences) {
           () => document.documentElement.scrollWidth <= window.innerWidth,
         ),
       ).toBe(true);
-      if (
-        appInterface === 'clarity' &&
-        (await page.getByRole('dialog').isVisible())
-      )
+      if (await page.getByRole('dialog').isVisible())
         await page.keyboard.press('Escape');
       await page
         .getByRole('heading', { name: 'Invitations', exact: true })
@@ -206,8 +182,7 @@ for (const appInterface of interfacePreferences) {
 
       await page.goto('/#invitations');
       const invitations = page.getByRole('region', {
-        name:
-          appInterface === 'clarity' ? 'Invitations' : 'Workspace invitations',
+        name: 'Invitations',
       });
       await expect(invitations.getByRole('status')).toHaveText(
         'Loading invitations…',
@@ -225,8 +200,7 @@ for (const appInterface of interfacePreferences) {
       await expect(
         invitations.getByText('No invitations on this page.', { exact: true }),
       ).toBeVisible();
-      if (appInterface === 'clarity')
-        await page.getByRole('button', { name: 'Invite' }).click();
+      await page.getByRole('button', { name: 'Invite' }).click();
       await expect(page.getByLabel('Recipient email')).toBeVisible();
       expect(attempts).toBe(2);
       expect(
@@ -234,10 +208,7 @@ for (const appInterface of interfacePreferences) {
           () => document.documentElement.scrollWidth <= window.innerWidth,
         ),
       ).toBe(true);
-      if (
-        appInterface === 'clarity' &&
-        (await page.getByRole('dialog').isVisible())
-      )
+      if (await page.getByRole('dialog').isVisible())
         await page.keyboard.press('Escape');
       await page
         .getByRole('heading', { name: 'Invitations', exact: true })

@@ -1,8 +1,8 @@
 /*
  * Clarity design tokens (#1530). Light background only. Every rule is scoped
- * to the Clarity frame, so the current interface renders exactly as before.
+ * to the Clarity frame or a clarity- class.
  * The font families carry Clarity-owned names and files under
- * public/clarity/fonts, independent of Prisme & lumière.
+ * public/clarity/fonts.
  */
 @font-face {
   font-family: 'Clarity DM Sans';

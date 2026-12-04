@@ -173,7 +173,7 @@ export function ClarityTeamAccess({
           <ClarityEmptyState title={copy('empty')} />
         ) : (
           <div className="clarity-table-wrap">
-            <table className="clarity-table clarity-members">
+            <table className="clarity-table clarity-members clarity-table--phone-fields">
               <thead>
                 <tr>
                   <th scope="col">{teamCopy.personColumn}</th>

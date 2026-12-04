@@ -377,44 +377,28 @@ describe.each(appInterfaces)('Activity localization (%s)', (appInterface) => {
     );
   }
   async function goTo(section: 'activity' | 'requests') {
-    if (appInterface === 'clarity') {
-      const primary = screen.getByRole('navigation', {
-        name: 'Primary navigation',
-      });
-      const destination =
-        section === 'requests'
-          ? within(primary).getByRole('link', { name: 'Deals' })
-          : (() => {
-              fireEvent.click(
-                within(primary).getByRole('link', { name: 'Settings' }),
-              );
-              return within(
-                screen.getByRole('navigation', { name: 'Settings sections' }),
-              ).getByRole('link', { name: 'Activity Log' });
-            })();
-      fireEvent.click(destination);
-      return;
-    }
-    let link: HTMLElement | undefined;
-    await waitFor(() => {
-      link = screen
-        .getAllByRole('link')
-        .find((candidate) => candidate.getAttribute('href') === '#' + section);
-      expect(
-        link,
-        'The navigation must be offered after Company revalidation',
-      ).toBeDefined();
+    const primary = screen.getByRole('navigation', {
+      name: 'Primary navigation',
     });
-    if (!link) throw new Error('Expected the currently offered navigation.');
-    fireEvent.click(link);
+    const destination =
+      section === 'requests'
+        ? within(primary).getByRole('link', { name: 'Deals' })
+        : (() => {
+            fireEvent.click(
+              within(primary).getByRole('link', { name: 'Settings' }),
+            );
+            return within(
+              screen.getByRole('navigation', { name: 'Settings sections' }),
+            ).getByRole('link', { name: 'Activity Log' });
+          })();
+    fireEvent.click(destination);
+    return;
   }
   function switchJourneyLocale(code: InterfaceLocale) {
     fireEvent.click(screen.getByRole('button', { name: 'Use ' + code }));
   }
   function activityTitle(title: string) {
-    return appInterface === 'clarity' && title === 'Журнал действий'
-      ? 'Журнал активности'
-      : title;
+    return title === 'Журнал действий' ? 'Журнал активности' : title;
   }
   function latestActivityRows(title: string) {
     return within(
@@ -710,7 +694,7 @@ describe.each(appInterfaces)('Activity localization (%s)', (appInterface) => {
     ).toEqual([]);
   });
 
-  it.runIf(appInterface === 'clarity')(
+  it.runIf(true)(
     'does not hold an Activity link after Back left a Request draft behind',
     async () => {
       installJourney();
@@ -779,10 +763,7 @@ describe.each(appInterfaces)('Activity localization (%s)', (appInterface) => {
     );
     await goTo('requests');
     await screen.findByRole('button', {
-      name:
-        appInterface === 'clarity'
-          ? 'Opportunity {literal}'
-          : /Activity Request \{literal\}/u,
+      name: 'Opportunity {literal}',
     });
     expect(
       screen.queryByText('Historical Contract conditions {original} — Договор'),
@@ -841,10 +822,7 @@ describe.each(appInterfaces)('Activity localization (%s)', (appInterface) => {
     );
     await goTo('requests');
     await screen.findByRole('button', {
-      name:
-        appInterface === 'clarity'
-          ? 'Opportunity {literal}'
-          : /Activity Request \{literal\}/u,
+      name: 'Opportunity {literal}',
     });
     expect(
       screen.queryByText('Original Request evidence {literal} — Источник'),

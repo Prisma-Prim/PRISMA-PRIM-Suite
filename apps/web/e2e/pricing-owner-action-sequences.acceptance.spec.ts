@@ -16,11 +16,6 @@ test.describe('generated pricing owners', () => {
     });
   });
 });
-test('preserves literal pricing history, exact retry and stale native intentions through Company replacement', async ({
-  page,
-}, info) => {
-  await verifyPricingOwnerSequence(page, info, 'current');
-});
 test('preserves literal pricing history, exact retry and stale native intentions through Company replacement in Clarity', async ({
   page,
 }, info) => {
@@ -34,7 +29,7 @@ function isRuleVersionsRead(url: URL) {
 async function verifyPricingOwnerSequence(
   page: Page,
   info: TestInfo,
-  appInterface: 'current' | 'clarity',
+  appInterface: 'clarity',
 ) {
   test.setTimeout(150_000);
   const world = await pricingOwnerSequenceAdapter.open({

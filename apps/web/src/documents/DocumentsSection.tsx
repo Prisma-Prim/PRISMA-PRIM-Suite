@@ -216,12 +216,7 @@ export function DocumentsSection({
   // pending Blob/focus work and downloads, while frame/locale changes retain them.
   if (!sectionVisible) return <section id="documents" />;
   return (
-    <section
-      id="documents"
-      className="working-documents--prisme"
-      tabIndex={-1}
-      aria-label={copy('title')}
-    >
+    <section id="documents" tabIndex={-1} aria-label={copy('title')}>
       <button
         type="button"
         disabled={protectedWork}

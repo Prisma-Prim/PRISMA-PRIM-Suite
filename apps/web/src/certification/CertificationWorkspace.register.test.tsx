@@ -5,8 +5,11 @@ import {
   waitFor,
   within,
 } from '../test/render-with-interface-locale';
-import type { InterfacePreference } from '../clarity/interface-preference';
-import { appInterfaces, renderInInterface } from '../test/app-interface';
+import {
+  appInterfaces,
+  renderInInterface,
+  type AppInterface,
+} from '../test/app-interface';
 import { useInterfaceLocale } from '../localization/interface-locale';
 import { CertificationWorkspace } from './CertificationWorkspace';
 import {
@@ -19,8 +22,6 @@ import {
   caseHeading,
   registerPdfDownload,
 } from './certification-navigation.test-fixture';
-
-const REGISTER_PDF = 'Dossier register PDF';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -38,7 +39,7 @@ function FrenchSwitch() {
   );
 }
 
-let appInterface: InterfacePreference;
+let appInterface: AppInterface;
 
 function renderReader() {
   const actor = certificationActor({ manager: false });
@@ -102,9 +103,7 @@ function registerReads(server: FakeCertificationServer) {
 }
 
 function registerPanel() {
-  return appInterface === 'clarity'
-    ? screen.getByRole('article')
-    : screen.getByRole('region', { name: REGISTER_PDF });
+  return screen.getByRole('article');
 }
 describe.each(appInterfaces)('Dossier register PDF (%s)', (mode) => {
   beforeEach(() => {
@@ -125,7 +124,7 @@ describe.each(appInterfaces)('Dossier register PDF (%s)', (mode) => {
     const help = within(panel).getByText(
       'A generated PDF listing every step version and every referenced Document Version of this Case, in the interface language. It is not an official certification body form and replaces none of the signed originals.',
     );
-    if (appInterface === 'current') expect(help).toBeVisible();
+
     // The reader sees the register's download, yet no form or command.
     expect(
       screen.getByText(
@@ -133,12 +132,8 @@ describe.each(appInterfaces)('Dossier register PDF (%s)', (mode) => {
       ),
     ).toBeVisible();
     expect(screen.queryByRole('form')).not.toBeInTheDocument();
-    const button = within(panel).getByRole(
-      'button',
-      registerPdfDownload(appInterface),
-    );
-    if (appInterface === 'clarity')
-      expect(button).toHaveAccessibleDescription(help.textContent ?? '');
+    const button = within(panel).getByRole('button', registerPdfDownload());
+    expect(button).toHaveAccessibleDescription(help.textContent ?? '');
     button.focus();
     expect(button).toHaveFocus();
     fireEvent.click(button);
@@ -164,16 +159,9 @@ describe.each(appInterfaces)('Dossier register PDF (%s)', (mode) => {
 
     // The same Case in French asks for the French register.
     fireEvent.click(screen.getByRole('button', { name: 'Français' }));
-    const french = within(
-      appInterface === 'clarity'
-        ? registerPanel()
-        : screen.getByRole('region', { name: 'Registre du dossier en PDF' }),
-    ).getByRole('button', {
+    const french = within(registerPanel()).getByRole('button', {
       // Clarity's short header action, as in English.
-      name:
-        appInterface === 'clarity'
-          ? 'Registre PDF'
-          : 'Télécharger le registre du dossier (PDF)',
+      name: 'Registre PDF',
     });
     fireEvent.click(french);
     await waitFor(() => expect(download.click).toHaveBeenCalledTimes(2));
@@ -200,9 +188,7 @@ describe.each(appInterfaces)('Dossier register PDF (%s)', (mode) => {
           headers: { 'content-type': 'text/html' },
         }),
     });
-    fireEvent.click(
-      within(panel).getByRole('button', registerPdfDownload(appInterface)),
-    );
+    fireEvent.click(within(panel).getByRole('button', registerPdfDownload()));
     expect(await within(panel).findByRole('alert')).toHaveTextContent(
       'The dossier register could not be downloaded. Try again.',
     );
@@ -215,9 +201,7 @@ describe.each(appInterfaces)('Dossier register PDF (%s)', (mode) => {
           headers: { 'content-type': 'application/pdf' },
         }),
     });
-    fireEvent.click(
-      within(panel).getByRole('button', registerPdfDownload(appInterface)),
-    );
+    fireEvent.click(within(panel).getByRole('button', registerPdfDownload()));
     await waitFor(() => expect(registerReads(server)).toHaveLength(2));
     expect(await within(panel).findByRole('alert')).toHaveTextContent(
       'The dossier register could not be downloaded. Try again.',
@@ -227,9 +211,7 @@ describe.each(appInterfaces)('Dossier register PDF (%s)', (mode) => {
       match: (request) => request.path.endsWith('/register'),
       respond: () => new Response(null, { status: 404 }),
     });
-    fireEvent.click(
-      within(panel).getByRole('button', registerPdfDownload(appInterface)),
-    );
+    fireEvent.click(within(panel).getByRole('button', registerPdfDownload()));
     expect(
       await within(panel).findByText(
         'The dossier register of this Case is unavailable. Reload the Case.',

@@ -16,9 +16,6 @@ import { companyContextAccessCopy } from './access/company-context-access.copy';
 import { clientLegalEntitiesCopy } from './client/client-legal-entities.copy';
 import { workspaceMembershipSuspensionCopy } from './access/workspace-membership-suspension.copy';
 import { InterfaceLocaleProvider } from './localization/interface-locale';
-import { InterfacePreferenceProvider } from './clarity/InterfacePreferenceProvider';
-import { interfacePreferenceStorageKey } from './clarity/interface-preference';
-import { storeInterfacePreference } from './test/entry-interface';
 
 describe.each(appInterfaces)('App (%s)', (appInterface) => {
   beforeEach(() => {
@@ -98,11 +95,7 @@ describe.each(appInterfaces)('App (%s)', (appInterface) => {
       <App identity={deterministicBrowserIdentity()} />,
     );
 
-    expect(
-      await (appInterface === 'clarity'
-        ? screen.findByText('Hello, Ada Ionescu.')
-        : screen.findByRole('heading', { name: 'Hello, Ada Ionescu.' })),
-    ).toBeInTheDocument();
+    expect(await screen.findByText('Hello, Ada Ionescu.')).toBeInTheDocument();
     expect(
       screen.getByRole('navigation', { name: 'Primary navigation' }),
     ).toBeInTheDocument();
@@ -155,7 +148,7 @@ describe.each(appInterfaces)('App (%s)', (appInterface) => {
 
     expect(
       await screen.findByRole('region', {
-        name: appInterface === 'clarity' ? 'Clients in PRISMA-PRIM' : 'Clients',
+        name: 'Clients in PRISMA-PRIM',
       }),
     ).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Clients' })).toBeInTheDocument();
@@ -167,13 +160,7 @@ describe.each(appInterfaces)('App (%s)', (appInterface) => {
 
   it('renders the shell when Company preference storage is unavailable', async () => {
     const identity = deterministicBrowserIdentity();
-    storeInterfacePreference(appInterface);
-    const getItem = Storage.prototype.getItem;
-    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(function (
-      this: Storage,
-      key,
-    ) {
-      if (key === interfacePreferenceStorageKey) return getItem.call(this, key);
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
       throw new DOMException('blocked', 'SecurityError');
     });
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
@@ -182,9 +169,7 @@ describe.each(appInterfaces)('App (%s)', (appInterface) => {
 
     renderWithoutLocale(
       <InterfaceLocaleProvider>
-        <InterfacePreferenceProvider>
-          <App identity={identity} />
-        </InterfacePreferenceProvider>
+        <App identity={identity} />
       </InterfaceLocaleProvider>,
     );
 

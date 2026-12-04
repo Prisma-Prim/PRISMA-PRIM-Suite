@@ -82,12 +82,11 @@ describe.each(appInterfaces)(
             : Response.json(snapshot());
         });
         const { projects } = await openNextActionApp(undefined, appInterface);
-        if (appInterface === 'clarity')
-          fireEvent.click(
-            within(
-              screen.getByRole('dialog', { name: 'Project next action' }),
-            ).getByRole('button', { name: 'Close' }),
-          );
+        fireEvent.click(
+          within(
+            screen.getByRole('dialog', { name: 'Project next action' }),
+          ).getByRole('button', { name: 'Close' }),
+        );
         const panel = await openApplicabilityView(appInterface, projects);
         await waitForApplicabilityActivities(appInterface, panel);
         for (const [name, value] of [
@@ -125,10 +124,7 @@ describe.each(appInterfaces)(
         const before = writes.map((write) => ({ ...write }));
         await publishNextActionActor(appInterface);
         expect(writes).toEqual(before);
-        if (appInterface === 'current')
-          expect(
-            within(projects).getByRole('textbox', { name: 'Project title' }),
-          ).toHaveValue('Independent parent Project draft DEMO');
+
         if (phase === 'draft')
           fireEvent.click(
             within(panel).getByRole('button', { name: 'Record proposal' }),
@@ -150,18 +146,16 @@ describe.each(appInterfaces)(
           expect(writes).toHaveLength(2);
           expect(writes[1]).toEqual(writes[0]);
         }
-        if (appInterface === 'clarity') {
-          const registration = registrationForm(
-            appInterface,
-            projects,
-            'preparatory',
-          );
-          expect(
-            within(registration).getByRole('textbox', {
-              name: 'Project title',
-            }),
-          ).toHaveValue('Independent parent Project draft DEMO');
-        }
+        const registration = registrationForm(
+          appInterface,
+          projects,
+          'preparatory',
+        );
+        expect(
+          within(registration).getByRole('textbox', {
+            name: 'Project title',
+          }),
+        ).toHaveValue('Independent parent Project draft DEMO');
       },
     );
   },

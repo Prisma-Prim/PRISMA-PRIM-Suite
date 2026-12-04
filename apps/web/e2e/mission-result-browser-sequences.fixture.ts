@@ -41,7 +41,6 @@ import { removeRoute } from './route-removal';
 import { selectOption } from './select-option';
 import { resolveMessage, formatMessage } from '../src/localization/messages';
 import { taskResultMessages } from '../src/project/task-results.copy';
-import { prismeMessages } from '../src/production-shell/prisme/prisme-localized.copy';
 import { projectNextActionMessages } from '../src/project/project-next-action.copy';
 
 type Values = {
@@ -72,10 +71,7 @@ function sequenceAdapter(
   appInterface: MissionInterface,
 ): BrowserSequenceAdapter<'empty' | 'recorded', Values> {
   return {
-    caseId:
-      appInterface === 'current'
-        ? 'mission-task-result'
-        : 'mission-task-result-clarity',
+    caseId: 'mission-task-result-clarity',
     initial: fc.constantFrom('empty', 'recorded'),
     values: fc.record({
       variant: fc.constantFrom('a', 'b'),
@@ -98,11 +94,7 @@ function sequenceAdapter(
       const writes: Sent[] = [];
       let resultReads = 0;
       const resultPath = `/api${source.resultPath}`;
-      const projects = page.locator(
-        appInterface === 'current'
-          ? '.project-workspace:visible'
-          : '#projects:visible',
-      );
+      const projects = page.locator('#projects:visible');
       const tasks = page.locator('.project-tasks:visible');
       const results = tasks.locator('.task-results');
       const copy = (key: (typeof taskResultMessages.keys)[number]) =>
@@ -181,17 +173,7 @@ function sequenceAdapter(
           })
           .toBe(true);
       }
-      async function drawer(open: boolean) {
-        if (!info.project.name.endsWith('narrow')) return;
-        const close = page.getByRole('button', {
-          name: resolveMessage(prismeMessages, locale, 'closeNavigation'),
-          exact: true,
-        });
-        if ((await close.isVisible()) !== open)
-          await page.locator('.production-menu-button').click();
-      }
       async function closeTaskPanel() {
-        if (appInterface !== 'clarity') return;
         const close = tasks.getByRole('dialog').getByRole('button', {
           name: resolveMessage(clarityComponentMessages, locale, 'close'),
           exact: true,
@@ -199,32 +181,17 @@ function sequenceAdapter(
         if (await close.isVisible()) await close.click();
       }
       async function company(value: 'a' | 'b') {
-        if (appInterface === 'clarity') {
-          await closeTaskPanel();
-          await chooseMissionCompany(
-            page,
-            appInterface,
-            source.companies[value].id,
-            locale,
-          );
-          return;
-        }
-        await drawer(true);
-        const control = page
-          .locator('.prisme-company-selector')
-          .getByRole('combobox');
-        await selectOption(control, { value: source.companies[value].id });
-        await expect(control).toBeEnabled();
-        await drawer(false);
+        await closeTaskPanel();
+        await chooseMissionCompany(
+          page,
+          appInterface,
+          source.companies[value].id,
+          locale,
+        );
+        return;
       }
       async function enterProjects() {
-        if (appInterface === 'clarity') {
-          await page.goto('/#projects');
-        } else {
-          await drawer(true);
-          await page.locator('nav a[href="#projects"]').click();
-          await drawer(false);
-        }
+        await page.goto('/#projects');
         mode = { kind: 'project-directory' };
       }
       async function selectProject() {
@@ -236,11 +203,7 @@ function sequenceAdapter(
           .click();
         await expect(
           tasks
-            .locator(
-              appInterface === 'current'
-                ? '.task-list'
-                : '.clarity-mission-task-rows',
-            )
+            .locator('.clarity-mission-task-rows')
             .getByRole('button', { name: source.taskTitle, exact: true }),
         ).toBeVisible();
         mode = { kind: 'project-open' };
@@ -248,21 +211,16 @@ function sequenceAdapter(
       async function showTaskResult(title: string) {
         await closeTaskPanel();
         await tasks
-          .locator(
-            appInterface === 'current'
-              ? '.task-list'
-              : '.clarity-mission-task-rows',
-          )
+          .locator('.clarity-mission-task-rows')
           .getByRole('button', { name: title, exact: true })
           .click();
         // Clarity shows a Task's result in the Result part of its panel.
-        if (appInterface === 'clarity')
-          await tasks
-            .getByRole('tab', {
-              name: resolveMessage(clarityTasksMessages, locale, 'resultPart'),
-              exact: true,
-            })
-            .click();
+        await tasks
+          .getByRole('tab', {
+            name: resolveMessage(clarityTasksMessages, locale, 'resultPart'),
+            exact: true,
+          })
+          .click();
       }
       async function selectResultTask() {
         await showTaskResult(source.taskTitle);
@@ -540,8 +498,7 @@ function sequenceAdapter(
           locale,
           'title',
         );
-        if (appInterface === 'current')
-          return projects.getByRole('region', { name: label, exact: true });
+
         await closeTaskPanel();
         return openMissionDetailSection(
           projects.getByRole('article', { name: source.title, exact: true }),
@@ -578,10 +535,8 @@ function sequenceAdapter(
             await nextPanel.locator('button[type="submit"]').click();
           },
         });
-        if (appInterface === 'clarity') {
-          await dismissMissionPanel(page, appInterface);
-          await showTaskResult(source.taskTitle);
-        }
+        await dismissMissionPanel(page);
+        await showTaskResult(source.taskTitle);
         await expect(
           results.getByRole('button', {
             name: copy(declarations.length ? 'correct' : 'record'),
@@ -912,26 +867,22 @@ function sequenceAdapter(
             })
             .click();
           await captured;
-          if (appInterface === 'clarity') {
-            await dismissMissionPanel(page, appInterface);
-            await showTaskResult(source.taskTitle);
-          }
+          await dismissMissionPanel(page);
+          await showTaskResult(source.taskTitle);
           await save('none');
         } finally {
           release?.();
           await removeRoute(page, pattern, hold);
         }
-        if (appInterface === 'clarity') await openNextAction();
+        await openNextAction();
         await expect(
           panel.getByRole('button', {
             name: resolveMessage(projectNextActionMessages, locale, 'refresh'),
             exact: true,
           }),
         ).toBeEnabled();
-        if (appInterface === 'clarity') {
-          await dismissMissionPanel(page, appInterface);
-          await selectResultTask();
-        }
+        await dismissMissionPanel(page);
+        await selectResultTask();
       }
       try {
         await installNativeReadHolds(page);
@@ -955,11 +906,7 @@ function sequenceAdapter(
         await openMissionInterface(page, appInterface, '/#projects', locale);
         await expect(
           page
-            .locator(
-              appInterface === 'current'
-                ? '.prisme-company-selector'
-                : '.clarity-company',
-            )
+            .locator('.clarity-company')
             .getByRole('combobox', { includeHidden: true }),
         ).toHaveAttribute('data-value', source.companies.a.id);
         await openTask();
@@ -1026,8 +973,7 @@ function sequenceAdapter(
                   value.locale,
                 );
                 locale = value.locale;
-                if (appInterface === 'clarity')
-                  await showTaskResult(source.taskTitle);
+                await showTaskResult(source.taskTitle);
                 if (literal !== null)
                   await expect(
                     results.getByLabel(copy('declaration'), { exact: true }),
@@ -1156,5 +1102,4 @@ function sequenceAdapter(
   };
 }
 
-export const missionResultSequenceAdapter = sequenceAdapter('current');
 export const clarityMissionResultSequenceAdapter = sequenceAdapter('clarity');

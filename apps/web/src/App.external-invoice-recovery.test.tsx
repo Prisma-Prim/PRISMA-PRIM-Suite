@@ -20,7 +20,6 @@ import { changeValue } from './test/select-option';
 import {
   installInternalTaskApp,
   internalTaskActor,
-  publishInternalActor,
 } from './test/internal-task-app';
 import {
   invoiceUiActor,
@@ -135,10 +134,9 @@ describe.each(appInterfaces)(
           <App identity={deterministicBrowserIdentity()} />,
         );
         await findActorName(appInterface, 'Original financial Actor');
-        if (appInterface === 'clarity')
-          fireEvent.click(
-            await screen.findByRole('button', { name: 'Register a Document' }),
-          );
+        fireEvent.click(
+          await screen.findByRole('button', { name: 'Register a Document' }),
+        );
         await screen.findByRole('button', {
           name: 'Register working reference',
         });
@@ -164,23 +162,19 @@ describe.each(appInterfaces)(
           screen.getByRole('button', { name: 'Register external invoice PDF' }),
         );
         await waitFor(() => expect(finish).toBeTypeOf('function'));
-        if (appInterface === 'current') {
-          await publishInternalActor('grant', 'mission-result-reviewer');
-        } else {
-          const access = await openCompanyAccessSection(appInterface);
-          const grant = await companyGrantControl(appInterface, access, {
-            member: {
-              id: internalTaskActor.workspaceMembershipId,
-              name: internalTaskActor.displayName,
-            },
-            company: { id: companyId, name: 'Company DEMO' },
-            bundle: 'mission-result-reviewer',
-          });
-          fireEvent.click(grant);
-          await screen.findByText('Access granted. Server state refreshed.');
-        }
+        const access = await openCompanyAccessSection();
+        const grant = await companyGrantControl(appInterface, access, {
+          member: {
+            id: internalTaskActor.workspaceMembershipId,
+            name: internalTaskActor.displayName,
+          },
+          company: { id: companyId, name: 'Company DEMO' },
+          bundle: 'mission-result-reviewer',
+        });
+        fireEvent.click(grant);
+        await screen.findByText('Access granted. Server state refreshed.');
         await findActorName(appInterface, 'New financial Actor');
-        const projects = await openProjectsSection(appInterface);
+        const projects = await openProjectsSection();
         const title = within(
           registrationForm(appInterface, projects, 'preparatory'),
         ).getByRole('textbox', {
@@ -214,8 +208,7 @@ describe.each(appInterfaces)(
           within(
             screen.getByRole('navigation', { name: 'Primary navigation' }),
           ).getByRole('link', {
-            name:
-              appInterface === 'current' ? 'Working Documents' : 'Documents',
+            name: 'Documents',
           }),
         );
         expect(

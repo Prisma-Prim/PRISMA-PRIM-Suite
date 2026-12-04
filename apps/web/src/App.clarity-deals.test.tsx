@@ -414,7 +414,7 @@ async function openOfferDeal() {
     fireEvent.click(row);
   });
   await screen.findByRole('heading', {
-    level: 2,
+    level: 1,
     name: 'Certification ISO 22000',
   });
   // The Request stage stays mounted, hidden while another stage is shown.
@@ -440,6 +440,54 @@ afterEach(() => {
 });
 
 describe('Deals in the Clarity interface', () => {
+  // The styles hide the frame's description where Deals owns it; the browser
+  // journey proves that only one introduction is visible.
+  it.each([
+    [
+      'Română',
+      'Solicitările manuale se înregistrează cu Oportunitățile lor inițiale. Fiecare afacere urmează același fir, de la Solicitare la Încasare.',
+    ],
+    [
+      'Русский',
+      'Запросы регистрируются вручную вместе с их начальными Возможностями. Каждая сделка проходит один путь — от Запроса до Оплаты.',
+    ],
+    [
+      'Français',
+      'Les demandes manuelles sont saisies avec leurs Opportunités initiales. Chaque affaire suit le même fil, de la Demande à l’Encaissement.',
+    ],
+    [
+      'English',
+      'Manual requests are captured with their initial Opportunities. Every deal follows the same thread, from the Request to the Collection.',
+    ],
+  ])('introduces the list once in %s', async (language, introduction) => {
+    server();
+    renderClarity();
+    await screen.findByRole('button', { name: 'HACCP set-up' });
+    fireEvent.click(screen.getByRole('button', { name: 'User menu' }));
+    fireEvent.click(screen.getByRole('radio', { name: language }));
+
+    const intro = screen.getByText(introduction);
+    expect(intro).toBeVisible();
+    expect(document.querySelectorAll('.clarity-deals-intro')).toHaveLength(1);
+    expect(document.getElementById('requests')).toHaveAttribute(
+      'data-page-description',
+      'owned',
+    );
+    // Title, introduction, then the page actions: the order a phone shows.
+    const head = intro.closest('.clarity-screen-head');
+    const actions = head?.querySelector('.clarity-screen-actions');
+    expect(head?.querySelector('h1')).toBe(
+      screen.getByRole('heading', { level: 1 }),
+    );
+    expect(head?.querySelector('h1')?.compareDocumentPosition(intro)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    expect(actions?.childElementCount).toBeGreaterThan(0);
+    expect(actions && intro.compareDocumentPosition(actions)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+  });
+
   it('lists deals with their current stage, sorts and filters the loaded rows, loads older ones and shows My open dossiers', async () => {
     const api = server();
     renderClarity();
@@ -463,7 +511,7 @@ describe('Deals in the Clarity interface', () => {
       screen.queryByRole('button', { name: 'Load older deals' }),
     ).not.toBeInTheDocument();
 
-    const stage = screen.getByRole('columnheader', { name: /Stage/u });
+    const stage = screen.getByRole('columnheader', { name: 'Stage' });
     fireEvent.click(within(stage).getByRole('button'));
     expect(stage).toHaveAttribute('aria-sort', 'ascending');
     expect(rowTitles()).toEqual([
@@ -487,10 +535,16 @@ describe('Deals in the Clarity interface', () => {
     expect(
       screen.getByText('No loaded deal matches the filter.'),
     ).toBeVisible();
-    changeValue(
-      screen.getByRole('searchbox', { name: 'Filter loaded deals' }),
-      '',
-    );
+    expect(screen.queryByText('No deal yet.')).not.toBeInTheDocument();
+    const filter = screen.getByRole('searchbox', {
+      name: 'Filter loaded deals',
+    });
+    const clear = screen.getByRole('button', { name: 'Clear filter' });
+    clear.focus();
+    fireEvent.click(clear);
+    expect(filter).toHaveValue('');
+    expect(filter).toHaveFocus();
+    expect(rowTitles()).toHaveLength(3);
 
     fireEvent.click(screen.getByRole('button', { name: 'My open dossiers' }));
     expect(
@@ -534,7 +588,7 @@ describe('Deals in the Clarity interface', () => {
       );
     });
     await screen.findByRole('heading', {
-      level: 2,
+      level: 1,
       name: 'Certification ISO 22000',
     });
     expect(api.unexpected).toEqual([]);
@@ -698,6 +752,21 @@ describe('Deals in the Clarity interface', () => {
     ).toBeVisible();
     // Each confirmed command reread the deal once.
     expect(api.dealReads()).toBe(4);
+    fireEvent.click(screen.getByRole('button', { name: 'Back to deals' }));
+    const rows = screen.getByRole('table');
+    expect(
+      within(rows).getByRole('columnheader', { name: 'Sales Stage' }),
+    ).toBeVisible();
+    expect(
+      within(
+        within(rows).getByRole('row', { name: /Certification ISO 22000/u }),
+      ).getByRole('cell', { name: 'Negotiation' }),
+    ).toBeVisible();
+    expect(
+      within(
+        within(rows).getByRole('row', { name: /HACCP set-up/u }),
+      ).getByRole('cell', { name: 'No Sales Stage' }),
+    ).toBeVisible();
     expect(api.unexpected).toEqual([]);
   });
 
@@ -774,8 +843,19 @@ describe('Deals in the Clarity interface', () => {
     expect(
       await screen.findByText('This deal is not available.'),
     ).toBeVisible();
+    // Without a deal title, the frame keeps its own title and description.
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
+      'Deals',
+    );
+    expect(document.getElementById('requests')).not.toHaveAttribute(
+      'data-page-description',
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Back to deals' }));
     expect(screen.getByRole('button', { name: 'HACCP set-up' })).toBeVisible();
+    expect(document.getElementById('requests')).toHaveAttribute(
+      'data-page-description',
+      'owned',
+    );
     expect(api.unexpected).toEqual([]);
   });
 
@@ -851,9 +931,12 @@ describe('Deals in the Clarity interface', () => {
     ).toBeVisible();
     expect(screen.queryByText('Version 1')).not.toBeInTheDocument();
     const header = screen
-      .getByRole('heading', { level: 2, name: 'Certification ISO 22000' })
+      .getByRole('heading', { level: 1, name: 'Certification ISO 22000' })
       .closest('header');
     if (!header) throw new Error('Expected the deal header.');
+    // The stage and status come first, then the title.
+    expect(header.firstElementChild).toHaveClass('clarity-deal-kicker');
+    expect(header.children[1]).toBe(within(header).getByRole('heading'));
     expect(
       within(header).queryByText('Valea Verde SRL'),
     ).not.toBeInTheDocument();
@@ -950,7 +1033,7 @@ describe('Deals in the Clarity interface', () => {
         screen.queryByText('The deal could not be loaded.'),
       ).not.toBeInTheDocument();
       const header = screen
-        .getByRole('heading', { level: 2, name: 'Certification ISO 22000' })
+        .getByRole('heading', { level: 1, name: 'Certification ISO 22000' })
         .closest('header');
       if (!header) throw new Error('Expected the deal header.');
       expect(within(header).getByText('Valea Verde SRL')).toBeVisible();
@@ -1033,7 +1116,7 @@ describe('Deals in the Clarity interface', () => {
       ).toBeVisible();
       expect(screen.queryByText('Version 1')).not.toBeInTheDocument();
       const header = screen
-        .getByRole('heading', { level: 2, name: 'Certification ISO 22000' })
+        .getByRole('heading', { level: 1, name: 'Certification ISO 22000' })
         .closest('header');
       if (!header) throw new Error('Expected the deal header.');
       expect(within(header).getByText('No Client')).toBeVisible();
@@ -1049,7 +1132,7 @@ describe('Deals in the Clarity interface', () => {
       ).toBeVisible();
       expect(
         screen.queryByRole('heading', {
-          level: 2,
+          level: 1,
           name: 'Certification ISO 22000',
         }),
       ).not.toBeInTheDocument();
@@ -1083,7 +1166,7 @@ describe('Deals in the Clarity interface', () => {
     fireEvent.click(back);
     expect(
       screen.getByRole('heading', {
-        level: 2,
+        level: 1,
         name: 'Certification ISO 22000',
       }),
     ).toBeVisible();
