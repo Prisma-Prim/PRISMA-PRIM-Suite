@@ -20,15 +20,39 @@ import { selectOption } from './select-option';
 
 /**
  * Opens an application path, which every member sees in the Clarity interface
- * (#1548), and waits for the frame.
+ * (#1548), in a fresh document, and waits for the frame.
  */
 export async function openClarity(
   page: Page,
   path = '/',
   locale: InterfaceLocale = 'en',
 ): Promise<void> {
-  await page.goto(path);
+  await gotoFreshDocument(page, path);
   await expect(clarityJumpField(page, locale)).toBeVisible();
+}
+
+/**
+ * Navigates to `path` and always loads a new document: init scripts run again,
+ * grants and storage are read again and open panels close. A path that differs
+ * from the current URL only by its hash would otherwise stay in the same
+ * document, so the page is then reloaded. Before #1548 the `interface=clarity`
+ * opt-in parameter gave every call this behaviour.
+ */
+export async function gotoFreshDocument(
+  page: Page,
+  path: string,
+): Promise<void> {
+  const previous = new URL(page.url());
+  await page.goto(path);
+  // about:blank has no origin: the first navigation always loads a document.
+  if (previous.origin === 'null') return;
+  const target = new URL(path, previous);
+  const sameDocument =
+    previous.origin === target.origin &&
+    previous.pathname === target.pathname &&
+    previous.search === target.search &&
+    (previous.hash !== '' || target.hash !== '');
+  if (sameDocument) await page.reload();
 }
 
 /** True at the phone layout (768 px and below), where the bottom bar replaces the left menu. */

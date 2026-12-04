@@ -1,10 +1,11 @@
 import { expect, type Page } from '@playwright/test';
+import { gotoFreshDocument } from './clarity.fixture';
 
 export const todayInterfaces = ['clarity'] as const;
 export type TodayInterface = (typeof todayInterfaces)[number];
 
 export async function openToday(page: Page) {
-  await page.goto('/');
+  await gotoFreshDocument(page, '/');
   await expect(page.locator('.clarity-frame')).toBeVisible();
 }
 
