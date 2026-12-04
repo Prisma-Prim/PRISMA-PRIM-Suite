@@ -357,11 +357,19 @@ export const offerOwnerSequenceAdapter = (
             revoked = true;
             await source.revoke('company-profitability-contributor', 'a');
             // Clarity withdraws the Costing stage when its deal is read
-            // again, so no estimate read exists to be refused there: a new
-            // page load publishes the revoked authority through the actor read.
+            // again, so no estimate read exists to be refused there: the deal
+            // read that shows the lost stage reads the actor again (#1660).
             if (interfaceMode === 'clarity') {
-              await browser.start();
-              await browser.company('a');
+              await leaveCommercialRequest(
+                page,
+                interfaceMode,
+                resolveMessage(
+                  commercialRequestMessages,
+                  browser.locale(),
+                  'back',
+                ),
+                browser.locale(),
+              );
               await browser.openRequest();
             } else
               await publishNativeGrantLoss({

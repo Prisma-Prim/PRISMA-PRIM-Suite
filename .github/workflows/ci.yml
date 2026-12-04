@@ -322,11 +322,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
-      # Shard 1 owns the deliberate evidence probe; a failing shard 2 to 5 must
+      # Shard 1 owns the deliberate evidence probe; a failing shard 2 to 6 must
       # not cancel it, so acceptance shards always run to completion.
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5]
+        shard: [1, 2, 3, 4, 5, 6]
     env:
       DATABASE_URL: postgresql://prisma_prim:prisma_prim@127.0.0.1:5432/prisma_prim_dev
       TEST_DATABASE_URL: postgresql://prisma_prim:prisma_prim@127.0.0.1:5432/prisma_prim_test
@@ -345,7 +345,7 @@ jobs:
         id: repository_tests
         env:
           CI_TEST_RESULTS_FILE: ${{ runner.temp }}/ci-test-results/acceptance-${{ matrix.shard }}.json
-        run: pnpm --filter @prisma-prim/web test:browser:acceptance --shard=${{ matrix.shard }}/5
+        run: pnpm --filter @prisma-prim/web test:browser:acceptance --shard=${{ matrix.shard }}/6
 
       - name: Upload acceptance test results
         if: ${{ always() && github.event_name == 'pull_request' }}

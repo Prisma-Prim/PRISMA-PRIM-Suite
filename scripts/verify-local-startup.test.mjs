@@ -93,7 +93,7 @@ test('the public full plan selects two closed prebuild helpers and preserves the
     assert.deepEqual(entry.args, ['scripts/verify-local-browser.mjs', family]);
     assert.equal(
       entry.timeoutMilliseconds,
-      (family === 'browser' ? 270 : 450) * 60_000,
+      (family === 'browser' ? 270 : 540) * 60_000,
     );
   }
   assert.deepEqual(

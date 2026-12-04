@@ -4,11 +4,13 @@ import { execFileSync, fork, spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import {
   chmodSync,
+  closeSync,
   copyFileSync,
   existsSync,
   linkSync,
   mkdirSync,
   mkdtempSync,
+  openSync,
   readFileSync,
   readdirSync,
   readlinkSync,
@@ -298,11 +300,30 @@ test('simultaneous creators of one worktree serialize one real pinned-pnpm insta
     t,
     process.platform === 'win32' ? { ...f, target: f.target.toUpperCase() } : f,
   );
-  await Promise.all([entered, Promise.race([first.waiting, second.waiting])]);
+  const report = (outcomes) =>
+    outcomes
+      .map(
+        (result, index) =>
+          `worker ${index + 1}: status ${result.status}, signal ${result.signal}\n${result.stderr}`,
+      )
+      .join('\n');
+  try {
+    await Promise.all([entered, Promise.race([first.waiting, second.waiting])]);
+  } catch (error) {
+    for (const { child } of [first, second])
+      if (child.exitCode === null && child.signalCode === null)
+        child.kill('SIGTERM');
+    error.message += `\n${report(await Promise.all([first.done, second.done]))}`;
+    throw error;
+  }
   assert.equal(readFileSync(f.counter, 'utf8'), 'installed\n');
   writeFileSync(join(gate, 'release'), 'release');
   const outcomes = await Promise.all([first.done, second.done]);
-  for (const result of outcomes) assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(
+    outcomes.map((result) => result.status),
+    [0, 0],
+    report(outcomes),
+  );
   assert.deepEqual(
     outcomes.map((result) => JSON.parse(result.stdout).status).sort(),
     ['prepared', 'ready'],
@@ -795,6 +816,75 @@ catch { process.send('refused'); }`,
       }
     }
   }
+});
+
+test('a lock owner publishes its next phase while a contender holds the owner record open', async (t) => {
+  const parent = mkdtempSync(join(temporary, 'case-'));
+  const state = join(parent, 'state');
+  mkdirSync(state, { mode: 0o700 });
+  const lockModule = new URL('./worktree-preparation-lock.mjs', import.meta.url)
+    .href;
+  const ownerFile = join(parent, 'owner.mjs');
+  writeFileSync(
+    ownerFile,
+    `import { acquirePreparationLock } from ${JSON.stringify(lockModule)};
+const lock = await acquirePreparationLock({ directory: process.env.STATE, waitMilliseconds: 10000 });
+process.send('locked');
+process.once('message', async () => {
+  let outcome = 'ran';
+  try { await lock.run(process.execPath, ['--version'], { cwd: process.env.STATE, environment: process.env }); }
+  catch (error) { outcome = String(error.code ?? error.message); }
+  finally { lock.release(); }
+  process.send(outcome);
+});`,
+  );
+  const owner = fork(ownerFile, {
+    env: { ...process.env, STATE: state },
+    stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
+  });
+  t.after(() => {
+    if (owner.exitCode === null && owner.signalCode === null)
+      owner.kill('SIGKILL');
+  });
+  const closed = once(owner, 'close');
+  assert.deepEqual(await once(owner, 'message'), ['locked', undefined]);
+  const lock = join(state, 'lock');
+  const record = join(
+    lock,
+    readdirSync(lock).find((name) => /^owner-[a-f\d-]{36}\.json$/u.test(name)),
+  );
+  // A waiting contender opens this record every 25 ms to read it. Windows
+  // refuses to replace a file another process holds open, so the owner's next
+  // phase publication meets that read. Hold it until the replacement has been
+  // staged for longer than a single rename attempt takes, then let it go.
+  const descriptor = openSync(record, 'r');
+  const outcome = once(owner, 'message');
+  try {
+    owner.send('launch');
+    await new Promise((resolveStaged) => {
+      const poll = setInterval(() => {
+        let staged = false;
+        try {
+          staged = readdirSync(lock).some((name) => name.endsWith('.pending'));
+        } catch {
+          /* The released lock directory is gone. */
+        }
+        if (staged) {
+          clearInterval(poll);
+          setTimeout(resolveStaged, 100);
+        }
+      }, 5);
+      outcome.then(() => {
+        clearInterval(poll);
+        resolveStaged();
+      });
+    });
+  } finally {
+    closeSync(descriptor);
+  }
+  assert.deepEqual(await outcome, ['ran', undefined]);
+  await closed;
+  assert.equal(existsSync(lock), false, 'the owner must release its lock');
 });
 
 test('the normalized global pnpm hook setting never qualifies for automatic reuse', () => {

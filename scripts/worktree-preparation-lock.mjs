@@ -32,6 +32,7 @@ function alive(pid) {
     return error.code !== 'ESRCH';
   }
 }
+const pause = new Int32Array(new SharedArrayBuffer(4));
 function publish(file, record) {
   const temporary = `${file}.${randomUUID()}.pending`;
   const descriptor = openSync(temporary, 'wx', 0o600);
@@ -41,7 +42,27 @@ function publish(file, record) {
   } finally {
     closeSync(descriptor);
   }
-  renameSync(temporary, file);
+  // Waiting contenders open the owner record every 25 ms to read it, and
+  // Windows refuses to replace a file that another process holds open. Wait
+  // out that short read instead of abandoning the lock in a stale phase. The
+  // longest measured wait was 37 ms with four contenders (#1685); the 1 s bound
+  // only stalls this owner process, never a contender, and a longer hold still
+  // fails as before.
+  const deadline = Date.now() + 1000;
+  while (true) {
+    try {
+      renameSync(temporary, file);
+      return;
+    } catch (error) {
+      if (
+        process.platform !== 'win32' ||
+        !['EPERM', 'EACCES', 'EBUSY'].includes(error.code) ||
+        Date.now() >= deadline
+      )
+        throw error;
+      Atomics.wait(pause, 0, 0, 5);
+    }
+  }
 }
 function removeOwned(directory, name, files = [name]) {
   try {

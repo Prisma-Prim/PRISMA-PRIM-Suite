@@ -1445,7 +1445,15 @@ export function App({ identity }: { identity: BrowserIdentity }) {
       id: 'clients',
       ...prismeCopy.sections.clients,
       content: <ClientWorkspace key={clientsKey} {...clients} />,
-      clarityContent: <ClarityClients key={clientsKey} {...clients} />,
+      clarityContent: (
+        <ClarityClients
+          key={clientsKey}
+          {...clients}
+          renderDocumentWork={
+            canReadDocuments ? clients.renderDocumentWork : undefined
+          }
+        />
+      ),
     });
   }
   // Clarity shows Mission Plans and Project templates in Settings (#1547);
