@@ -43,8 +43,7 @@ for (const mode of commercialInterfaces) {
     }, testInfo) => {
       test.setTimeout(120_000);
       const narrow = testInfo.project.name.endsWith('narrow');
-      const suffix =
-        (narrow ? 'Narrow' : 'Desktop') + (mode === 'clarity' ? '-C' : '');
+      const suffix = (narrow ? 'Narrow' : 'Desktop') + '-C';
       const companyName = `Approved-price Company DEMO ${suffix}`;
       const subject = `Approved-price Request DEMO ${suffix}`;
       async function command(
@@ -259,11 +258,7 @@ for (const mode of commercialInterfaces) {
         '  Literal internal scope DEMO  ',
       );
       await expect(
-        offer.locator(
-          mode === 'clarity'
-            ? '.offer-version-details .offer-summary'
-            : '.offer-summary',
-        ),
+        offer.locator('.offer-version-details .offer-summary'),
       ).toHaveCount(0);
       await preparation
         .getByRole('button', { name: 'Retry identical preparation' })
@@ -279,11 +274,7 @@ for (const mode of commercialInterfaces) {
         scopeNote: '  Literal internal scope DEMO  ',
       });
       await expect(
-        offer.locator(
-          mode === 'clarity'
-            ? '.offer-version-details .offer-summary'
-            : '.offer-summary',
-        ),
+        offer.locator('.offer-version-details .offer-summary'),
       ).toContainText('125.00 EUR');
       await expect(offer.locator('iframe')).toHaveCount(0);
       await expect(
@@ -405,21 +396,13 @@ for (const mode of commercialInterfaces) {
       expect(successorAttempts).toHaveLength(2);
       expect(successorAttempts[1]).toEqual(successorAttempts[0]);
       await expect(
-        offer.locator(
-          mode === 'clarity'
-            ? '.offer-version-details .offer-summary'
-            : '.offer-summary',
-        ),
+        offer.locator('.offer-version-details .offer-summary'),
       ).toContainText('150.00 EUR');
       await offer
         .getByRole('button', { name: 'Open version 1', exact: true })
         .click();
       await expect(
-        offer.locator(
-          mode === 'clarity'
-            ? '.offer-version-details .offer-summary'
-            : '.offer-summary',
-        ),
+        offer.locator('.offer-version-details .offer-summary'),
       ).toContainText('125.00 EUR');
       await expect(
         offer.getByText('Historical version · read only'),
@@ -444,13 +427,11 @@ for (const mode of commercialInterfaces) {
         .getByRole('button', { name: 'Open the exact source estimate' })
         .click();
       await expect.poll(() => releaseSource !== undefined).toBe(true);
-      if (mode === 'current' && narrow)
-        await page.getByRole('button', { name: 'Open navigation' }).click();
+
       await selectOption(page.getByLabel('Active Company', { exact: true }), {
         label: 'PRISMA-PRIM',
       });
-      if (mode === 'current' && narrow)
-        await page.getByRole('button', { name: 'Close navigation' }).click();
+
       await expect(
         page.getByRole('article', { name: subject, exact: true }),
       ).toHaveCount(0);
@@ -467,11 +448,7 @@ for (const mode of commercialInterfaces) {
       expect(revoked.status()).toBe(200);
       offer = await openCase();
       await expect(
-        offer.locator(
-          mode === 'clarity'
-            ? '.offer-version-details .offer-summary'
-            : '.offer-summary',
-        ),
+        offer.locator('.offer-version-details .offer-summary'),
       ).toContainText('150.00 EUR');
       await expect(
         offer.getByRole('button', { name: 'Open the exact source estimate' }),
@@ -495,11 +472,7 @@ for (const mode of commercialInterfaces) {
       });
       offer = await openCase();
       await expect(
-        offer.locator(
-          mode === 'clarity'
-            ? '.offer-version-details .offer-summary'
-            : '.offer-summary',
-        ),
+        offer.locator('.offer-version-details .offer-summary'),
       ).toContainText('150.00 EUR');
       await expect(
         offer.getByRole('button', {
@@ -527,18 +500,10 @@ for (const mode of commercialInterfaces) {
       );
       offer = await openCase();
       await expect(
-        offer.locator(
-          mode === 'clarity'
-            ? '.offer-version-details .offer-summary'
-            : '.offer-summary',
-        ),
+        offer.locator('.offer-version-details .offer-summary'),
       ).toContainText('Correct the scope DEMO');
       await expect(
-        offer.locator(
-          mode === 'clarity'
-            ? '.offer-version-details .offer-summary'
-            : '.offer-summary',
-        ),
+        offer.locator('.offer-version-details .offer-summary'),
       ).toContainText(readerId);
       await expect(
         offer.getByText('Decided at', { exact: true }).locator('..'),
@@ -547,28 +512,16 @@ for (const mode of commercialInterfaces) {
         .getByRole('button', { name: 'Open version 1', exact: true })
         .click();
       await expect(
-        offer.locator(
-          mode === 'clarity'
-            ? '.offer-version-details .offer-summary'
-            : '.offer-summary',
-        ),
+        offer.locator('.offer-version-details .offer-summary'),
       ).not.toContainText('Correct the scope DEMO');
       await offer
         .getByRole('button', { name: 'Open version 3', exact: true })
         .click();
       await expect(
-        offer.locator(
-          mode === 'clarity'
-            ? '.offer-version-details .offer-summary'
-            : '.offer-summary',
-        ),
+        offer.locator('.offer-version-details .offer-summary'),
       ).toContainText('Correct the scope DEMO');
       await expect(
-        offer.locator(
-          mode === 'clarity'
-            ? '.offer-version-details .offer-summary'
-            : '.offer-summary',
-        ),
+        offer.locator('.offer-version-details .offer-summary'),
       ).toContainText(readerId);
       expect(sourceRequests).toEqual([]);
       await offer.screenshot({

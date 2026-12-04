@@ -49,7 +49,7 @@ describe.each(appInterfaces)(
       );
       expect(fetch).not.toHaveBeenCalled();
       expect(screen.queryByRole('banner')).not.toBeInTheDocument();
-      expectEntryInterface(appInterface);
+      expectEntryInterface();
     });
 
     it('announces the access check until the server confirms the actor', async () => {
@@ -71,7 +71,7 @@ describe.each(appInterfaces)(
         'Verifying your access…',
       );
       expect(screen.queryByRole('banner')).not.toBeInTheDocument();
-      expectEntryInterface(appInterface);
+      expectEntryInterface();
     });
 
     it.each([
@@ -95,7 +95,7 @@ describe.each(appInterfaces)(
         // Neither state has an action today, and Clarity adds none.
         expect(screen.queryByRole('button')).not.toBeInTheDocument();
         expect(screen.queryByRole('link')).not.toBeInTheDocument();
-        expectEntryInterface(appInterface);
+        expectEntryInterface();
       },
     );
 
@@ -106,7 +106,7 @@ describe.each(appInterfaces)(
         'Sign in is required',
       );
       expect(screen.queryByRole('banner')).not.toBeInTheDocument();
-      expectEntryInterface(appInterface);
+      expectEntryInterface();
     });
 
     it('returns a rejected session to the provider sign-in flow', async () => {
@@ -121,7 +121,7 @@ describe.each(appInterfaces)(
       );
       expect(rejectSession).toHaveBeenCalledOnce();
       expect(screen.queryByRole('banner')).not.toBeInTheDocument();
-      expectEntryInterface(appInterface);
+      expectEntryInterface();
     });
   },
 );

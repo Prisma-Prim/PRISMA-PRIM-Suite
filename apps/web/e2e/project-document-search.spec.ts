@@ -1,7 +1,6 @@
 import {
   documentBrowser,
   documentInterfaces,
-  type DocumentInterface,
 } from './document-browser.fixture';
 import { expectValue } from './select-option';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
@@ -196,18 +195,15 @@ async function installDocumentSearchFixture(page: Page) {
   return state;
 }
 
-async function selectCompany(page: Page, browserInterface: DocumentInterface) {
-  const browser = documentBrowser(page, browserInterface);
+async function selectCompany(page: Page) {
+  const browser = documentBrowser(page);
   await browser.start('/#projects');
   await browser.selectCompany(company.id);
 }
 
 // The Document registry section stays mounted beside Projects, so the Project
 // panel is addressed through its own scoped markup.
-async function openProjectDocuments(
-  page: Page,
-  browserInterface: DocumentInterface,
-) {
+async function openProjectDocuments(page: Page) {
   await page.goto('/#projects');
   await page
     .getByRole('button', {
@@ -220,9 +216,7 @@ async function openProjectDocuments(
     .click();
   const documents = page.locator('.project-documents');
   await expect(documents).toHaveAttribute('aria-label', 'Working Documents');
-  if (browserInterface === 'current')
-    await expect(documents).toHaveClass(/project-documents--prisme/);
-  else await expect(documents).toBeVisible();
+  await expect(documents).toBeVisible();
   return documents;
 }
 
@@ -245,8 +239,8 @@ for (const browserInterface of documentInterfaces) {
       page,
     }, testInfo) => {
       const state = await installDocumentSearchFixture(page);
-      await selectCompany(page, browserInterface);
-      const documents = await openProjectDocuments(page, browserInterface);
+      await selectCompany(page);
+      const documents = await openProjectDocuments(page);
       await expect(
         documents.getByText('No working Documents attached.'),
       ).toBeVisible();
@@ -270,10 +264,7 @@ for (const browserInterface of documentInterfaces) {
           (element) => getComputedStyle(element).outlineStyle,
         ),
       ).toBe('solid');
-      await expect(search).toHaveCSS(
-        'outline-width',
-        browserInterface === 'clarity' ? '2px' : '3px',
-      );
+      await expect(search).toHaveCSS('outline-width', '2px');
 
       await search.fill('  REMOTE  ');
       await expect(documents.getByRole('heading', { level: 5 })).toHaveText([

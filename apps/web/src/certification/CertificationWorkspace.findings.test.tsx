@@ -7,8 +7,11 @@ import {
 } from '../test/render-with-interface-locale';
 import { selectOptionByLabel } from '../test/select-option';
 import type { ActorContext } from '../access-types';
-import { appInterfaces, renderInInterface } from '../test/app-interface';
-import type { InterfacePreference } from '../clarity/interface-preference';
+import {
+  appInterfaces,
+  renderInInterface,
+  type AppInterface,
+} from '../test/app-interface';
 import {
   caseHeading,
   caseStage,
@@ -29,7 +32,7 @@ import {
   stagePlan,
 } from './certification.test-fixture';
 
-let appInterface: InterfacePreference;
+let appInterface: AppInterface;
 
 const STAGE_1_FINDINGS = 'Stage 1 Findings';
 const STAGE_2_FINDINGS = 'Stage 2 Findings';
@@ -113,10 +116,7 @@ function definition(container: HTMLElement, term: string) {
 }
 
 function nextStep() {
-  if (appInterface === 'clarity') return clarityNextStep();
-  const [caseArticle] = screen.getAllByRole('article');
-  if (!caseArticle) throw new Error('Expected the Case.');
-  return definition(caseArticle, 'Next step');
+  return clarityNextStep();
 }
 
 function stepState(name: string) {
@@ -149,20 +149,14 @@ function closeFindingHistory(dialog: HTMLElement) {
 }
 
 function historyTitles(item: HTMLElement) {
-  if (appInterface === 'clarity') {
-    const dialog = openFindingHistory(item);
-    const history = dialog.querySelector('ol');
-    if (!history) throw new Error('Missing Finding history');
-    const titles = [...history.querySelectorAll(':scope > li')].map(
-      (entry) => entry.querySelector('strong')?.textContent,
-    );
-    closeFindingHistory(dialog);
-    return titles;
-  }
-  const history = item.querySelector('details');
-  return [...(history?.querySelectorAll(':scope > ol > li') ?? [])].map(
+  const dialog = openFindingHistory(item);
+  const history = dialog.querySelector('ol');
+  if (!history) throw new Error('Missing Finding history');
+  const titles = [...history.querySelectorAll(':scope > li')].map(
     (entry) => entry.querySelector('strong')?.textContent,
   );
+  closeFindingHistory(dialog);
+  return titles;
 }
 
 function click(container: HTMLElement, name: string) {
@@ -875,11 +869,7 @@ describe.each(appInterfaces)('Certification Findings (%s)', (mode) => {
       within(item)
         .getAllByRole('button')
         .map((button) => button.textContent),
-    ).toEqual(
-      appInterface === 'clarity'
-        ? ['History of Finding 1', 'Reclassify Finding 1']
-        : ['Reclassify Finding 1'],
-    );
+    ).toEqual(['History of Finding 1', 'Reclassify Finding 1']);
     click(item, 'Reclassify Finding 1');
     const reclassify = form(STAGE_1_FINDINGS, 'Reclassify Finding 1');
     expect(
@@ -930,14 +920,13 @@ describe.each(appInterfaces)('Certification Findings (%s)', (mode) => {
       'Classification — Opportunity for improvement, by the team leader (version 1)',
       'Classification — Area of concern, by the approver (version 2)',
     ]);
-    const history =
-      appInterface === 'clarity' ? openFindingHistory(item) : item;
+    const history = openFindingHistory(item);
     expect(
       within(history).getByText(
         /Correction reason: A problem area rather than an improvement point\./u,
       ),
     ).toBeInTheDocument();
-    if (appInterface === 'clarity') closeFindingHistory(history);
+    closeFindingHistory(history);
     expect(timelineTitles().at(-1)).toBe(
       'Finding 1 reclassified — Area of concern, by the approver (version 2)',
     );
@@ -961,13 +950,9 @@ describe.each(appInterfaces)('Certification Findings (%s)', (mode) => {
       within(region(STAGE_1_FINDINGS)).getByText(INDEPENDENCE),
     ).toBeVisible();
     const onTeam = within(finding(STAGE_1_FINDINGS, 1));
-    if (appInterface === 'clarity') {
-      expect(
-        onTeam.getAllByRole('button').map((button) => button.textContent),
-      ).toEqual(['History of Finding 1']);
-    } else {
-      expect(onTeam.queryByRole('button')).not.toBeInTheDocument();
-    }
+    expect(
+      onTeam.getAllByRole('button').map((button) => button.textContent),
+    ).toEqual(['History of Finding 1']);
   });
 
   it('tells an auditor who does not lead the approved team that only its leader records Findings', async () => {
@@ -986,15 +971,11 @@ describe.each(appInterfaces)('Certification Findings (%s)', (mode) => {
     await openSeededCase('CERT-FINDING-NOT-LEADER');
     const panel = region(STAGE_1_FINDINGS);
     expect(within(panel).getByText(NOT_LEADER)).toBeVisible();
-    if (appInterface === 'clarity') {
-      expect(
-        within(panel)
-          .getAllByRole('button')
-          .map((button) => button.textContent),
-      ).toEqual(['History of Finding 1']);
-    } else {
-      expect(within(panel).queryByRole('button')).not.toBeInTheDocument();
-    }
+    expect(
+      within(panel)
+        .getAllByRole('button')
+        .map((button) => button.textContent),
+    ).toEqual(['History of Finding 1']);
     expect(within(panel).queryByRole('form')).not.toBeInTheDocument();
   });
 

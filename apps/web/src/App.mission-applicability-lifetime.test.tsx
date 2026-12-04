@@ -9,8 +9,11 @@ import {
   waitForApplicabilityActivities,
 } from './test/project-interface';
 import type { AssignmentBundle } from './access/assignment-bundles';
-import type { InterfacePreference } from './clarity/interface-preference';
-import { appInterfaces, renderInInterface } from './test/app-interface';
+import {
+  appInterfaces,
+  renderInInterface,
+  type AppInterface,
+} from './test/app-interface';
 import { StrictMode } from 'react';
 import { describe, afterEach, beforeEach, expect, it, vi } from 'vitest';
 import {
@@ -114,7 +117,7 @@ function installActorPublication(
   );
   return { counts: () => ({ actorReads, activityReads }) };
 }
-async function mount(appInterface: InterfacePreference) {
+async function mount(appInterface: AppInterface) {
   renderInInterface(
     appInterface,
     <StrictMode>
@@ -137,10 +140,10 @@ async function mount(appInterface: InterfacePreference) {
   return { projects, panel };
 }
 async function publishFresh(
-  appInterface: InterfacePreference,
+  appInterface: AppInterface,
   bundle: AssignmentBundle = 'mission-result-reviewer',
 ) {
-  const access = await openCompanyAccessSection(appInterface);
+  const access = await openCompanyAccessSection();
   const grantControl = await companyGrantControl(appInterface, access, {
     member: { id: actor.workspaceMembershipId, name: actor.displayName },
     company: { id: companyId, name: 'Company DEMO' },
@@ -149,7 +152,7 @@ async function publishFresh(
 
   fireEvent.click(grantControl);
   await findActorName(appInterface, 'Fresh parent Actor DEMO');
-  await openProjectsSection(appInterface);
+  await openProjectsSection();
 }
 async function prepareProposal(panel: HTMLElement) {
   fireEvent.change(

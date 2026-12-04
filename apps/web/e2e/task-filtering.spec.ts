@@ -54,16 +54,11 @@ const ionRadu = {
 };
 
 /**
- * Each interface draws keyboard focus and the primary action in its own
- * palette. Finding: Clarity's Project Task filters still draw the current
- * interface's focus ring; its Task panel form draws Clarity's accent.
+ * Keyboard focus and the primary action colours. Finding: Clarity's Project
+ * Task filters still draw the shared focus ring colour; its Task panel form
+ * draws Clarity's accent.
  */
 const palette = {
-  current: {
-    filterFocus: 'rgb(75, 54, 181)',
-    formFocus: 'rgb(75, 54, 181)',
-    action: 'rgb(100, 81, 232)',
-  },
   clarity: {
     filterFocus: 'rgb(75, 54, 181)',
     formFocus: 'rgb(107, 78, 255)',
@@ -74,21 +69,14 @@ const palette = {
   { filterFocus: string; formFocus: string; action: string }
 >;
 
-async function openFilteringProject(
-  page: Page,
-  appInterface: TaskInterface,
-  narrow: boolean,
-) {
-  const clarity = appInterface === 'clarity';
+async function openFilteringProject(page: Page, appInterface: TaskInterface) {
   await openTaskApp(page, appInterface, '/#projects');
-  if (narrow && !clarity)
-    await page.getByRole('button', { name: 'Open navigation' }).click();
+
   await selectOption(
     page.getByLabel('Active Company', { exact: true }),
     company.id,
   );
-  if (narrow && !clarity)
-    await page.getByRole('button', { name: 'Close navigation' }).click();
+
   await openTaskApp(page, appInterface, '/#projects');
   await page
     .getByRole('button', {
@@ -99,8 +87,7 @@ async function openFilteringProject(
 }
 
 for (const appInterface of taskInterfaces) {
-  const clarity = appInterface === 'clarity';
-  const suffix = clarity ? ' [Clarity]' : '';
+  const suffix = ' [Clarity]';
   test(`finds loaded Tasks locally and keeps detail state through authoritative status refreshes${suffix}`, async ({
     page,
   }, testInfo) => {
@@ -111,15 +98,11 @@ for (const appInterface of taskInterfaces) {
     });
 
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await openFilteringProject(
-      page,
-      appInterface,
-      testInfo.project.name === 'narrow',
-    );
+    await openFilteringProject(page, appInterface);
 
     const region = projectTasks(page);
     // Clarity opens a chosen Task in a modal side panel inside the region.
-    const detail = taskDetail(region, appInterface);
+    const detail = taskDetail(region);
     const navigation = region.getByRole('navigation', { name: 'Tasks' });
     // Filter controls live beside the list, so listed rows are read through the list items.
     const listed = navigation.getByRole('listitem').getByRole('button');
@@ -273,11 +256,7 @@ for (const appInterface of taskInterfaces) {
     // the Task and draft it showed.
     const keptPanel = region.locator('.clarity-side-panel');
     const expectKeptTask = (name: string) =>
-      clarity
-        ? expect(keptPanel.locator('h2')).toHaveText(name)
-        : expect(
-            detail.getByRole('heading', { name, exact: true }),
-          ).toBeVisible();
+      expect(keptPanel.locator('h2')).toHaveText(name);
     await closeTaskPanel(detail, appInterface);
     await selectOption(status, 'todo');
     await expect(
@@ -287,10 +266,8 @@ for (const appInterface of taskInterfaces) {
 
     await search.fill('');
     await openProjectTask(region, appInterface, 'Collect preparation notes');
-    const title = await taskTitleInput(detail, appInterface);
-    const keptTitle = clarity
-      ? keptPanel.getByLabel('Task title', { exact: true })
-      : title;
+    const title = await taskTitleInput(detail);
+    const keptTitle = keptPanel.getByLabel('Task title', { exact: true });
     const taskForm = detail.locator('form');
     const taskAssignee = taskForm.getByLabel('Responsible member');
     const taskPriority = taskForm.getByLabel('Priority');
@@ -323,8 +300,7 @@ for (const appInterface of taskInterfaces) {
     await expectSettledStyle(taskAssignee, 'outlineColor', formFocus);
     // A narrow Clarity mission form sizes its controls to Clarity's 44 px
     // touch target (mission-work.css).
-    const formHeight =
-      clarity && testInfo.project.name === 'narrow' ? '44px' : undefined;
+    const formHeight = testInfo.project.name === 'narrow' ? '44px' : undefined;
     await expectSelectAppearance(taskAssignee, undefined, formHeight);
     await expectSelectAppearance(taskPriority, undefined, formHeight);
     await title.fill('Unsaved preparation title');
@@ -353,12 +329,10 @@ for (const appInterface of taskInterfaces) {
     expect(listReads).toBe(readsBeforeTabs);
 
     await search.fill('');
-    if (clarity) {
-      // Opened again, the panel shows the draft the closed panel kept.
-      await openProjectTask(region, appInterface, 'Collect preparation notes');
-      await expect(collectHeading).toBeVisible();
-      await expectValue(title, 'Unsaved preparation title');
-    }
+    // Opened again, the panel shows the draft the closed panel kept.
+    await openProjectTask(region, appInterface, 'Collect preparation notes');
+    await expect(collectHeading).toBeVisible();
+    await expectValue(title, 'Unsaved preparation title');
     await title.fill('Collect preparation notes');
     const readsBeforeComplete = listReads;
     await detail.getByRole('button', { name: 'Mark done' }).click();
@@ -388,7 +362,7 @@ for (const appInterface of taskInterfaces) {
     await page.evaluate(() => window.scrollTo(0, 0));
     await page.screenshot({
       path: testInfo.outputPath(
-        `task-filtering-${clarity ? 'clarity' : 'prisme'}-${testInfo.project.name}.png`,
+        `task-filtering-clarity-${testInfo.project.name}.png`,
       ),
       fullPage: true,
     });
@@ -410,9 +384,9 @@ for (const appInterface of taskInterfaces) {
         requests.push(`${request.method()} ${path}`);
     });
     await interceptApplication(page, rows, () => {});
-    await openFilteringProject(page, appInterface, narrow);
+    await openFilteringProject(page, appInterface);
     const tasks = page.locator('.project-tasks').filter({ visible: true });
-    const detail = taskDetail(tasks, appInterface);
+    const detail = taskDetail(tasks);
     const navigation = tasks.getByRole('navigation', {
       name: 'Tasks',
       exact: true,
@@ -427,7 +401,7 @@ for (const appInterface of taskInterfaces) {
       navigation.getByRole('listitem').getByRole('button'),
     ).toHaveText([title]);
     await openProjectTask(tasks, appInterface, title);
-    await taskTitleInput(detail, appInterface);
+    await taskTitleInput(detail);
     await expect(
       detail.getByRole('button', { name: 'Save Task', exact: true }),
     ).toBeEnabled();
@@ -462,9 +436,7 @@ for (const appInterface of taskInterfaces) {
         titleLabel: 'Task title',
       },
     ] as const) {
-      if (clarity)
-        await changeTaskLanguage(page, appInterface, narrow, language.name);
-      else await selectOption(page.locator('#interface-locale'), language.code);
+      await changeTaskLanguage(page, appInterface, narrow, language.name);
       const search = tasks.getByRole('searchbox', {
         name: language.search,
         exact: true,
@@ -497,24 +469,22 @@ for (const appInterface of taskInterfaces) {
           () => document.documentElement.scrollWidth <= window.innerWidth,
         ),
       ).toBe(true);
-      if (clarity) {
-        // The Tasks navigation is named in the current language.
-        await tasks
-          .getByRole('listitem')
-          .getByRole('button', { name: title, exact: true })
-          .click();
-        await expect(
-          detail.getByRole('textbox', {
-            name: language.titleLabel,
-            exact: true,
-          }),
-        ).toHaveValue(draft);
-        // Opening the row reads its Task again; the next switch reads nothing.
-        before = requests.length;
-      }
+      // The Tasks navigation is named in the current language.
+      await tasks
+        .getByRole('listitem')
+        .getByRole('button', { name: title, exact: true })
+        .click();
+      await expect(
+        detail.getByRole('textbox', {
+          name: language.titleLabel,
+          exact: true,
+        }),
+      ).toHaveValue(draft);
+      // Opening the row reads its Task again; the next switch reads nothing.
+      before = requests.length;
       await tasks.screenshot({
         path: testInfo.outputPath(
-          `task-romanian-${clarity ? 'clarity-' : ''}${language.code}-${testInfo.project.name}.png`,
+          `task-romanian-clarity-${language.code}-${testInfo.project.name}.png`,
         ),
       });
     }

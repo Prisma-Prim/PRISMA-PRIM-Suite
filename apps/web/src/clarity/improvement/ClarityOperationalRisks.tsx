@@ -23,7 +23,8 @@ import {
   ClarityErrorState,
   ClarityLoadingState,
 } from '../components/ClarityState';
-import { ClarityPanelParts } from './ClarityPanelParts';
+import { ClarityPageActions } from '../components/ClarityPageActions';
+import { ClarityPanelSections } from '../components/ClarityPanelSections';
 import { ClarityRiskEditor } from './ClarityRiskEditor';
 import { ClarityRiskNotePicker } from './ClarityRiskNotePicker';
 import { ClarityRiskStatement } from './ClarityRiskStatement';
@@ -55,6 +56,18 @@ export function ClarityOperationalRisks(props: OperationalRiskWorkspaceProps) {
       className="clarity-improvement"
       aria-label={copy('title')}
     >
+      {!denied && canRecord && (
+        <ClarityPageActions>
+          <ClarityButton
+            variant="primary"
+            disabled={busy}
+            onClick={owner.startRecord}
+          >
+            <Plus aria-hidden="true" />
+            {copy('newIntake')}
+          </ClarityButton>
+        </ClarityPageActions>
+      )}
       <p className="clarity-improvement-banner">{copy('limits')}</p>
       {denied ? (
         <ClarityErrorState title={copy('denied')} />
@@ -67,27 +80,15 @@ export function ClarityOperationalRisks(props: OperationalRiskWorkspaceProps) {
           <ClarityCard
             title={copy('list')}
             actions={
-              <>
-                <ClarityButton
-                  disabled={busy}
-                  onClick={() => {
-                    void owner.reload();
-                  }}
-                >
-                  <RotateCw aria-hidden="true" />
-                  {copy('retryRead')}
-                </ClarityButton>
-                {canRecord && (
-                  <ClarityButton
-                    variant="primary"
-                    disabled={busy}
-                    onClick={owner.startRecord}
-                  >
-                    <Plus aria-hidden="true" />
-                    {copy('newIntake')}
-                  </ClarityButton>
-                )}
-              </>
+              <ClarityButton
+                disabled={busy}
+                onClick={() => {
+                  void owner.reload();
+                }}
+              >
+                <RotateCw aria-hidden="true" />
+                {copy('retryRead')}
+              </ClarityButton>
             }
           >
             {list.kind === 'loading' ? (
@@ -249,36 +250,29 @@ function RiskPanel({ owner }: Readonly<{ owner: OperationalRiskOwner }>) {
           : undefined
       }
       icon={<TriangleAlert />}
+      navigation={
+        risk && (
+          <ClarityPanelSections
+            label={text('panelParts')}
+            selection={{ current: activePart, select: setActivePart }}
+            sections={[
+              { id: 'facts', label: text('factsPart'), target: factsHeading },
+              { id: 'log', label: text('logPart'), target: historyHeading },
+              {
+                id: 'history',
+                label: text('historyPart'),
+                target: historyHeading,
+              },
+            ]}
+          />
+        )
+      }
       dismissible={!busy}
       onClose={owner.close}
     >
       <div className="clarity-improvement-panel">
         {(selectedId !== undefined || owner.conflict) && (
           <div className="clarity-improvement-toolbar">
-            {risk && (
-              <ClarityPanelParts
-                parts={[
-                  {
-                    label: text('factsPart'),
-                    heading: factsHeading,
-                    selected: activePart === 'facts',
-                    onSelect: () => setActivePart('facts'),
-                  },
-                  {
-                    label: text('logPart'),
-                    heading: historyHeading,
-                    selected: activePart === 'log',
-                    onSelect: () => setActivePart('log'),
-                  },
-                  {
-                    label: text('historyPart'),
-                    heading: historyHeading,
-                    selected: activePart === 'history',
-                    onSelect: () => setActivePart('history'),
-                  },
-                ]}
-              />
-            )}
             <ClarityButton
               size="small"
               disabled={busy}
@@ -400,6 +394,7 @@ function RiskPanel({ owner }: Readonly<{ owner: OperationalRiskOwner }>) {
                 {canRecord && !editor && (
                   <div className="clarity-improvement-actions">
                     <ClarityButton
+                      variant="soft"
                       disabled={busy || historical}
                       onClick={() => owner.startCorrection(risk)}
                     >

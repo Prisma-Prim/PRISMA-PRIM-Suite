@@ -1,8 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import {
-  interfacePreferenceStorageKey,
-  type InterfacePreference,
-} from '../src/clarity/interface-preference';
+import { type BrowserInterface } from './clarity.fixture';
 import type { InterfaceLocale } from '../src/localization/interface-locale';
 import { resolveMessage } from '../src/localization/messages';
 import { clarityFrameMessages } from '../src/clarity/clarity-frame.copy';
@@ -19,24 +16,13 @@ const languages = {
   fr: 'Français',
 } satisfies Record<InterfaceLocale, string>;
 
-export async function useBrowserInterface(
-  page: Page,
-  appInterface: InterfacePreference,
-) {
-  if (appInterface === 'clarity')
-    await page.addInitScript((key) => {
-      if (location.protocol === 'http:' || location.protocol === 'https:')
-        localStorage.setItem(key, 'clarity');
-    }, interfacePreferenceStorageKey);
-}
-
 export async function chooseBrowserLocale(
   page: Page,
-  appInterface: InterfacePreference,
+  appInterface: BrowserInterface,
   locale: InterfaceLocale,
 ) {
   const select = page.getByRole('combobox', { name: languageName });
-  if (appInterface === 'current' || (await select.isVisible())) {
+  if (await select.isVisible()) {
     await selectOption(select, { value: locale });
     return;
   }
@@ -57,13 +43,8 @@ export async function chooseBrowserLocale(
   }
 }
 
-export function workspaceContext(
-  page: Page,
-  appInterface: InterfacePreference,
-) {
-  return page.locator(
-    appInterface === 'clarity' ? '.clarity-eyebrow' : '.prisme-breadcrumb',
-  );
+export function workspaceContext(page: Page) {
+  return page.locator('.clarity-eyebrow');
 }
 
 export async function openClarityDestination(

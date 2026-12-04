@@ -1,9 +1,8 @@
-import { interfacePreferences } from '../src/clarity/interface-preference';
 import {
   chooseBrowserLocale,
   openClarityMember,
-  useBrowserInterface,
 } from './access-interface.fixture';
+import { browserInterfaces } from './clarity.fixture';
 import { randomUUID } from 'node:crypto';
 import type { Request, Route } from '@playwright/test';
 import { expect, test, expectApiFailure } from './ui-chaos.fixture';
@@ -12,11 +11,8 @@ import { expectValue, selectOption } from './select-option';
 import { resolveMessage } from '../src/localization/messages';
 import { companyAssignmentMessages } from '../src/access/company-assignment-localization.copy';
 import { companyContextMessages } from '../src/company/company-context.copy';
-import { prismeMessages } from '../src/production-shell/prisme/prisme-localized.copy';
 import { runBrowserSequences } from './browser-sequences.fixture';
 import {
-  accessSequenceAdapter,
-  companyContextSequenceAdapter,
   clarityAccessSequenceAdapter,
   clarityCompanyContextSequenceAdapter,
 } from './access-browser-sequences.fixture';
@@ -30,11 +26,8 @@ import {
 const owner = accessIdentities.administrator;
 const reader = accessIdentities.member;
 
-for (const appInterface of interfacePreferences) {
+for (const appInterface of browserInterfaces) {
   test.describe(appInterface, () => {
-    test.beforeEach(async ({ page }) =>
-      useBrowserInterface(page, appInterface),
-    );
     test('retains a native Workspace access intent through lost reply, locale and Company changes', async ({
       page,
     }, info) => {
@@ -80,10 +73,10 @@ for (const appInterface of interfacePreferences) {
       };
       try {
         await page.goto('/#access');
-        const clarity = appInterface === 'clarity';
-        const administration = clarity
-          ? await openClarityMember(page, reader['x-test-display-name'])
-          : page.locator('.company-access');
+        const administration = await openClarityMember(
+          page,
+          reader['x-test-display-name'],
+        );
         const rights = (locale: 'en' | 'fr') =>
           administration.getByRole('switch', {
             name: resolveMessage(
@@ -97,68 +90,35 @@ for (const appInterface of interfacePreferences) {
           name: ready.companies.a.name,
           exact: true,
         });
-        const memberControl = administration.getByLabel(
+        administration.getByLabel(
           resolveMessage(
             companyAssignmentMessages,
             'fr',
             'workspaceMemberLabel',
           ),
         );
-        const companyControl = administration.getByLabel(
+        administration.getByLabel(
           resolveMessage(companyAssignmentMessages, 'fr', 'companyLabel'),
           { exact: true },
         );
         const assertTarget = async () => {
-          if (clarity) {
-            await expect(administration).toBeVisible();
-            await expect(target).toHaveAttribute('aria-pressed', 'true');
-            await expect(rights('fr')).toBeVisible();
-          } else {
-            await expectValue(memberControl, membershipId);
-            await expectValue(companyControl, a);
-          }
+          await expect(administration).toBeVisible();
+          await expect(target).toHaveAttribute('aria-pressed', 'true');
+          await expect(rights('fr')).toBeVisible();
         };
 
-        if (clarity) await target.click();
-        else {
-          await selectOption(administration.getByLabel('Workspace member'), {
-            value: membershipId,
-          });
-          await selectOption(
-            administration.getByLabel('Company', { exact: true }),
-            {
-              value: a,
-            },
-          );
-          await selectOption(administration.getByLabel('Access bundle'), {
-            value: 'company-context',
-          });
-        }
+        await target.click();
         await page.route('**/api/company-context-assignments', drop);
-        await (
-          clarity
-            ? rights('en')
-            : administration.getByRole('button', {
-                name: 'Grant access',
-                exact: true,
-              })
-        ).click();
+        await rights('en').click();
         await expect(administration.getByRole('alert')).toHaveText(
           resolveMessage(companyAssignmentMessages, 'en', 'error'),
         );
         expect(sent).toHaveLength(1);
         await removeRoute(page, '**/api/company-context-assignments', drop);
-        if (clarity) await page.keyboard.press('Escape');
+        await page.keyboard.press('Escape');
         await chooseBrowserLocale(page, appInterface, 'fr');
-        if (!clarity) await assertTarget();
+
         for (const companyId of [a, b, a]) {
-          if (!clarity && info.project.name.endsWith('narrow'))
-            await page
-              .getByRole('button', {
-                name: resolveMessage(prismeMessages, 'fr', 'openNavigation'),
-                exact: true,
-              })
-              .click();
           const active = page.getByLabel(
             resolveMessage(companyContextMessages, 'fr', 'activeCompany'),
             { exact: true },
@@ -166,16 +126,8 @@ for (const appInterface of interfacePreferences) {
           await selectOption(active, { value: companyId });
           await expect(active).toBeEnabled();
           await expectValue(active, companyId);
-          if (!clarity && info.project.name.endsWith('narrow'))
-            await page
-              .getByRole('button', {
-                name: resolveMessage(prismeMessages, 'fr', 'closeNavigation'),
-                exact: true,
-              })
-              .click();
         }
-        if (clarity)
-          await openClarityMember(page, reader['x-test-display-name']);
+        await openClarityMember(page, reader['x-test-display-name']);
         await assertTarget();
         const replay = page.waitForResponse(
           (response) =>
@@ -188,14 +140,9 @@ for (const appInterface of interfacePreferences) {
           'fr',
           'grant',
         );
-        const retry = clarity
-          ? administration.getByRole('button', {
-              name: new RegExp(grantLabel, 'u'),
-            })
-          : administration.getByRole('button', {
-              name: grantLabel,
-              exact: true,
-            });
+        const retry = administration.getByRole('button', {
+          name: new RegExp(grantLabel, 'u'),
+        });
         await expect(retry).toBeEnabled();
         await retry.evaluate((button) => {
           if (!(button instanceof HTMLButtonElement))
@@ -269,27 +216,10 @@ for (const appInterface of interfacePreferences) {
 
 test.describe('generated Access sequences', () => {
   test.use({ chaosOwner: 'sequence' });
-  test('explores generated native Workspace Access action sequences', async ({
-    page,
-  }, info) => {
-    test.setTimeout(240_000);
-    await runBrowserSequences({ page, info, adapter: accessSequenceAdapter });
-  });
-  test('explores generated native Company context action sequences', async ({
-    page,
-  }, info) => {
-    test.setTimeout(240_000);
-    await runBrowserSequences({
-      page,
-      info,
-      adapter: companyContextSequenceAdapter,
-    });
-  });
   test('explores generated native Clarity Workspace Access action sequences', async ({
     page,
   }, info) => {
     test.setTimeout(240_000);
-    await useBrowserInterface(page, 'clarity');
     await runBrowserSequences({
       page,
       info,
@@ -300,7 +230,6 @@ test.describe('generated Access sequences', () => {
     page,
   }, info) => {
     test.setTimeout(240_000);
-    await useBrowserInterface(page, 'clarity');
     await runBrowserSequences({
       page,
       info,

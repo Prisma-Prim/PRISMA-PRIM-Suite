@@ -50,24 +50,12 @@ function form(page: Page, copy: ConfirmationLocaleCase) {
 async function chooseLocale({
   page,
   code,
-  mode,
 }: {
   page: Page;
   code: InterfaceLocale;
   mode: BrowserInterface;
 }) {
-  if (mode === 'clarity') return changeBrowserLocale(page, code);
-  const control = page.locator('#interface-locale');
-  await control.focus();
-  await page.keyboard.press('Space');
-  await page.keyboard.press('Home');
-  const index = ['ro', 'ru', 'fr', 'en'].indexOf(code);
-  for (let position = 0; position < index; position += 1)
-    await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('Enter');
-  await expect(control).toHaveAttribute('data-value', code);
-  await expect(control).toBeFocused();
-  await expect(page.locator('html')).toHaveAttribute('lang', code);
+  return changeBrowserLocale(page, code);
 }
 async function chooseSource({
   page,
@@ -162,28 +150,16 @@ async function chooseMixed({
 }
 async function navigate({
   page,
-  copy,
   section,
-  mode,
 }: {
   page: Page;
   copy: ConfirmationLocaleCase;
   section: 'activity' | 'clients';
   mode: BrowserInterface;
 }) {
-  if (mode === 'clarity') {
-    await jumpToBrowserSection(page, section);
-    await expect(page.locator('#' + section)).toBeVisible();
-    return;
-  }
-  const menu = page.getByRole('button', { name: copy.openMenu, exact: true });
-  if (await menu.isVisible()) await menu.click();
-  const link = page
-    .getByRole('navigation', { name: copy.navigation })
-    .getByRole('link', { name: copy[section], exact: true });
-  await link.focus();
-  await page.keyboard.press('Enter');
-  await expect(page.locator(`#${section}`)).toBeVisible();
+  await jumpToBrowserSection(page, section);
+  await expect(page.locator('#' + section)).toBeVisible();
+  return;
 }
 async function chooseCompany({
   page,
@@ -669,10 +645,7 @@ for (const copy of Object.values(confirmationLocaleCases)) {
     await page.keyboard.press('Enter');
     await expect.poll(() => state.reviewReads).toBe(1);
     await navigate({ page, mode, copy, section: 'activity' });
-    const activeControl =
-      mode === 'clarity'
-        ? page.locator('.clarity-avatar-button')
-        : page.locator('#interface-locale');
+    const activeControl = page.locator('.clarity-avatar-button');
     await activeControl.focus();
     await expect(activeControl).toBeFocused();
     const hiddenRequests = state.apiRequests.slice();
@@ -802,9 +775,7 @@ for (const copy of Object.values(confirmationLocaleCases)) {
     ).toBeVisible();
     await expect(form(page, copy)).toHaveCount(0);
     await expect(
-      mode === 'clarity'
-        ? browserClientDossier(page, mode).getByRole('heading', { level: 2 })
-        : page.locator('#client-dossier-title'),
+      browserClientDossier(page).getByRole('heading', { level: 2 }),
     ).toHaveCount(0);
     if (!releaseCommand)
       throw new Error('Expected pending old-Company confirmation');
@@ -813,9 +784,7 @@ for (const copy of Object.values(confirmationLocaleCases)) {
     await releaseCommand();
     await expect(page.getByText(copy.saved, { exact: true })).toHaveCount(0);
     await expect(
-      mode === 'clarity'
-        ? browserClientDossier(page, mode).getByRole('heading', { level: 2 })
-        : page.locator('#client-dossier-title'),
+      browserClientDossier(page).getByRole('heading', { level: 2 }),
     ).toHaveCount(0);
     expect(state.apiRequests).toEqual(retiredRequests);
     expect(state.unexpectedRequests).toEqual([]);

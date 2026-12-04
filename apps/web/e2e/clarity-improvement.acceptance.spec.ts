@@ -81,7 +81,10 @@ test('records and postpones an Idea, rejects another, records a risk, corrects i
   await noHorizontalScroll(page);
   await screenshot(page, 'clarity-improvement-ideas');
 
-  await ideas.getByRole('button', { name: 'Propose an Idea' }).click();
+  await page
+    .locator('.clarity-screen-head')
+    .getByRole('button', { name: 'Propose an Idea' })
+    .click();
   const proposal = page.getByRole('dialog', { name: 'Propose an Idea' });
   await proposal
     .getByLabel('Description')
@@ -184,7 +187,10 @@ test('records and postpones an Idea, rejects another, records a risk, corrects i
   await noHorizontalScroll(page);
   await screenshot(page, 'clarity-improvement-risks');
 
-  await register.getByRole('button', { name: 'Record a risk' }).click();
+  await page
+    .locator('.clarity-screen-head')
+    .getByRole('button', { name: 'Record a risk' })
+    .click();
   const intake = page.getByRole('dialog', { name: 'Record a risk' });
   await intake
     .getByLabel(/^Process \/ activity/u)
@@ -212,7 +218,7 @@ test('records and postpones an Idea, rejects another, records a risk, corrects i
   const risk = page.getByRole('dialog', { name: 'Fictional supplier audits' });
   await expect(risk.getByText('Recorded.')).toBeVisible();
   await expect(
-    risk.getByRole('button', { name: 'Facts', pressed: true }),
+    risk.getByRole('button', { name: 'Facts', exact: true, pressed: true }),
   ).toBeVisible();
   const facts = risk.getByRole('region', { name: 'Current intake facts' });
   await expect(facts.locator('dt')).toHaveText([
@@ -226,7 +232,15 @@ test('records and postpones an Idea, rejects another, records a risk, corrects i
   ]);
 
   // Correct its initial facts with a reason.
-  await risk.getByRole('button', { name: 'Correct intake facts' }).click();
+  await expect(risk).toHaveCSS(
+    'width',
+    isPhoneLayout(page) ? '390px' : '620px',
+  );
+  const correctFacts = risk.getByRole('button', {
+    name: 'Correct intake facts',
+  });
+  await expect(correctFacts).toHaveClass(/clarity-button--soft/u);
+  await correctFacts.click();
   const correction = risk.getByRole('form', { name: 'Correct intake facts' });
   await correction
     .getByLabel(/^Planned measure/u)
@@ -254,9 +268,16 @@ test('records and postpones an Idea, rejects another, records a risk, corrects i
   const history = risk.getByRole('region', { name: 'Immutable history' });
   await expect(history.getByRole('listitem')).toHaveCount(3);
   await risk.getByRole('button', { name: 'Log', exact: true }).click();
-  await expect(
-    risk.getByRole('button', { name: 'Log', pressed: true }),
-  ).toBeVisible();
+  const logShortcut = risk.getByRole('button', {
+    name: 'Log',
+    exact: true,
+    pressed: true,
+  });
+  await expect(logShortcut).toBeVisible();
+  await expect(logShortcut).not.toHaveCSS(
+    'border-bottom-color',
+    'rgba(0, 0, 0, 0)',
+  );
   const log = risk.getByRole('region', { name: 'Risk log' });
   await expect(log.getByRole('listitem')).toHaveCount(1);
   await expect(log.getByRole('listitem')).toContainText(

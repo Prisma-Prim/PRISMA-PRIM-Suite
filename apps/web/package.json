@@ -12,7 +12,7 @@
     "test:browser": "playwright test",
     "test:browser:acceptance": "playwright test --config playwright.acceptance.config.ts",
     "test:browser:all": "pnpm test:browser && pnpm test:browser:acceptance",
-    "test:preflight:playwright": "playwright test e2e/production-shell.spec.ts --grep \"renders the production shell\""
+    "test:preflight:playwright": "playwright test e2e/workspace-session-revocation.spec.ts"
   },
   "dependencies": {
     "@clerk/localizations": "4.14.2",
@@ -20,8 +20,7 @@
     "lucide-react": "0.468.0",
     "pdf-lib": "1.17.1",
     "react": "19.2.8",
-    "react-dom": "19.2.8",
-    "three": "0.178.0"
+    "react-dom": "19.2.8"
   },
   "devDependencies": {
     "@playwright/test": "1.54.2",
@@ -30,7 +29,6 @@
     "@types/node": "24.10.1",
     "@types/react": "19.2.18",
     "@types/react-dom": "19.2.4",
-    "@types/three": "0.178.1",
     "@vitejs/plugin-react": "6.0.5",
     "jsdom": "30.0.1",
     "typescript": "5.9.3",

@@ -342,10 +342,6 @@ function certificationAdapter(
   };
 }
 
-export const certificationSequenceAdapter = certificationAdapter(
-  'certification-recommendation',
-  'current',
-);
 export const alternateCertificationSequenceAdapter = certificationAdapter(
   'certification-recommendation-clarity',
   'clarity',

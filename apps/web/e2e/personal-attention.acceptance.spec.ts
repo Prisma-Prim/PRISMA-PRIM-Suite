@@ -141,7 +141,7 @@ for (const appInterface of todayInterfaces) {
         throw new Error('Invalid acceptance clock fixture');
       const narrow = testInfo.project.name.endsWith('narrow');
       const width = narrow ? 'narrow' : 'desktop';
-      const suffix = appInterface === 'current' ? width : width + '-clarity';
+      const suffix = width + '-clarity';
       const companyName = `Attention acceptance ${suffix}`;
       const projectTitle = `Attention preparation — Știință / Имя ${suffix}`;
       const clientName = `Attention {Client} — Société ${suffix}`;
@@ -313,12 +313,9 @@ for (const appInterface of todayInterfaces) {
               `${entry.method()} ${url.pathname}${url.search}`,
             );
         });
-        await openToday(page, appInterface);
-        await expect(todayGreeting(page, appInterface)).toBeVisible();
-        if (narrow && appInterface === 'current')
-          await page
-            .getByRole('button', { name: 'Open navigation', exact: true })
-            .click();
+        await openToday(page);
+        await expect(todayGreeting(page)).toBeVisible();
+
         const homeResponse = page.waitForResponse(
           (response) =>
             new URL(response.url()).pathname === '/api/operational-home' &&
@@ -339,10 +336,7 @@ for (const appInterface of todayInterfaces) {
         await expect(
           page.getByLabel('Active Company', { exact: true }),
         ).toHaveText(companyName);
-        if (narrow && appInterface === 'current')
-          await page
-            .getByRole('button', { name: 'Close navigation', exact: true })
-            .click();
+
         const preview = page.getByRole('region', {
           name: 'My attention',
           exact: true,
@@ -367,12 +361,7 @@ for (const appInterface of todayInterfaces) {
         await page.keyboard.press('Tab');
         await trigger.focus();
         await expect(trigger).toBeFocused();
-        if (appInterface === 'current')
-          expect(
-            await trigger.evaluate(
-              (element) => getComputedStyle(element).backgroundColor,
-            ),
-          ).toBe('rgb(100, 81, 232)');
+
         const firstResponse = page.waitForResponse(
           (response) =>
             response.request().method() === 'GET' &&
@@ -408,13 +397,7 @@ for (const appInterface of todayInterfaces) {
         await expect(
           panel.getByRole('button', { name: 'Previous page', exact: true }),
         ).toBeDisabled();
-        if (appInterface === 'current')
-          expect(
-            await panel
-              .locator('.operational-home-attention-rules span')
-              .first()
-              .evaluate((element) => getComputedStyle(element).backgroundColor),
-          ).toBe('rgb(255, 244, 217)');
+
         await frameEvidence({
           page,
           subject: panel.getByRole('heading', { level: 4 }),
@@ -575,8 +558,8 @@ for (const appInterface of todayInterfaces) {
             exact: false,
           }),
         ).toBeVisible();
-        await openToday(page, appInterface);
-        await expect(todayGreeting(page, appInterface)).toBeVisible();
+        await openToday(page);
+        await expect(todayGreeting(page)).toBeVisible();
         await page
           .getByRole('button', { name: 'See all attention Tasks', exact: true })
           .click();

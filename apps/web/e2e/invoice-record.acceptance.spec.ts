@@ -14,6 +14,7 @@ import {
   text,
   invoiceApiOrigin,
 } from './external-invoice-source.acceptance.fixture';
+import { expectClarityActiveCompany } from './active-company.fixture';
 import { selectOption } from './select-option';
 import { invoiceRecordMessages } from '../src/invoice-record/invoice-record-copy';
 import { sourceKey } from '../src/invoice-record/invoice-record-contract';
@@ -68,7 +69,7 @@ for (const interfaceMode of financeInterfaces) {
           identity = modelContractIdentities.owner;
           await finance.start('/#access');
           await page.reload();
-          if (finance.sidePanels) {
+          {
             const panel = await finance.openMemberRights(
               modelContractIdentities.preparer['x-test-display-name'],
               ready.companyName,
@@ -212,9 +213,10 @@ for (const interfaceMode of financeInterfaces) {
         const workspace = finance.workspace('invoice-records');
         const panel = finance.panel('invoice-records');
         await expect(workspace).toBeFocused();
-        await expect(
-          finance.sidePanels ? page.locator('.clarity-screen-head') : workspace,
-        ).toContainText(ready.companyName);
+        await expectClarityActiveCompany(page, {
+          locale: 'en',
+          company: { id: ready.companyId, name: ready.companyName },
+        });
         await activate(
           workspace.getByRole('button', { name: en.create, exact: true }),
         );
@@ -320,7 +322,7 @@ for (const interfaceMode of financeInterfaces) {
           await exerciseInvoiceDownloadMode({
             page,
             workspace: panel,
-            sidePanels: finance.sidePanels,
+            sidePanels: true,
             info,
             mode,
             recordId,
@@ -379,13 +381,12 @@ for (const interfaceMode of financeInterfaces) {
           exact: true,
         });
         await withdrawalReason.fill(reason);
-        if (finance.sidePanels)
-          await expect(
-            panel.getByRole('link', {
-              name: 'Download verified PDF',
-              exact: true,
-            }),
-          ).toBeVisible();
+        await expect(
+          panel.getByRole('link', {
+            name: 'Download verified PDF',
+            exact: true,
+          }),
+        ).toBeVisible();
         const revoked = await page.request.delete(
           invoiceApiOrigin +
             '/company-external-invoice-access-assignments/' +
@@ -549,7 +550,7 @@ for (const interfaceMode of financeInterfaces) {
         await exerciseInvoiceDownloadMode({
           page,
           workspace: panel,
-          sidePanels: finance.sidePanels,
+          sidePanels: true,
           info,
           mode: 'REPLACE',
           recordId,

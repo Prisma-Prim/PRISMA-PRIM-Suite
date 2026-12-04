@@ -137,7 +137,7 @@ it('shows loading, then the server-ordered open Tasks with their date, Project a
   const calls = stub(() => reply.promise);
   render(<MyTasks actor={actor} identity={deterministicBrowserIdentity()} />);
   expect(await screen.findByRole('status')).toHaveTextContent(copy.loading);
-  expect(region()).toHaveClass('my-tasks my-tasks--prisme', {
+  expect(region()).toHaveClass('my-tasks', {
     exact: true,
   });
   reply.resolve(

@@ -41,8 +41,7 @@ async function reviewClientMission(
 ) {
   test.setTimeout(120_000);
   const narrow = info.project.name.endsWith('narrow');
-  const suffix =
-    (narrow ? 'Narrow' : 'Desktop') + (mode === 'clarity' ? '-Clarity' : '');
+  const suffix = (narrow ? 'Narrow' : 'Desktop') + '-Clarity';
   const companyName = `Client missions DEMO ${suffix}`;
   const clientName = `Mission Client DEMO ${suffix}`;
   const projectTitle = `Representative mission DEMO ${suffix}`;
@@ -184,7 +183,7 @@ async function reviewClientMission(
 
   async function openDossier() {
     await openBrowserSection(page, mode, 'Clients');
-    const row = browserClientDirectory(page, mode)
+    const row = browserClientDirectory(page)
       .getByRole('listitem')
       .filter({
         has: page.getByRole('heading', { name: clientName, exact: true }),
@@ -254,13 +253,8 @@ async function reviewClientMission(
   await firstTask
     .getByRole('button', { name: `Open Task: ${taskTitle}`, exact: true })
     .click();
-  const projects = page.locator(
-    mode === 'clarity' ? '#projects' : '.project-workspace',
-  );
-  const tasks =
-    mode === 'clarity'
-      ? projects.getByRole('region', { name: 'Tasks', exact: true })
-      : projects.locator('.project-tasks');
+  const projects = page.locator('#projects');
+  const tasks = projects.getByRole('region', { name: 'Tasks', exact: true });
   await expect(
     tasks.getByRole('heading', { name: taskTitle, exact: true }),
   ).toBeFocused();
@@ -271,27 +265,21 @@ async function reviewClientMission(
   await expect(
     tasks.getByRole('button', { name: 'Save Task', exact: true }),
   ).toHaveCount(0);
-  if (mode === 'clarity') {
-    await projects
-      .getByRole('tab', { name: 'Results review', exact: true })
-      .click();
-  }
+  await projects
+    .getByRole('tab', { name: 'Results review', exact: true })
+    .click();
   const results = projects.getByRole('region', {
     name: 'Mission result review',
     exact: true,
   });
   // Clarity records the review in a side panel opened from the results.
-  if (mode === 'clarity')
-    await results
-      .getByRole('button', { name: 'Add a results review', exact: true })
-      .click();
-  const review =
-    mode === 'clarity'
-      ? projects.getByRole('dialog', {
-          name: 'Add a results review',
-          exact: true,
-        })
-      : results;
+  await results
+    .getByRole('button', { name: 'Add a results review', exact: true })
+    .click();
+  const review = projects.getByRole('dialog', {
+    name: 'Add a results review',
+    exact: true,
+  });
   await expect(review.getByRole('checkbox')).toHaveCount(13);
   await review
     .getByRole('checkbox', { name: 'Select activity — CT_AN01', exact: true })
@@ -316,8 +304,7 @@ async function reviewClientMission(
   await expect(
     review.getByText('Review confirmed.', { exact: true }),
   ).toBeVisible();
-  if (mode === 'clarity')
-    await review.getByRole('button', { name: 'Close', exact: true }).click();
+  await review.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(
     results.getByText('Observed app facts still match', { exact: true }),
   ).toHaveCount(1);

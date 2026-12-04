@@ -209,7 +209,7 @@ for (const mode of commercialInterfaces) {
       }, testInfo) => {
         const narrow = testInfo.project.name.endsWith('narrow');
         // Both interfaces share one database: Clarity names its own case.
-        const suffix = `Read Completion ${previousRead} ${narrow ? 'Narrow' : 'Desktop'}${mode === 'clarity' ? ' Clarity' : ''}`;
+        const suffix = `Read Completion ${previousRead} ${narrow ? 'Narrow' : 'Desktop'}${' Clarity'}`;
         const companyName = `Commercial ${suffix}`;
         const subject = `Synthetic ${suffix} Request`;
         const nextAction = 'Confirm the saved read-completion action';
@@ -245,14 +245,8 @@ for (const mode of commercialInterfaces) {
         // The read the save starts and the next load supersedes: the current
         // Requests section rereads its list; the Clarity deal page rereads its
         // deal, while the hidden Deals list keeps its rows.
-        const previousReadPath =
-          mode === 'clarity'
-            ? `/api/deals/${captured.opportunityId}`
-            : '/api/commercial-intake/requests';
-        const currentListPath =
-          mode === 'clarity'
-            ? /^\/api\/deals$/u
-            : /^\/api\/commercial-intake\/requests$/u;
+        const previousReadPath = `/api/deals/${captured.opportunityId}`;
+        const currentListPath = /^\/api\/deals$/u;
         const journey: Journey = {
           page,
           narrow,
@@ -261,7 +255,7 @@ for (const mode of commercialInterfaces) {
           subject,
           mode,
         };
-        const intake = requestArea(page, mode);
+        const intake = requestArea(page);
         await reopenRequest(journey);
 
         const navigationRequested = responseGate<void>();
@@ -416,22 +410,12 @@ for (const mode of commercialInterfaces) {
           const currentRows = list(object(await current.json()).items).map(
             object,
           );
-          if (mode === 'current') {
-            const currentRow = object(
-              currentRows.find((row) => row.id === requestId),
-            );
-            expect(currentRow.subject).toBe(subject);
-            expect(object(currentRow.initialOpportunity).nextAction).toBe(
-              nextAction,
-            );
-          } else {
-            // A Deals row names its Request and carries its Opportunity's next action.
-            const currentRow = object(
-              currentRows.find((row) => row.clientRequestId === requestId),
-            );
-            expect(currentRow.subject).toBe(subject);
-            expect(currentRow.nextAction).toBe(nextAction);
-          }
+          // A Deals row names its Request and carries its Opportunity's next action.
+          const currentRow = object(
+            currentRows.find((row) => row.clientRequestId === requestId),
+          );
+          expect(currentRow.subject).toBe(subject);
+          expect(currentRow.nextAction).toBe(nextAction);
           expect(page.isClosed()).toBe(false);
           await expect.poll(() => completed).toBe(true);
           expect(openingFailure).toBeUndefined();
@@ -472,9 +456,7 @@ for (const mode of commercialInterfaces) {
     }, testInfo) => {
       test.setTimeout(180_000);
       const narrow = testInfo.project.name.endsWith('narrow');
-      const suffix =
-        (narrow ? 'EarlyNarrow' : 'EarlyDesktop') +
-        (mode === 'clarity' ? 'Clarity' : '');
+      const suffix = (narrow ? 'EarlyNarrow' : 'EarlyDesktop') + 'Clarity';
       const companyName = `Synthetic ${suffix} Company`;
       const subject = `Synthetic ${suffix} Request`;
       const companyId = await registerCompany(request, {
@@ -596,7 +578,7 @@ for (const mode of commercialInterfaces) {
       };
       // Clarity shows the Contract in its own deal stage.
       await reopenRequest(journey, { stage: 'contract' });
-      const contract = contractRegion(page, mode);
+      const contract = contractRegion(page);
       const prepare = contract.locator('form').filter({
         has: page.getByRole('button', {
           name: 'Prepare Contract before acceptance',
@@ -872,8 +854,7 @@ for (const mode of commercialInterfaces) {
       test.setTimeout(1_200_000);
       const narrow = testInfo.project.name.endsWith('narrow');
       // Both interfaces share one database: Clarity names its own case.
-      const suffix =
-        (narrow ? 'Narrow' : 'Desktop') + (mode === 'clarity' ? 'Clarity' : '');
+      const suffix = (narrow ? 'Narrow' : 'Desktop') + 'Clarity';
       const companyName = `Commercial Journey ${suffix}`;
       const clientName = `Synthetic Journey Client ${suffix}`;
       const subject = `Journey audit request ${suffix}`;
@@ -957,7 +938,7 @@ for (const mode of commercialInterfaces) {
         subject,
         mode,
       };
-      const intake = requestArea(page, mode);
+      const intake = requestArea(page);
       const feedback = intake.locator(':scope > [role="alert"]');
       const sessions: Page[] = [];
       let clientRequestId = '';
@@ -978,81 +959,48 @@ for (const mode of commercialInterfaces) {
       try {
         await test.step('the Company starts without Requests', async () => {
           await openSection(journey, 'Client Requests');
-          if (mode === 'current')
-            await expect(
-              intake.getByText(`No Client Requests for ${companyName} yet.`, {
-                exact: true,
-              }),
-            ).toBeVisible();
-          // The Clarity Deals list of the selected Company is empty.
-          else
-            await expect(
-              commercialWorkspace(page, mode).getByText('No deal yet.', {
-                exact: true,
-              }),
-            ).toBeVisible();
+          await expect(
+            commercialWorkspace(page).getByText('No deal yet.', {
+              exact: true,
+            }),
+          ).toBeVisible();
           await capture(page, testInfo, 'journey-empty');
         });
 
         await test.step('register the synthetic Client without a tax identifier', async () => {
           await openSection(journey, 'Clients');
-          if (mode === 'current') {
-            const clients = page.locator('.client-workspace');
-            await clients
-              .getByRole('button', { name: 'New Client', exact: true })
-              .click();
-            await clients.getByLabel('Client display name').fill(clientName);
-            const created = page.waitForResponse(
-              mutation('POST', /^\/api\/clients$/u),
-            );
-            await clients
-              .getByRole('button', { name: 'Create Client', exact: true })
-              .click();
-            expect((await created).status()).toBe(201);
-            await clients
-              .getByRole('button', { name: 'Close registration' })
-              .click();
-          } else {
-            // Clarity registers from a side panel that a confirmed registration closes.
-            await page
-              .getByRole('button', { name: 'New Client', exact: true })
-              .click();
-            const registration = page.getByRole('dialog', {
-              name: 'Register a Client',
-              exact: true,
-            });
-            await registration
-              .getByLabel('Client display name')
-              .fill(clientName);
-            const created = page.waitForResponse(
-              mutation('POST', /^\/api\/clients$/u),
-            );
-            await registration
-              .getByRole('button', { name: 'Create Client', exact: true })
-              .click();
-            expect((await created).status()).toBe(201);
-            await expect(registration).toHaveCount(0);
-          }
+          // Clarity registers from a side panel that a confirmed registration closes.
+          await page
+            .getByRole('button', { name: 'New Client', exact: true })
+            .click();
+          const registration = page.getByRole('dialog', {
+            name: 'Register a Client',
+            exact: true,
+          });
+          await registration.getByLabel('Client display name').fill(clientName);
+          const created = page.waitForResponse(
+            mutation('POST', /^\/api\/clients$/u),
+          );
+          await registration
+            .getByRole('button', { name: 'Create Client', exact: true })
+            .click();
+          expect((await created).status()).toBe(201);
+          await expect(registration).toHaveCount(0);
         });
 
         await test.step('1. capture the Request with its initial Opportunity, then associate the Client', async () => {
           // Clarity captures from the Today quick action, in its own side panel.
-          let captureForm = intake;
-          let captureFeedback = feedback;
-          if (mode === 'current') await openSection(journey, 'Client Requests');
-          else {
-            await openSection(journey, 'overview');
-            await page
-              .getByRole('button', { name: 'New Client Request', exact: true })
-              .click();
-            captureForm = page.getByRole('dialog', {
-              name: 'New Client Request',
-              exact: true,
-            });
-            captureFeedback = captureForm.locator(
-              '.commercial-intake-workspace > [role="alert"]',
-            );
-          }
+          await openSection(journey, 'overview');
+          await page
+            .getByRole('button', { name: 'New Client Request', exact: true })
+            .click();
+          const captureForm = page.getByRole('dialog', {
+            name: 'New Client Request',
+            exact: true,
+          });
+          const captureFeedback = captureForm.locator(
+            '.commercial-intake-workspace > [role="alert"]',
+          );
           await captureForm
             .getByRole('button', { name: 'Capture Request' })
             .click();
@@ -1192,7 +1140,7 @@ for (const mode of commercialInterfaces) {
         const ionPage = await openSession(browser, identities.ion, page);
         sessions.push(ionPage);
         const ionJourney: Journey = { ...journey, page: ionPage };
-        const ionIntake = requestArea(ionPage, mode);
+        const ionIntake = requestArea(ionPage);
         await test.step('Ion opens the case he is now responsible for', async () => {
           await reopenRequest(ionJourney);
           await expect(
@@ -1229,40 +1177,19 @@ for (const mode of commercialInterfaces) {
         });
 
         await test.step('3b. create two Sales Stages and place the case on the first', async () => {
-          let settings: Locator;
-          if (mode === 'current') {
-            await intake
-              .getByRole('button', { name: 'Back to Requests' })
-              .click();
-            await actAndRead({
-              page,
-              expected: [
-                { method: 'GET', path: /^\/api\/sales-stages$/u, status: 200 },
-              ],
-              act: async () => {
-                await intake
-                  .getByRole('button', { name: 'Sales Stage settings' })
-                  .click();
-              },
-            });
-            settings = intake.getByRole('region', {
-              name: 'Sales Stage settings',
-            });
-          } else {
-            // Clarity keeps the Sales Stages in its Settings console. Its read of
-            // the journey Company, not a default Company's, proves the fresh list.
-            const stagesRead = page.waitForResponse(
-              (response) =>
-                mutation('GET', /^\/api\/sales-stages$/u)(response) &&
-                response.request().headers()['x-company-context-id'] ===
-                  companyId,
-            );
-            await openSection(journey, 'sales-stages');
-            const read = await stagesRead;
-            expect(read.status()).toBe(200);
-            expect(await read.finished()).toBeNull();
-            settings = page.locator('#sales-stages');
-          }
+          // Clarity keeps the Sales Stages in its Settings console. Its read of
+          // the journey Company, not a default Company's, proves the fresh list.
+          const stagesRead = page.waitForResponse(
+            (response) =>
+              mutation('GET', /^\/api\/sales-stages$/u)(response) &&
+              response.request().headers()['x-company-context-id'] ===
+                companyId,
+          );
+          await openSection(journey, 'sales-stages');
+          const read = await stagesRead;
+          expect(read.status()).toBe(200);
+          expect(await read.finished()).toBeNull();
+          const settings = page.locator('#sales-stages');
           await expect(
             settings.getByText(
               'No Sales Stage is configured for this Company yet.',
@@ -1272,36 +1199,25 @@ for (const mode of commercialInterfaces) {
             ),
           ).toBeVisible();
           for (const label of [qualification, contracting]) {
-            if (mode === 'current') {
-              await settings
-                .getByLabel('New stage label', { exact: true })
-                .fill(label);
-              const created = page.waitForResponse(
-                mutation('POST', /^\/api\/sales-stages$/u),
-              );
-              await settings.getByRole('button', { name: 'Add stage' }).click();
-              expect((await created).status()).toBe(201);
-            } else {
-              // Each stage is added from a side panel that its confirmation closes.
-              await settings
-                .getByRole('button', { name: 'Add a stage', exact: true })
-                .click();
-              const editor = page.getByRole('dialog', {
-                name: 'Sales Stage settings',
-                exact: true,
-              });
-              await editor
-                .getByLabel('New stage label', { exact: true })
-                .fill(label);
-              const created = page.waitForResponse(
-                mutation('POST', /^\/api\/sales-stages$/u),
-              );
-              await editor
-                .getByRole('button', { name: 'Add stage', exact: true })
-                .click();
-              expect((await created).status()).toBe(201);
-              await expect(editor).toHaveCount(0);
-            }
+            // Each stage is added from a side panel that its confirmation closes.
+            await settings
+              .getByRole('button', { name: 'Add a stage', exact: true })
+              .click();
+            const editor = page.getByRole('dialog', {
+              name: 'Sales Stage settings',
+              exact: true,
+            });
+            await editor
+              .getByLabel('New stage label', { exact: true })
+              .fill(label);
+            const created = page.waitForResponse(
+              mutation('POST', /^\/api\/sales-stages$/u),
+            );
+            await editor
+              .getByRole('button', { name: 'Add stage', exact: true })
+              .click();
+            expect((await created).status()).toBe(201);
+            await expect(editor).toHaveCount(0);
           }
           const stages = settings.getByRole('list', { name: 'Sales Stages' });
           await expect(
@@ -1402,9 +1318,7 @@ for (const mode of commercialInterfaces) {
         await test.step('4. calculate an adjusted illustrative Pricing Snapshot', async () => {
           // Clarity prices in the deal's Costing stage, beside the Request stage.
           await showStage(journey, 'costing');
-          const pricing = (mode === 'current' ? intake : page).locator(
-            '.pricing-snapshot-panel',
-          );
+          const pricing = page.locator('.pricing-snapshot-panel');
           await expect(
             pricing.getByText('Illustrative pricing', { exact: true }),
           ).toBeVisible();
@@ -1478,7 +1392,7 @@ for (const mode of commercialInterfaces) {
           ).toHaveValue('30');
           await showStage(journey, 'contract');
           await expect(
-            contractRegion(page, mode).getByText(
+            contractRegion(page).getByText(
               'No Contract has been prepared for this Opportunity.',
             ),
           ).toBeVisible();
@@ -1733,26 +1647,21 @@ for (const mode of commercialInterfaces) {
           const offerStageUnavailable = page
             .getByRole('region', { name: 'Offer', exact: true })
             .getByText('This stage is not available to you.', { exact: true });
-          if (mode === 'current') await expect(unavailable).toBeVisible();
-          else
-            await expect(
-              unionLocators([unavailable, offerStageUnavailable]),
-            ).toBeVisible();
+          await expect(
+            unionLocators([unavailable, offerStageUnavailable]),
+          ).toBeVisible();
           await expect(summary).toHaveCount(0);
           await capture(page, testInfo, 'journey-offer-denied');
           await reopenRequest(journey);
           await expect(
             page.getByText(entered.originalText, { exact: true }),
           ).toBeVisible();
-          if (mode === 'current') await expect(unavailable).toBeVisible();
-          else {
-            await showStage(journey, 'offer');
-            await expect(offerStageUnavailable).toBeVisible();
-          }
+          await showStage(journey, 'offer');
+          await expect(offerStageUnavailable).toBeVisible();
           await expect(summary).toHaveCount(0);
           await expect(page.getByText('Approved internally')).toHaveCount(0);
           await openSection(journey, 'Activity Log');
-          const activity = activityArea(page, mode);
+          const activity = activityArea(page);
           await expect(
             activityRow(page, {
               mode,
@@ -1981,9 +1890,9 @@ for (const mode of commercialInterfaces) {
             });
             // Clarity also recaps the latest run beside the version's commands:
             // the outcome is read in the Quality Checks panel itself.
-            const checksOutcome = (
-              mode === 'current' ? offer : offer.locator('.offer-quality')
-            ).getByText('Checks completed with warnings.', { exact: true });
+            const checksOutcome = offer
+              .locator('.offer-quality')
+              .getByText('Checks completed with warnings.', { exact: true });
             await expect(checksOutcome).toBeVisible();
             await reopenRequest(journey, { record: 'offer' });
             await expect(checksOutcome).toBeVisible();
@@ -2181,7 +2090,7 @@ for (const mode of commercialInterfaces) {
           await reopenRequest(journey, { record: 'offer', stage: 'contract' });
         });
 
-        const contract = contractRegion(page, mode);
+        const contract = contractRegion(page);
         // Clarity shows an agreement's Projects in the deal's Delivery stage.
         const delivery = page.getByRole('region', {
           name: 'Delivery',
@@ -2421,24 +2330,11 @@ for (const mode of commercialInterfaces) {
             );
             // Clarity opens the exact document at once, and it states the same
             // version state beside the summary.
-            await expect(
-              mode === 'current' ? pendingState : pendingState.first(),
-            ).toBeVisible();
+            await expect(pendingState.first()).toBeVisible();
             async function expectPrecontractContent(): Promise<void> {
               // The Clarity language choice sits in the account menu; the page
               // language is the interface language the dates are formatted in.
-              if (mode === 'current')
-                await expect(
-                  page.getByRole('combobox', {
-                    name: 'Interface language',
-                    exact: true,
-                  }),
-                ).toHaveText('English');
-              else
-                await expect(page.locator('html')).toHaveAttribute(
-                  'lang',
-                  'en',
-                );
+              await expect(page.locator('html')).toHaveAttribute('lang', 'en');
               for (const [label, value] of [
                 ['Preliminary work scope', entered.preliminaryScope],
                 [
@@ -2635,23 +2531,14 @@ for (const mode of commercialInterfaces) {
               projects.getByText(opportunityTitle).first(),
             ).toBeVisible();
             await reopenPrecontract(journey);
-            if (mode === 'current')
-              await expect(
-                projects.getByRole('button', {
-                  name: 'Open Project',
-                  exact: true,
-                }),
-              ).toHaveCount(1);
-            else {
-              // Clarity opens the deal's linked Projects from its Delivery stage.
-              await showStage(journey, 'delivery');
-              await expect(
-                delivery.getByRole('button', {
-                  name: 'Open the Project',
-                  exact: true,
-                }),
-              ).toHaveCount(1);
-            }
+            // Clarity opens the deal's linked Projects from its Delivery stage.
+            await showStage(journey, 'delivery');
+            await expect(
+              delivery.getByRole('button', {
+                name: 'Open the Project',
+                exact: true,
+              }),
+            ).toHaveCount(1);
             const createdProjects = (
               await apiRead(request, {
                 identity: identities.ada,
@@ -3114,16 +3001,10 @@ for (const mode of commercialInterfaces) {
           });
           expect((await persistedContractRead).status()).toBe(200);
           // Clarity opens the deal's linked Projects from its Delivery stage.
-          const openProject =
-            mode === 'current'
-              ? projects.getByRole('button', {
-                  name: 'Open Project',
-                  exact: true,
-                })
-              : delivery.getByRole('button', {
-                  name: 'Open the Project',
-                  exact: true,
-                });
+          const openProject = delivery.getByRole('button', {
+            name: 'Open the Project',
+            exact: true,
+          });
           await expect(openProject).toHaveCount(1);
           await capture(page, testInfo, 'journey-contract-executed');
 
@@ -3150,10 +3031,9 @@ for (const mode of commercialInterfaces) {
             page.getByRole('heading', { name: opportunityTitle, exact: true }),
           ).toBeVisible();
           // The Clarity mission space lists its Contracts in their own tab.
-          if (mode === 'clarity')
-            await page
-              .getByRole('tab', { name: 'Contracts', exact: true })
-              .click();
+          await page
+            .getByRole('tab', { name: 'Contracts', exact: true })
+            .click();
           const linkedContracts = page.getByRole('region', {
             name: 'Linked Contracts',
             exact: true,
@@ -3375,7 +3255,7 @@ for (const mode of commercialInterfaces) {
 
         await test.step('10. follow the case in the Activity Log and open exact versions', async () => {
           await openSection(journey, 'Activity Log');
-          const rows = activityRows(page, mode);
+          const rows = activityRows(page);
           const requestTarget = `Client Request: ${clientRequestId}`;
           const opportunityTarget = `Opportunity: ${opportunityId}`;
           const offerV1 = 'Illustrative Offer 1 · version 1';
@@ -3840,34 +3720,22 @@ for (const mode of commercialInterfaces) {
               mode,
             };
             await openSection(otherJourney, 'Client Requests');
-            if (mode === 'current') {
-              const otherIntake = otherPage.locator(
-                '.commercial-intake-workspace',
-              );
-              await expect(
-                otherIntake
-                  .getByRole('heading', { name: 'Client Requests' })
-                  .first(),
-              ).toBeVisible();
-            }
-            // The BIC Deals list loaded under its own screen title.
-            else
-              await expect(
-                otherPage.getByRole('heading', {
-                  level: 1,
-                  name: 'Deals',
-                  exact: true,
-                }),
-              ).toBeVisible();
+            await expect(
+              otherPage.getByRole('heading', {
+                level: 1,
+                name: 'Deals',
+                exact: true,
+              }),
+            ).toBeVisible();
             await expect(otherPage.getByText(subject)).toHaveCount(0);
             await openSection(otherJourney, 'Activity Log');
-            const otherActivity = activityArea(otherPage, mode);
+            const otherActivity = activityArea(otherPage);
             await expect(
               otherActivity.getByRole('heading', { name: 'Activity Log' }),
             ).toBeVisible();
             // The BIC history loads, yet no commercial event of the case appears.
             // (Workspace-level member provisioning is not Company activity.)
-            await expect(activityRows(otherPage, mode).first()).toBeVisible();
+            await expect(activityRows(otherPage).first()).toBeVisible();
             for (const hidden of [
               'Client Request',
               'Opportunity',
@@ -3886,10 +3754,7 @@ for (const mode of commercialInterfaces) {
             ).toHaveCount(0);
             await capture(otherPage, testInfo, 'journey-other-company');
             // The Clarity Company choice stays in its top bar at every width.
-            if (narrow && mode === 'current')
-              await otherPage
-                .getByRole('button', { name: 'Open navigation' })
-                .click();
+
             const companies = await openSelect(
               otherPage.getByLabel('Active Company', { exact: true }),
             );
@@ -3908,20 +3773,13 @@ for (const mode of commercialInterfaces) {
             await openSection(otherJourney, 'Projects');
             expect((await projectsListed).status()).toBe(200);
             // Clarity lists the Projects under Missions and audits.
-            const otherProjects = otherPage.locator(
-              mode === 'current' ? '.project-workspace' : '#projects',
-            );
+            const otherProjects = otherPage.locator('#projects');
             await expect(
-              mode === 'current'
-                ? otherProjects.getByRole('heading', {
-                    name: 'Projects',
-                    exact: true,
-                  })
-                : otherPage.getByRole('heading', {
-                    level: 1,
-                    name: 'Missions and audits',
-                    exact: true,
-                  }),
+              otherPage.getByRole('heading', {
+                level: 1,
+                name: 'Missions and audits',
+                exact: true,
+              }),
             ).toBeVisible();
             await expect(otherProjects).not.toContainText(opportunityTitle);
             await expect(otherProjects).not.toContainText(clientName);
@@ -4077,22 +3935,18 @@ type Journey = {
  * The Request detail and its Opportunity commands: the Requests section, or
  * the Request stage of the Clarity deal page.
  */
-function requestArea(page: Page, mode: CommercialInterface): Locator {
-  return page.locator(
-    mode === 'clarity'
-      ? '.commercial-intake-request-stage'
-      : '.commercial-intake-workspace',
-  );
+function requestArea(page: Page): Locator {
+  return page.locator('.commercial-intake-request-stage');
 }
 
 /**
  * The Contract owner's region. A shown Clarity deal stage is itself a region
  * named after its stage, so the owner is the one inside the stage panel.
  */
-function contractRegion(page: Page, mode: CommercialInterface): Locator {
-  return (
-    mode === 'clarity' ? page.locator('.clarity-stage-panel') : page
-  ).getByRole('region', { name: 'Contract', exact: true });
+function contractRegion(page: Page): Locator {
+  return page
+    .locator('.clarity-stage-panel')
+    .getByRole('region', { name: 'Contract', exact: true });
 }
 
 /** The English stage labels of the Clarity deal thread. */
@@ -4111,8 +3965,7 @@ const clarityStageLabels = {
  * every panel at once, so there is nothing to select.
  */
 async function showStage(journey: Journey, stage: DealStage): Promise<void> {
-  const { page, mode } = journey;
-  if (mode === 'current') return;
+  const { page } = journey;
   const label = clarityStageLabels[stage];
   const step = page
     .getByRole('list', { name: 'Deal stages', exact: true })
@@ -4133,17 +3986,13 @@ async function showStage(journey: Journey, stage: DealStage): Promise<void> {
  * The Activity Log: the current section, or the Clarity Settings section,
  * which owns its `#activity` focus target apart from the Settings list.
  */
-function activityArea(page: Page, mode: CommercialInterface): Locator {
-  return page.locator(mode === 'clarity' ? '#activity' : '.activity-log');
+function activityArea(page: Page): Locator {
+  return page.locator('#activity');
 }
 
 /** Every rendered Activity Log row of the shown history. */
-function activityRows(page: Page, mode: CommercialInterface): Locator {
-  return activityArea(page, mode).locator(
-    mode === 'clarity'
-      ? '.clarity-activity-list > li'
-      : '.activity-log-list > li',
-  );
+function activityRows(page: Page): Locator {
+  return activityArea(page).locator('.clarity-activity-list > li');
 }
 
 /** Each navigation section the journey opens, by its current label, and its Clarity destination. */
@@ -4215,7 +4064,7 @@ async function openSection(
   journey: Journey,
   section: JourneySection,
 ): Promise<void> {
-  const { page, narrow, companyName, companyId, mode } = journey;
+  const { page, companyName, companyId, mode } = journey;
   // Activity loads at shell boot/Company selection, before navigation. Match
   // this Company so the default Company's response cannot satisfy the wait.
   // The Clarity Deals list reads its deals once it is first shown.
@@ -4223,9 +4072,7 @@ async function openSection(
     section === 'Activity Log'
       ? /^\/api\/activity-log$/u
       : section === 'Client Requests'
-        ? mode === 'clarity'
-          ? /^\/api\/deals$/u
-          : /^\/api\/commercial-intake\/requests$/u
+        ? /^\/api\/deals$/u
         : undefined;
   // A previous-document response may arrive after the waiter starts, then be
   // cancelled by goto with Response.finished() still pending. Only reads
@@ -4249,38 +4096,19 @@ async function openSection(
       )
     : undefined;
   try {
-    if (mode === 'clarity') {
-      // The opt-in parameter keeps every session, a new one included, in Clarity.
-      await openCommercialApp(page, mode);
-      const company = page.getByLabel('Active Company', { exact: true });
-      await selectOption(company, { label: companyName });
-      await expect(company).toHaveText(companyName);
-      await openCommercialSection(
-        page,
-        mode,
-        section,
-        section === 'overview' || section === 'sales-stages'
-          ? section
-          : journeySections[section],
-      );
-    } else {
-      if (section === 'overview' || section === 'sales-stages')
-        throw new Error(`Only Clarity offers the ${section} destination`);
-      await page.goto('/');
-      const company = page.getByLabel('Active Company', { exact: true });
-      if (narrow)
-        await page.getByRole('button', { name: 'Open navigation' }).click();
-      await selectOption(company, { label: companyName });
-      await expect(company).toHaveText(companyName);
-      if (narrow)
-        await page.getByRole('button', { name: 'Close navigation' }).click();
-      if (narrow)
-        await page.getByRole('button', { name: 'Open navigation' }).click();
-      await page
-        .getByRole('navigation', { name: 'Primary navigation' })
-        .getByRole('link', { name: section, exact: true })
-        .click();
-    }
+    // The opt-in parameter keeps every session, a new one included, in Clarity.
+    await openCommercialApp(page, mode);
+    const company = page.getByLabel('Active Company', { exact: true });
+    await selectOption(company, { label: companyName });
+    await expect(company).toHaveText(companyName);
+    await openCommercialSection(
+      page,
+      mode,
+      section,
+      section === 'overview' || section === 'sales-stages'
+        ? section
+        : journeySections[section],
+    );
     if (listRead) {
       const response = await listRead;
       expect(response.status()).toBe(200);
@@ -4312,7 +4140,7 @@ async function reopenRequest(
     stage?: DealStage;
   } = {},
 ): Promise<void> {
-  const { page, subject, mode } = journey;
+  const { page, subject } = journey;
   const shown: DealStage =
     stage ??
     (record === 'offer'
@@ -4322,12 +4150,12 @@ async function reopenRequest(
         : pricingSnapshots
           ? 'costing'
           : 'request');
-  const readStage = mode === 'clarity' && record === 'offer' ? 'offer' : shown;
+  const readStage = record === 'offer' ? 'offer' : shown;
   const agreementShown = readStage === 'contract' || readStage === 'delivery';
   const mounted = {
     offer: true,
-    contract: mode === 'current' || agreementShown,
-    pricing: mode === 'current' || readStage === 'costing',
+    contract: agreementShown,
+    pricing: readStage === 'costing',
   };
   await openSection(journey, 'Client Requests');
   await actAndRead({
@@ -4359,25 +4187,18 @@ async function reopenRequest(
         : []),
     ],
     act: async () => {
-      if (mode === 'clarity') {
-        await commercialWorkspace(page, mode)
-          .locator('tr')
-          .filter({ hasText: subject })
-          .locator('.clarity-row-link')
-          .click();
-        await showStage(journey, readStage);
-        return;
-      }
-      await page
-        .locator('.commercial-intake-workspace')
-        .getByRole('button')
-        .filter({ has: page.getByText(subject, { exact: true }) })
+      await commercialWorkspace(page)
+        .locator('tr')
+        .filter({ hasText: subject })
+        .locator('.clarity-row-link')
         .click();
+      await showStage(journey, readStage);
+      return;
     },
   });
   if (readStage !== shown) await showStage(journey, shown);
   // A Clarity deal shows the Request detail in its Request stage only.
-  if (mode === 'clarity' && shown !== 'request') return;
+  if (shown !== 'request') return;
   await expect(
     page.getByText('Client Request detail', { exact: true }),
   ).toBeVisible();
@@ -4389,7 +4210,7 @@ async function reopenPrecontract(
   { projectCandidates = false }: { projectCandidates?: boolean } = {},
 ): Promise<void> {
   await reopenRequest(journey, { stage: 'contract' });
-  const { page, mode } = journey;
+  const { page } = journey;
   await actAndRead({
     page,
     expected: [
@@ -4405,7 +4226,7 @@ async function reopenPrecontract(
         : []),
     ],
     act: async () => {
-      await contractRegion(page, mode)
+      await contractRegion(page)
         .getByRole('region', { name: 'Precontract', exact: true })
         .getByRole('button', { name: 'Open Precontract', exact: true })
         .click();
@@ -4416,12 +4237,12 @@ async function reopenPrecontract(
 /** Reloads, reopens the Request and selects Addendum 1 of its Contract. */
 async function reopenAddendum(journey: Journey): Promise<void> {
   await reopenRequest(journey, { record: 'contract' });
-  const { page, mode } = journey;
+  const { page } = journey;
   await actAndRead({
     page,
     expected: versionReads('agreement'),
     act: async () => {
-      await contractRegion(page, mode)
+      await contractRegion(page)
         .getByRole('region', { name: 'Addenda', exact: true })
         .getByRole('button', { name: 'Open Addendum 1', exact: true })
         .click();
@@ -4430,8 +4251,8 @@ async function reopenAddendum(journey: Journey): Promise<void> {
 }
 
 async function setStage(journey: Journey, label: string): Promise<void> {
-  const { page, mode } = journey;
-  const intake = requestArea(page, mode);
+  const { page } = journey;
+  const intake = requestArea(page);
   // The Opportunity commands sit in the Clarity deal's Request stage.
   await showStage(journey, 'request');
   await intake.getByRole('button', { name: 'Change Sales Stage' }).click();
@@ -4484,12 +4305,11 @@ function requestClient(intake: Locator): Locator {
 function activityRow(
   page: Page,
   {
-    mode,
     description,
     target,
   }: { mode: CommercialInterface; description: string; target: string },
 ): Locator {
-  return activityRows(page, mode)
+  return activityRows(page)
     .filter({ has: page.getByText(description, { exact: true }) })
     .filter({ has: page.getByText(`Target: ${target}`, { exact: true }) });
 }

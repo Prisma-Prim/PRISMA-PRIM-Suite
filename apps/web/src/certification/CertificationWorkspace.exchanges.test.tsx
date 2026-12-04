@@ -10,8 +10,11 @@ import { selectOptionByLabel } from '../test/select-option';
 import type { ActorContext } from '../access-types';
 import { useInterfaceLocale } from '../localization/interface-locale';
 import { assertMessageCoverage } from '../localization/messages';
-import { appInterfaces, renderInInterface } from '../test/app-interface';
-import type { InterfacePreference } from '../clarity/interface-preference';
+import {
+  appInterfaces,
+  renderInInterface,
+  type AppInterface,
+} from '../test/app-interface';
 import {
   caseHeading,
   caseStage,
@@ -27,9 +30,7 @@ import {
   stagePlan,
 } from './certification.test-fixture';
 
-let appInterface: InterfacePreference;
-
-const REGION = 'Exchanges and deadlines';
+let appInterface: AppInterface;
 const FICTIONAL = {
   stage_plan_sent: 10,
   audit_dossier_transmitted: 20,
@@ -155,7 +156,7 @@ async function openSeededCase(reference: string) {
 function region(section = 'Exchange register') {
   showCaseSection(appInterface, section);
   return screen.getByRole('region', {
-    name: appInterface === 'clarity' ? section : REGION,
+    name: section,
   });
 }
 
@@ -352,7 +353,7 @@ describe.each(appInterfaces)('Certification exchanges (%s)', (mode) => {
       await within(region()).findByRole('button', { name: 'Reload the Case' }),
     );
     await screen.findByRole('region', {
-      name: appInterface === 'clarity' ? 'Exchange register' : REGION,
+      name: 'Exchange register',
     });
     await within(region()).findByRole('button', {
       name: 'Load earlier exchanges',
@@ -398,7 +399,7 @@ describe.each(appInterfaces)('Certification exchanges (%s)', (mode) => {
     await waitFor(() => expect(onActorRevalidated).toHaveBeenCalledOnce());
     expect(
       screen.queryByRole('region', {
-        name: appInterface === 'clarity' ? 'Exchange register' : REGION,
+        name: 'Exchange register',
       }),
     ).toBeNull();
     expect(
@@ -1186,32 +1187,22 @@ describe.each(appInterfaces)('Certification exchanges (%s)', (mode) => {
           }),
       },
     );
-    const refreshCases = () =>
-      fireEvent.click(
-        screen.getByRole('button', { name: 'Refresh Certification Cases' }),
-      );
     const saveDeadlines = async () => {
       fireEvent.click(
         within(panel).getByRole('button', { name: 'Save the deadlines' }),
       );
       await waitFor(() => expect(confirmDeadlines).toBeDefined());
     };
-    if (appInterface === 'clarity') {
-      await saveDeadlines();
-      // Clarity holds the Case page during the save. A new actor scope can
-      // still retire it and read the list while that save is outstanding.
-      expect(
-        screen.getByRole('button', { name: 'Back to Certification Cases' }),
-      ).toBeDisabled();
-      rerender(
-        workspace(certificationActor({ manager: false, administrator: true })),
-      );
-      await waitFor(() => expect(refuseList).toBeDefined());
-    } else {
-      refreshCases();
-      await waitFor(() => expect(refuseList).toBeDefined());
-      await saveDeadlines();
-    }
+    await saveDeadlines();
+    // Clarity holds the Case page during the save. A new actor scope can
+    // still retire it and read the list while that save is outstanding.
+    expect(
+      screen.getByRole('button', { name: 'Back to Certification Cases' }),
+    ).toBeDisabled();
+    rerender(
+      workspace(certificationActor({ manager: false, administrator: true })),
+    );
+    await waitFor(() => expect(refuseList).toBeDefined());
     const details = () =>
       server.requests.filter(
         (request) =>
@@ -1238,8 +1229,7 @@ describe.each(appInterfaces)('Certification exchanges (%s)', (mode) => {
         caseHeading(appInterface, 'CERT-ADMIN-RETIRED'),
       ),
     ).not.toBeInTheDocument();
-    if (appInterface === 'clarity') rerender(workspace(actor));
-    else refreshCases();
+    rerender(workspace(actor));
     await openSeededCase('CERT-ADMIN-RETIRED');
     expect(
       within(region('Procedure deadlines')).getByRole('button', {
@@ -1303,14 +1293,14 @@ describe.each(appInterfaces)('Certification exchanges (%s)', (mode) => {
     renderWorkspace(actor);
     await openSeededCase('CERT-LOCALE');
     showCaseSection(appInterface, 'Procedure deadlines');
-    for (const [locale, title, clarityTitle, state] of [
+    for (const [locale, , clarityTitle, state] of [
       ['fr', 'Échanges et délais', 'Délais de procédure', 'Dépassé'],
       ['ro', 'Schimburi și termene', 'Termene de procedură', 'Depășit'],
       ['ru', 'Обмены и сроки', 'Процедурные сроки', 'Просрочен'],
     ] as const) {
       fireEvent.click(screen.getByRole('button', { name: `Locale ${locale}` }));
       const panel = await screen.findByRole('region', {
-        name: appInterface === 'clarity' ? clarityTitle : title,
+        name: clarityTitle,
       });
       expect(within(panel).getByText(state)).toBeVisible();
     }

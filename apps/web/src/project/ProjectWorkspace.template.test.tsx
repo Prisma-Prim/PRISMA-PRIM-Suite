@@ -14,7 +14,7 @@ import {
   InterfaceLocaleProvider,
   interfaceLocaleStorageKey,
 } from '../localization/interface-locale';
-import { InterfaceLocaleSelect } from '../localization/InterfaceLocaleSelect';
+import { ClarityLocaleSelect } from '../clarity/entry/ClarityLocaleSelect';
 import { changeValue } from '../test/select-option';
 import { ProjectWorkspace } from './ProjectWorkspace';
 import {
@@ -91,7 +91,7 @@ function workspaceElement(
 ) {
   return (
     <InterfaceLocaleProvider>
-      <InterfaceLocaleSelect />
+      <ClarityLocaleSelect />
       <ProjectWorkspace actor={givenActor} identity={identity} />
     </InterfaceLocaleProvider>
   );

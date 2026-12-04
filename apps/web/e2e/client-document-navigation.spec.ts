@@ -202,14 +202,12 @@ async function navigateClientDocuments(
   await clientsRead;
   await openClientApp(page, mode);
 
-  const workingDocuments = page.locator(
-    mode === 'clarity' ? '.clarity-documents' : '.working-documents',
-  );
-  const dossierRegion = browserClientDossier(page, mode);
+  const workingDocuments = page.locator('.clarity-documents');
+  const dossierRegion = browserClientDossier(page);
   const documentFilter = workingDocuments.getByRole('searchbox', {
     name: 'Filter working Documents',
   });
-  await openDossier(page, client.displayName, 0, mode);
+  await openDossier(page, client.displayName, 0);
   await expect(
     dossierRegion.getByRole('heading', {
       name: client.displayName,
@@ -264,12 +262,10 @@ async function navigateClientDocuments(
     .getByRole('button', { name: 'Open Client dossier' })
     .click();
   await expect(
-    mode === 'clarity'
-      ? dossierRegion.getByRole('heading', {
-          name: client.displayName,
-          exact: true,
-        })
-      : page.locator('#clients'),
+    dossierRegion.getByRole('heading', {
+      name: client.displayName,
+      exact: true,
+    }),
   ).toBeFocused();
   await expect(
     dossierRegion.getByRole('heading', {
@@ -320,8 +316,8 @@ async function hideUnpermittedDocuments(
   await selectBrowserCompany(page, mode, company.id);
   await openClientApp(page, mode);
 
-  await openDossier(page, client.displayName, 0, mode);
-  const dossierRegion = browserClientDossier(page, mode);
+  await openDossier(page, client.displayName, 0);
+  const dossierRegion = browserClientDossier(page);
   await expect(
     dossierRegion.getByRole('heading', {
       name: client.displayName,
@@ -345,9 +341,8 @@ async function openDossier(
   page: Page,
   displayName: string,
   index: number,
-  mode: BrowserInterface,
 ): Promise<void> {
-  await browserClientDirectory(page, mode)
+  await browserClientDirectory(page)
     .getByRole('listitem')
     .filter({
       has: page.getByRole('heading', { name: displayName, exact: true }),

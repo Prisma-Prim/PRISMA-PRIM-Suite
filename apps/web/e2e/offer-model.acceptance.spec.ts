@@ -38,8 +38,7 @@ for (const mode of commercialInterfaces) {
     }, info) => {
       test.setTimeout(180_000);
       const narrow = info.project.name.endsWith('narrow');
-      const suffix =
-        (narrow ? 'Narrow' : 'Desktop') + (mode === 'clarity' ? '-C' : '');
+      const suffix = (narrow ? 'Narrow' : 'Desktop') + '-C';
       const companyName = `Consulting Model DEMO ${suffix}`;
       async function command(path: string, body: unknown) {
         const response = await page.request.post(`${apiOrigin}${path}`, {
@@ -76,43 +75,16 @@ for (const mode of commercialInterfaces) {
         }),
       );
       await openCommercialApp(page, mode, '/#access');
-      if (mode === 'current') {
-        const admin = page.locator('.company-access');
-        await expect(
-          admin.getByRole('heading', { name: 'Company access', exact: true }),
-        ).toBeVisible();
-        await selectOption(admin.getByLabel('Workspace member'), {
-          value: memberId,
+      for (const bundle of [
+        'Company Offer Model Editor',
+        'Company Offer Model Approver',
+      ]) {
+        await toggleCommercialAccess(page, {
+          member: 'Ada Ionescu',
+          company: companyName,
+          bundle,
+          enabled: true,
         });
-        await selectOption(admin.getByLabel('Company', { exact: true }), {
-          label: companyName,
-        });
-        for (const role of [
-          'Company Offer Model Editor',
-          'Company Offer Model Approver',
-        ]) {
-          await selectOption(admin.getByLabel('Access bundle'), {
-            label: role,
-          });
-          await admin
-            .getByRole('button', { name: 'Grant access', exact: true })
-            .click();
-          await expect(
-            admin.getByText('Granted — captured version v1', { exact: true }),
-          ).toBeVisible();
-        }
-      } else {
-        for (const bundle of [
-          'Company Offer Model Editor',
-          'Company Offer Model Approver',
-        ]) {
-          await toggleCommercialAccess(page, {
-            member: 'Ada Ionescu',
-            company: companyName,
-            bundle,
-            enabled: true,
-          });
-        }
       }
       browserIdentity = modeller;
       await openCommercialApp(page, mode);
@@ -123,11 +95,8 @@ for (const mode of commercialInterfaces) {
         'Consulting Offer model',
         'offer-models',
       );
-      const workspace = page.locator(
-        mode === 'clarity' ? '#offer-models' : '.offer-model-workspace',
-      );
-      const form =
-        mode === 'clarity' ? workspace.getByRole('dialog') : workspace;
+      const workspace = page.locator('#offer-models');
+      const form = workspace.getByRole('dialog');
       await expect(
         workspace.getByText('No consulting Offer model has been configured.'),
       ).toBeVisible();
@@ -230,12 +199,10 @@ for (const mode of commercialInterfaces) {
       expect(attempts).toHaveLength(3);
       expect(attempts[0]).toEqual(attempts[1]);
       expect(attempts[1]).toEqual(attempts[2]);
-      if (mode === 'clarity')
-        await workspace
-          .getByRole('button', { name: 'Open version 1', exact: true })
-          .click();
-      const firstVersion =
-        mode === 'clarity' ? workspace.getByRole('dialog') : workspace;
+      await workspace
+        .getByRole('button', { name: 'Open version 1', exact: true })
+        .click();
+      const firstVersion = workspace.getByRole('dialog');
       await expect(
         firstVersion.getByRole('heading', {
           name: 'Version 1: Consultanță demonstrativă',
@@ -247,17 +214,15 @@ for (const mode of commercialInterfaces) {
           .locator('..')
           .locator('p'),
       ).toHaveText(syntheticContent.sections.introduction);
-      if (mode === 'clarity') {
-        await firstVersion
-          .getByRole('button', { name: 'Close', exact: true })
-          .click();
-        await workspace
-          .getByRole('button', {
-            name: 'Approve this exact version',
-            exact: true,
-          })
-          .click();
-      }
+      await firstVersion
+        .getByRole('button', { name: 'Close', exact: true })
+        .click();
+      await workspace
+        .getByRole('button', {
+          name: 'Approve this exact version',
+          exact: true,
+        })
+        .click();
       await form
         .getByLabel('Decision basis', { exact: true })
         .fill('Full synthetic content and editions reviewed DEMO');
@@ -273,7 +238,7 @@ for (const mode of commercialInterfaces) {
       // Clarity writes the content kind inside the approved version's line.
       await expect(
         workspace.getByText('Illustrative content', {
-          exact: mode === 'current',
+          exact: false,
         }),
       ).toBeVisible();
       await page.evaluate(() => window.scrollTo(0, 0));
@@ -298,14 +263,12 @@ for (const mode of commercialInterfaces) {
       await expect(
         workspace.getByText('Awaiting model approval', { exact: true }).first(),
       ).toBeVisible();
-      if (mode === 'clarity') {
-        await workspace
-          .getByRole('button', {
-            name: 'Withdraw the active version',
-            exact: true,
-          })
-          .click();
-      }
+      await workspace
+        .getByRole('button', {
+          name: 'Withdraw the active version',
+          exact: true,
+        })
+        .click();
       await form
         .getByLabel('Withdrawal reason', { exact: true })
         .fill('Older active model deliberately withdrawn DEMO');
@@ -324,17 +287,11 @@ for (const mode of commercialInterfaces) {
         ),
       ).toBeVisible();
       await page.reload();
-      if (mode === 'current')
-        await workspace
-          .getByRole('button', { name: 'Version history', exact: true })
-          .click();
+
       await workspace
         .getByRole('button', { name: 'Open version 1', exact: true })
         .click();
-      const history =
-        mode === 'clarity'
-          ? workspace.getByRole('dialog')
-          : workspace.locator('.company-model-history');
+      const history = workspace.getByRole('dialog');
       await expect(
         history.getByRole('heading', {
           name: 'Version 1: Consultanță demonstrativă',
@@ -367,32 +324,21 @@ for (const mode of commercialInterfaces) {
       await page.screenshot({
         path: info.outputPath(`offer-model-history-${suffix}.png`),
       });
-      if (mode === 'clarity')
-        await history
-          .getByRole('button', { name: 'Close', exact: true })
-          .click();
+      await history.getByRole('button', { name: 'Close', exact: true }).click();
       await workspace
         .getByRole('button', {
-          name:
-            mode === 'clarity'
-              ? 'Copy latest submitted version'
-              : 'Copy current version into a new draft',
+          name: 'Copy latest submitted version',
         })
         .click();
       await form
         .getByLabel('Romanian service title', { exact: true })
         .fill('PROTECTED DRAFT TO RETIRE');
-      if (mode === 'clarity')
-        await form.getByRole('button', { name: 'Close', exact: true }).click();
+      await form.getByRole('button', { name: 'Close', exact: true }).click();
       await selectCommercialCompany(page, mode, otherCompanyName);
       await expect(
         page.getByText('PROTECTED DRAFT TO RETIRE', { exact: true }),
       ).toHaveCount(0);
-      await expect(
-        page.locator(
-          mode === 'clarity' ? '#offer-models' : '.offer-model-workspace',
-        ),
-      ).toHaveCount(0);
+      await expect(page.locator('#offer-models')).toHaveCount(0);
       await selectCommercialCompany(page, mode, companyName);
       await openCommercialSection(
         page,
@@ -413,16 +359,8 @@ for (const mode of commercialInterfaces) {
         );
         expect(response.status()).toBe(200);
       }
-      if (mode === 'current')
-        await workspace
-          .getByRole('button', { name: 'Version history', exact: true })
-          .click();
-      else await page.reload();
-      await expect(
-        page.locator(
-          mode === 'clarity' ? '#offer-models' : '.offer-model-workspace',
-        ),
-      ).toHaveCount(0);
+      await page.reload();
+      await expect(page.locator('#offer-models')).toHaveCount(0);
     });
 
     test('preserves every accepted multiline title and identity when reviewing and copying an exact model', async ({
@@ -431,9 +369,7 @@ for (const mode of commercialInterfaces) {
       test.setTimeout(90_000);
       const narrow = info.project.name.endsWith('narrow');
       const companyName =
-        'Literal Model DEMO ' +
-        (narrow ? 'Narrow' : 'Desktop') +
-        (mode === 'clarity' ? '-C' : '');
+        'Literal Model DEMO ' + (narrow ? 'Narrow' : 'Desktop') + '-C';
       async function command(path: string, body: unknown, companyId?: string) {
         const response = await page.request.post(`${apiOrigin}${path}`, {
           headers: {
@@ -506,18 +442,13 @@ for (const mode of commercialInterfaces) {
         'Consulting Offer model',
         'offer-models',
       );
-      const workspace = page.locator(
-        mode === 'clarity' ? '#offer-models' : '.offer-model-workspace',
-      );
-      const form =
-        mode === 'clarity' ? workspace.getByRole('dialog') : workspace;
-      if (mode === 'clarity')
-        await workspace
-          .getByRole('button', { name: 'Read', exact: true })
-          .click();
-      const version = (
-        mode === 'clarity' ? workspace.getByRole('dialog') : workspace
-      )
+      const workspace = page.locator('#offer-models');
+      const form = workspace.getByRole('dialog');
+      await workspace
+        .getByRole('button', { name: 'Read', exact: true })
+        .click();
+      const version = workspace
+        .getByRole('dialog')
         .locator('.company-model-version')
         .first();
       await expect(version.locator('h3')).toBeVisible();
@@ -533,25 +464,10 @@ for (const mode of commercialInterfaces) {
       expect(await version.locator('h5').first().innerText()).toBe(
         'Etapă unu\nEtapă doi',
       );
-      if (mode === 'current')
-        expect(
-          await workspace
-            .locator(':scope > p')
-            .filter({ hasText: 'Titlu unu' })
-            .innerText(),
-        ).toContain('Titlu unu\nTitlu doi');
-      if (mode === 'current')
-        await workspace
-          .getByRole('button', { name: 'Version history', exact: true })
-          .click();
-      if (mode === 'clarity')
-        await form.getByRole('button', { name: 'Close', exact: true }).click();
+
+      await form.getByRole('button', { name: 'Close', exact: true }).click();
       const historyRow = workspace
-        .locator(
-          mode === 'clarity'
-            ? '.clarity-config-table tbody tr'
-            : '.company-model-history > ol > li',
-        )
+        .locator('.clarity-config-table tbody tr')
         .first();
       await expect(historyRow).toBeVisible();
       expect(await historyRow.innerText()).toContain('Titlu unu\nTitlu doi');
@@ -580,10 +496,9 @@ for (const mode of commercialInterfaces) {
         .getByRole('button', { name: 'Submit complete version' })
         .click();
       await expect(workspace.getByText('Version 2 saved.')).toBeVisible();
-      if (mode === 'clarity')
-        await workspace
-          .getByRole('button', { name: 'Open version 2', exact: true })
-          .click();
+      await workspace
+        .getByRole('button', { name: 'Open version 2', exact: true })
+        .click();
       expect(
         await workspace
           .locator('.company-model-version h3')

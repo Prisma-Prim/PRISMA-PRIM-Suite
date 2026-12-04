@@ -365,7 +365,7 @@ describe.each(appInterfaces)(
 
     it('opens the exact superseded Contract Version even when the deal head is not available', async () => {
       const transport = installTransport({
-        contractHeadDenied: appInterface === 'clarity',
+        contractHeadDenied: true,
       });
       renderInInterface(
         appInterface,
@@ -379,12 +379,7 @@ describe.each(appInterfaces)(
         ),
       );
 
-      expect(
-        await contractVersionPlace(
-          appInterface,
-          `Original source of ${subject}`,
-        ),
-      ).toBeVisible();
+      expect(await contractVersionPlace()).toBeVisible();
       await waitFor(() =>
         expect(
           within(contractRegion()).getByText('Conditions of version 1'),

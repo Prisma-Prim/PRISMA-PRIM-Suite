@@ -67,8 +67,7 @@ async function openAppCitation() {
 describe.each(appInterfaces)(
   'Knowledge evidence in the %s interface',
   (appInterface) => {
-    const knowledgeRegion =
-      appInterface === 'clarity' ? 'Knowledge base' : 'Knowledge evidence';
+    const knowledgeRegion = 'Knowledge base';
     it('moves focus to the citation heading when a passage opens', async () => {
       installParentServer(
         () => knowledgeActor,
@@ -87,7 +86,7 @@ describe.each(appInterfaces)(
       );
       await openAppCitation();
       const heading = screen.getByRole('heading', {
-        name: appInterface === 'clarity' ? source.title : 'Knowledge evidence',
+        name: source.title,
         level: 2,
       });
       await waitFor(() => expect(heading).toHaveFocus());
@@ -294,7 +293,7 @@ describe.each(appInterfaces)(
             within(
               screen.getByRole('navigation', { name: 'Primary navigation' }),
             ).getByRole('link', {
-              name: appInterface === 'clarity' ? 'Today' : 'Overview',
+              name: 'Today',
             }),
           );
           await waitFor(() =>
@@ -363,19 +362,11 @@ it('refuses the whole current Actor for a duplicated or unknown Evidence Reader 
 // Without a selection the section stays unmounted; the Clarity menu reaches
 // it through the Documents entry and its Knowledge base view.
 async function openKnowledgeFromNavigation(
-  appInterface: (typeof appInterfaces)[number],
   beforeKnowledgeView: () => void = () => undefined,
 ) {
   const navigation = screen.getByRole('navigation', {
     name: 'Primary navigation',
   });
-  if (appInterface === 'current') {
-    beforeKnowledgeView();
-    fireEvent.click(
-      within(navigation).getByRole('link', { name: 'Knowledge evidence' }),
-    );
-    return;
-  }
   fireEvent.click(within(navigation).getByRole('link', { name: 'Documents' }));
   const views = await screen.findByRole('navigation', {
     name: 'Documents views',
@@ -384,8 +375,6 @@ async function openKnowledgeFromNavigation(
   fireEvent.click(within(views).getByRole('link', { name: 'Knowledge base' }));
 }
 
-// The navigation, mounting and Company journeys run in both interfaces until
-// the switch-over (#1548).
 describe.each(appInterfaces)(
   'Knowledge evidence access in the %s interface',
   (appInterface) => {
@@ -439,28 +428,23 @@ describe.each(appInterfaces)(
           screen.queryByRole('link', { name: 'Knowledge base' }),
         ).toBeNull();
         expect(
-          within(navigation).getByRole('link', {
-            name:
-              appInterface === 'clarity' ? 'Documents' : 'Working Documents',
-          }),
+          within(navigation).getByRole('link', { name: 'Documents' }),
         ).toBeVisible();
         const baseline = getToken.mock.calls.length;
         act(() => window.dispatchEvent(new HashChangeEvent('hashchange')));
         await act(async () => undefined);
         expect(getToken).toHaveBeenCalledTimes(baseline);
-        if (appInterface === 'clarity') {
-          // The Documents entry offers only its register: no Knowledge base view.
-          fireEvent.click(
-            within(navigation).getByRole('link', { name: 'Documents' }),
-          );
-          await screen.findByRole('region', { name: 'Working Documents' });
-          expect(
-            screen.queryByRole('navigation', { name: 'Documents views' }),
-          ).toBeNull();
-          expect(
-            screen.queryByRole('link', { name: 'Knowledge base' }),
-          ).toBeNull();
-        }
+        // The Documents entry offers only its register: no Knowledge base view.
+        fireEvent.click(
+          within(navigation).getByRole('link', { name: 'Documents' }),
+        );
+        await screen.findByRole('region', { name: 'Working Documents' });
+        expect(
+          screen.queryByRole('navigation', { name: 'Documents views' }),
+        ).toBeNull();
+        expect(
+          screen.queryByRole('link', { name: 'Knowledge base' }),
+        ).toBeNull();
         expect(
           requests.some(
             (path) =>
@@ -492,9 +476,7 @@ describe.each(appInterfaces)(
         name: 'Primary navigation',
       });
       expect(reads).toHaveLength(0);
-      await openKnowledgeFromNavigation(appInterface, () =>
-        expect(reads).toHaveLength(0),
-      );
+      await openKnowledgeFromNavigation(() => expect(reads).toHaveLength(0));
       await screen.findByText(source.title);
       expect(reads).toHaveLength(1);
       act(() => {
@@ -502,9 +484,7 @@ describe.each(appInterfaces)(
         window.dispatchEvent(new HashChangeEvent('hashchange'));
       });
       expect(screen.queryByText(source.title)).toBeNull();
-      await openKnowledgeFromNavigation(appInterface, () =>
-        expect(reads).toHaveLength(1),
-      );
+      await openKnowledgeFromNavigation(() => expect(reads).toHaveLength(1));
       await screen.findByText(source.title);
       expect(reads).toHaveLength(2);
     });
@@ -597,8 +577,7 @@ describe.each(appInterfaces)(
       expect(knowledgeReads).toBe(count);
       expect(rejected).not.toHaveBeenCalled();
       // Clarity names the Actor in its user menu.
-      if (appInterface === 'clarity')
-        fireEvent.click(screen.getByRole('button', { name: 'User menu' }));
+      fireEvent.click(screen.getByRole('button', { name: 'User menu' }));
       expect(
         screen.getAllByText('Fresh final A Reader').length,
       ).toBeGreaterThan(0);
@@ -640,10 +619,25 @@ it.each([
       },
     );
     render(<App identity={deterministicBrowserIdentity()} />);
-    await screen.findByRole('navigation', { name: 'Primary navigation' });
+    const navigation = await screen.findByRole('navigation', {
+      name: 'Primary navigation',
+    });
+    await waitFor(() =>
+      expect(screen.queryByText('Loading workspace access…')).toBeNull(),
+    );
+    // The requested #knowledge-evidence destination does not open.
+    expect(screen.queryByRole('region', { name: 'Knowledge base' })).toBeNull();
+    // Clarity offers Knowledge evidence only as the Knowledge base view of
+    // the Documents entry; without the prerequisite it offers no such view.
+    fireEvent.click(
+      within(navigation).getByRole('link', { name: 'Documents' }),
+    );
+    await screen.findByRole('region', { name: 'Working Documents' });
     expect(
-      screen.queryByRole('link', { name: 'Knowledge evidence' }),
+      screen.queryByRole('navigation', { name: 'Documents views' }),
     ).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Knowledge base' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Knowledge base' })).toBeNull();
     expect(reads.some((path) => path.includes('/knowledge/'))).toBe(false);
   },
 );

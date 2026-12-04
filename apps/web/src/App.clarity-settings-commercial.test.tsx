@@ -392,11 +392,13 @@ describe('Pricing in the Clarity Settings console', () => {
     });
     expect(within(currentRow).getByText(current.label)).toBeVisible();
     expect(within(currentRow).getByText('Current')).toBeVisible();
+    expect(within(currentRow).queryByText(/^Takes over from/u)).toBeNull();
     const scheduledRow = within(versions).getByRole('row', {
       name: /^Version 2\b/u,
     });
     expect(within(scheduledRow).getByText(scheduled.label)).toBeVisible();
     expect(within(scheduledRow).getByText('Scheduled')).toBeVisible();
+    expect(within(scheduledRow).getByText(/^Takes over from/u)).toBeVisible();
 
     fireEvent.click(
       screen.getByRole('button', { name: 'Publish a Pricing Rule Version' }),

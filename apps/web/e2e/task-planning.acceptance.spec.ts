@@ -2,7 +2,6 @@ import {
   taskInterfaces,
   openTaskApp,
   navigateTaskApp,
-  taskMenu,
   projectTasks,
   readyTaskApp,
   linkedProjectTask,
@@ -129,35 +128,30 @@ for (const appInterface of taskInterfaces) {
         ).id,
       );
       await openTaskApp(page, appInterface);
-      await readyTaskApp(page, appInterface);
-      await taskMenu(page, appInterface, narrow, true);
+      await readyTaskApp(page);
       const companyPicker = page.getByRole('combobox', {
         name: 'Active Company',
         exact: true,
       });
       await selectOption(companyPicker, companyId);
       await expect(companyPicker).toHaveAttribute('data-value', companyId);
-      await taskMenu(page, appInterface, narrow, false);
       await navigateTaskApp(page, appInterface, narrow, 'Projects');
       const projects = page.getByRole('region', {
           name: 'Projects',
           exact: true,
         }),
         title = `Mission planning DEMO ${suffix}`;
-      let form = projects;
-      if (appInterface === 'clarity') {
-        await projects
-          .getByRole('button', { name: 'New Project', exact: true })
-          .click();
-        await projects
-          .getByRole('dialog', { name: 'New Project', exact: true })
-          .getByRole('button', { name: 'From a template', exact: true })
-          .click();
-        form = projects.getByRole('dialog', {
-          name: 'Create a Project from a template',
-          exact: true,
-        });
-      }
+      await projects
+        .getByRole('button', { name: 'New Project', exact: true })
+        .click();
+      await projects
+        .getByRole('dialog', { name: 'New Project', exact: true })
+        .getByRole('button', { name: 'From a template', exact: true })
+        .click();
+      const form = projects.getByRole('dialog', {
+        name: 'Create a Project from a template',
+        exact: true,
+      });
       await form
         .getByRole('textbox', { name: 'Project title', exact: true })
         .fill(title);
@@ -237,20 +231,13 @@ for (const appInterface of taskInterfaces) {
       });
       await expect(nativeDraft).toBeEnabled();
       await nativeDraft.fill('Independent manual draft DEMO');
-      if (appInterface === 'clarity') {
-        const { plan } = await showCopiedMissionPlan(projects, appInterface);
-        await plan
-          .getByRole('button', {
-            name: `Open linked Task — ${text(untouched.key)}`,
-            exact: true,
-          })
-          .click();
-      } else {
-        await tasks
-          .getByRole('navigation', { name: 'Tasks', exact: true })
-          .getByRole('button', { name: text(untouched.title), exact: true })
-          .click();
-      }
+      const { plan } = await showCopiedMissionPlan(projects, appInterface);
+      await plan
+        .getByRole('button', {
+          name: `Open linked Task — ${text(untouched.key)}`,
+          exact: true,
+        })
+        .click();
       await detail
         .getByRole('button', { name: 'Mark blocked', exact: true })
         .click();
@@ -487,10 +474,8 @@ for (const appInterface of taskInterfaces) {
         fullPage: true,
       });
       await page.reload();
-      await taskMenu(page, appInterface, narrow, true);
       await selectOption(companyPicker, companyId);
       await expect(companyPicker).toHaveAttribute('data-value', companyId);
-      await taskMenu(page, appInterface, narrow, false);
       await navigateTaskApp(page, appInterface, narrow, 'Projects');
       await projects.getByRole('button').filter({ hasText: title }).click();
       const { activities: copiedActivities } = await showCopiedMissionPlan(
@@ -570,8 +555,13 @@ for (const appInterface of taskInterfaces) {
         await read(page, `/projects/${projectId}/template`, companyId),
       ).toEqual(source);
       await group.screenshot({ path: info.outputPath('remote-closure.png') });
-      const { plan } = await showCopiedMissionPlan(projects, appInterface);
-      await plan.screenshot({ path: info.outputPath('preserved-source.png') });
+      const { plan: preservedPlan } = await showCopiedMissionPlan(
+        projects,
+        appInterface,
+      );
+      await preservedPlan.screenshot({
+        path: info.outputPath('preserved-source.png'),
+      });
     });
   });
 }

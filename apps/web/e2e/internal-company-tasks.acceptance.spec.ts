@@ -2,7 +2,6 @@ import {
   taskInterfaces,
   openTaskApp,
   navigateTaskApp,
-  taskMenu,
   changeTaskLanguage,
   closeTaskPanel,
   internalTaskPanel,
@@ -120,7 +119,6 @@ for (const appInterface of taskInterfaces) {
           companyPermissionsOf(company, ['company_internal_task_manager']),
         ).toEqual(['internal_task.read', 'internal_task.manage']);
         await openTaskApp(page, appInterface);
-        await taskMenu(page, appInterface, narrow, true);
         const activeCompany = page.getByRole('combobox', {
           name: 'Active Company',
         });
@@ -128,7 +126,6 @@ for (const appInterface of taskInterfaces) {
         await expect(activeCompany).toContainText(
           'Internal Company DEMO ' + suffix,
         );
-        await taskMenu(page, appInterface, narrow, false);
         await navigateTaskApp(page, appInterface, narrow, 'Internal Tasks');
         const languages = {
           en: 'English',
@@ -141,7 +138,7 @@ for (const appInterface of taskInterfaces) {
             name: copy('title'),
             exact: true,
           }),
-          creation = internalTaskPanel(panel, appInterface),
+          creation = internalTaskPanel(panel),
           create = creation.getByRole('form', {
             name: copy('create'),
             exact: true,
@@ -150,10 +147,9 @@ for (const appInterface of taskInterfaces) {
           literalDescription =
             'Read <b>literal</b> instructions.\n  Preserve every line.\n' +
             'Unbroken'.repeat(60);
-        if (appInterface === 'clarity')
-          await activate(
-            panel.getByRole('button', { name: copy('create'), exact: true }),
-          );
+        await activate(
+          panel.getByRole('button', { name: copy('create'), exact: true }),
+        );
         await create
           .getByRole('textbox', { name: copy('taskTitle'), exact: true })
           .fill('  ' + literalTitle + '  ');
@@ -194,10 +190,7 @@ for (const appInterface of taskInterfaces) {
           /\/api\/company-internal-tasks[/?]/u,
           async (route) => {
             const path = new URL(route.request().url()).pathname;
-            const refreshPath =
-              appInterface === 'clarity'
-                ? '/api/company-internal-tasks'
-                : '/api/company-internal-tasks/' + taskId;
+            const refreshPath = '/api/company-internal-tasks';
             if (
               failRefresh &&
               taskId &&
@@ -242,7 +235,7 @@ for (const appInterface of taskInterfaces) {
         await activate(
           panel.getByRole('button', { name: literalTitle, exact: true }),
         );
-        const detail = internalTaskPanel(panel, appInterface);
+        const detail = internalTaskPanel(panel);
         const edit = detail.getByRole('form', {
           name: copy('save'),
           exact: true,
@@ -405,10 +398,7 @@ for (const appInterface of taskInterfaces) {
           );
           expect(response.status()).toBe(201);
         }
-        const rows =
-          appInterface === 'clarity'
-            ? panel.getByRole('listitem')
-            : panel.locator('.internal-task-list > li');
+        const rows = panel.getByRole('listitem');
         await choose(
           panel
             .getByRole('combobox', { name: copy('status'), exact: true })
@@ -448,7 +438,7 @@ for (const appInterface of taskInterfaces) {
         await activate(
           reloaded.getByRole('button', { name: finalTitle, exact: true }),
         );
-        const reloadedDetail = internalTaskPanel(reloaded, appInterface);
+        const reloadedDetail = internalTaskPanel(reloaded);
         await expect(
           reloadedDetail
             .getByRole('form', { name: copy('save'), exact: true })

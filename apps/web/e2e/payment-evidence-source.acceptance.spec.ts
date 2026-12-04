@@ -121,8 +121,8 @@ async function expectProtectedSourceNavigation(
   await expect(
     page.getByLabel('Active Company', { exact: true }),
   ).toBeDisabled();
-  const sourceHash = finance.sidePanels ? '#payment-proofs' : '#documents';
-  if (finance.sidePanels) {
+  const sourceHash = '#payment-proofs';
+  {
     const more = page.getByRole('button', { name: 'More', exact: true });
     if (narrow) await more.press('Enter');
     await page
@@ -136,18 +136,6 @@ async function expectProtectedSourceNavigation(
       .panel('payment-proofs')
       .getByRole('button', { name: 'Close', exact: true })
       .press('Enter');
-  } else {
-    await expect(
-      page.getByRole('button', { name: 'Other Documents', exact: true }),
-    ).toBeDisabled();
-    if (narrow)
-      await page.getByRole('button', { name: 'Open navigation' }).click();
-    await page
-      .getByRole('navigation', { name: 'Primary navigation' })
-      .getByRole('link', { name: 'Clients', exact: true })
-      .click();
-    if (narrow)
-      await page.getByRole('button', { name: 'Close navigation' }).click();
   }
   await expect
     .poll(() => page.evaluate(() => window.location.hash))
@@ -805,8 +793,7 @@ for (const interfaceMode of financeInterfaces) {
             () => document.documentElement.scrollWidth <= window.innerWidth,
           );
         // The Clarity frame settles its layout after a language change.
-        if (finance.sidePanels) await expect.poll(fitsViewport).toBe(true);
-        else expect(await fitsViewport()).toBe(true);
+        await expect.poll(fitsViewport).toBe(true);
         await artifacts.screenshot(page, `${suffix}-${locale}-literal-draft`);
       }
       expect(traffic).toHaveLength(beforePresentation);
@@ -861,15 +848,10 @@ for (const interfaceMode of financeInterfaces) {
         const saved = await committed;
         const documentId = paymentText(saved.id);
         await expect(
-          finance.sidePanels
-            ? finance.workspace('payment-proofs').getByRole('button', {
-                name: 'Register payment evidence',
-                exact: true,
-              })
-            : page.getByRole('button', {
-                name: 'Other Documents',
-                exact: true,
-              }),
+          finance.workspace('payment-proofs').getByRole('button', {
+            name: 'Register payment evidence',
+            exact: true,
+          }),
         ).toBeDisabled();
         const afterDispatch = traffic.length;
         await expectProtectedSourceNavigation(page, source, narrow, finance);
@@ -933,10 +915,7 @@ for (const interfaceMode of financeInterfaces) {
           finance,
         );
         await expect(
-          (finance.sidePanels
-            ? finance.workspace('payment-proofs')
-            : hydrated
-          ).getByRole('button', {
+          finance.workspace('payment-proofs').getByRole('button', {
             name: 'Register payment evidence',
             exact: true,
           }),
@@ -995,11 +974,10 @@ for (const interfaceMode of financeInterfaces) {
         throw new Error('Missing native positive controls');
       await administerPaymentRoles(page, ready, finance);
       await openPaymentEvidence(page, ready, narrow, undefined, finance);
-      if (finance.sidePanels)
-        await finance
-          .panel('payment-proofs')
-          .getByRole('button', { name: 'Close', exact: true })
-          .click();
+      await finance
+        .panel('payment-proofs')
+        .getByRole('button', { name: 'Close', exact: true })
+        .click();
       const detailReads = new Map<string, number>();
       page.on('request', (request) => {
         if (request.method() !== 'GET') return;
@@ -1011,29 +989,15 @@ for (const interfaceMode of financeInterfaces) {
           detailReads.set(document.id, (detailReads.get(document.id) ?? 0) + 1);
       });
       async function clientDossier() {
-        if (finance.sidePanels) await openClarityEntry(page, 'Clients');
-        else {
-          if (narrow)
-            await page.getByRole('button', { name: 'Open navigation' }).click();
-          await page
-            .getByRole('navigation', { name: 'Primary navigation' })
-            .getByRole('link', { name: 'Clients', exact: true })
-            .click();
-        }
-        const dossier = page.locator(
-          finance.sidePanels
-            ? '.clarity-client-dossier'
-            : '.client-dossier-detail',
-        );
+        await openClarityEntry(page, 'Clients');
+        const dossier = page.locator('.clarity-client-dossier');
         const heading = dossier.getByRole('heading', {
           name: ready.clientName,
           exact: true,
         });
         if (!(await heading.isVisible()))
           await page
-            .locator(
-              finance.sidePanels ? '.clarity-clients' : '.client-workspace',
-            )
+            .locator('.clarity-clients')
             .getByRole('listitem')
             .filter({
               has: page.getByRole('heading', {
@@ -1044,10 +1008,9 @@ for (const interfaceMode of financeInterfaces) {
             .getByRole('button', { name: 'Open dossier', exact: true })
             .click();
         await expect(heading).toBeVisible();
-        if (finance.sidePanels)
-          await dossier
-            .getByRole('tab', { name: 'Documents', exact: true })
-            .click();
+        await dossier
+          .getByRole('tab', { name: 'Documents', exact: true })
+          .click();
         return dossier;
       }
       const dossier = await clientDossier();
@@ -1057,9 +1020,7 @@ for (const interfaceMode of financeInterfaces) {
           exact: true,
         })
         .click();
-      const workspace = page.locator(
-        finance.sidePanels ? '.clarity-documents' : '.working-documents',
-      );
+      const workspace = page.locator('.clarity-documents');
       await expect(page.locator('.payment-evidence-source')).toHaveCount(0);
       await expect(
         workspace.getByRole('searchbox', { name: 'Filter working Documents' }),
@@ -1102,11 +1063,10 @@ for (const interfaceMode of financeInterfaces) {
         await expect(page.locator('.payment-evidence-source')).toHaveCount(0);
         expect(detailReads.get(document.id)).toBe(index === 2 ? 2 : 1);
         await artifacts.screenshot(page, `${suffix}-native-${index}`);
-        if (finance.sidePanels)
-          await workspace
-            .getByRole('dialog')
-            .getByRole('button', { name: 'Close', exact: true })
-            .click();
+        await workspace
+          .getByRole('dialog')
+          .getByRole('button', { name: 'Close', exact: true })
+          .click();
       }
       expect(detailReads.get(first.id)).toBe(2);
       expect(detailReads.get(second.id)).toBe(1);

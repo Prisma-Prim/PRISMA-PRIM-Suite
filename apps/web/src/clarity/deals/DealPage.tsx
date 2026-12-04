@@ -445,9 +445,9 @@ function DealHeader({
           </ClarityBadge>
         ) : null}
       </p>
-      <h2 ref={heading} tabIndex={-1}>
+      <h1 ref={heading} tabIndex={-1}>
         {deal.title}
-      </h2>
+      </h1>
       {deal.subject ? (
         <p className="clarity-deal-subject">{deal.subject}</p>
       ) : null}

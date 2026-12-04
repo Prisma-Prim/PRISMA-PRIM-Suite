@@ -44,8 +44,7 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
   }, testInfo) => {
     test.setTimeout(180000);
     const narrow = testInfo.project.name.endsWith('narrow');
-    const suffix =
-      (narrow ? 'Narrow' : 'Desktop') + (mode === 'clarity' ? '-clarity' : '');
+    const suffix = (narrow ? 'Narrow' : 'Desktop') + '-clarity';
     const name = 'Contract Company ' + suffix;
     const actor = object(
       await body(
@@ -273,13 +272,11 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
       }),
     );
     await openInInterface(page, mode, '/#requests');
-    if (mode === 'current' && narrow)
-      await page.getByRole('button', { name: 'Open navigation' }).click();
+
     await selectOption(page.getByLabel('Active Company', { exact: true }), {
       label: name,
     });
-    if (mode === 'current' && narrow)
-      await page.getByRole('button', { name: 'Close navigation' }).click();
+
     await openAgreement(page, mode, {
       subject: 'Contract Request ' + suffix,
       title: 'Prepare Contract ' + suffix,
@@ -866,17 +863,10 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
       name: 'Illustrative Offer',
     });
     // Clarity withdraws the whole stage instead of rendering the denial.
-    if (mode === 'clarity') {
-      await expect(
-        page.getByText('This stage is not available to you.', { exact: true }),
-      ).toBeVisible();
-      await expect(unavailableOffer).toHaveCount(0);
-    } else
-      await expect(
-        unavailableOffer.getByText(
-          'Offer access is not available for this Opportunity.',
-        ),
-      ).toBeVisible();
+    await expect(
+      page.getByText('This stage is not available to you.', { exact: true }),
+    ).toBeVisible();
+    await expect(unavailableOffer).toHaveCount(0);
     await expect(
       unavailableOffer.getByText('Recorded accepted scope ' + suffix, {
         exact: true,
@@ -1298,23 +1288,16 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
       name: 'Projects',
       exact: true,
     });
-    const linkButton =
-      mode === 'clarity'
-        ? deliveryProjects.getByRole('button', {
-            name: 'Open the Project',
-            exact: true,
-          })
-        : projectsPanel.getByRole('button', {
-            name: 'Open Project',
-            exact: true,
-          });
+    const linkButton = deliveryProjects.getByRole('button', {
+      name: 'Open the Project',
+      exact: true,
+    });
     await linkButton.focus();
     await page.keyboard.press('Enter');
     await expect(
       page.getByRole('heading', { name: projectTitle, exact: true }),
     ).toBeVisible();
-    if (mode === 'clarity')
-      await page.getByRole('tab', { name: 'Contracts', exact: true }).click();
+    await page.getByRole('tab', { name: 'Contracts', exact: true }).click();
     const linkedContracts = page.getByRole('region', {
       name: 'Linked Contracts',
       exact: true,
@@ -1517,7 +1500,7 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
     expect(createdProject.status).toBe('preparatory');
     expect(object(createdProject.link).created).toBe(true);
     expect(text(createdProject.id)).not.toBe(text(intervening.id));
-    const createdLink = (mode === 'clarity' ? deliveryProjects : projectsPanel)
+    const createdLink = deliveryProjects
       .getByRole('listitem')
       .filter({ hasText: chosenTitle });
     await projectsPanel.screenshot({
@@ -1527,7 +1510,7 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
     });
     await createdLink
       .getByRole('button', {
-        name: mode === 'clarity' ? 'Open the Project' : 'Open Project',
+        name: 'Open the Project',
         exact: true,
       })
       .click();
@@ -1547,8 +1530,7 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
         'contract-created-project-reopened-' + suffix.toLowerCase() + '.png',
       ),
     });
-    if (mode === 'clarity')
-      await page.getByRole('tab', { name: 'Contracts', exact: true }).click();
+    await page.getByRole('tab', { name: 'Contracts', exact: true }).click();
     await linkedContracts
       .getByRole('button', { name: 'Open Contract', exact: true })
       .click();
@@ -2182,13 +2164,11 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
     });
     // Clarity reads the Delivery stage from the Deal page, not from the
     // Overview dialog that opened the Addenda.
-    if (mode === 'clarity') {
-      await page.goto('/#requests');
-      await openAgreement(page, mode, {
-        subject: 'Contract Request ' + suffix,
-        title: 'Prepare Contract ' + suffix,
-      });
-    }
+    await page.goto('/#requests');
+    await openAgreement(page, mode, {
+      subject: 'Contract Request ' + suffix,
+      title: 'Prepare Contract ' + suffix,
+    });
     await showAgreementStage(page, mode, 'delivery');
     await expect(linkButton).toHaveCount(2);
     await panel.screenshot({
@@ -2208,8 +2188,7 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
   }, testInfo) => {
     test.setTimeout(120000);
     const narrow = testInfo.project.name.endsWith('narrow');
-    const suffix =
-      (narrow ? 'Narrow' : 'Desktop') + (mode === 'clarity' ? '-clarity' : '');
+    const suffix = (narrow ? 'Narrow' : 'Desktop') + '-clarity';
     const name = 'Direct Contract Company ' + suffix;
     const actor = object(
       await body(
@@ -2394,25 +2373,21 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
     const calls: string[] = [];
     page.on('request', (sent) => calls.push(new URL(sent.url()).pathname));
     await openInInterface(page, mode, '/#requests');
-    if (mode === 'current' && narrow)
-      await page.getByRole('button', { name: 'Open navigation' }).click();
+
     await selectOption(page.getByLabel('Active Company', { exact: true }), {
       label: name,
     });
-    if (mode === 'current' && narrow)
-      await page.getByRole('button', { name: 'Close navigation' }).click();
+
     const openRequest = () =>
       openAgreement(page, mode, {
         subject: 'Direct Contract Request ' + suffix,
         title: 'Prepare Contract ' + suffix,
       });
     // Clarity creates a direct Contract from the Overview quick action.
-    if (mode === 'clarity')
-      await openDirectAgreement(page, mode, {
-        subject: 'Direct Contract Request ' + suffix,
-        title: 'Prepare Contract ' + suffix,
-      });
-    else await openRequest();
+    await openDirectAgreement(page, mode, {
+      subject: 'Direct Contract Request ' + suffix,
+      title: 'Prepare Contract ' + suffix,
+    });
     const panel = page
       .getByRole('region', { name: 'Contract', exact: true })
       .and(page.locator('.contract-panel'));
@@ -2680,7 +2655,7 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
         ).status(),
       ).toBe(200);
     await page.reload();
-    if (mode === 'clarity') await page.goto('/#requests');
+    await page.goto('/#requests');
     await openRequest();
     await expect(
       panel.getByText('Direct origin', { exact: true }),
@@ -2716,8 +2691,7 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
   }, testInfo) => {
     test.setTimeout(150000);
     const narrow = testInfo.project.name.endsWith('narrow');
-    const suffix =
-      (narrow ? 'Narrow' : 'Desktop') + (mode === 'clarity' ? '-clarity' : '');
+    const suffix = (narrow ? 'Narrow' : 'Desktop') + '-clarity';
     const name = 'Precontract Company ' + suffix;
     const actor = object(
       await body(
@@ -2949,13 +2923,11 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
     ).toBe(200);
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await openInInterface(page, mode, '/#requests');
-    if (mode === 'current' && narrow)
-      await page.getByRole('button', { name: 'Open navigation' }).click();
+
     await selectOption(page.getByLabel('Active Company', { exact: true }), {
       label: name,
     });
-    if (mode === 'current' && narrow)
-      await page.getByRole('button', { name: 'Close navigation' }).click();
+
     const openRequest = () =>
       openAgreement(page, mode, {
         subject: 'Precontract Request ' + suffix,
@@ -3007,11 +2979,9 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
     ).toBeVisible();
     // Clarity's automatic document preview repeats the state line.
     await expect(
-      mode === 'clarity'
-        ? panel
-            .getByText('Pending approval · Not executed', { exact: true })
-            .first()
-        : panel.getByText('Pending approval · Not executed', { exact: true }),
+      panel
+        .getByText('Pending approval · Not executed', { exact: true })
+        .first(),
     ).toBeVisible();
     await panel
       .getByRole('button', {
@@ -3255,8 +3225,7 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
   }, testInfo) => {
     test.setTimeout(120000);
     const narrow = testInfo.project.name.endsWith('narrow');
-    const suffix =
-      (narrow ? 'Narrow' : 'Desktop') + (mode === 'clarity' ? '-clarity' : '');
+    const suffix = (narrow ? 'Narrow' : 'Desktop') + '-clarity';
     const tag = suffix.toLowerCase();
     const name = 'Adjusted Contract Company ' + suffix;
     const membership = text(
@@ -3477,13 +3446,11 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
     });
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await openInInterface(page, mode, '/#requests');
-    if (mode === 'current' && narrow)
-      await page.getByRole('button', { name: 'Open navigation' }).click();
+
     await selectOption(page.getByLabel('Active Company', { exact: true }), {
       label: name,
     });
-    if (mode === 'current' && narrow)
-      await page.getByRole('button', { name: 'Close navigation' }).click();
+
     await openAgreement(page, mode, {
       subject: 'Adjusted Contract Request ' + suffix,
       title: 'Prepare adjusted Contract ' + suffix,
@@ -3498,11 +3465,9 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
     await create.focus();
     await page.keyboard.press('Enter');
     await expect(
-      mode === 'clarity'
-        ? panel
-            .getByText('Pending approval · Not executed', { exact: true })
-            .first()
-        : panel.getByText('Pending approval · Not executed', { exact: true }),
+      panel
+        .getByText('Pending approval · Not executed', { exact: true })
+        .first(),
     ).toBeVisible();
     const ruleSetLabel = panel.getByText('Quality Check rule set', {
       exact: true,

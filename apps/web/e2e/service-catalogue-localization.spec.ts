@@ -1,4 +1,4 @@
-import { prismeMessages } from '../src/production-shell/prisme/prisme-localized.copy';
+import { appSectionMessages } from '../src/app-sections.copy';
 import { resolveMessage } from '../src/localization/messages';
 import {
   commercialInterfaces,
@@ -10,7 +10,6 @@ import {
 import { withoutCompanyGrants } from '../src/access/company-grants.test-fixture';
 import { expect, test, type Page } from '@playwright/test';
 import { actorContextFixture } from './actor-context.fixture';
-import { selectOption } from './select-option';
 import { companyGrants } from '../src/access/company-grants.test-fixture';
 const locales = [
   {
@@ -182,25 +181,6 @@ async function installRoutes(page: Page) {
   return { definitions, offerings, catalogueReads };
 }
 
-async function chooseLocale(page: Page, name: string) {
-  const control = page.getByRole('combobox', {
-    name: /^(Limba interfeței|Язык интерфейса|Langue de l’interface|Interface language)$/u,
-  });
-  const optionIndex = Object.values(languageNames).indexOf(name);
-  if (optionIndex < 0) throw new Error(`Unsupported test language: ${name}`);
-  await control.press('Home');
-  for (let index = 0; index < optionIndex; index += 1)
-    await control.press('ArrowDown');
-  await control.press('Enter');
-  await expect(control).toHaveAttribute('title', name);
-}
-const languageNames = {
-  ro: 'Română',
-  ru: 'Русский',
-  fr: 'Français',
-  en: 'English',
-};
-
 for (const mode of commercialInterfaces) {
   test.describe(mode, () => {
     for (const locale of locales) {
@@ -210,52 +190,28 @@ for (const mode of commercialInterfaces) {
         test.setTimeout(90_000);
         const calls = await installRoutes(page);
         await page.emulateMedia({ reducedMotion: 'reduce' });
-        if (mode === 'current') {
-          await page.goto('/');
-          if (testInfo.project.name === 'narrow')
-            await page.getByRole('button', { name: 'Open navigation' }).click();
-          await selectOption(
-            page.getByLabel('Active Company', { exact: true }),
-            {
-              label: company.displayName,
-            },
-          );
-          await page
-            .getByRole('navigation', { name: 'Primary navigation' })
-            .getByRole('link', { name: 'Service Catalogue', exact: true })
-            .click();
-          await chooseLocale(page, languageNames[locale.code]);
-        } else {
-          await openCommercialApp(page, mode);
-          await selectCommercialCompany(page, mode, company.displayName);
-          await openCommercialSection(
-            page,
-            mode,
-            'Service Catalogue',
-            'catalogue',
-          );
-          await changeCommercialLocale(page, mode, 'en', locale.code);
-        }
-        const catalogue = page.locator(
-          mode === 'clarity' ? '#catalogue' : '.service-catalogue',
+        await openCommercialApp(page, mode);
+        await selectCommercialCompany(page, mode, company.displayName);
+        await openCommercialSection(
+          page,
+          mode,
+          'Service Catalogue',
+          'catalogue',
         );
+        await changeCommercialLocale(page, mode, 'en', locale.code);
+        const catalogue = page.locator('#catalogue');
         await expect(
           catalogue.getByRole('heading', {
-            name:
-              mode === 'clarity'
-                ? resolveMessage(prismeMessages, locale.code, 'catalogueLabel')
-                : locale.title,
+            name: resolveMessage(
+              appSectionMessages,
+              locale.code,
+              'catalogueLabel',
+            ),
             exact: true,
           }),
         ).toBeVisible();
         await expect.poll(() => calls.catalogueReads.length).toBe(2);
-        await expect(
-          catalogue.locator(
-            mode === 'clarity'
-              ? '.clarity-config-notice'
-              : '.service-catalogue-notice',
-          ),
-        ).toContainText(
+        await expect(catalogue.locator('.clarity-config-notice')).toContainText(
           {
             ro: 'Catalog ilustrativ: înregistrări provizorii',
             ru: 'Иллюстративный каталог: предварительные записи',
@@ -263,17 +219,13 @@ for (const mode of commercialInterfaces) {
             en: 'Illustrative catalogue: provisional records',
           }[locale.code],
         );
-        await expect(
-          mode === 'clarity'
-            ? page.getByRole('banner')
-            : catalogue.locator('header'),
-        ).toContainText(company.displayName);
-        if (mode === 'clarity')
-          await catalogue
-            .getByRole('button', { name: locale.define, exact: true })
-            .click();
-        const serviceForm =
-          mode === 'clarity' ? catalogue.getByRole('dialog') : catalogue;
+        await expect(page.getByRole('banner')).toContainText(
+          company.displayName,
+        );
+        await catalogue
+          .getByRole('button', { name: locale.define, exact: true })
+          .click();
+        const serviceForm = catalogue.getByRole('dialog');
         await serviceForm
           .getByLabel(locale.codeLabel, { exact: true })
           .fill(definition.code);
@@ -283,14 +235,8 @@ for (const mode of commercialInterfaces) {
         await serviceForm
           .getByLabel(locale.description, { exact: true })
           .fill(definition.description);
-        const alternate =
-          mode === 'clarity'
-            ? locale
-            : locale.code === 'en'
-              ? locales[0]
-              : locales[3];
-        if (mode === 'current')
-          await chooseLocale(page, languageNames[alternate.code]);
+        const alternate = locale;
+
         await expect(
           serviceForm.getByLabel(alternate.codeLabel, { exact: true }),
         ).toHaveValue(definition.code);
@@ -308,8 +254,7 @@ for (const mode of commercialInterfaces) {
         await expect(serviceForm.getByRole('alert')).toHaveText(
           alternate.error,
         );
-        if (mode === 'current')
-          await chooseLocale(page, languageNames[locale.code]);
+
         await expect(serviceForm.getByRole('alert')).toHaveText(locale.error);
         expect(calls.definitions).toHaveLength(1);
         await serviceForm
@@ -330,12 +275,10 @@ for (const mode of commercialInterfaces) {
           companyId: company.id,
         });
         expect(calls.definitions[0]?.key).toBeTruthy();
-        if (mode === 'clarity')
-          await catalogue
-            .getByRole('button', { name: locale.offer, exact: true })
-            .click();
-        const offeringForm =
-          mode === 'clarity' ? catalogue.getByRole('dialog') : catalogue;
+        await catalogue
+          .getByRole('button', { name: locale.offer, exact: true })
+          .click();
+        const offeringForm = catalogue.getByRole('dialog');
         await expect(
           offeringForm.getByLabel(locale.selected, { exact: true }),
         ).toContainText(definition.name);
@@ -343,8 +286,7 @@ for (const mode of commercialInterfaces) {
           .getByLabel(locale.label, { exact: true })
           .fill(offering.commercialLabel);
         const readCount = calls.catalogueReads.length;
-        if (mode === 'current')
-          await chooseLocale(page, languageNames[alternate.code]);
+
         await expect(
           catalogue.getByText(alternate.created, { exact: true }),
         ).toBeVisible();
@@ -362,8 +304,7 @@ for (const mode of commercialInterfaces) {
         await expect(offeringForm.getByRole('alert')).toHaveText(
           alternate.error,
         );
-        if (mode === 'current')
-          await chooseLocale(page, languageNames[locale.code]);
+
         await expect(offeringForm.getByRole('alert')).toHaveText(locale.error);
         expect(calls.offerings).toHaveLength(1);
         await offeringForm
@@ -390,10 +331,11 @@ for (const mode of commercialInterfaces) {
         await page.reload();
         await expect(
           catalogue.getByRole('heading', {
-            name:
-              mode === 'clarity'
-                ? resolveMessage(prismeMessages, locale.code, 'catalogueLabel')
-                : locale.title,
+            name: resolveMessage(
+              appSectionMessages,
+              locale.code,
+              'catalogueLabel',
+            ),
             exact: true,
           }),
         ).toBeVisible();

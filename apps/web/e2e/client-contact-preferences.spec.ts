@@ -16,7 +16,7 @@ import {
   correctionTrigger,
   dossierFixture,
   installDossierFixture,
-} from './prisme-dossier.fixture';
+} from './client-dossier.fixture';
 
 const anaPreferences =
   'Română sau engleză; email preferat, telefon doar pentru urgențe.\nLuni–joi 09:00–12:00; vineri după 14:00.\nReferință: https://example.test/preferinte-contact-program-de-lucru-extins';

@@ -1,10 +1,5 @@
-import { interfacePreferences } from '../src/clarity/interface-preference';
-import {
-  useBrowserInterface,
-  openClarityMember,
-} from './access-interface.fixture';
-import { expectSelectAppearance } from './select-appearance';
-import { openSelect, selectOption } from './select-option';
+import { openClarityMember } from './access-interface.fixture';
+import { browserInterfaces } from './clarity.fixture';
 import { expect, test } from '@playwright/test';
 import type { ActorContext } from '../src/access-types';
 
@@ -25,11 +20,8 @@ const ownerActor: ActorContext = {
   workspacePermissions: ['company.assignment.manage'],
 };
 
-for (const appInterface of interfacePreferences) {
+for (const appInterface of browserInterfaces) {
   test.describe(appInterface, () => {
-    test.beforeEach(async ({ page }) =>
-      useBrowserInterface(page, appInterface),
-    );
     test('administers both existing Company access bundles by member and Company name', async ({
       page,
     }, testInfo) => {
@@ -117,223 +109,79 @@ for (const appInterface of interfacePreferences) {
       );
 
       await page.goto('/#access');
-      if (appInterface === 'clarity') {
-        const right = (name: string) =>
-          page.getByRole('switch', { name, exact: true });
-        for (const [bundle, version] of [
-          ['Company Context Access', null],
-          ['Company Director Client Access', 'v2'],
-        ] as const) {
-          const panel = await openClarityMember(page, 'Mila Popescu');
+      const right = (name: string) =>
+        page.getByRole('switch', { name, exact: true });
+      for (const [bundle, version] of [
+        ['Company Context Access', null],
+        ['Company Director Client Access', 'v2'],
+      ] as const) {
+        const panel = await openClarityMember(page, 'Mila Popescu');
+        await expect(
+          panel.getByRole('button', { name: 'BIC', exact: true }),
+        ).toHaveAttribute('aria-pressed', 'true');
+        await expect(panel.getByText(memberId)).toHaveCount(0);
+        await expect(panel.getByText(companyId)).toHaveCount(0);
+        const toggle = right(bundle);
+        await expect(toggle).not.toBeChecked();
+        await toggle.focus();
+        await expect(toggle).toBeFocused();
+        await toggle.press('Space');
+        await expect(toggle).toBeChecked();
+        if (version !== null) {
+          await expect(toggle).toHaveAccessibleDescription(
+            'Granted — captured version v2',
+          );
           await expect(
-            panel.getByRole('button', { name: 'BIC', exact: true }),
-          ).toHaveAttribute('aria-pressed', 'true');
-          await expect(panel.getByText(memberId)).toHaveCount(0);
-          await expect(panel.getByText(companyId)).toHaveCount(0);
-          const toggle = right(bundle);
-          await expect(toggle).not.toBeChecked();
-          await toggle.focus();
-          await expect(toggle).toBeFocused();
-          await toggle.press('Space');
-          await expect(toggle).toBeChecked();
-          if (version !== null) {
-            await expect(toggle).toHaveAccessibleDescription(
-              'Granted — captured version v2',
-            );
-            await expect(
-              panel.getByText(capturedVersionExplanation),
-            ).toBeVisible();
-          } else {
-            await expect(toggle).not.toHaveAttribute('aria-describedby');
-          }
-          await expect(
-            panel.getByText('Access granted. Server state refreshed.'),
+            panel.getByText(capturedVersionExplanation),
           ).toBeVisible();
-          expect(
-            await page.evaluate(
-              () => document.documentElement.scrollWidth <= window.innerWidth,
-            ),
-          ).toBe(true);
-          await page.screenshot({
-            path: testInfo.outputPath(
-              `company-access-${bundle}-${testInfo.project.name}.png`,
-            ),
-            fullPage: true,
-          });
-          await page.keyboard.press('Escape');
-          await page.goto('/#activity');
-          const activity = page.getByRole('region', {
-            name: 'Activity Log',
-            exact: true,
-          });
-          await expect(
-            activity.getByText(`Ada Ionescu granted ${bundle}`),
-          ).toBeVisible();
-          await expect(
-            activity.getByText('Target: Mila Popescu — BIC').first(),
-          ).toBeVisible();
-          await page.goto('/#access');
-          await openClarityMember(page, 'Mila Popescu');
-          await expect(toggle).toBeChecked();
-          await toggle.click();
-          await expect(toggle).not.toBeChecked();
-          await expect(
-            panel.getByText('Access revoked. Server state refreshed.'),
-          ).toBeVisible();
-          await page.keyboard.press('Escape');
-          await page.goto('/#activity');
-          await expect(
-            activity.getByText(`Ada Ionescu revoked ${bundle}`),
-          ).toBeVisible();
-          await page.goto('/#access');
+        } else {
+          await expect(toggle).not.toHaveAttribute('aria-describedby');
         }
         await expect(
-          page.getByRole('region', { name: 'Team & access' }),
+          panel.getByText('Access granted. Server state refreshed.'),
         ).toBeVisible();
-        return;
-      }
-
-      const access = page.getByRole('region', {
-        name: appInterface === 'clarity' ? 'Team & access' : 'Company access',
-      });
-      await expect(access).toHaveClass(/company-access--prisme/);
-      await expect(
-        page.getByRole('heading', {
-          name: appInterface === 'clarity' ? 'Team & access' : 'Company access',
-        }),
-      ).toBeVisible();
-      await selectTargets('Company Context Access');
-      await expectSelectAppearance(page.getByLabel('Workspace member'));
-      await expectSelectAppearance(page.getByLabel('Access bundle'));
-      await expect(page.getByText(/Current server state:/)).toContainText(
-        'Not granted',
-      );
-      await expect(page.getByText(memberId)).toHaveCount(0);
-      await expect(page.getByText(companyId)).toHaveCount(0);
-      expect(
-        await page.evaluate(
-          () => document.documentElement.scrollWidth <= window.innerWidth,
-        ),
-      ).toBe(true);
-
-      const grant = page.getByRole('button', { name: 'Grant access' });
-      await page.getByLabel('Access bundle').press('Tab');
-      await expect(grant).toBeFocused();
-      expect(
-        await grant.evaluate(
-          (element) => getComputedStyle(element).outlineStyle,
-        ),
-      ).toBe('solid');
-      await grant.click();
-      await expect(page.getByText(/Current server state:/)).toHaveText(
-        'Current server state: Granted',
-      );
-      await expect(page.getByText(capturedVersionExplanation)).toHaveCount(0);
-      await expect(
-        page.getByText('Access granted. Server state refreshed.'),
-      ).toBeVisible();
-      await page.goto('/#activity');
-      await expect(
-        page
-          .getByRole('region', { name: 'Activity Log', exact: true })
-          .getByText('Ada Ionescu granted Company Context Access'),
-      ).toBeVisible();
-      await expect(
-        page
-          .getByRole('region', { name: 'Activity Log', exact: true })
-          .getByText('Target: Mila Popescu — BIC'),
-      ).toBeVisible();
-      await page.goto('/#access');
-      const memberSelect = page.getByLabel('Workspace member');
-      await memberSelect.click();
-      await expect(
-        page.getByRole('listbox', { name: 'Workspace member' }),
-      ).toBeVisible();
-      await page.screenshot({
-        path: testInfo.outputPath(
-          `company-access-member-select-open-${testInfo.project.name}.png`,
-        ),
-        fullPage: true,
-      });
-      await page.keyboard.press('Escape');
-      const bundleSelect = page.getByLabel('Access bundle');
-      await bundleSelect.click();
-      await expect(
-        page.getByRole('listbox', { name: 'Access bundle' }),
-      ).toBeVisible();
-      await page.screenshot({
-        path: testInfo.outputPath(
-          `company-access-bundle-select-open-${testInfo.project.name}.png`,
-        ),
-        fullPage: true,
-      });
-      await page.keyboard.press('Escape');
-      await selectTargets('Company Context Access');
-
-      await page.getByRole('button', { name: 'Revoke access' }).click();
-      await expect(page.getByText(/Current server state:/)).toContainText(
-        'Not granted',
-      );
-      await page.goto('/#activity');
-      await expect(
-        page.getByText('Ada Ionescu revoked Company Context Access'),
-      ).toBeVisible();
-      await page.goto('/#access');
-      await selectTargets('Company Director Client Access');
-      await expect(page.getByText(/Current server state:/)).toContainText(
-        'Not granted',
-      );
-      await page.getByRole('button', { name: 'Grant access' }).click();
-      await expect(page.getByText(/Current server state:/)).toHaveText(
-        'Current server state: Granted — captured version v2',
-      );
-      await expect(page.getByText(capturedVersionExplanation)).toBeVisible();
-      expect(
-        await page.evaluate(
-          () => document.documentElement.scrollWidth <= window.innerWidth,
-        ),
-      ).toBe(true);
-      await page.screenshot({
-        path: testInfo.outputPath(
-          `company-access-captured-version-${testInfo.project.name}.png`,
-        ),
-        fullPage: true,
-      });
-      await page.goto('/#activity');
-      await expect(
-        page.getByText('Ada Ionescu granted Company Director Client Access'),
-      ).toBeVisible();
-      await page.goto('/#access');
-      await selectTargets('Company Director Client Access');
-
-      await page.getByRole('button', { name: 'Revoke access' }).click();
-      await expect(page.getByText(/Current server state:/)).toContainText(
-        'Not granted',
-      );
-      await page.goto('/#activity');
-      await expect(
-        page.getByText('Ada Ionescu revoked Company Director Client Access'),
-      ).toBeVisible();
-      await page.goto('/#access');
-      await expect(access).toHaveClass(/company-access--prisme/);
-      await page.screenshot({
-        path: testInfo.outputPath(
-          `company-access-${testInfo.project.name}.png`,
-        ),
-        fullPage: true,
-      });
-
-      async function selectTargets(
-        bundle: 'Company Context Access' | 'Company Director Client Access',
-      ) {
-        await selectOption(page.getByLabel('Workspace member'), {
-          label: 'Mila Popescu — mila@example.test',
+        expect(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth <= window.innerWidth,
+          ),
+        ).toBe(true);
+        await page.screenshot({
+          path: testInfo.outputPath(
+            `company-access-${bundle}-${testInfo.project.name}.png`,
+          ),
+          fullPage: true,
         });
-        await selectOption(page.getByLabel('Company', { exact: true }), {
-          label: 'BIC',
+        await page.keyboard.press('Escape');
+        await page.goto('/#activity');
+        const activity = page.getByRole('region', {
+          name: 'Activity Log',
+          exact: true,
         });
-        await selectOption(page.getByLabel('Access bundle'), { label: bundle });
+        await expect(
+          activity.getByText(`Ada Ionescu granted ${bundle}`),
+        ).toBeVisible();
+        await expect(
+          activity.getByText('Target: Mila Popescu — BIC').first(),
+        ).toBeVisible();
+        await page.goto('/#access');
+        await openClarityMember(page, 'Mila Popescu');
+        await expect(toggle).toBeChecked();
+        await toggle.click();
+        await expect(toggle).not.toBeChecked();
+        await expect(
+          panel.getByText('Access revoked. Server state refreshed.'),
+        ).toBeVisible();
+        await page.keyboard.press('Escape');
+        await page.goto('/#activity');
+        await expect(
+          activity.getByText(`Ada Ionescu revoked ${bundle}`),
+        ).toBeVisible();
+        await page.goto('/#access');
       }
+      await expect(
+        page.getByRole('region', { name: 'Team & access' }),
+      ).toBeVisible();
+      return;
 
       function administrationState() {
         return {
@@ -490,18 +338,13 @@ for (const appInterface of interfacePreferences) {
       );
 
       await page.goto('/#access');
-      if (appInterface === 'clarity') {
-        const member = await openClarityMember(page, 'Mila Popescu');
-        await member
-          .getByRole('tab', { name: 'Workspace access', exact: true })
-          .click();
-      } else
-        await selectOption(page.getByLabel('Member to suspend'), {
-          label: 'Mila Popescu — mila@example.test',
-        });
+      const member = await openClarityMember(page, 'Mila Popescu');
+      await member
+        .getByRole('tab', { name: 'Workspace access', exact: true })
+        .click();
       await page.getByRole('button', { name: 'Review suspension' }).click();
       await expect(
-        page.getByRole(appInterface === 'clarity' ? 'alertdialog' : 'region', {
+        page.getByRole('alertdialog', {
           name: 'Confirm Workspace access suspension',
         }),
       ).toContainText('Mila Popescu — mila@example.test');
@@ -525,22 +368,9 @@ for (const appInterface of interfacePreferences) {
           .getByText('Target: Mila Popescu'),
       ).toBeVisible();
       await page.goto('/#access');
-      if (appInterface === 'clarity') {
-        await expect(
-          page.getByRole('button', { name: 'Mila Popescu', exact: true }),
-        ).toHaveCount(0);
-      } else {
-        const suspensionMember = page.getByRole('combobox', {
-          name: 'Member to suspend',
-        });
-        const suspensionChoices = await openSelect(suspensionMember);
-        await expect(
-          suspensionChoices.getByRole('option', {
-            name: 'Mila Popescu — mila@example.test',
-          }),
-        ).toHaveCount(0);
-        await suspensionMember.press('Escape');
-      }
+      await expect(
+        page.getByRole('button', { name: 'Mila Popescu', exact: true }),
+      ).toHaveCount(0);
       expect(suspensionCommands).toBe(1);
       await page.screenshot({
         path: testInfo.outputPath(
@@ -549,15 +379,10 @@ for (const appInterface of interfacePreferences) {
         fullPage: true,
       });
 
-      if (appInterface === 'clarity') {
-        const member = await openClarityMember(page, 'Ada Ionescu');
-        await member
-          .getByRole('tab', { name: 'Workspace access', exact: true })
-          .click();
-      } else
-        await selectOption(page.getByLabel('Member to suspend'), {
-          label: 'Ada Ionescu — ada@example.test',
-        });
+      const adaMember = await openClarityMember(page, 'Ada Ionescu');
+      await adaMember
+        .getByRole('tab', { name: 'Workspace access', exact: true })
+        .click();
       await page.getByRole('button', { name: 'Review suspension' }).click();
       await page.getByRole('button', { name: 'Suspend access' }).click();
       await expect(
@@ -567,7 +392,7 @@ for (const appInterface of interfacePreferences) {
       ).toBeVisible();
       await expect(
         page.getByRole('heading', {
-          name: appInterface === 'clarity' ? 'Team & access' : 'Company access',
+          name: 'Team & access',
         }),
       ).toHaveCount(0);
       expect(suspensionCommands).toBe(2);
@@ -604,7 +429,7 @@ for (const appInterface of interfacePreferences) {
       ).toBeVisible();
       await expect(
         page.getByRole('heading', {
-          name: appInterface === 'clarity' ? 'Team & access' : 'Company access',
+          name: 'Team & access',
         }),
       ).toHaveCount(0);
       expect(actorRequests).toBe(2);
@@ -658,15 +483,10 @@ for (const appInterface of interfacePreferences) {
       });
 
       await page.goto('/#access');
-      if (appInterface === 'clarity') {
-        const member = await openClarityMember(page, 'Mila Popescu');
-        await member
-          .getByRole('tab', { name: 'Workspace access', exact: true })
-          .click();
-      } else
-        await selectOption(page.getByLabel('Member to suspend'), {
-          label: 'Mila Popescu — mila@example.test',
-        });
+      const member = await openClarityMember(page, 'Mila Popescu');
+      await member
+        .getByRole('tab', { name: 'Workspace access', exact: true })
+        .click();
       await page.getByRole('button', { name: 'Review suspension' }).click();
       await page.getByRole('button', { name: 'Suspend access' }).click();
 
@@ -679,41 +499,22 @@ for (const appInterface of interfacePreferences) {
       await expect(
         page.getByText('Member suspended. Server state refreshed.'),
       ).toHaveCount(0);
-      if (appInterface === 'clarity') {
-        await expect(
-          page.getByRole('button', { name: 'Mila Popescu', exact: true }),
-        ).toHaveCount(1);
-        await page
-          .getByRole('dialog', { name: 'Mila Popescu' })
-          .locator('header')
-          .getByRole('button')
-          .click();
-      } else {
-        const suspensionMember = page.getByRole('combobox', {
-          name: 'Member to suspend',
-        });
-        const suspensionChoices = await openSelect(suspensionMember);
-        await expect(
-          suspensionChoices.getByRole('option', {
-            name: 'Mila Popescu — mila@example.test',
-          }),
-        ).toHaveCount(1);
-        await suspensionMember.press('Escape');
-      }
+      await expect(
+        page.getByRole('button', { name: 'Mila Popescu', exact: true }),
+      ).toHaveCount(1);
+      await page
+        .getByRole('dialog', { name: 'Mila Popescu' })
+        .locator('header')
+        .getByRole('button')
+        .click();
       await expect(
         page.getByRole('heading', {
-          name: appInterface === 'clarity' ? 'Team & access' : 'Company access',
+          name: 'Team & access',
         }),
       ).toBeVisible();
       expect(administrationRequests).toBe(2);
       await page.getByRole('heading', { name: 'Team & access' }).focus();
-      await expect(
-        page.locator(
-          appInterface === 'clarity'
-            ? '.clarity-skip-link'
-            : '.prisme-skip-link',
-        ),
-      ).not.toBeFocused();
+      await expect(page.locator('.clarity-skip-link')).not.toBeFocused();
       await page.screenshot({
         path: testInfo.outputPath(
           `workspace-membership-last-holder-${testInfo.project.name}.png`,

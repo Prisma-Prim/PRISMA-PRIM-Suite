@@ -59,7 +59,7 @@ export function CompanyContextAccess({
     return (
       <section
         aria-labelledby="company-context-access-title"
-        className="company-access company-access--prisme"
+        className="company-access"
       >
         <p className="eyebrow">{copy('eyebrow')}</p>
         <h2 id="company-context-access-title">{copy('title')}</h2>
@@ -72,7 +72,7 @@ export function CompanyContextAccess({
     return (
       <section
         aria-labelledby="company-context-access-title"
-        className="company-access company-access--prisme"
+        className="company-access"
       >
         <p className="eyebrow">{copy('eyebrow')}</p>
         <h2 id="company-context-access-title">{copy('title')}</h2>
@@ -117,7 +117,7 @@ export function CompanyContextAccess({
   return (
     <section
       aria-labelledby="company-context-access-title"
-      className="company-access company-access--prisme"
+      className="company-access"
     >
       <p className="eyebrow">{copy('eyebrow')}</p>
       <h2 id="company-context-access-title">{copy('title')}</h2>

@@ -15,7 +15,6 @@ import { appInterfaces } from './test/app-interface';
 import {
   chooseEntryLanguage,
   expectEntryInterface,
-  storeInterfacePreference,
 } from './test/entry-interface';
 
 describe('ApplicationRoot', () => {
@@ -74,8 +73,6 @@ describe('ApplicationRoot', () => {
   describe.each(appInterfaces)(
     'public welcome language in the %s interface',
     (appInterface) => {
-      beforeEach(() => storeInterfacePreference(appInterface));
-
       it('starts the public journey in Romanian without using the browser language', () => {
         localStorage.removeItem(interfaceLocaleStorageKey);
         sessionStorage.setItem('deterministic-auth-state', 'signed-out');
@@ -90,7 +87,7 @@ describe('ApplicationRoot', () => {
 
         expectWelcomePromise(appInterface, 'Faceți fiecare decizie trasabilă.');
         expect(document.documentElement).toHaveAttribute('lang', 'ro');
-        expectEntryInterface(appInterface);
+        expectEntryInterface();
       });
 
       it.each([
@@ -132,17 +129,12 @@ describe('ApplicationRoot', () => {
           );
 
           expectWelcomePromise(appInterface, promise);
-          if (appInterface === 'clarity')
-            expect(
-              within(screen.getByRole('group', { name: label })).getByRole(
-                'radio',
-                { name: language },
-              ),
-            ).toBeChecked();
-          else
-            expect(
-              screen.getByRole('combobox', { name: label }),
-            ).toHaveAttribute('data-value', locale);
+          expect(
+            within(screen.getByRole('group', { name: label })).getByRole(
+              'radio',
+              { name: language },
+            ),
+          ).toBeChecked();
           expect(document.documentElement).toHaveAttribute('lang', locale);
         },
       );
@@ -234,7 +226,7 @@ describe('ApplicationRoot', () => {
     expect(document.documentElement).toHaveAttribute('lang', 'ro');
   });
 
-  it('selects all four languages by keyboard and keeps the explicit choice', () => {
+  it('selects all four languages and keeps the explicit choice', () => {
     localStorage.removeItem(interfaceLocaleStorageKey);
     sessionStorage.setItem('deterministic-auth-state', 'signed-out');
     const view = render(
@@ -245,7 +237,7 @@ describe('ApplicationRoot', () => {
     );
 
     for (const locale of ['ru', 'fr', 'en', 'ro', 'ru']) {
-      chooseNextLocaleByKeyboard();
+      chooseNextLocale();
       expect(document.documentElement).toHaveAttribute('lang', locale);
       expect(localStorage.getItem(interfaceLocaleStorageKey)).toBe(locale);
     }
@@ -279,13 +271,11 @@ describe('ApplicationRoot', () => {
       originalSetItem.call(this, key, value);
     });
 
-    chooseNextLocaleByKeyboard();
+    chooseNextLocale();
 
     expect(document.documentElement).toHaveAttribute('lang', 'ru');
     expect(
-      screen.getByRole('heading', {
-        name: 'Сделайте каждое решение отслеживаемым.',
-      }),
+      screen.getByText('Сделайте каждое решение отслеживаемым.'),
     ).toBeInTheDocument();
   });
 
@@ -415,8 +405,6 @@ describe('ApplicationRoot', () => {
   describe.each(appInterfaces)(
     'public welcome in the %s interface',
     (appInterface) => {
-      beforeEach(() => storeInterfacePreference(appInterface));
-
       it('shows the public welcome at the root without requesting protected data', () => {
         sessionStorage.setItem('deterministic-auth-state', 'signed-out');
         const fetch = vi.fn();
@@ -439,7 +427,7 @@ describe('ApplicationRoot', () => {
           screen.queryByRole('link', { name: /sign up/iu }),
         ).not.toBeInTheDocument();
         expect(fetch).not.toHaveBeenCalled();
-        expectEntryInterface(appInterface);
+        expectEntryInterface();
       });
 
       it('returns a server-rejected root session to the public welcome', async () => {
@@ -458,7 +446,7 @@ describe('ApplicationRoot', () => {
         await waitFor(() =>
           expectWelcomePromise(appInterface, 'Make every decision traceable.'),
         );
-        expectEntryInterface(appInterface);
+        expectEntryInterface();
       });
 
       it('shows the sign-in requirement outside the root without the welcome', () => {
@@ -480,12 +468,12 @@ describe('ApplicationRoot', () => {
           screen.queryByText('Make every decision traceable.'),
         ).not.toBeInTheDocument();
         expect(fetch).not.toHaveBeenCalled();
-        expectEntryInterface(appInterface);
+        expectEntryInterface();
       });
     },
   );
 
-  it('renders the protected production shell with local identity', async () => {
+  it('renders the protected Clarity frame with local identity', async () => {
     render(
       <ApplicationRoot
         pathname="/"
@@ -494,14 +482,13 @@ describe('ApplicationRoot', () => {
     );
 
     expect(
-      await screen.findByRole('heading', {
-        name: 'Hello, Ada Ionescu.',
-      }),
+      await screen.findByRole('button', { name: 'Go to a screen' }),
     ).toBeInTheDocument();
-    expect(screen.getByRole('banner')).toBeInTheDocument();
-    expect(screen.getByText('Ada Ionescu')).toBeInTheDocument();
-    expect(screen.getByText('ada@example.test')).toBeInTheDocument();
-    expect(screen.getAllByText('PRISMA Workspace')).toHaveLength(3);
+    expect(screen.getByText('Hello, Ada Ionescu.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'User menu' }));
+    const menu = screen.getByRole('group', { name: 'User menu' });
+    expect(within(menu).getByText('Ada Ionescu')).toBeInTheDocument();
+    expect(within(menu).getByText('ada@example.test')).toBeInTheDocument();
   });
 });
 
@@ -509,35 +496,46 @@ function expectWelcomePromise(
   appInterface: (typeof appInterfaces)[number],
   promise: string,
 ): void {
-  if (appInterface === 'clarity') {
-    const title = screen.getByRole('heading', {
-      level: 1,
-      name: 'PRISMA-PRIM Suite',
-    });
-    expect(title.nextElementSibling).toBe(screen.getByText(promise));
-    return;
-  }
-  expect(
-    screen.getByRole('heading', { level: 1, name: promise }),
-  ).toBeVisible();
+  const title = screen.getByRole('heading', {
+    level: 1,
+    name: 'PRISMA-PRIM Suite',
+  });
+  expect(title.nextElementSibling).toBe(screen.getByText(promise));
+  return;
 }
 
-function chooseNextLocaleByKeyboard(): void {
-  const select = screen.getByRole('combobox', {
-    name: /Limba interfeței|Язык интерфейса|Langue de l’interface|Interface language/u,
-  });
-  fireEvent.keyDown(select, { key: 'ArrowDown' });
-  fireEvent.keyDown(select, { key: 'ArrowDown' });
-  fireEvent.keyDown(select, { key: 'Enter' });
+const languageGroupName =
+  /^(Limba interfeței|Язык интерфейса|Langue de l’interface|Interface language)$/u;
+const userMenuName =
+  /^(Meniul utilizatorului|Меню пользователя|Menu de l’utilisateur|User menu)$/u;
+
+/** The four languages, in the order Clarity offers them. */
+const languageOrder = ['Română', 'Русский', 'Français', 'English'];
+
+/**
+ * Clarity's language choice: on an entry page, or in the frame's user menu,
+ * which this opens when the choice is not on screen.
+ */
+function languageChoice(): HTMLElement {
+  const shown = screen.queryByRole('group', { name: languageGroupName });
+  if (shown) return shown;
+  fireEvent.click(screen.getByRole('button', { name: userMenuName }));
+  return screen.getByRole('group', { name: languageGroupName });
+}
+
+function chooseNextLocale(): void {
+  const choice = languageChoice();
+  const radios = within(choice).getAllByRole('radio');
+  const checked = radios.findIndex(
+    (radio) => radio instanceof HTMLInputElement && radio.checked,
+  );
+  const next = languageOrder[(checked + 1) % languageOrder.length];
+  if (next === undefined) throw new Error('Expected a next language.');
+  fireEvent.click(within(choice).getByRole('radio', { name: next }));
 }
 
 function chooseLocaleWithPointer(label: string): void {
-  fireEvent.click(
-    screen.getByRole('combobox', {
-      name: /Limba interfeței|Язык интерфейса|Langue de l’interface|Interface language/u,
-    }),
-  );
-  fireEvent.click(screen.getByRole('option', { name: label }));
+  fireEvent.click(within(languageChoice()).getByRole('radio', { name: label }));
 }
 
 function jsonResponse(value: unknown): Response {

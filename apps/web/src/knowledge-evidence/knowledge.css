@@ -65,9 +65,3 @@
 .knowledge-evidence dt {
   color: #475569;
 }
-.prisme-shell .knowledge-evidence form button[type='submit'],
-.prisme-shell .knowledge-evidence form button:not([type]) {
-  background: var(--shell-blue);
-  color: white;
-  border-color: var(--shell-blue);
-}

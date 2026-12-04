@@ -53,7 +53,7 @@ function mount({
   return { ...render(<ClientDossierPanel {...props} />), props, fetcher };
 }
 
-/** Prisme opens the dossier correction form from its own action. */
+/** The dossier correction form opens from its own action. */
 function openCorrection() {
   fireEvent.click(
     screen.getByRole('button', { name: 'Correct Client dossier' }),

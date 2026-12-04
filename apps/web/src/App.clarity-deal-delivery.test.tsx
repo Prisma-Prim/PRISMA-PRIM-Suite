@@ -4,7 +4,6 @@ import { deterministicBrowserIdentity } from './access-composition';
 import { createContractJourneyApi } from './clarity/deals/contract-journey.test-fixture';
 import { source } from './mission-plan/mission-plan.fixture';
 import { appInterfaces, renderInInterface } from './test/app-interface';
-import { openContractInInterface } from './test/contract-interface';
 import {
   contractLocaleIds,
   contractLocalePath,
@@ -50,19 +49,15 @@ describe.each(appInterfaces)(
         appInterface,
         <App identity={deterministicBrowserIdentity()} />,
       );
-      if (appInterface === 'clarity') {
-        fireEvent.click(
-          await screen.findByRole('button', {
-            name: contractLocaleRequest.initialOpportunity.title,
-          }),
-        );
-        const thread = await screen.findByRole('list', { name: 'Deal stages' });
-        fireEvent.click(
-          within(thread).getByRole('button', { name: /^Delivery/u }),
-        );
-      } else {
-        await openContractInInterface(appInterface, contractLocaleRequest);
-      }
+      fireEvent.click(
+        await screen.findByRole('button', {
+          name: contractLocaleRequest.initialOpportunity.title,
+        }),
+      );
+      const thread = await screen.findByRole('list', { name: 'Deal stages' });
+      fireEvent.click(
+        within(thread).getByRole('button', { name: /^Delivery/u }),
+      );
       const controls = await screen.findByRole('region', {
         name: 'Contract Projects',
       });
@@ -71,12 +66,10 @@ describe.each(appInterfaces)(
 
     it('EX-106 reopens a recorded run for the exact Contract version without writing or refreshing the deal', async () => {
       const api = await openDelivery();
-      if (appInterface === 'clarity') {
-        const thread = screen.getByRole('list', { name: 'Deal stages' });
-        fireEvent.click(
-          within(thread).getByRole('button', { name: /^Contract/u }),
-        );
-      }
+      const thread = screen.getByRole('list', { name: 'Deal stages' });
+      fireEvent.click(
+        within(thread).getByRole('button', { name: /^Contract/u }),
+      );
       const checks = await screen.findByRole('region', {
         name: 'Contract Quality Checks',
       });
@@ -118,15 +111,13 @@ describe.each(appInterfaces)(
       expect(commands).toEqual([
         { projectId: candidate.id, expectedContractRevision: 3 },
       ]);
-      if (appInterface === 'clarity') {
-        expect(
-          await within(
-            await screen.findByRole('region', {
-              name: 'Projects',
-            }),
-          ).findByText(candidate.title),
-        ).toBeVisible();
-      }
+      expect(
+        await within(
+          await screen.findByRole('region', {
+            name: 'Projects',
+          }),
+        ).findByText(candidate.title),
+      ).toBeVisible();
     });
 
     it('EX-110 creates and links a mission from the exact selected plan version', async () => {

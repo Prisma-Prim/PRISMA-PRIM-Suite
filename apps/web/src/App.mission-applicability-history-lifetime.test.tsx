@@ -416,10 +416,7 @@ describe.each(appInterfaces)(
         },
       });
       // Clarity keeps the Project draft in the Projects session, read back below.
-      const projectDraft =
-        appInterface === 'current'
-          ? within(projects).getByRole('textbox', { name: 'Project title' })
-          : undefined;
+      const projectDraft = undefined;
       const proposalDraft = within(panel).getByRole('textbox', {
         name: 'Proposal reason (1–1000 characters)',
       });
@@ -430,7 +427,7 @@ describe.each(appInterfaces)(
       fireEvent.click(inspect);
       await waitFor(() => expect(release).toBeTypeOf('function'));
 
-      const access = await openCompanyAccessSection(appInterface);
+      const access = await openCompanyAccessSection();
       const grantControl = await companyGrantControl(appInterface, access, {
         member: { id: actor.workspaceMembershipId, name: actor.displayName },
         company: { id: companyId, name: 'Company DEMO' },
@@ -439,7 +436,7 @@ describe.each(appInterfaces)(
 
       fireEvent.click(grantControl);
       await findActorName(appInterface, 'Fresh parent Actor DEMO');
-      await openProjectsSection(appInterface);
+      await openProjectsSection();
       returnToOpenProject(appInterface, projects);
       expect(
         screen.getByRole('region', { name: 'Mission activity applicability' }),
@@ -498,19 +495,12 @@ describe.each(appInterfaces)(
       await waitFor(() => expect(release).toBeTypeOf('function'));
       // Clarity has no Project draft beside the opened Project: the user moves
       // to the Tasks view and its native Task draft instead.
-      let draft: HTMLElement;
-      if (appInterface === 'clarity') {
-        showProjectView(appInterface, projects, 'Tasks');
-        const taskTitle = await within(projects).findByRole('textbox', {
-          name: 'Task title',
-        });
-        await waitFor(() => expect(taskTitle).toBeEnabled());
-        draft = taskTitle;
-      } else {
-        draft = within(
-          registrationForm(appInterface, projects, 'preparatory'),
-        ).getByRole('textbox', { name: 'Project title' });
-      }
+      showProjectView(appInterface, projects, 'Tasks');
+      const taskTitle = await within(projects).findByRole('textbox', {
+        name: 'Task title',
+      });
+      await waitFor(() => expect(taskTitle).toBeEnabled());
+      const draft = taskTitle;
       draft.focus();
       fireEvent.change(draft, {
         target: { value: 'Independently focused native draft DEMO' },
@@ -523,7 +513,7 @@ describe.each(appInterfaces)(
       // Clarity keeps the applicability view mounted but hidden behind Tasks.
       await within(inspection).findByRole('article', {
         name: 'Proposed — Version 4',
-        hidden: appInterface === 'clarity',
+        hidden: true,
       });
       expect(draft).toHaveFocus();
       expect(draft).toHaveValue('Independently focused native draft DEMO');

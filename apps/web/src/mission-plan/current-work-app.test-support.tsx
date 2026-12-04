@@ -1,5 +1,5 @@
 import type { AssignmentBundle } from '../access/assignment-bundles';
-import type { InterfacePreference } from '../clarity/interface-preference';
+import type { AppInterface } from '../test/app-interface';
 import {
   companyGrantControl,
   openCompanyAccessSection,
@@ -336,18 +336,13 @@ export function CurrentWorkLocaleProbe() {
     </>
   );
 }
-export async function openCurrentWork(
-  appInterface: InterfacePreference = 'current',
-) {
-  const region = await openProjectsSection(appInterface);
-  if (appInterface === 'clarity') {
-    const open = within(region).queryByRole('article', {
-      name: 'Current Project DEMO',
-    });
-    if (!open) showProjectList(appInterface, region);
-  }
+export async function openCurrentWork(appInterface: AppInterface = 'clarity') {
+  const region = await openProjectsSection();
+  const open = within(region).queryByRole('article', {
+    name: 'Current Project DEMO',
+  });
+  if (!open) showProjectList(appInterface, region);
   if (
-    appInterface === 'current' ||
     !within(region).queryByRole('article', { name: 'Current Project DEMO' })
   ) {
     fireEvent.click(
@@ -356,18 +351,15 @@ export async function openCurrentWork(
       }),
     );
   }
-  if (appInterface === 'clarity')
-    await within(region).findByRole('tab', { name: 'Current work' });
+  await within(region).findByRole('tab', { name: 'Current work' });
   showProjectView(appInterface, region, 'Current work');
   return screen.findByRole('region', { name: 'Current mission work' });
 }
-export async function openCompanyAccess(
-  appInterface: InterfacePreference = 'current',
-) {
-  return openCompanyAccessSection(appInterface);
+export async function openCompanyAccess() {
+  return openCompanyAccessSection();
 }
 export async function currentWorkGrant(
-  appInterface: InterfacePreference,
+  appInterface: AppInterface,
   access: HTMLElement,
   bundle: AssignmentBundle,
 ) {

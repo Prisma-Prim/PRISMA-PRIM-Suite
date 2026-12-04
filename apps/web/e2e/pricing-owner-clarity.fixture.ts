@@ -32,7 +32,7 @@ export function clarityPricingOwnerBrowser(
     const deals = page.locator('.clarity-deals');
     const openDeal = deals.getByRole('button', { name: subject, exact: true });
     const title = deals.getByRole('heading', {
-      level: 2,
+      level: 1,
       name: subject,
       exact: true,
     });
