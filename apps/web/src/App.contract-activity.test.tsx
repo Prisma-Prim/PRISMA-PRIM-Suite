@@ -365,7 +365,7 @@ describe.each(appInterfaces)(
 
     it('opens the exact superseded Contract Version even when the deal head is not available', async () => {
       const transport = installTransport({
-        contractHeadDenied: appInterface === 'clarity',
+        contractHeadDenied: true,
       });
       renderInInterface(
         appInterface,

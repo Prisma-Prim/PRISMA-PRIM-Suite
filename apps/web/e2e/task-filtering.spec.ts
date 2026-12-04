@@ -339,9 +339,7 @@ test('finds loaded Tasks locally and keeps detail state through authoritative st
   ).toBe(true);
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({
-    path: testInfo.outputPath(
-      `task-filtering-prisme-${testInfo.project.name}.png`,
-    ),
+    path: testInfo.outputPath(`task-filtering-${testInfo.project.name}.png`),
     fullPage: true,
   });
 });

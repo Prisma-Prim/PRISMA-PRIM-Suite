@@ -1,4 +1,8 @@
-import { expectValue, selectOption } from './select-option';
+import {
+  documentBrowser,
+  documentInterfaces,
+} from './document-browser.fixture';
+import { expectValue } from './select-option';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import type { WorkingDocument } from '../src/documents/document-response';
 import {
@@ -191,16 +195,10 @@ async function installDocumentSearchFixture(page: Page) {
   return state;
 }
 
-async function selectCompany(page: Page, testInfo: TestInfo) {
-  await page.goto('/#projects');
-  if (testInfo.project.name === 'narrow')
-    await page.getByRole('button', { name: 'Open navigation' }).click();
-  await selectOption(
-    page.getByLabel('Active Company', { exact: true }),
-    company.id,
-  );
-  if (testInfo.project.name === 'narrow')
-    await page.getByRole('button', { name: 'Close navigation' }).click();
+async function selectCompany(page: Page) {
+  const browser = documentBrowser(page);
+  await browser.start('/#projects');
+  await browser.selectCompany(company.id);
 }
 
 // The Document registry section stays mounted beside Projects, so the Project
@@ -218,7 +216,7 @@ async function openProjectDocuments(page: Page) {
     .click();
   const documents = page.locator('.project-documents');
   await expect(documents).toHaveAttribute('aria-label', 'Working Documents');
-  await expect(documents).toHaveClass(/project-documents--prisme/);
+  await expect(documents).toBeVisible();
   return documents;
 }
 
@@ -235,113 +233,117 @@ async function capture(page: Page, testInfo: TestInfo, filename: string) {
   });
 }
 
-test('finds one eligible working Document among similar rows and attaches it', async ({
-  page,
-}, testInfo) => {
-  const state = await installDocumentSearchFixture(page);
-  await selectCompany(page, testInfo);
-  const documents = await openProjectDocuments(page);
-  await expect(
-    documents.getByText('No working Documents attached.'),
-  ).toBeVisible();
-  await documents
-    .getByRole('button', { name: 'Attach working Document', exact: true })
-    .click();
-  await expect(documents.getByRole('heading', { level: 5 })).toHaveText([
-    siteVisit.title,
-    remoteReview.title,
-    archive.title,
-  ]);
-  const readsAfterOpening = state.reads;
+for (const browserInterface of documentInterfaces) {
+  test.describe(browserInterface, () => {
+    test('finds one eligible working Document among similar rows and attaches it', async ({
+      page,
+    }, testInfo) => {
+      const state = await installDocumentSearchFixture(page);
+      await selectCompany(page);
+      const documents = await openProjectDocuments(page);
+      await expect(
+        documents.getByText('No working Documents attached.'),
+      ).toBeVisible();
+      await documents
+        .getByRole('button', { name: 'Attach working Document', exact: true })
+        .click();
+      await expect(documents.getByRole('heading', { level: 5 })).toHaveText([
+        siteVisit.title,
+        remoteReview.title,
+        archive.title,
+      ]);
+      const readsAfterOpening = state.reads;
 
-  const search = documents.getByLabel(searchLabel);
-  await search.focus();
-  await page.keyboard.press('Shift+Tab');
-  await page.keyboard.press('Tab');
-  await expect(search).toBeFocused();
-  expect(
-    await search.evaluate((element) => getComputedStyle(element).outlineStyle),
-  ).toBe('solid');
-  expect(
-    await search.evaluate((element) => getComputedStyle(element).outlineWidth),
-  ).toBe('3px');
+      const search = documents.getByLabel(searchLabel);
+      await search.focus();
+      await page.keyboard.press('Shift+Tab');
+      await page.keyboard.press('Tab');
+      await expect(search).toBeFocused();
+      expect(
+        await search.evaluate(
+          (element) => getComputedStyle(element).outlineStyle,
+        ),
+      ).toBe('solid');
+      await expect(search).toHaveCSS('outline-width', '2px');
 
-  await search.fill('  REMOTE  ');
-  await expect(documents.getByRole('heading', { level: 5 })).toHaveText([
-    remoteReview.title,
-  ]);
-  // The linked list keeps its own state; the query narrows the selector only.
-  await expect(
-    documents.getByText('No working Documents attached.'),
-  ).toBeVisible();
+      await search.fill('  REMOTE  ');
+      await expect(documents.getByRole('heading', { level: 5 })).toHaveText([
+        remoteReview.title,
+      ]);
+      // The linked list keeps its own state; the query narrows the selector only.
+      await expect(
+        documents.getByText('No working Documents attached.'),
+      ).toBeVisible();
 
-  // Purpose is searchable; the external reference URL is not.
-  await search.fill('archived');
-  await expect(documents.getByRole('heading', { level: 5 })).toHaveText([
-    archive.title,
-  ]);
-  await search.fill('example.test');
-  await expect(
-    documents.getByText('No eligible working Documents match this search.'),
-  ).toBeVisible();
-  await expect(
-    documents.getByText(
-      'No eligible working Documents for this original Client.',
-    ),
-  ).toHaveCount(0);
-  await expect(
-    documents.getByRole('button', { name: /^Attach Preparation/ }),
-  ).toHaveCount(0);
-  await capture(page, testInfo, 'project-document-search-no-match');
+      // Purpose is searchable; the external reference URL is not.
+      await search.fill('archived');
+      await expect(documents.getByRole('heading', { level: 5 })).toHaveText([
+        archive.title,
+      ]);
+      await search.fill('example.test');
+      await expect(
+        documents.getByText('No eligible working Documents match this search.'),
+      ).toBeVisible();
+      await expect(
+        documents.getByText(
+          'No eligible working Documents for this original Client.',
+        ),
+      ).toHaveCount(0);
+      await expect(
+        documents.getByRole('button', { name: /^Attach Preparation/ }),
+      ).toHaveCount(0);
+      await capture(page, testInfo, 'project-document-search-no-match');
 
-  await search.fill('');
-  await expect(documents.getByRole('heading', { level: 5 })).toHaveText([
-    siteVisit.title,
-    remoteReview.title,
-    archive.title,
-  ]);
-  expect(state.reads).toBe(readsAfterOpening);
-  expect(state.commands).toHaveLength(0);
+      await search.fill('');
+      await expect(documents.getByRole('heading', { level: 5 })).toHaveText([
+        siteVisit.title,
+        remoteReview.title,
+        archive.title,
+      ]);
+      expect(state.reads).toBe(readsAfterOpening);
+      expect(state.commands).toHaveLength(0);
 
-  await search.fill('site');
-  await capture(page, testInfo, 'project-document-search-match');
-  await documents
-    .getByRole('button', { name: `Attach ${siteVisit.title}`, exact: true })
-    .click();
-  await expect(
-    documents.getByRole('heading', { name: siteVisit.title, exact: true }),
-  ).toBeVisible();
-  await expect(
-    documents.getByRole('button', {
-      name: `Remove ${siteVisit.title}`,
-      exact: true,
-    }),
-  ).toBeVisible();
-  expect(state.commands).toEqual([
-    { projectId: project.id, action: 'link', expectedRevision: 0 },
-  ]);
+      await search.fill('site');
+      await capture(page, testInfo, 'project-document-search-match');
+      await documents
+        .getByRole('button', { name: `Attach ${siteVisit.title}`, exact: true })
+        .click();
+      await expect(
+        documents.getByRole('heading', { name: siteVisit.title, exact: true }),
+      ).toBeVisible();
+      await expect(
+        documents.getByRole('button', {
+          name: `Remove ${siteVisit.title}`,
+          exact: true,
+        }),
+      ).toBeVisible();
+      expect(state.commands).toEqual([
+        { projectId: project.id, action: 'link', expectedRevision: 0 },
+      ]);
 
-  // Reopening the selector starts from an empty query over the remaining rows.
-  await documents
-    .getByRole('button', { name: 'Attach working Document', exact: true })
-    .click();
-  await expectValue(documents.getByLabel(searchLabel), '');
-  await expect(documents.getByRole('heading', { level: 5 })).toHaveText([
-    siteVisit.title,
-    remoteReview.title,
-    archive.title,
-  ]);
-  await documents
-    .getByRole('button', { name: 'Close Document selector' })
-    .click();
-  await expect(documents.getByLabel(searchLabel)).toHaveCount(0);
-  await capture(page, testInfo, 'project-document-search-attached');
+      // Reopening the selector starts from an empty query over the remaining rows.
+      await documents
+        .getByRole('button', { name: 'Attach working Document', exact: true })
+        .click();
+      await expectValue(documents.getByLabel(searchLabel), '');
+      await expect(documents.getByRole('heading', { level: 5 })).toHaveText([
+        siteVisit.title,
+        remoteReview.title,
+        archive.title,
+      ]);
+      await documents
+        .getByRole('button', { name: 'Close Document selector' })
+        .click();
+      await expect(documents.getByLabel(searchLabel)).toHaveCount(0);
+      await capture(page, testInfo, 'project-document-search-attached');
 
-  await documents
-    .getByRole('button', { name: `Remove ${siteVisit.title}`, exact: true })
-    .click();
-  await expect(
-    documents.getByText('No working Documents attached.'),
-  ).toBeVisible();
-  expect(state.commands).toHaveLength(2);
-});
+      await documents
+        .getByRole('button', { name: `Remove ${siteVisit.title}`, exact: true })
+        .click();
+      await expect(
+        documents.getByText('No working Documents attached.'),
+      ).toBeVisible();
+      expect(state.commands).toHaveLength(2);
+    });
+  });
+}

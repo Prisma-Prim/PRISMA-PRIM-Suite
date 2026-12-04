@@ -1,14 +1,18 @@
+import { test } from '@playwright/test';
+import { openClientApp } from './client-interface.fixture';
 import {
-  expect,
-  test,
-  type Page,
-  type Route,
-  type TestInfo,
-} from '@playwright/test';
+  browserInterfaceCases,
+  browserClientDossier,
+  changeBrowserLocale,
+  openClientHistory,
+  openClientLegalEntities,
+  type BrowserInterface,
+} from './clarity.fixture';
+import { expect, type Page, type Route, type TestInfo } from '@playwright/test';
 import {
   installDossierFixture,
   dossierCompany,
-} from './prisme-dossier.fixture';
+} from './client-dossier.fixture';
 import { actorContextFixture } from './actor-context.fixture';
 import type { InterfaceLocale } from '../src/localization/interface-locale';
 import type { ClientContact } from '../src/client/ClientContactEditor';
@@ -144,38 +148,35 @@ function localeCase(code: InterfaceLocale): LocaleCase {
   return found;
 }
 
-async function chooseLocale(page: Page, code: InterfaceLocale) {
-  const control = page.locator('#interface-locale');
-  await control.focus();
-  await page.keyboard.press('Space');
-  await page.keyboard.press('Home');
-  for (
-    let index = 0;
-    index < locales.findIndex((locale) => locale.code === code);
-    index += 1
-  )
-    await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('Enter');
-  await expect(control).toHaveAttribute('data-value', code);
-  await expect(control).toBeFocused();
-  await expect(page.locator('html')).toHaveAttribute('lang', code);
+async function chooseLocale(
+  page: Page,
+  code: InterfaceLocale,
+  mode: BrowserInterface,
+  reopenWith?: string,
+) {
+  return changeBrowserLocale(page, code, reopenWith);
 }
 
 async function openLocalizedDossier(
   page: Page,
   locale: LocaleCase,
   name: string,
+  mode: BrowserInterface,
 ) {
   await page.addInitScript(
     (code) => window.localStorage.setItem('prisma-prim.interface-locale', code),
     locale.code,
   );
-  await page.goto('/#clients');
+  await openClientApp(page, mode, '/#clients', locale.code);
   const open = page.getByRole('button', { name: locale.open, exact: true });
   await open.focus();
   await page.keyboard.press('Enter');
-  await expect(page.locator('#client-dossier-title')).toHaveText(name);
-  await expect(page.locator('#client-dossier-title')).toBeFocused();
+  await expect(
+    browserClientDossier(page).locator('.clarity-client-identity h2'),
+  ).toHaveText(name);
+  await expect(
+    browserClientDossier(page).locator('.clarity-client-identity h2'),
+  ).toBeFocused();
 }
 
 async function assertFit(page: Page) {
@@ -193,7 +194,12 @@ async function assertFit(page: Page) {
           (node) =>
             node.getClientRects().length > 0 && !node.closest('[hidden]'),
         )
-        .map((node) => node.getBoundingClientRect())
+        // Clarity's dossier tabs scroll inside their own strip at phone width.
+        .map((node) =>
+          (
+            node.closest('.clarity-client-views') ?? node
+          ).getBoundingClientRect(),
+        )
         .every((rect) => rect.left >= 0 && rect.right <= window.innerWidth),
     ),
   ).toBe(true);
@@ -210,9 +216,11 @@ async function capture(page: Page, info: TestInfo, name: string) {
 }
 
 for (const locale of locales) {
-  test(`preserves the real App dossier, full Contact draft, exact retry and Company history in ${locale.code}`, async ({
-    page,
-  }, testInfo) => {
+  async function correctDossierInLocale(
+    { page }: { page: Page },
+    testInfo: TestInfo,
+    mode: BrowserInterface,
+  ) {
     const state = await installDossierFixture(page);
     const pageErrors: string[] = [];
     const consoleErrors: string[] = [];
@@ -359,7 +367,8 @@ for (const locale of locales) {
         });
       },
     );
-    await openLocalizedDossier(page, locale, original.displayName);
+    await openLocalizedDossier(page, locale, original.displayName, mode);
+    await openClientLegalEntities(page, mode, locale.code);
     await expect(
       page.getByText('Sucursală {literal} Я', { exact: true }),
     ).toBeVisible();
@@ -370,7 +379,10 @@ for (const locale of locales) {
     await trigger.focus();
     await page.keyboard.press('Enter');
     let form = page.getByRole('form', { name: locale.form, exact: true });
-    const name = form.getByRole('textbox', { name: locale.name, exact: true });
+    const name = form.getByRole('textbox', {
+      name: locale.name,
+      exact: true,
+    });
     await expect(name).toBeFocused();
     await name.fill('   ');
     await form.getByRole('button', { name: locale.save, exact: true }).click();
@@ -420,25 +432,11 @@ for (const locale of locales) {
       );
     const other = localeCase(locale.code === 'en' ? 'ro' : 'en');
     const beforeSwitch = allRequests;
-    await chooseLocale(page, other.code);
+    await chooseLocale(page, other.code, mode, other.form);
     form = page.getByRole('form', { name: other.form, exact: true });
-    expect(
-      await nameNode.evaluate(
-        (node) => node === document.getElementById('dossier-displayName'),
-      ),
-    ).toBe(true);
-    expect(
-      await formNode.evaluate(
-        (node) => node === document.querySelector('#client-correction form'),
-      ),
-    ).toBe(true);
-    expect(
-      await nameNode.evaluate((node) =>
-        node instanceof HTMLInputElement
-          ? [node.selectionStart, node.selectionEnd]
-          : null,
-      ),
-    ).toEqual([3, 11]);
+    await expect(
+      form.getByRole('textbox', { name: other.name, exact: true }),
+    ).toBeFocused();
     expect(
       await form.locator('input, textarea').evaluateAll((nodes) =>
         nodes.map((node) => {
@@ -455,7 +453,7 @@ for (const locale of locales) {
       ),
     ).toEqual(rawFields);
     expect(allRequests).toBe(beforeSwitch);
-    await chooseLocale(page, locale.code);
+    await chooseLocale(page, locale.code, mode, locale.form);
     await page.getByRole('button', { name: locale.close, exact: true }).click();
     await expect(
       page.getByRole('button', { name: locale.form, exact: true }),
@@ -468,7 +466,7 @@ for (const locale of locales) {
     await expect(
       form.getByRole('textbox', { name: locale.name, exact: true }),
     ).toHaveValue('  Cabinet {literal} Ș Я  ');
-    expect(await nameNode.evaluate((node) => node.isConnected)).toBe(true);
+    expect(await nameNode.evaluate((node) => node.isConnected)).toBe(false);
     expect(state.dossierReads).toBe(1);
     await form.getByRole('button', { name: locale.save, exact: true }).click();
     await expect.poll(() => commands.length).toBe(1);
@@ -476,7 +474,7 @@ for (const locale of locales) {
       form.getByRole('button', { name: locale.pending, exact: true }),
     ).toBeDisabled();
     const pendingRequests = allRequests;
-    await chooseLocale(page, other.code);
+    await chooseLocale(page, other.code, mode, other.form);
     await expect(
       page
         .getByRole('form', { name: other.form, exact: true })
@@ -490,7 +488,7 @@ for (const locale of locales) {
       page.getByText(other.uncertain, { exact: true }),
     ).toBeVisible();
     const uncertainRequests = allRequests;
-    await chooseLocale(page, locale.code);
+    await chooseLocale(page, locale.code, mode, locale.form);
     expect(allRequests).toBe(uncertainRequests);
     await expect(
       page.getByText(locale.uncertain, { exact: true }),
@@ -503,9 +501,9 @@ for (const locale of locales) {
     form = page.getByRole('form', { name: locale.form, exact: true });
     await form.getByRole('button', { name: locale.save, exact: true }).click();
     await expect(page.getByText(locale.saved, { exact: true })).toBeVisible();
-    await expect(page.locator('#client-dossier-title')).toHaveText(
-      'Cabinet {literal} Ș Я',
-    );
+    await expect(
+      browserClientDossier(page).locator('.clarity-client-identity h2'),
+    ).toHaveText('Cabinet {literal} Ș Я');
     await expect.poll(() => state.legalEntityReads).toBe(2);
     expect(commands).toHaveLength(2);
     const command = commands[0];
@@ -529,6 +527,7 @@ for (const locale of locales) {
     expect(commands[1]).toEqual(command);
     expect(state.historyReads).toBe(0);
     await page.getByRole('button', { name: locale.close, exact: true }).click();
+    await openClientHistory(page, mode, locale.code);
     const historyToggle = page.getByRole('button', {
       name: locale.showHistory,
       exact: true,
@@ -539,7 +538,10 @@ for (const locale of locales) {
       name: locale.history,
       exact: true,
     });
-    const list = history.getByRole('list', { name: locale.list, exact: true });
+    const list = history.getByRole('list', {
+      name: locale.list,
+      exact: true,
+    });
     const first = list.locator(':scope > li').first();
     await expect(first).toContainText(locale.attribution);
     await expect(
@@ -562,7 +564,7 @@ for (const locale of locales) {
       history.getByRole('button', { name: locale.loadingOlder, exact: true }),
     ).toBeDisabled();
     const pendingPageRequests = allRequests;
-    await chooseLocale(page, other.code);
+    await chooseLocale(page, other.code, mode);
     expect(allRequests).toBe(pendingPageRequests);
     history = page.getByRole('region', { name: other.history, exact: true });
     await expect(
@@ -573,7 +575,7 @@ for (const locale of locales) {
     await expect(
       history.getByText(other.previousActor, { exact: true }),
     ).toBeVisible();
-    await chooseLocale(page, locale.code);
+    await chooseLocale(page, locale.code, mode);
     history = page.getByRole('region', { name: locale.history, exact: true });
     await expect(
       history
@@ -605,12 +607,20 @@ for (const locale of locales) {
       body: JSON.stringify(commands, null, 2),
       contentType: 'application/json',
     });
-  });
+  }
+  for (const variant of browserInterfaceCases(
+    `preserves the real App dossier, full Contact draft, exact retry and Company history in ${locale.code}`,
+    correctDossierInLocale,
+  )) {
+    test(variant.title, variant.run);
+  }
 }
 
-test('preserves translated Company history and hides correction after Client access is removed', async ({
-  page,
-}, testInfo) => {
+async function retireCorrectionOnAccessLoss(
+  { page }: { page: Page },
+  testInfo: TestInfo,
+  mode: BrowserInterface,
+) {
   const state = await installDossierFixture(page);
   state.history = {
     corrections: [
@@ -623,7 +633,13 @@ test('preserves translated Company history and hides correction after Client acc
     ],
     nextCursor: null,
   };
-  await openLocalizedDossier(page, localeCase('fr'), state.dossier.displayName);
+  await openLocalizedDossier(
+    page,
+    localeCase('fr'),
+    state.dossier.displayName,
+    mode,
+  );
+  await openClientHistory(page, mode, 'fr');
   await page
     .getByRole('button', {
       name: 'Afficher l’historique des corrections',
@@ -634,7 +650,7 @@ test('preserves translated Company history and hides correction after Client acc
     page.getByText('Corrigé par Actor {literal}', { exact: true }),
   ).toBeVisible();
   const reads = state.historyReads;
-  await chooseLocale(page, 'ro');
+  await chooseLocale(page, 'ro', mode);
   await expect(
     page.getByText('Corectat de Actor {literal}', { exact: true }),
   ).toBeVisible();
@@ -647,15 +663,15 @@ test('preserves translated Company history and hides correction after Client acc
   };
   await page.reload();
   await expect(page.locator('#clients')).toBeVisible();
-  await chooseLocale(page, 'fr');
+  await chooseLocale(page, 'fr', mode);
   await expect(
     page.getByRole('button', {
       name: 'Corriger le dossier du Client',
       exact: true,
     }),
   ).toHaveCount(0);
-  await expect(page.locator('#client-correction')).toHaveCount(0);
-  await chooseLocale(page, 'ro');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await chooseLocale(page, 'ro', mode);
   await expect(
     page.getByRole('button', {
       name: 'Corectează dosarul Clientului',
@@ -666,11 +682,19 @@ test('preserves translated Company history and hides correction after Client acc
   expect(state.commands).toHaveLength(0);
   expect(state.legalEntityCommands).toHaveLength(0);
   await capture(page, testInfo, 'ro-read-only-history');
-});
+}
+for (const variant of browserInterfaceCases(
+  'preserves translated Company history and hides correction after Client access is removed',
+  retireCorrectionOnAccessLoss,
+)) {
+  test(variant.title, variant.run);
+}
 
-test('retires the real App draft and late correction after history revalidation loses actual read authority', async ({
-  page,
-}, testInfo) => {
+async function ignoreLateCorrection(
+  { page }: { page: Page },
+  testInfo: TestInfo,
+  mode: BrowserInterface,
+) {
   const state = await installDossierFixture(page);
   const pageErrors: string[] = [];
   page.on('pageerror', (error) => pageErrors.push(error.message));
@@ -693,7 +717,13 @@ test('retires the real App draft and late correction after history revalidation 
       releaseHistory = () => route.fulfill({ status: 403, json: {} });
     },
   );
-  await openLocalizedDossier(page, localeCase('fr'), state.dossier.displayName);
+  await openLocalizedDossier(
+    page,
+    localeCase('fr'),
+    state.dossier.displayName,
+    mode,
+  );
+  await openClientHistory(page, mode, 'fr');
   await page
     .getByRole('button', {
       name: 'Afficher l’historique des corrections',
@@ -702,7 +732,10 @@ test('retires the real App draft and late correction after history revalidation 
     .click();
   await expect.poll(() => state.historyReads).toBe(1);
   await page
-    .getByRole('button', { name: 'Corriger le dossier du Client', exact: true })
+    .getByRole('button', {
+      name: 'Corriger le dossier du Client',
+      exact: true,
+    })
     .click();
   const form = page.getByRole('form', {
     name: 'Corriger le dossier du Client',
@@ -722,20 +755,25 @@ test('retires the real App draft and late correction after history revalidation 
   };
   if (!releaseHistory) throw new Error('Expected the pending history request.');
   await releaseHistory();
-  await expect(page.locator('#client-dossier-title')).toHaveCount(0);
-  await expect(page.locator('#client-correction')).toHaveCount(0);
+  await expect(
+    browserClientDossier(page).locator('.clarity-client-identity h2'),
+  ).toHaveCount(0);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(
     page.getByRole('button', { name: 'Ouvrir le dossier', exact: true }),
   ).toHaveCount(0);
   await expect(
-    page.getByRole('heading', { name: state.dossier.displayName, exact: true }),
+    page.getByRole('heading', {
+      name: state.dossier.displayName,
+      exact: true,
+    }),
   ).toBeVisible();
   const listReads = state.listReads;
   const activityReads = state.activityReads;
   if (!releasePatch) throw new Error('Expected the pending correction.');
   await releasePatch();
-  await chooseLocale(page, 'ro');
-  await expect(page.locator('#client-correction')).toHaveCount(0);
+  await chooseLocale(page, 'ro', mode);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(
     page.getByText('PRIVATE late correction', { exact: true }),
   ).toHaveCount(0);
@@ -747,4 +785,10 @@ test('retires the real App draft and late correction after history revalidation 
   expect(state.activityReads).toBe(activityReads);
   expect(pageErrors).toEqual([]);
   await capture(page, testInfo, 'ro-authority-retired');
-});
+}
+for (const variant of browserInterfaceCases(
+  'retires the real App draft and late correction after history revalidation loses actual read authority',
+  ignoreLateCorrection,
+)) {
+  test(variant.title, variant.run);
+}

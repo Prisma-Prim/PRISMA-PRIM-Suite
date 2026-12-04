@@ -6,7 +6,11 @@ import {
   waitFor,
   within,
 } from './test/render-with-interface-locale';
-import { appInterfaces, renderInInterface } from './test/app-interface';
+import {
+  appInterfaces,
+  renderInInterface,
+  type AppInterface,
+} from './test/app-interface';
 import { selectOptionByLabel } from './test/select-option';
 import { App } from './App';
 import { deterministicBrowserIdentity } from './access-composition';
@@ -131,13 +135,18 @@ async function openProject() {
   return screen.findByRole('tablist');
 }
 
-async function openCasePanel(reference: string) {
+/** The Case page title: the Clarity interface names the standard, not the reference. */
+function caseHeading() {
+  return 'Certification Case · ISO 22000:2018';
+}
+
+async function openCasePanel(appInterface: AppInterface, reference: string) {
   const tabs = await openProject();
   fireEvent.click(within(tabs).getByRole('tab', { name: 'Certification' }));
   const panel = within(screen.getByRole('tabpanel', { name: 'Certification' }));
   fireEvent.click(await panel.findByRole('button', { name: reference }));
   await panel.findByRole('heading', {
-    name: `Certification Case ${reference}`,
+    name: caseHeading(),
   });
   return panel;
 }
@@ -214,7 +223,7 @@ describe.each(appInterfaces)(
       );
       expect(
         await within(panel).findByRole('heading', {
-          name: 'Certification Case CERT-0001/01',
+          name: caseHeading(),
         }),
       ).toBeVisible();
       expect(
@@ -283,9 +292,8 @@ describe.each(appInterfaces)(
         appInterface,
         <App identity={deterministicBrowserIdentity()} />,
       );
-      const panel = await openCasePanel(reference);
-      if (appInterface === 'clarity')
-        fireEvent.click(panel.getByRole('button', { name: /Stage 2 audit/u }));
+      const panel = await openCasePanel(appInterface, reference);
+      fireEvent.click(panel.getByRole('button', { name: /Stage 2 audit/u }));
       const stage = within(
         await panel.findByRole('region', { name: 'Stage 2 Findings' }),
       );
@@ -345,10 +353,9 @@ describe.each(appInterfaces)(
           .getAllByText('Receiving records lack the required second check.')
           .find((entry) => !entry.closest('details')),
       ).toBeVisible();
-      if (appInterface === 'clarity')
-        fireEvent.click(
-          panel.getByRole('button', { name: /Nonconformity follow-up/u }),
-        );
+      fireEvent.click(
+        panel.getByRole('button', { name: /Nonconformity follow-up/u }),
+      );
       const followUp = within(
         panel.getByRole('region', { name: 'Stage 2 Findings' }),
       );
@@ -387,23 +394,16 @@ describe.each(appInterfaces)(
       );
       expect(followUp.getByText('Verified effective')).toBeVisible();
       const history = 'History of Finding 1';
-      if (appInterface === 'clarity') {
-        fireEvent.click(followUp.getByRole('button', { name: history }));
-        const drawer = within(
-          await screen.findByRole('dialog', { name: history }),
-        );
-        expect(
-          drawer.getByText('Verification — Effective (version 1)'),
-        ).toBeVisible();
-        expect(
-          drawer.getByText('Receiving records lack a second check.'),
-        ).toBeVisible();
-      } else {
-        fireEvent.click(followUp.getByText(history));
-        expect(
-          followUp.getByText('Verification — Effective (version 1)'),
-        ).toBeVisible();
-      }
+      fireEvent.click(followUp.getByRole('button', { name: history }));
+      const drawer = within(
+        await screen.findByRole('dialog', { name: history }),
+      );
+      expect(
+        drawer.getByText('Verification — Effective (version 1)'),
+      ).toBeVisible();
+      expect(
+        drawer.getByText('Receiving records lack a second check.'),
+      ).toBeVisible();
       expect(server.mutations()).toHaveLength(5);
     });
 
@@ -428,9 +428,8 @@ describe.each(appInterfaces)(
         appInterface,
         <App identity={deterministicBrowserIdentity()} />,
       );
-      const panel = await openCasePanel(reference);
-      if (appInterface === 'clarity')
-        fireEvent.click(panel.getByRole('button', { name: /Stage 2 audit/u }));
+      const panel = await openCasePanel(appInterface, reference);
+      fireEvent.click(panel.getByRole('button', { name: /Stage 2 audit/u }));
       const findings = panel.getByRole('region', { name: 'Stage 2 Findings' });
       clickButton(findings, 'Reclassify Finding 1');
       const form = within(findings).getByRole('form', {
@@ -465,11 +464,8 @@ describe.each(appInterfaces)(
         appInterface,
         <App identity={deterministicBrowserIdentity()} />,
       );
-      const panel = await openCasePanel(reference);
-      if (appInterface === 'clarity')
-        fireEvent.click(
-          panel.getByRole('button', { name: 'Document archive' }),
-        );
+      const panel = await openCasePanel(appInterface, reference);
+      fireEvent.click(panel.getByRole('button', { name: 'Document archive' }));
       const archive = await panel.findByRole('region', {
         name: 'Document archive',
       });
@@ -516,10 +512,9 @@ describe.each(appInterfaces)(
           role: 'agreement',
         },
       });
-      if (appInterface === 'clarity')
-        expect(
-          panel.getByRole('region', { name: 'Selected Project PDFs' }),
-        ).toBeVisible();
+      expect(
+        panel.getByRole('region', { name: 'Selected Project PDFs' }),
+      ).toBeVisible();
     });
 
     it('views a mission deliverable and requests a ZIP for the selected exact Project PDF', async () => {
@@ -546,13 +541,8 @@ describe.each(appInterfaces)(
         appInterface,
         <App identity={deterministicBrowserIdentity()} />,
       );
-      const panel = await openCasePanel(reference);
-      if (appInterface === 'clarity')
-        fireEvent.click(
-          panel.getByRole('button', { name: 'Document archive' }),
-        );
-      else
-        fireEvent.click(screen.getByRole('tab', { name: 'Working Documents' }));
+      const panel = await openCasePanel(appInterface, reference);
+      fireEvent.click(panel.getByRole('button', { name: 'Document archive' }));
       expect(
         await screen.findByRole('heading', { name: source.title }),
       ).toBeVisible();
@@ -632,17 +622,13 @@ describe.each(appInterfaces)(
         appInterface,
         <App identity={deterministicBrowserIdentity()} />,
       );
-      const panel = await openCasePanel(reference);
+      const panel = await openCasePanel(appInterface, reference);
       const openRegister = (name: string) => {
-        if (appInterface === 'clarity')
-          fireEvent.click(panel.getByRole('button', { name }));
+        fireEvent.click(panel.getByRole('button', { name }));
       };
       const exchangesRegion = () =>
         panel.getByRole('region', {
-          name:
-            appInterface === 'clarity'
-              ? 'Exchange register'
-              : /Exchanges and deadlines/u,
+          name: 'Exchange register',
         });
       openRegister('Exchange register');
       const exchanges = exchangesRegion();
@@ -711,10 +697,9 @@ describe.each(appInterfaces)(
       expect(panel.getByText(/Response to Finding 1 due on/u)).toBeVisible();
       expect(panel.getByText('Due date: 2026-10-21')).toBeVisible();
       openRegister('Re-verification Items');
-      const items =
-        appInterface === 'clarity'
-          ? panel.getByRole('region', { name: 'Re-verification Items' })
-          : exchangesRegion();
+      const items = panel.getByRole('region', {
+        name: 'Re-verification Items',
+      });
       clickButton(items, 'Add an item to re-verify');
       const add = within(items).getByRole('form', {
         name: 'Item to re-verify',
@@ -807,16 +792,10 @@ describe.each(appInterfaces)(
         appInterface,
         <App identity={deterministicBrowserIdentity()} />,
       );
-      const panel = await openCasePanel(reference);
-      if (appInterface === 'clarity')
-        fireEvent.click(
-          panel.getByRole('button', { name: 'Exchange register' }),
-        );
+      const panel = await openCasePanel(appInterface, reference);
+      fireEvent.click(panel.getByRole('button', { name: 'Exchange register' }));
       const exchanges = panel.getByRole('region', {
-        name:
-          appInterface === 'clarity'
-            ? 'Exchange register'
-            : 'Exchanges and deadlines',
+        name: 'Exchange register',
       });
       const filters = within(exchanges).getByRole('group', {
         name: 'Filter the register',
@@ -871,26 +850,22 @@ describe.each(appInterfaces)(
         appInterface,
         <App identity={deterministicBrowserIdentity()} />,
       );
-      const panel = await openCasePanel(reference);
-      if (appInterface === 'clarity')
-        fireEvent.click(panel.getByRole('button', { name: /Dossier review/u }));
+      const panel = await openCasePanel(appInterface, reference);
+      fireEvent.click(panel.getByRole('button', { name: /Dossier review/u }));
       const review = panel.getByRole('region', {
         name: 'Dossier review',
       });
       expect(
         within(review).getByText('Complete — no item missing'),
       ).toBeVisible();
-      if (appInterface === 'clarity') {
-        expect(
-          within(review).getByRole('row', {
-            name: /Stage 2 audit report Present/u,
-          }),
-        ).toBeVisible();
-      }
-      if (appInterface === 'clarity')
-        fireEvent.click(
-          panel.getByRole('button', { name: /^Certificate data/u }),
-        );
+      expect(
+        within(review).getByRole('row', {
+          name: /Stage 2 audit report Present/u,
+        }),
+      ).toBeVisible();
+      fireEvent.click(
+        panel.getByRole('button', { name: /^Certificate data/u }),
+      );
       const data = panel.getByRole('region', {
         name: 'Certificate data agreed with the client',
       });
@@ -920,10 +895,9 @@ describe.each(appInterfaces)(
       );
       expect(within(data).getByText(correctedScope)).toBeVisible();
 
-      if (appInterface === 'clarity')
-        fireEvent.click(
-          panel.getByRole('button', { name: /Certification Decision/u }),
-        );
+      fireEvent.click(
+        panel.getByRole('button', { name: /Certification Decision/u }),
+      );
       const decision = panel.getByRole('region', {
         name: 'Certification Decision',
       });
@@ -980,13 +954,13 @@ describe('Certification Case page in the Clarity interface', () => {
     );
     expect(
       await within(panel).findByRole('heading', {
-        name: 'Certification Case CERT-0002/01',
+        name: 'Certification Case · ISO 22000:2018',
       }),
     ).toBeVisible();
     // The header names the Client legal entity, the standard and the Project.
     expect(
       within(panel).getByText(
-        `Lactis Demo SRL · ISO 22000:2018 · Initial certification · Project: ${project.title}`,
+        `CERT-0002/01 · Lactis Demo SRL · Initial certification · Project: ${project.title}`,
       ),
     ).toBeVisible();
     const steps = within(

@@ -558,7 +558,13 @@ describe('Deals in the Clarity interface', () => {
     ).toHaveAttribute('aria-current', 'step');
     expect(nextStep()).toHaveTextContent('Current stage: Offer');
     expect(nextStep()).toHaveTextContent('Call the Client');
+    expect(nextStep()).not.toHaveTextContent('Recorded next action');
     expect(nextStep()).toHaveTextContent('Ada Ionescu');
+    const metadata = screen.getByRole('heading', {
+      name: 'Certification ISO 22000',
+    }).parentElement;
+    expect(metadata).toHaveTextContent(company.displayName);
+    expect(metadata).toHaveTextContent('No pricing snapshot yet.');
     const panel = screen.getByRole('region', { name: 'Offer' });
     expect(panel).toHaveTextContent('Version 1');
     expect(panel).toHaveTextContent('Awaiting approval');
@@ -847,6 +853,10 @@ describe('Deals in the Clarity interface', () => {
       within(header).queryByText('Valea Verde SRL'),
     ).not.toBeInTheDocument();
     expect(within(header).getByText('No Client')).toBeVisible();
+    expect(within(header).getByText('Not available to you')).toBeVisible();
+    expect(
+      within(header).queryByText('No pricing snapshot yet.'),
+    ).not.toBeInTheDocument();
     await act(async () => {
       release();
     });

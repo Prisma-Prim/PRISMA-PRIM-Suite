@@ -7,6 +7,14 @@
   min-width: 0;
 }
 
+/* A long translated action label wraps inside its card instead of widening
+   the page on a narrow screen. */
+.clarity-frame .clarity-config .clarity-card-actions .clarity-button {
+  max-width: 100%;
+  white-space: normal;
+  text-align: center;
+}
+
 .clarity-frame .clarity-config h3 {
   margin: 14px 0 6px;
   color: var(--clarity-ink);

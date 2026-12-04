@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "runId": "9365ae03-c6be-4bc4-9c83-0fcb9ee33156:aa2997f5d7029bca0",
+  "date": "2026-11-28",
+  "runType": "pull-request-proof",
+  "issue": 1579,
+  "pullRequest": "not reported",
+  "harness": "claude-code-local",
+  "figuresSource": "claude-code-transcript",
+  "time": {
+    "start": "2026-11-28T22:45:55.097Z",
+    "end": "2026-11-28T23:07:02.389Z",
+    "durationSeconds": 1267
+  },
+  "tokens": {
+    "input": 102,
+    "output": 15119,
+    "cacheCreation": 106002,
+    "cacheRead": 5609171
+  },
+  "models": [
+    {
+      "model": "claude-sonnet-5-5",
+      "tokens": {
+        "input": 102,
+        "output": 15119,
+        "cacheCreation": 106002,
+        "cacheRead": 5609171
+      },
+      "estimatedPriceUsd": 0.977316
+    }
+  ],
+  "price": {
+    "estimatedUsd": 0.977316,
+    "priceTable": "2026-11-11"
+  },
+  "outcome": {
+    "result": "pass",
+    "findings": {
+      "P0": 0,
+      "P1": 0,
+      "P2": 0,
+      "P3": 0
+    },
+    "notes": "Review and proof of a Codex-written alignment of the Certification Case page; typecheck, lint, 17 unit tests and both acceptance journeys at 1440 and 390 px passed."
+  }
+}

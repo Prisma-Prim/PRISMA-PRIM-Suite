@@ -129,17 +129,12 @@ describe('ApplicationRoot', () => {
           );
 
           expectWelcomePromise(appInterface, promise);
-          if (appInterface === 'clarity')
-            expect(
-              within(screen.getByRole('group', { name: label })).getByRole(
-                'radio',
-                { name: language },
-              ),
-            ).toBeChecked();
-          else
-            expect(
-              screen.getByRole('combobox', { name: label }),
-            ).toHaveAttribute('data-value', locale);
+          expect(
+            within(screen.getByRole('group', { name: label })).getByRole(
+              'radio',
+              { name: language },
+            ),
+          ).toBeChecked();
           expect(document.documentElement).toHaveAttribute('lang', locale);
         },
       );
@@ -501,17 +496,12 @@ function expectWelcomePromise(
   appInterface: (typeof appInterfaces)[number],
   promise: string,
 ): void {
-  if (appInterface === 'clarity') {
-    const title = screen.getByRole('heading', {
-      level: 1,
-      name: 'PRISMA-PRIM Suite',
-    });
-    expect(title.nextElementSibling).toBe(screen.getByText(promise));
-    return;
-  }
-  expect(
-    screen.getByRole('heading', { level: 1, name: promise }),
-  ).toBeVisible();
+  const title = screen.getByRole('heading', {
+    level: 1,
+    name: 'PRISMA-PRIM Suite',
+  });
+  expect(title.nextElementSibling).toBe(screen.getByText(promise));
+  return;
 }
 
 const languageGroupName =

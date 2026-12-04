@@ -1245,7 +1245,15 @@ export function App({ identity }: { identity: BrowserIdentity }) {
     sections.push({
       id: 'clients',
       ...sectionCopy.clients,
-      content: <ClarityClients key={clientsKey} {...clients} />,
+      content: (
+        <ClarityClients
+          key={clientsKey}
+          {...clients}
+          renderDocumentWork={
+            canReadDocuments ? clients.renderDocumentWork : undefined
+          }
+        />
+      ),
     });
   }
   // Settings shows Mission Plans and Project templates (#1547).

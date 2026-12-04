@@ -5,7 +5,6 @@ import * as projectInterface from './test/project-interface';
 import {
   act,
   fireEvent,
-  render,
   screen,
   waitFor,
   within,
@@ -190,8 +189,7 @@ describe.each(appInterfaces)('in the %s interface', (appInterface) => {
       </>,
     );
     const projects = await screen.findByRole('region', { name: 'Projects' });
-    if (appInterface === 'clarity')
-      await within(projects).findByRole('button', { name: 'From a template' });
+    await within(projects).findByRole('button', { name: 'New Project' });
     const form = () =>
       projectInterface.registrationForm(appInterface, projects, 'template');
     const selector = await within(form()).findByRole('combobox', {
@@ -325,8 +323,7 @@ describe.each(appInterfaces)('in the %s interface', (appInterface) => {
     const afterCreationSelector = await within(form()).findByRole('combobox', {
       name: 'Project template',
     });
-    if (appInterface === 'clarity')
-      expect(afterCreationSelector).toHaveAttribute('data-value', '');
+    expect(afterCreationSelector).toHaveAttribute('data-value', '');
     changeValue(
       afterCreationSelector,
       'CONSULTING_PREPARATION_ILLUSTRATIVE:20',
@@ -351,271 +348,372 @@ describe.each(appInterfaces)('in the %s interface', (appInterface) => {
   });
 });
 
-// It drives the Companies and Configuration screens of other slices, so it
-// stays in the current interface until those screens migrate.
-it.each(['Template', 'Stage', 'Configuration'] as const)(
-  'preserves ordinary Project and Task work when a real App actor revalidation changes only dedicated %s authority',
-  async (authority) => {
-    const revalidatedActor: ActorContext =
-      authority === 'Configuration'
-        ? templateActor
-        : authority === 'Template'
-          ? ordinaryActor
-          : {
-              ...templateActor,
-              activeCompany: {
-                ...company,
-                grants: withCompanyGrants(company.grants, {
-                  bundle: 'company_project_template_user',
-                  version: 'v1',
-                  assignmentId: 'template-grant',
-                }),
-              },
-            };
-    const initialActor: ActorContext =
-      authority === 'Configuration'
-        ? {
-            ...templateActor,
-            activeCompany: {
-              ...templateActor.activeCompany,
-              id: companyId,
-              displayName: company.displayName,
+describe.each(appInterfaces)(
+  'authority revalidation in the %s interface',
+  (appInterface) => {
+    it.each(['Template', 'Stage', 'Configuration'] as const)(
+      'preserves ordinary Project and Task work when a real App actor revalidation changes only dedicated %s authority',
+      async (authority) => {
+        const revalidatedActor: ActorContext =
+          authority === 'Configuration'
+            ? templateActor
+            : authority === 'Template'
+              ? ordinaryActor
+              : {
+                  ...templateActor,
+                  activeCompany: {
+                    ...company,
+                    grants: withCompanyGrants(company.grants, {
+                      bundle: 'company_project_template_user',
+                      version: 'v1',
+                      assignmentId: 'template-grant',
+                    }),
+                  },
+                };
+        const initialActor: ActorContext =
+          authority === 'Configuration'
+            ? {
+                ...templateActor,
+                activeCompany: {
+                  ...templateActor.activeCompany,
+                  id: companyId,
+                  displayName: company.displayName,
 
-              grants: withoutCompanyGrants(
-                withCompanyGrants(templateActor.activeCompany?.grants, {
-                  bundle: 'company_project_template_configuration',
-                  version: 'v1',
-                  assignmentId: 'configuration-grant',
-                }),
-                'company_director_client_access',
+                  grants: withoutCompanyGrants(
+                    withCompanyGrants(templateActor.activeCompany?.grants, {
+                      bundle: 'company_project_template_configuration',
+                      version: 'v1',
+                      assignmentId: 'configuration-grant',
+                    }),
+                    'company_director_client_access',
+                  ),
+                },
+              }
+            : templateActor;
+        let currentActor = initialActor;
+        let returnedUpdatedActor = false;
+        vi.stubGlobal(
+          'fetch',
+          vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+            const path = new URL(input.toString(), window.location.origin)
+              .pathname;
+            if (path === '/api/access/current-actor') {
+              if (currentActor === revalidatedActor)
+                returnedUpdatedActor = true;
+              return Response.json(currentActor);
+            }
+            if (
+              authority === 'Configuration' &&
+              path.endsWith(
+                '/project-templates/CONSULTING_PREPARATION_ILLUSTRATIVE/versions',
+              ) &&
+              init?.method === 'POST'
+            ) {
+              currentActor = revalidatedActor;
+              return new Response(null, { status: 403 });
+            }
+            if (path === '/api/companies' && init?.method === 'POST') {
+              // A failed public operation revalidates the selected Company actor.
+              // No administration mutation or Client-authority callback is involved.
+              currentActor = revalidatedActor;
+              return new Response(null, { status: 403 });
+            }
+            if (path === '/api/companies')
+              return Response.json([
+                { id: companyId, displayName: company.displayName },
+              ]);
+            if (path === '/api/activity-log')
+              return Response.json({ events: [] });
+            if (path === '/api/operational-home')
+              return Response.json({
+                companyId,
+                today: '2026-10-16',
+                summaries: [
+                  { kind: 'active_clients', count: 1 },
+                  { kind: 'open_projects', count: 1 },
+                  { kind: 'overdue_tasks', count: 0 },
+                ],
+              });
+            if (path === '/api/clients')
+              return Response.json([
+                { id: clientId, displayName: project.clientDisplayName },
+              ]);
+            if (path === '/api/projects') return Response.json([project]);
+            if (path === `/api/projects/${projectId}`)
+              return Response.json(project);
+            if (path === '/api/project-templates')
+              return Response.json({
+                templates: [templateFixture],
+                headVersion: 1,
+                nextBeforeVersion: null,
+              });
+            if (path === `/api/projects/${projectId}/template`)
+              return Response.json({ template: copiedPlanFixture });
+            if (path === `/api/projects/${projectId}/stage-progress`)
+              return Response.json({
+                progress: {
+                  currentStageKey: 'scoping',
+                  currentStageTitle: 'Cadrage',
+                  stageRevision: 0,
+                  nextStage: { key: 'preparation', title: 'Préparation' },
+                  requiredTasks: copiedPlanFixture.stages[0].tasks.map(
+                    (task) => ({
+                      ...task,
+                      status: 'done',
+                      version: 2,
+                    }),
+                  ),
+                  gate:
+                    currentActor === revalidatedActor
+                      ? 'advance_authority_required'
+                      : 'ready',
+                  canAdvance: currentActor !== revalidatedActor,
+                  transitions: [],
+                },
+              });
+            if (path === `/api/projects/${projectId}/tasks`)
+              return Response.json({ mutable: true, tasks: [] });
+            if (path === `/api/projects/${projectId}/eligible-task-assignees`)
+              return Response.json({ members: [] });
+            if (path === '/api/assigned-tasks')
+              return Response.json({ tasks: [] });
+            if (isLifecycleRead(path))
+              return Response.json(preparatoryLifecycle);
+            return new Response(null, { status: 404 });
+          }),
+        );
+        renderInInterface(
+          appInterface,
+          <App identity={deterministicBrowserIdentity()} />,
+        );
+        const projects = await screen.findByRole('region', {
+          name: 'Projects',
+        });
+        await within(projects).findByRole('button', { name: 'New Project' });
+        const manualForm = projectInterface.registrationForm(
+          appInterface,
+          projects,
+          'preparatory',
+        );
+        changeValue(
+          within(manualForm).getByRole('textbox', {
+            name: 'Project title',
+          }),
+          'Preserve this manual Project draft',
+        );
+        changeValue(
+          within(manualForm).getByRole('combobox', { name: 'Client' }),
+          clientId,
+        );
+
+        fireEvent.click(
+          within(manualForm).getByRole('button', { name: 'Close' }),
+        );
+        fireEvent.click(
+          await within(projects).findByRole('button', {
+            name: `${project.title} Client: ${project.clientDisplayName}`,
+          }),
+        );
+        const planName = /^Plan copied from .* version 1$/u;
+        const opened = await within(projects).findByRole('article', {
+          name: project.title,
+        });
+        projectInterface.showProjectView(appInterface, opened, 'Plan');
+        await within(opened).findByRole('region', { name: planName });
+        projectInterface.showProjectView(appInterface, opened, 'Tasks');
+        const tasks = await within(projects).findByRole('region', {
+          name: 'Tasks',
+        });
+        const taskTitle = await within(tasks).findByRole('textbox', {
+          name: 'Task title',
+        });
+        changeValue(taskTitle, 'Preserve this independent Task draft');
+        function openClaritySection(hash: string) {
+          act(() => {
+            window.history.pushState(null, '', '/#' + hash);
+            window.dispatchEvent(new HashChangeEvent('hashchange'));
+          });
+        }
+        screen.getByRole('navigation', {
+          name: 'Primary navigation',
+        });
+        if (authority === 'Configuration') {
+          openClaritySection('project-templates');
+          let configuration = await screen.findByRole('region', {
+            name: 'Template Versions',
+          });
+          fireEvent.click(
+            await within(configuration).findByRole('button', {
+              name: new RegExp(templateFixture.title, 'u'),
+            }),
+          );
+          const detail = screen.getByRole('dialog', {
+            name: templateFixture.title,
+          });
+          fireEvent.click(
+            within(detail).getByRole('button', {
+              name: 'Publish a Template successor',
+            }),
+          );
+          configuration = screen.getByRole('dialog', {
+            name: 'Publish a Template successor',
+          });
+          changeValue(
+            await within(configuration).findByRole('textbox', {
+              name: 'Required Task 1 title',
+            }),
+            'Rejected dedicated publication',
+          );
+          fireEvent.click(
+            within(configuration).getByRole('button', {
+              name: 'Publish successor Version',
+            }),
+          );
+          await waitFor(() => expect(configuration).not.toBeInTheDocument());
+        } else {
+          openClaritySection('companies');
+          const registration = await screen.findByRole('region', {
+            name: 'Provider Company',
+          });
+          changeValue(
+            within(registration).getByRole('textbox', {
+              name: 'Company display name',
+            }),
+            'Attempted Company',
+          );
+          fireEvent.click(
+            within(registration).getByRole('button', {
+              name: 'Register Company',
+            }),
+          );
+          await within(registration).findByText(
+            'You do not have permission to register or view Companies in this Workspace.',
+          );
+        }
+        await waitFor(() => expect(returnedUpdatedActor).toBe(true));
+
+        openClaritySection('projects');
+        const back = within(projects).queryByRole('button', {
+          name: 'Return to ' + project.title,
+        });
+        if (back) fireEvent.click(back);
+        const retainedProjects = screen.getByRole('region', {
+          name: 'Projects',
+        });
+        const retainedProject = within(retainedProjects).getByRole('article', {
+          name: project.title,
+        });
+        expect(retainedProject).toBe(opened);
+        expect(taskTitle).toBeInTheDocument();
+        expect(taskTitle).toHaveValue('Preserve this independent Task draft');
+        if (authority !== 'Template')
+          projectInterface.showProjectView(
+            appInterface,
+            retainedProject,
+            'Plan',
+          );
+        if (authority === 'Template') {
+          expect(
+            within(retainedProject).queryByRole('tab', { name: 'Plan' }),
+          ).not.toBeInTheDocument();
+          expect(
+            within(retainedProjects).queryByRole('combobox', {
+              name: 'Project template',
+            }),
+          ).not.toBeInTheDocument();
+          expect(
+            within(retainedProjects).queryByRole('region', {
+              name: planName,
+            }),
+          ).not.toBeInTheDocument();
+        } else if (authority === 'Stage') {
+          expect(
+            within(retainedProjects).getByRole('region', {
+              name: planName,
+            }),
+          ).toBeInTheDocument();
+          projectInterface.showProjectView(
+            appInterface,
+            retainedProject,
+            'Current work',
+          );
+          await within(retainedProjects).findByText(
+            'Explicit stage-advance access is required.',
+          );
+          expect(
+            within(retainedProjects).getByRole('button', {
+              name: 'Advance to Préparation',
+            }),
+          ).toBeDisabled();
+        }
+        if (authority === 'Configuration') {
+          expect(
+            within(retainedProjects).getByRole('region', { name: planName }),
+          ).toBeInTheDocument();
+        }
+        const retainedForm = projectInterface.registrationForm(
+          appInterface,
+          retainedProjects,
+          'preparatory',
+        );
+        expect(
+          within(retainedForm).getByRole('textbox', {
+            name: 'Project title',
+          }),
+        ).toHaveValue('Preserve this manual Project draft');
+        expect(
+          within(retainedForm).getByRole('combobox', {
+            name: 'Client',
+          }),
+        ).toHaveTextContent(project.clientDisplayName);
+        fireEvent.click(
+          within(retainedForm).getByRole('button', { name: 'Close' }),
+        );
+        if (authority === 'Template') {
+          fireEvent.click(
+            within(retainedProjects).getByRole('button', {
+              name: 'New Project',
+            }),
+          );
+          const chooser = screen.getByRole('dialog', { name: 'New Project' });
+          expect(
+            within(chooser).queryByRole('button', {
+              name: 'From a template',
+            }),
+          ).not.toBeInTheDocument();
+        }
+        if (authority === 'Configuration') {
+          expect(
+            await within(
+              projectInterface.registrationForm(
+                appInterface,
+                retainedProjects,
+                'template',
               ),
-            },
-          }
-        : templateActor;
-    let currentActor = initialActor;
-    let returnedUpdatedActor = false;
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-        const path = new URL(input.toString(), window.location.origin).pathname;
-        if (path === '/api/access/current-actor') {
-          if (currentActor === revalidatedActor) returnedUpdatedActor = true;
-          return Response.json(currentActor);
-        }
-        if (
-          authority === 'Configuration' &&
-          path.endsWith(
-            '/project-templates/CONSULTING_PREPARATION_ILLUSTRATIVE/versions',
-          ) &&
-          init?.method === 'POST'
-        ) {
-          currentActor = revalidatedActor;
-          return new Response(null, { status: 403 });
-        }
-        if (path === '/api/companies' && init?.method === 'POST') {
-          // A failed public operation revalidates the selected Company actor.
-          // No administration mutation or Client-authority callback is involved.
-          currentActor = revalidatedActor;
-          return new Response(null, { status: 403 });
-        }
-        if (path === '/api/companies')
-          return Response.json([
-            { id: companyId, displayName: company.displayName },
-          ]);
-        if (path === '/api/activity-log') return Response.json({ events: [] });
-        if (path === '/api/operational-home')
-          return Response.json({
-            companyId,
-            today: '2026-10-16',
-            summaries: [
-              { kind: 'active_clients', count: 1 },
-              { kind: 'open_projects', count: 1 },
-              { kind: 'overdue_tasks', count: 0 },
-            ],
+            ).findByRole('combobox', {
+              name: 'Project template',
+            }),
+          ).toBeInTheDocument();
+          expect(
+            screen.queryByDisplayValue('Rejected dedicated publication'),
+          ).not.toBeInTheDocument();
+          openClaritySection('project-templates');
+          const versions = await screen.findByRole('region', {
+            name: 'Template Versions',
           });
-        if (path === '/api/clients')
-          return Response.json([
-            { id: clientId, displayName: project.clientDisplayName },
-          ]);
-        if (path === '/api/projects') return Response.json([project]);
-        if (path === `/api/projects/${projectId}`)
-          return Response.json(project);
-        if (path === '/api/project-templates')
-          return Response.json({
-            templates: [templateFixture],
-            headVersion: 1,
-            nextBeforeVersion: null,
-          });
-        if (path === `/api/projects/${projectId}/template`)
-          return Response.json({ template: copiedPlanFixture });
-        if (path === `/api/projects/${projectId}/stage-progress`)
-          return Response.json({
-            progress: {
-              currentStageKey: 'scoping',
-              currentStageTitle: 'Cadrage',
-              stageRevision: 0,
-              nextStage: { key: 'preparation', title: 'Préparation' },
-              requiredTasks: copiedPlanFixture.stages[0].tasks.map((task) => ({
-                ...task,
-                status: 'done',
-                version: 2,
-              })),
-              gate:
-                currentActor === revalidatedActor
-                  ? 'advance_authority_required'
-                  : 'ready',
-              canAdvance: currentActor !== revalidatedActor,
-              transitions: [],
-            },
-          });
-        if (path === `/api/projects/${projectId}/tasks`)
-          return Response.json({ mutable: true, tasks: [] });
-        if (path === `/api/projects/${projectId}/eligible-task-assignees`)
-          return Response.json({ members: [] });
-        if (path === '/api/assigned-tasks') return Response.json({ tasks: [] });
-        if (isLifecycleRead(path)) return Response.json(preparatoryLifecycle);
-        return new Response(null, { status: 404 });
-      }),
+          fireEvent.click(
+            await within(versions).findByRole('button', {
+              name: new RegExp(templateFixture.title, 'u'),
+            }),
+          );
+          expect(
+            await screen.findByText(
+              'A separate Company Project Template Configuration grant is required to publish.',
+            ),
+          ).toBeInTheDocument();
+        }
+      },
     );
-    render(<App identity={deterministicBrowserIdentity()} />);
-    const projects = await screen.findByRole('region', { name: 'Projects' });
-    fireEvent.click(
-      await within(projects).findByRole('button', {
-        name: `${project.title} Client: ${project.clientDisplayName}`,
-      }),
-    );
-    const opened = await within(projects).findByRole('article', {
-      name: project.title,
-    });
-    await within(opened).findByRole('region', {
-      name: 'Plan copied from template',
-    });
-    const tasks = await within(projects).findByRole('region', {
-      name: 'Tasks',
-    });
-    const taskTitle = await within(tasks).findByRole('textbox', {
-      name: 'Task title',
-    });
-    changeValue(taskTitle, 'Preserve this independent Task draft');
-    changeValue(
-      within(projects).getByRole('textbox', {
-        name: 'Project title',
-      }),
-      'Preserve this manual Project draft',
-    );
-    changeValue(
-      within(projects).getByRole('combobox', { name: 'Client' }),
-      clientId,
-    );
-
-    const navigation = screen.getByRole('navigation', {
-      name: 'Primary navigation',
-    });
-    if (authority === 'Configuration') {
-      const configuration = await screen.findByRole('region', {
-        name: 'Template Versions',
-      });
-      changeValue(
-        await within(configuration).findByRole('textbox', {
-          name: 'Required Task 1 title',
-        }),
-        'Rejected dedicated publication',
-      );
-      fireEvent.click(
-        within(configuration).getByRole('button', {
-          name: 'Publish successor Version',
-        }),
-      );
-      await screen.findByText(
-        'A separate Company Project Template Configuration grant is required to publish.',
-      );
-    } else {
-      fireEvent.click(
-        within(navigation).getByRole('link', { name: 'Companies' }),
-      );
-      const registration = await screen.findByRole('region', {
-        name: 'Provider Company',
-      });
-      changeValue(
-        within(registration).getByRole('textbox', {
-          name: 'Company display name',
-        }),
-        'Attempted Company',
-      );
-      fireEvent.click(
-        within(registration).getByRole('button', {
-          name: 'Register Company',
-        }),
-      );
-      await within(registration).findByText(
-        'You do not have permission to register or view Companies in this Workspace.',
-      );
-    }
-    await waitFor(() => expect(returnedUpdatedActor).toBe(true));
-
-    fireEvent.click(within(navigation).getByRole('link', { name: 'Projects' }));
-    const retainedProjects = screen.getByRole('region', { name: 'Projects' });
-    expect(
-      within(retainedProjects).getByRole('article', { name: project.title }),
-    ).toBe(opened);
-    expect(taskTitle).toBeInTheDocument();
-    expect(taskTitle).toHaveValue('Preserve this independent Task draft');
-    expect(
-      within(retainedProjects).getByRole('textbox', {
-        name: 'Project title',
-      }),
-    ).toHaveValue('Preserve this manual Project draft');
-    expect(
-      within(retainedProjects).getByRole('combobox', {
-        name: 'Client',
-      }),
-    ).toHaveTextContent(project.clientDisplayName);
-    if (authority === 'Template') {
-      expect(
-        within(retainedProjects).queryByRole('combobox', {
-          name: 'Project template',
-        }),
-      ).not.toBeInTheDocument();
-      expect(
-        within(retainedProjects).queryByRole('region', {
-          name: 'Plan copied from template',
-        }),
-      ).not.toBeInTheDocument();
-    } else if (authority === 'Stage') {
-      expect(
-        within(retainedProjects).getByRole('region', {
-          name: 'Plan copied from template',
-        }),
-      ).toBeInTheDocument();
-      await within(retainedProjects).findByText(
-        'Explicit stage-advance access is required.',
-      );
-      expect(
-        within(retainedProjects).getByRole('button', {
-          name: 'Advance to Préparation',
-        }),
-      ).toBeDisabled();
-    }
-    if (authority === 'Configuration') {
-      expect(
-        within(retainedProjects).getByRole('region', {
-          name: 'Plan copied from template',
-        }),
-      ).toBeInTheDocument();
-      expect(
-        within(retainedProjects).getByRole('combobox', {
-          name: 'Project template',
-        }),
-      ).toBeInTheDocument();
-      expect(
-        screen.queryByDisplayValue('Rejected dedicated publication'),
-      ).not.toBeInTheDocument();
-      expect(
-        screen.getByText(
-          'A separate Company Project Template Configuration grant is required to publish.',
-        ),
-      ).toBeInTheDocument();
-    }
   },
 );
 

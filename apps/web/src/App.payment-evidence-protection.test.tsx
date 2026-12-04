@@ -252,23 +252,16 @@ const evidenceHash = {
 async function sourceReady() {
   await screen.findByRole('region', { name: 'Preserved payment proofs' });
 }
-async function openSource(appInterface: AppInterface) {
-  if (appInterface === 'clarity') {
-    await sourceReady();
-    return;
-  }
-  fireEvent.click(
-    await screen.findByRole('button', { name: 'Payment evidence' }),
-  );
-  await screen.findByRole('button', { name: 'Other Documents' });
+async function openSource() {
+  await sourceReady();
+  return;
 }
 /** The current interface opens on registration; Clarity opens it from the register action. */
-async function openRegistration(appInterface: AppInterface) {
-  await openSource(appInterface);
-  if (appInterface === 'clarity')
-    fireEvent.click(
-      await screen.findByRole('button', { name: 'Register payment evidence' }),
-    );
+async function openRegistration() {
+  await openSource();
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Register payment evidence' }),
+  );
 }
 async function openEvidence() {
   fireEvent.click(
@@ -301,15 +294,12 @@ function chooseLocale(
     fireEvent.click(screen.getByRole('button', { name: 'User menu' }));
   fireEvent.click(screen.getByRole('radio', { name: names[value] }));
 }
-async function startOwner(
-  owner: Owner,
-  appInterface: AppInterface,
-): Promise<{
+async function startOwner(owner: Owner): Promise<{
   lockedControl: HTMLElement;
   file?: File;
 }> {
   if (owner === 'registration') {
-    await openRegistration(appInterface);
+    await openRegistration();
     const form = screen.getByRole('form', {
       name: 'Register payment evidence',
     });
@@ -334,7 +324,7 @@ async function startOwner(
     );
     return { lockedControl: title };
   }
-  await openSource(appInterface);
+  await openSource();
   await openEvidence();
   await screen.findAllByRole('heading', { name: 'Fictional notice' });
   if (owner === 'correction') {
@@ -459,7 +449,7 @@ describe.each(appInterfaces)(
           getToken: vi.fn(async () => 'fictional-token'),
         };
         render(app(identity));
-        const { lockedControl, file } = await startOwner(owner, appInterface);
+        const { lockedControl, file } = await startOwner(owner);
         await waitFor(() => expect(api.writes).toHaveLength(1));
         const first = api.writes[0];
         if (!first) throw new Error('Expected the dispatched command.');
@@ -508,7 +498,7 @@ describe.each(appInterfaces)(
       const api = installHttp('registration');
       const identity = deterministicBrowserIdentity();
       const view = render(app(identity));
-      const { lockedControl } = await startOwner('registration', appInterface);
+      const { lockedControl } = await startOwner('registration');
       await waitFor(() => expect(api.writes).toHaveLength(1));
       const original = api.writes[0];
       if (!original) throw new Error('Expected the held registration.');
@@ -519,7 +509,7 @@ describe.each(appInterfaces)(
       await waitFor(() => expect(original.signal?.aborted).toBe(true));
       expect(lockedControl.isConnected).toBe(false);
       await api.replyWrite(0);
-      await openRegistration(appInterface);
+      await openRegistration();
       expect(
         screen.queryByRole('button', { name: retryLabel.registration }),
       ).not.toBeInTheDocument();
@@ -532,7 +522,7 @@ describe.each(appInterfaces)(
       async (withdrawal) => {
         const api = installHttp('correction', true);
         render(app(deterministicBrowserIdentity()));
-        const { lockedControl } = await startOwner('correction', appInterface);
+        const { lockedControl } = await startOwner('correction');
         await waitFor(() => expect(api.writes).toHaveLength(1));
         expect(api.heldVersionCount).toBeGreaterThan(0);
         const original = api.writes[0];

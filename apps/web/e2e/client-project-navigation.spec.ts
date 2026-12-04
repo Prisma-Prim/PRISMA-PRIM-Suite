@@ -1,7 +1,19 @@
+import type { TestInfo } from '@playwright/test';
+import { test } from '@playwright/test';
+import { openClientApp } from './client-interface.fixture';
+import {
+  browserInterfaceCases,
+  browserClientDirectory,
+  browserClientDossier,
+  openBrowserSection,
+  selectBrowserCompany,
+  openClientHistory,
+  type BrowserInterface,
+} from './clarity.fixture';
 import { grantOf } from '../src/access/company-grants';
 import { withCompanyGrants } from '../src/access/company-grants.test-fixture';
 import { expectValue, selectOption } from './select-option';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import type { TaskView } from '../src/project/task-response';
 import {
   actorContextFixture,
@@ -11,9 +23,11 @@ import {
 } from './actor-context.fixture';
 import { companyGrants } from '../src/access/company-grants.test-fixture';
 
-test(`navigates between one Client dossier and its loaded Projects`, async ({
-  page,
-}, testInfo) => {
+async function navigateClientProjects(
+  { page }: { page: Page },
+  testInfo: TestInfo,
+  mode: BrowserInterface,
+) {
   const company = { id: 'company-navigation', displayName: 'PRISMA-PRIM' };
   const client = {
     id: 'client-navigation',
@@ -172,16 +186,8 @@ test(`navigates between one Client dossier and its loaded Projects`, async ({
   });
 
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.goto('/#clients');
-  if (testInfo.project.name === 'narrow')
-    await page.getByRole('button', { name: 'Open navigation' }).click();
-  await selectOption(
-    page.getByLabel('Active Company', { exact: true }),
-    company.id,
-  );
-  if (testInfo.project.name === 'narrow')
-    await page.getByRole('button', { name: 'Close navigation' }).click();
-  await page.goto('/#clients');
+  await openClientApp(page, mode);
+  await selectBrowserCompany(page, mode, company.id);
 
   await page
     .getByRole('listitem')
@@ -193,7 +199,7 @@ test(`navigates between one Client dossier and its loaded Projects`, async ({
     })
     .getByRole('button', { name: 'Open dossier' })
     .click();
-  const dossierRegion = page.locator('.client-dossier-detail');
+  const dossierRegion = browserClientDossier(page);
   await expect(
     dossierRegion.getByRole('heading', {
       name: client.displayName,
@@ -217,7 +223,7 @@ test(`navigates between one Client dossier and its loaded Projects`, async ({
     client.displayName,
   );
   await page
-    .getByRole('list', { name: 'Projects' })
+    .getByRole('table', { name: 'Projects' })
     .getByRole('button', {
       name: `${project.title} Client: ${client.displayName}`,
     })
@@ -226,13 +232,19 @@ test(`navigates between one Client dossier and its loaded Projects`, async ({
   await page.getByLabel('Task title').fill(taskDraft);
   await page.getByRole('button', { name: 'Open Client dossier' }).click();
 
-  await expect(page.locator('#clients')).toBeFocused();
+  await expect(
+    dossierRegion.getByRole('heading', {
+      name: client.displayName,
+      exact: true,
+    }),
+  ).toBeFocused();
   await expect(
     dossierRegion.getByRole('heading', {
       name: client.displayName,
       exact: true,
     }),
   ).toBeVisible();
+  await showDirectory(page);
   await page
     .getByRole('listitem')
     .filter({
@@ -249,9 +261,7 @@ test(`navigates between one Client dossier and its loaded Projects`, async ({
       exact: true,
     }),
   ).toBeVisible();
-  if (testInfo.project.name === 'narrow')
-    await page.getByRole('button', { name: 'Open navigation' }).click();
-  await page.getByRole('link', { name: 'Projects', exact: true }).click();
+  await openProjects(page, mode);
   await expect(projectsTarget).toBeFocused();
   expect(
     await projectsTarget.evaluate((element) => {
@@ -260,7 +270,12 @@ test(`navigates between one Client dossier and its loaded Projects`, async ({
     }),
   ).toBe(true);
   await page.getByRole('button', { name: 'Open Client dossier' }).click();
-  await expect(page.locator('#clients')).toBeFocused();
+  await expect(
+    dossierRegion.getByRole('heading', {
+      name: client.displayName,
+      exact: true,
+    }),
+  ).toBeFocused();
   await expect(
     dossierRegion.getByRole('heading', {
       name: client.displayName,
@@ -270,10 +285,13 @@ test(`navigates between one Client dossier and its loaded Projects`, async ({
   await dossierRegion
     .getByRole('button', { name: 'Open Client Projects' })
     .click();
-  await expectValue(page.getByLabel('Task title'), taskDraft);
+  await expectRetainedTaskDraft(page, mode, taskDraft);
+  await page
+    .getByRole('button', { name: 'Back to Projects', exact: true })
+    .click();
   await page.getByRole('searchbox', { name: 'Find Projects' }).fill('');
   await expect(
-    page.getByRole('list', { name: 'Projects' }).getByRole('button'),
+    page.getByRole('table', { name: 'Projects' }).getByRole('button'),
   ).toHaveCount(1);
   expect(projectReads).toBe(1);
   expect(
@@ -285,11 +303,19 @@ test(`navigates between one Client dossier and its loaded Projects`, async ({
     path: testInfo.outputPath('client-project-navigation.png'),
     fullPage: true,
   });
-});
+}
+for (const variant of browserInterfaceCases(
+  `navigates between one Client dossier and its loaded Projects`,
+  navigateClientProjects,
+)) {
+  test(variant.title, variant.run);
+}
 
-test(`lists a historical Project from the canonical and then the restored dossier`, async ({
-  page,
-}, testInfo) => {
+async function navigateUnionProjects(
+  { page }: { page: Page },
+  testInfo: TestInfo,
+  mode: BrowserInterface,
+) {
   const company = { id: 'company-identity', displayName: 'PRISMA-PRIM' };
   const first = {
     id: 'client-identity-first',
@@ -497,38 +523,31 @@ test(`lists a historical Project from the canonical and then the restored dossie
     return route.fulfill({ status: 404 });
   });
 
-  const navigate = async (label: string) => {
-    const menu = page.getByRole('button', { name: 'Open navigation' });
-    if (await menu.isVisible()) await menu.click();
-    await page
-      .getByRole('navigation', { name: 'Primary navigation' })
-      .getByRole('link', { name: label, exact: true })
-      .click();
-  };
-  const openDossier = (displayName: string) =>
-    page
+  const navigate = (label: string) =>
+    label === 'Projects'
+      ? openProjects(page, mode)
+      : openBrowserSection(page, mode, label);
+  const openDossier = async (displayName: string) => {
+    await showDirectory(page);
+    await browserClientDirectory(page)
       .getByRole('listitem')
       .filter({
         has: page.getByRole('heading', { name: displayName, exact: true }),
       })
       .getByRole('button', { name: 'Open dossier' })
       .click();
-  const dossierRegion = page.locator('.client-dossier-detail');
+  };
+  const dossierRegion = browserClientDossier(page);
   const union = page.getByRole('region', { name: 'Governed Client union' });
   const projectsTarget = page.locator('#projects');
-  const projectList = page.getByRole('list', { name: 'Projects' });
+  const projectList = page.getByRole('table', {
+    name: 'Projects',
+  });
   const search = page.getByRole('searchbox', { name: 'Find Projects' });
 
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.goto('/#clients');
-  if (testInfo.project.name === 'narrow')
-    await page.getByRole('button', { name: 'Open navigation' }).click();
-  await selectOption(
-    page.getByLabel('Active Company', { exact: true }),
-    company.id,
-  );
-  if (testInfo.project.name === 'narrow')
-    await page.getByRole('button', { name: 'Close navigation' }).click();
+  await openClientApp(page, mode);
+  await selectBrowserCompany(page, mode, company.id);
 
   await navigate('Projects');
   await projectList.getByRole('button', { name: projectRow }).click();
@@ -537,6 +556,7 @@ test(`lists a historical Project from the canonical and then the restored dossie
 
   await navigate('Clients');
   await openDossier(first.displayName);
+  await openClientHistory(page, mode);
   await union
     .getByRole('button', { name: 'Review existing duplicates' })
     .click();
@@ -568,9 +588,14 @@ test(`lists a historical Project from the canonical and then the restored dossie
   await expect(
     projectList.getByRole('button', { name: projectRow }),
   ).toBeVisible();
-  await expectValue(page.getByLabel('Task title'), taskDraft);
+  await expectRetainedTaskDraft(page, mode, taskDraft);
   await page.getByRole('button', { name: 'Open Client dossier' }).click();
-  await expect(page.locator('#clients')).toBeFocused();
+  await expect(
+    dossierRegion.getByRole('heading', {
+      name: second.displayName,
+      exact: true,
+    }),
+  ).toBeFocused();
   await expect(
     dossierRegion.getByRole('heading', {
       name: second.displayName,
@@ -578,6 +603,7 @@ test(`lists a historical Project from the canonical and then the restored dossie
     }),
   ).toBeVisible();
 
+  await openClientHistory(page, mode);
   await union
     .getByRole('button', { name: 'Union history', exact: true })
     .click();
@@ -610,7 +636,7 @@ test(`lists a historical Project from the canonical and then the restored dossie
   await expect(
     projectList.getByRole('button', { name: projectRow }),
   ).toBeVisible();
-  await expectValue(page.getByLabel('Task title'), taskDraft);
+  await expectRetainedTaskDraft(page, mode, taskDraft);
   expect(projectReads).toBe(readsBeforeUnion + 2);
   expect(
     await page.evaluate(
@@ -621,11 +647,19 @@ test(`lists a historical Project from the canonical and then the restored dossie
     path: testInfo.outputPath('client-project-identity.png'),
     fullPage: true,
   });
-});
+}
+for (const variant of browserInterfaceCases(
+  `lists a historical Project from the canonical and then the restored dossier`,
+  navigateUnionProjects,
+)) {
+  test(variant.title, variant.run);
+}
 
-test(`opens the records each Company summary counts from the home`, async ({
-  page,
-}, testInfo) => {
+async function openCompanySummaryRecords(
+  { page }: { page: Page },
+  testInfo: TestInfo,
+  mode: BrowserInterface,
+) {
   // Long Romanian names prove the summary, cards and panel fit both widths.
   const company = {
     id: 'company-operational-home',
@@ -937,16 +971,7 @@ test(`opens the records each Company summary counts from the home`, async ({
   });
 
   const narrow = testInfo.project.name === 'narrow';
-  const navigation = page.getByRole('navigation', {
-    name: 'Primary navigation',
-  });
-  const openHome = async () => {
-    if (narrow)
-      await page.getByRole('button', { name: 'Open navigation' }).click();
-    await navigation
-      .getByRole('link', { name: 'Overview', exact: true })
-      .click();
-  };
+  const openHome = () => openBrowserSection(page, mode, 'Today');
   const summary = page.getByRole('region', {
     name: 'Company summary',
     exact: true,
@@ -964,15 +989,8 @@ test(`opens the records each Company summary counts from the home`, async ({
   const search = page.getByRole('searchbox', { name: 'Find Projects' });
 
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.goto('/');
-  if (narrow)
-    await page.getByRole('button', { name: 'Open navigation' }).click();
-  await selectOption(
-    page.getByLabel('Active Company', { exact: true }),
-    company.id,
-  );
-  if (narrow)
-    await page.getByRole('button', { name: 'Close navigation' }).click();
+  await openClientApp(page, mode, '/');
+  await selectBrowserCompany(page, mode, company.id);
 
   // The home reads the three counts of the active Company.
   await expect(clientsCard).toBeVisible();
@@ -1002,7 +1020,8 @@ test(`opens the records each Company summary counts from the home`, async ({
   const cardsBox = await clientsCard.boundingBox();
   if (!attentionBox || !cardsBox)
     throw new Error('Expected the attention queue and Company summary.');
-  expect(attentionBox.y).toBeLessThan(cardsBox.y);
+  if (narrow) expect(attentionBox.y).toBeLessThan(cardsBox.y);
+  else expect(attentionBox.x).toBeLessThan(cardsBox.x);
   await expect(summary).toContainText(
     `Counted on Sep 27, 2026 from the records you can open in ${company.displayName}.`,
   );
@@ -1021,14 +1040,8 @@ test(`opens the records each Company summary counts from the home`, async ({
   );
   const [first, second, third] = boxes;
   if (!first || !second || !third) throw new Error('Expected three cards.');
-  if (narrow) {
-    // One card per row at 390px.
-    expect(second.y).toBeGreaterThanOrEqual(first.y + first.height);
-    expect(third.y).toBeGreaterThanOrEqual(second.y + second.height);
-  } else {
-    expect(second.y).toBe(first.y);
-    expect(third.x).toBeGreaterThan(second.x);
-  }
+  expect(second.y).toBe(first.y);
+  expect(third.x).toBeGreaterThan(second.x);
   await expectNoHorizontalOverflow(page);
   await summary.scrollIntoViewIfNeeded();
   await page.screenshot({
@@ -1050,18 +1063,17 @@ test(`opens the records each Company summary counts from the home`, async ({
     .click();
   await expect(projectsTarget).toBeFocused();
   await expect(
-    page
-      .locator('.project-workspace')
-      .getByRole('region', { name: 'Tasks', exact: true })
-      .getByRole('heading', { name: signature.title, exact: true }),
+    openedProjectTasks(page).getByRole('heading', {
+      name: signature.title,
+      exact: true,
+    }),
   ).toBeVisible();
   await openHome();
 
   // Active Clients opens the Client directory it counts.
   await clientsCard.click();
   await expect(page.locator('#clients')).toBeFocused();
-  const clientRow = page
-    .locator('.client-workspace')
+  const clientRow = browserClientDirectory(page)
     .getByRole('listitem')
     .filter({
       has: page.getByRole('heading', {
@@ -1074,7 +1086,7 @@ test(`opens the records each Company summary counts from the home`, async ({
   // A Client restriction App holds is cleared by Open Projects.
   await clientRow.getByRole('button', { name: 'Open dossier' }).click();
   await page
-    .locator('.client-dossier-detail')
+    .locator('.clarity-client-dossier')
     .getByRole('button', { name: 'Open Client Projects' })
     .click();
   await expect(projectsTarget).toBeFocused();
@@ -1085,7 +1097,10 @@ test(`opens the records each Company summary counts from the home`, async ({
   await expectValue(search, '');
   await expect(
     page
-      .getByRole('list', { name: 'Projects', exact: true })
+      .getByRole('table', {
+        name: 'Projects',
+        exact: true,
+      })
       .getByRole('button', {
         name: `${project.title} Client: ${client.displayName}`,
         exact: true,
@@ -1136,16 +1151,15 @@ test(`opens the records each Company summary counts from the home`, async ({
       exact: true,
     })
     .click();
-  const projectTasks = page
-    .locator('.project-workspace')
-    .getByRole('region', { name: 'Tasks', exact: true });
+  const projectTasks = openedProjectTasks(page);
   const openedTask = projectTasks.getByRole('heading', {
     name: collect.title,
     exact: true,
   });
   await expect(openedTask).toBeVisible();
   await expect(openedTask).toBeFocused();
-  const taskDueDate = projectTasks.locator(
+  const taskDetail = projectTasks.locator('.task-facts');
+  const taskDueDate = taskDetail.locator(
     `dd time[datetime="${collect.dueDate}"]`,
   );
   await expect(taskDueDate).toBeVisible();
@@ -1163,7 +1177,13 @@ test(`opens the records each Company summary counts from the home`, async ({
     path: testInfo.outputPath('operational-home-task.png'),
     fullPage: true,
   });
-});
+}
+for (const variant of browserInterfaceCases(
+  `opens the records each Company summary counts from the home`,
+  openCompanySummaryRecords,
+)) {
+  test(variant.title, variant.run);
+}
 
 async function expectNoHorizontalOverflow(page: Page) {
   expect(
@@ -1171,4 +1191,32 @@ async function expectNoHorizontalOverflow(page: Page) {
       () => document.documentElement.scrollWidth <= window.innerWidth,
     ),
   ).toBe(true);
+}
+
+async function openProjects(page: Page, mode: BrowserInterface) {
+  await openBrowserSection(page, mode, 'Missions and audits');
+}
+
+async function showDirectory(page: Page) {
+  const back = page.getByRole('button', {
+    name: 'Back to Clients',
+    exact: true,
+  });
+  if (await back.isVisible()) await back.click();
+}
+
+async function expectRetainedTaskDraft(
+  page: Page,
+  mode: BrowserInterface,
+  draft: string,
+) {
+  const back = page.getByRole('button', { name: /^Return to /u });
+  if (await back.isVisible()) await back.click();
+  await expectValue(page.getByLabel('Task title'), draft);
+}
+
+function openedProjectTasks(page: Page) {
+  return page
+    .locator('#projects')
+    .getByRole('region', { name: 'Tasks', exact: true });
 }

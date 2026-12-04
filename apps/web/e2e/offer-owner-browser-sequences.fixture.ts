@@ -1,5 +1,9 @@
+import {
+  leaveCommercialRequest,
+  showDealStage,
+  type CommercialInterface,
+} from './commercial-browser.fixture';
 import { replaceScopeBeforeFinancialReply } from './financial-held-read.fixture';
-import { publishNativeGrantLoss } from './native-grant-loss.fixture';
 import * as fc from 'fast-check';
 import { randomUUID } from 'node:crypto';
 import type { Request, Route } from '@playwright/test';
@@ -22,17 +26,15 @@ import { removeRoute } from './route-removal';
 import { resolveMessage, formatMessage } from '../src/localization/messages';
 import { estimateOfferMessages } from '../src/offer/offer-estimate.copy';
 import { offerPreparationMessages } from '../src/offer/offer-preparation.copy';
-import { profitabilityMessages } from '../src/profitability-estimate/profitability.copy';
 import { commercialRequestMessages } from '../src/commercial-intake/commercial-request.copy';
 
 type Values = { variant: 'a' | 'b'; locale: 'ro' | 'ru' };
 type Sent = { body: string; key: string };
 type Stored = { id: string; note: string };
 type Mode = 'ready' | 'draft' | 'uncertain' | 'stale' | 'away';
-export const offerOwnerSequenceAdapter: BrowserSequenceAdapter<
-  'empty',
-  Values
-> = {
+export const offerOwnerSequenceAdapter = (
+  interfaceMode: CommercialInterface,
+): BrowserSequenceAdapter<'empty', Values> => ({
   caseId: 'offer-version-owner',
   initial: fc.constant('empty'),
   values: fc.record({
@@ -72,6 +74,8 @@ export const offerOwnerSequenceAdapter: BrowserSequenceAdapter<
       info,
       source.companies,
       source.subject,
+      interfaceMode,
+      'offer',
     );
     const panel = page.locator('.offer-panel:visible');
     const preparation = panel.locator('.estimate-offer-preparation');
@@ -222,22 +226,18 @@ export const offerOwnerSequenceAdapter: BrowserSequenceAdapter<
           .click();
         await expect(preparation).toHaveCount(0);
       }
-      const back = page
-        .locator('.commercial-intake-workspace:visible')
-        .getByRole('button', {
-          name: resolveMessage(
-            commercialRequestMessages,
-            browser.locale(),
-            'back',
-          ),
-          exact: true,
-        });
-      await expect(back).toBeVisible();
-      await back.click();
+      await leaveCommercialRequest(
+        page,
+        interfaceMode,
+        resolveMessage(commercialRequestMessages, browser.locale(), 'back'),
+        browser.locale(),
+      );
       await browser.openRequest();
       const latest = stored.at(-1);
       if (!latest) throw new Error('Missing native Offer successor');
-      await expect(panel.locator('.offer-summary')).toContainText(latest.note);
+      await expect(
+        panel.locator('.offer-version-details .offer-summary'),
+      ).toContainText(latest.note);
       mode = 'ready';
     }
     async function history() {
@@ -251,7 +251,9 @@ export const offerOwnerSequenceAdapter: BrowserSequenceAdapter<
       await expect(oldest).toBeVisible();
       if (stored.length > 1) {
         await oldest.click();
-        await expect(panel.locator('.offer-summary')).toContainText(first.note);
+        await expect(
+          panel.locator('.offer-version-details .offer-summary'),
+        ).toContainText(first.note);
         const latest = history.getByRole('button', {
           name: formatMessage(word('historyOpen'), {
             number: String(stored.length),
@@ -344,35 +346,25 @@ export const offerOwnerSequenceAdapter: BrowserSequenceAdapter<
           replace: async () => {
             revoked = true;
             await source.revoke('company-profitability-contributor', 'a');
-            await publishNativeGrantLoss({
-              page,
-              path: estimatePath,
-              method: 'GET',
-              companyId: source.companies.a.id,
-              absentBundles: ['company_profitability_contributor'],
-              start: () =>
-                page
-                  .locator(
-                    '.commercial-intake-workspace:visible .profitability-estimate',
-                  )
-                  .getByRole('button', {
-                    name: resolveMessage(
-                      profitabilityMessages,
-                      browser.locale(),
-                      'reload',
-                    ),
-                    exact: true,
-                  })
-                  .click(),
-            });
+            // Clarity withdraws the Costing stage when its deal is read
+            // again, so no estimate read exists to be refused there: a new
+            // page load publishes the revoked authority through the actor read.
+            await browser.start();
+            await browser.company('a');
+            await browser.openRequest();
+            await showDealStage(page, interfaceMode, 'offer', browser.locale());
             await expect(panel.locator('.offer-estimate-source')).toHaveCount(
               0,
             );
-            await expect(panel.locator('.offer-summary')).toBeVisible();
+            await expect(
+              panel.locator('.offer-version-details .offer-summary'),
+            ).toBeVisible();
           },
         });
         await expect(panel.locator('.offer-estimate-source')).toHaveCount(0);
-        await expect(panel.locator('.offer-summary')).toBeVisible();
+        await expect(
+          panel.locator('.offer-version-details .offer-summary'),
+        ).toBeVisible();
       } finally {
         if (revoked)
           await source.grant('company-profitability-contributor', 'a');
@@ -418,7 +410,7 @@ export const offerOwnerSequenceAdapter: BrowserSequenceAdapter<
       }
     }
     try {
-      await page.goto('/#requests');
+      await browser.start();
       await browser.open();
       await expect(
         panel.getByRole('button', { name: copy('prepare'), exact: true }),
@@ -584,4 +576,4 @@ export const offerOwnerSequenceAdapter: BrowserSequenceAdapter<
       }),
     };
   },
-};
+});

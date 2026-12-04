@@ -1,11 +1,11 @@
+import { renderInInterface, type AppInterface } from './app-interface';
+import {
+  openApplicabilityView,
+  selectApplicabilityActivity,
+} from './project-interface';
 import { ClarityLocaleSelect } from '../clarity/entry/ClarityLocaleSelect';
 import { StrictMode } from 'react';
-import {
-  fireEvent,
-  render,
-  screen,
-  within,
-} from './render-with-interface-locale';
+import { fireEvent, screen, within } from './render-with-interface-locale';
 import { App } from '../App';
 import { deterministicBrowserIdentity } from '../access-composition';
 import {
@@ -13,14 +13,34 @@ import {
   project,
   installParentServer,
 } from './mission-applicability-app-fixture';
-import { distantDecisionFixture } from './mission-applicability-history-fixture';
+import {
+  distantDecisionFixture,
+  historyActivity,
+} from './mission-applicability-history-fixture';
+/** Clarity lists the activities; the history shows once one is selected. */
+export async function selectFirstHistoryActivity(
+  appInterface: AppInterface,
+  panel: HTMLElement,
+) {
+  const first = historyActivity(0);
+  await selectApplicabilityActivity(appInterface, panel, {
+    id: first.taskId,
+    title: first.title,
+  });
+}
+
 export async function openDistantHistory({
+  appInterface,
   override = async () => undefined,
   readActor = () => actor,
+  beforeOpen,
 }: {
+  appInterface: AppInterface;
   override?: Parameters<typeof installParentServer>[1];
   readActor?: () => unknown;
-} = {}) {
+  /** Runs with the Projects section before the Project opens. */
+  beforeOpen?: (projects: HTMLElement) => Promise<void>;
+}) {
   const fixture = distantDecisionFixture();
   installParentServer(readActor, async (path, init, url) => {
     const overridden = await override(path, init, url);
@@ -35,21 +55,22 @@ export async function openDistantHistory({
       return Response.json(fixture.current);
     return undefined;
   });
-  const view = render(
+  const view = renderInInterface(
+    appInterface,
     <StrictMode>
       <ClarityLocaleSelect />
       <App identity={deterministicBrowserIdentity()} />
     </StrictMode>,
   );
   const projects = await screen.findByRole('region', { name: 'Projects' });
+  await beforeOpen?.(projects);
   fireEvent.click(
     await within(projects).findByRole('button', {
       name: new RegExp(project.title),
     }),
   );
-  const panel = await screen.findByRole('region', {
-    name: 'Mission activity applicability',
-  });
+  const panel = await openApplicabilityView(appInterface, projects);
+  await selectFirstHistoryActivity(appInterface, panel);
   const history = await within(panel).findByRole('region', {
     name: 'Project-wide applicability history',
   });

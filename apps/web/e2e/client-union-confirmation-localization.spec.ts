@@ -1,7 +1,23 @@
+import { test } from '@playwright/test';
+import { clarityClientMessages } from '../src/clarity/clients/clarity-clients.copy';
+import { resolveMessage } from '../src/localization/messages';
+import { clientLegalEntitiesMessages } from '../src/client/client-legal-entities.copy';
+import {
+  openClientApp,
+  showClientDossierView,
+} from './client-interface.fixture';
+import {
+  browserInterfaceCases,
+  changeBrowserLocale,
+  openClientLegalEntities,
+  openClientHistory,
+  jumpToBrowserSection,
+  browserClientDossier,
+  type BrowserInterface,
+} from './clarity.fixture';
 import { withCompanyGrants } from '../src/access/company-grants.test-fixture';
 import {
   expect,
-  test,
   type Locator,
   type Page,
   type TestInfo,
@@ -37,18 +53,9 @@ async function chooseLocale({
 }: {
   page: Page;
   code: InterfaceLocale;
+  mode: BrowserInterface;
 }) {
-  const control = page.locator('#interface-locale');
-  await control.focus();
-  await page.keyboard.press('Space');
-  await page.keyboard.press('Home');
-  const index = ['ro', 'ru', 'fr', 'en'].indexOf(code);
-  for (let position = 0; position < index; position += 1)
-    await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('Enter');
-  await expect(control).toHaveAttribute('data-value', code);
-  await expect(control).toBeFocused();
-  await expect(page.locator('html')).toHaveAttribute('lang', code);
+  return changeBrowserLocale(page, code);
 }
 async function chooseSource({
   page,
@@ -73,16 +80,30 @@ async function chooseSource({
 async function openComparison({
   page,
   copy,
+  mode,
 }: {
   page: Page;
   copy: ConfirmationLocaleCase;
+  mode: BrowserInterface;
 }) {
   const open = page
     .getByRole('button', { name: copy.openDossier, exact: true })
     .first();
   await open.focus();
   await page.keyboard.press('Enter');
+  await showClientDossierView(
+    page,
+    mode,
+    resolveMessage(clientLegalEntitiesMessages, copy.code, 'title'),
+    resolveMessage(clarityClientMessages, copy.code, 'dossierSections'),
+  );
   await expect(page.getByText(copy.legalEmpty, { exact: true })).toBeVisible();
+  await showClientDossierView(
+    page,
+    mode,
+    resolveMessage(clarityClientMessages, copy.code, 'viewHistory'),
+    resolveMessage(clarityClientMessages, copy.code, 'dossierSections'),
+  );
   const review = panel(page, copy).getByRole('button', {
     name: copy.review,
     exact: true,
@@ -129,21 +150,16 @@ async function chooseMixed({
 }
 async function navigate({
   page,
-  copy,
   section,
 }: {
   page: Page;
   copy: ConfirmationLocaleCase;
   section: 'activity' | 'clients';
+  mode: BrowserInterface;
 }) {
-  const menu = page.getByRole('button', { name: copy.openMenu, exact: true });
-  if (await menu.isVisible()) await menu.click();
-  const link = page
-    .getByRole('navigation', { name: copy.navigation })
-    .getByRole('link', { name: copy[section], exact: true });
-  await link.focus();
-  await page.keyboard.press('Enter');
-  await expect(page.locator(`#${section}`)).toBeVisible();
+  await jumpToBrowserSection(page, section);
+  await expect(page.locator('#' + section)).toBeVisible();
+  return;
 }
 async function chooseCompany({
   page,
@@ -279,13 +295,15 @@ async function expectSavedComparison({
 }
 
 for (const copy of Object.values(confirmationLocaleCases)) {
-  test(`preserves mixed second-canonical intent and late exact retry with localized completion in ${copy.code}`, async ({
-    page,
-  }, info) => {
+  async function retryUnionConfirmation(
+    { page }: { page: Page },
+    info: TestInfo,
+    mode: BrowserInterface,
+  ) {
     const state = await installConfirmationLocalizationFixture({ page });
-    await page.goto('/#clients');
+    await openClientApp(page, mode);
     const english = confirmationLocaleCases.en;
-    let currentForm = await openComparison({ page, copy: english });
+    let currentForm = await openComparison({ page, mode, copy: english });
     for (const control of await currentForm.getByRole('combobox').all())
       await expect(control).toHaveAttribute('data-value', '');
     await chooseMixed({ page, copy: english });
@@ -297,7 +315,7 @@ for (const copy of Object.values(confirmationLocaleCases)) {
     if (!formNode || !reasonNode || !canonicalNode)
       throw new Error('Expected mounted comparison controls');
     const requests = state.apiRequests.slice();
-    await chooseLocale({ page, code: copy.code });
+    await chooseLocale({ page, mode, code: copy.code });
     expect(state.apiRequests).toEqual(requests);
     currentForm = form(page, copy);
     expect(
@@ -349,7 +367,7 @@ for (const copy of Object.values(confirmationLocaleCases)) {
         ? confirmationLocaleCases.fr
         : confirmationLocaleCases.ro;
     const pendingRequests = state.apiRequests.slice();
-    await chooseLocale({ page, code: alternate.code });
+    await chooseLocale({ page, mode, code: alternate.code });
     expect(state.apiRequests).toEqual(pendingRequests);
     await expect(
       form(page, alternate).getByRole('button', { name: alternate.pending }),
@@ -360,14 +378,14 @@ for (const copy of Object.values(confirmationLocaleCases)) {
     await expect(form(page, alternate).getByRole('alert')).toContainText(
       alternate.uncertain,
     );
-    await chooseLocale({ page, code: copy.code });
+    await chooseLocale({ page, mode, code: copy.code });
     expect(state.apiRequests).toEqual(pendingRequests);
     currentForm = form(page, copy);
     await expect(currentForm.getByRole('alert')).toContainText(copy.error);
     await expect(currentForm.getByRole('alert')).toContainText(copy.uncertain);
-    await navigate({ page, copy, section: 'activity' });
+    await navigate({ page, mode, copy, section: 'activity' });
     await expect(panel(page, copy)).toBeHidden();
-    await navigate({ page, copy, section: 'clients' });
+    await navigate({ page, mode, copy, section: 'clients' });
     await expect(panel(page, copy)).toBeVisible();
     expect(state.apiRequests).toEqual(pendingRequests);
     expect(
@@ -425,7 +443,7 @@ for (const copy of Object.values(confirmationLocaleCases)) {
       companyIds: ['company-a-716', 'company-b-716'],
     });
     const retryRequests = state.apiRequests.slice();
-    await chooseLocale({ page, code: alternate.code });
+    await chooseLocale({ page, mode, code: alternate.code });
     expect(state.apiRequests).toEqual(retryRequests);
     state.united = true;
     if (!releaseSuccess) throw new Error('Expected received explicit retry');
@@ -448,13 +466,14 @@ for (const copy of Object.values(confirmationLocaleCases)) {
       .poll(() => state.dossierReads.at(-1))
       .toBe(confirmationSecond.id);
     await expect(form(page, alternate)).toHaveCount(0);
+    await openClientLegalEntities(page, mode, alternate.code);
     await expect(
       page
         .getByRole('region', { name: alternate.legalTitle, exact: true })
         .getByText(alternate.legalEmpty, { exact: true }),
     ).toBeVisible();
     const completedRequests = state.apiRequests.slice();
-    await chooseLocale({ page, code: copy.code });
+    await chooseLocale({ page, mode, code: copy.code });
     expect(state.apiRequests).toEqual(completedRequests);
     await expect(page.getByText(copy.saved, { exact: true })).toBeVisible();
     expect(state.clientReads).toBeGreaterThan(1);
@@ -467,18 +486,26 @@ for (const copy of Object.values(confirmationLocaleCases)) {
       focus: page.getByText(copy.saved, { exact: true }),
       fullPage: true,
     });
-  });
+  }
+  for (const variant of browserInterfaceCases(
+    `preserves mixed second-canonical intent and late exact retry with localized completion in ${copy.code}`,
+    retryUnionConfirmation,
+  )) {
+    test(variant.title, variant.run);
+  }
 
-  test(`retains localized validation, preserves all 51 Contacts and safely refuses stale reviews in ${copy.code}`, async ({
-    page,
-  }, info) => {
+  async function validateAndPreserveUnionSelection(
+    { page }: { page: Page },
+    info: TestInfo,
+    mode: BrowserInterface,
+  ) {
     const state = await installConfirmationLocalizationFixture({ page });
     await page.addInitScript(
       (code) => localStorage.setItem('prisma-prim.interface-locale', code),
       copy.code,
     );
-    await page.goto('/#clients');
-    let currentForm = await openComparison({ page, copy });
+    await openClientApp(page, mode, '/#clients', copy.code);
+    let currentForm = await openComparison({ page, mode, copy });
     await currentForm
       .getByRole('button', { name: copy.confirm, exact: true })
       .click();
@@ -495,8 +522,12 @@ for (const copy of Object.values(confirmationLocaleCases)) {
     const attemptedNode = await reason.elementHandle();
     if (!attemptedNode) throw new Error('Expected attempted reason field');
     const requests = state.apiRequests.slice();
-    await chooseLocale({ page, code: copy.code === 'ro' ? 'en' : 'ro' });
-    await chooseLocale({ page, code: copy.code });
+    await chooseLocale({
+      page,
+      mode,
+      code: copy.code === 'ro' ? 'en' : 'ro',
+    });
+    await chooseLocale({ page, mode, code: copy.code });
     expect(state.apiRequests).toEqual(requests);
     expect(
       await reason.evaluate(
@@ -574,35 +605,47 @@ for (const copy of Object.values(confirmationLocaleCases)) {
     });
     expect(state.commands).toHaveLength(0);
     expect(state.unexpectedRequests).toEqual([]);
-  });
+  }
+  for (const variant of browserInterfaceCases(
+    `retains localized validation, preserves all 51 Contacts and safely refuses stale reviews in ${copy.code}`,
+    validateAndPreserveUnionSelection,
+  )) {
+    test(variant.title, variant.run);
+  }
 
-  test(`suppresses hidden focus and late work after actual authority retirement in ${copy.code}`, async ({
-    page,
-  }, info) => {
+  async function retireUnionConfirmation(
+    { page }: { page: Page },
+    info: TestInfo,
+    mode: BrowserInterface,
+  ) {
     const state = await installConfirmationLocalizationFixture({ page });
     await page.addInitScript(
       (code) => localStorage.setItem('prisma-prim.interface-locale', code),
       copy.code,
     );
-    await page.goto('/#clients');
+    await openClientApp(page, mode, '/#clients', copy.code);
     await page
       .getByRole('button', { name: copy.openDossier, exact: true })
       .first()
       .click();
+    await openClientLegalEntities(page, mode, copy.code);
     await expect(
       page.getByText(copy.legalEmpty, { exact: true }),
     ).toBeVisible();
+    await openClientHistory(page, mode, copy.code);
     let releaseReview: (() => Promise<void>) | undefined;
     state.reviewReply = (route) => {
       releaseReview = () =>
         route.fulfill({ status: 201, json: confirmationPair });
     };
-    const review = panel(page, copy).getByRole('button', { name: copy.review });
+    const review = panel(page, copy).getByRole('button', {
+      name: copy.review,
+    });
     await review.focus();
     await page.keyboard.press('Enter');
     await expect.poll(() => state.reviewReads).toBe(1);
-    await navigate({ page, copy, section: 'activity' });
-    const activeControl = page.locator('#interface-locale');
+    await navigate({ page, mode, copy, section: 'activity' });
+    const activeControl = page.locator('.clarity-avatar-button');
     await activeControl.focus();
     await expect(activeControl).toBeFocused();
     const hiddenRequests = state.apiRequests.slice();
@@ -618,7 +661,7 @@ for (const copy of Object.values(confirmationLocaleCases)) {
     await expect(panel(page, copy)).toBeHidden();
     await expect(activeControl).toBeFocused();
     expect(state.apiRequests).toEqual(hiddenRequests);
-    await navigate({ page, copy, section: 'clients' });
+    await navigate({ page, mode, copy, section: 'clients' });
     await expect(form(page, copy)).toBeVisible();
     await expect(
       panel(page, copy).getByRole('heading', { name: copy.compare }),
@@ -634,7 +677,7 @@ for (const copy of Object.values(confirmationLocaleCases)) {
       activeCompany: {
         ...confirmationCompanies[0],
 
-        grants: withCompanyGrants(confirmationCompanies[0]?.grants, {
+        grants: withCompanyGrants([], {
           bundle: 'company_director_client_access',
           version: 'v1',
           assignmentId: 'replacement-v1-716',
@@ -670,7 +713,7 @@ for (const copy of Object.values(confirmationLocaleCases)) {
         ...resolverCompany,
         ...confirmationCompanies[1],
 
-        grants: withCompanyGrants(confirmationCompanies[1]?.grants, {
+        grants: withCompanyGrants([], {
           bundle: 'company_director_client_access',
           version: 'v2',
           assignmentId: 'fresh-v2-company-b-716',
@@ -681,14 +724,20 @@ for (const copy of Object.values(confirmationLocaleCases)) {
       ...confirmationPair,
       reviewReference: 'fresh-company-b-716',
     };
-    await chooseCompany({ page, copy, companyId: confirmationCompanies[1].id });
+    await chooseCompany({
+      page,
+      copy,
+      companyId: confirmationCompanies[1].id,
+    });
     await page
       .getByRole('button', { name: copy.openDossier, exact: true })
       .first()
       .click();
+    await openClientLegalEntities(page, mode, copy.code);
     await expect(
       page.getByText(copy.legalEmpty, { exact: true }),
     ).toBeVisible();
+    await openClientHistory(page, mode, copy.code);
     await panel(page, copy).getByRole('button', { name: copy.review }).click();
     for (const control of await form(page, copy).getByRole('combobox').all())
       await expect(control).toHaveAttribute('data-value', '');
@@ -716,19 +765,27 @@ for (const copy of Object.values(confirmationLocaleCases)) {
     expect(state.commands[1]?.key).not.toBe(state.commands[0]?.key);
     expect(state.commands[1]?.body).toBe(state.commands[0]?.body);
     state.actor = legacyActor;
-    await chooseCompany({ page, copy, companyId: confirmationCompanies[0].id });
+    await chooseCompany({
+      page,
+      copy,
+      companyId: confirmationCompanies[0].id,
+    });
     await expect(
       page.getByRole('button', { name: copy.openDossier, exact: true }).first(),
     ).toBeVisible();
     await expect(form(page, copy)).toHaveCount(0);
-    await expect(page.locator('#client-dossier-title')).toHaveCount(0);
+    await expect(
+      browserClientDossier(page).getByRole('heading', { level: 2 }),
+    ).toHaveCount(0);
     if (!releaseCommand)
       throw new Error('Expected pending old-Company confirmation');
     const retiredRequests = state.apiRequests.slice();
     state.united = true;
     await releaseCommand();
     await expect(page.getByText(copy.saved, { exact: true })).toHaveCount(0);
-    await expect(page.locator('#client-dossier-title')).toHaveCount(0);
+    await expect(
+      browserClientDossier(page).getByRole('heading', { level: 2 }),
+    ).toHaveCount(0);
     expect(state.apiRequests).toEqual(retiredRequests);
     expect(state.unexpectedRequests).toEqual([]);
     await capture({
@@ -737,5 +794,11 @@ for (const copy of Object.values(confirmationLocaleCases)) {
       name: `${copy.code}-company-retirement`,
       focus: panel(page, copy),
     });
-  });
+  }
+  for (const variant of browserInterfaceCases(
+    `suppresses hidden focus and late work after actual authority retirement in ${copy.code}`,
+    retireUnionConfirmation,
+  )) {
+    test(variant.title, variant.run);
+  }
 }

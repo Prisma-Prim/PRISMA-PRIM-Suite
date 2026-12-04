@@ -16,11 +16,7 @@ import {
   type CompanyGrantRequest,
 } from './access/company-grants.test-fixture';
 import { ClarityLocaleSelect } from './clarity/entry/ClarityLocaleSelect';
-import {
-  appInterfaces,
-  renderInInterface,
-  type AppInterface,
-} from './test/app-interface';
+import { appInterfaces, renderInInterface } from './test/app-interface';
 
 const COMPANY = '00000000-0000-4000-8000-000000000733';
 const IDEA = '00000000-0000-4000-8000-000000001733';
@@ -107,11 +103,10 @@ afterEach(() => {
  * The current interface shows the recording form beside the list; Clarity
  * opens it in a side panel from Propose an Idea.
  */
-async function recordingForm(appInterface: AppInterface) {
-  if (appInterface === 'clarity')
-    fireEvent.click(
-      await screen.findByRole('button', { name: 'Propose an Idea' }),
-    );
+async function recordingForm() {
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Propose an Idea' }),
+  );
   return screen.findByLabelText('Description');
 }
 /**
@@ -247,7 +242,7 @@ describe.each(appInterfaces)(
         return Response.json({}, { status: 404 });
       });
       renderInInterface(appInterface, <App identity={identity} />);
-      fireEvent.change(await recordingForm(appInterface), {
+      fireEvent.change(await recordingForm(), {
         target: { value: '  Literal draft\nИдея ' },
       });
       fireEvent.change(screen.getByLabelText('Origin'), {
@@ -351,7 +346,7 @@ describe.each(appInterfaces)(
           },
         );
         renderInInterface(appInterface, <App identity={identity} />);
-        fireEvent.change(await recordingForm(appInterface), {
+        fireEvent.change(await recordingForm(), {
           target: { value: original.description },
         });
         fireEvent.change(screen.getByLabelText('Origin'), {
@@ -687,7 +682,7 @@ describe.each(appInterfaces)(
           return Response.json({}, { status: 404 });
         });
         renderInInterface(appInterface, <App identity={identity} />);
-        fireEvent.change(await recordingForm(appInterface), {
+        fireEvent.change(await recordingForm(), {
           target: { value: 'Retired confidential draft' },
         });
         fireEvent.change(screen.getByLabelText('Origin'), {
@@ -778,7 +773,7 @@ describe.each(appInterfaces)(
         return Response.json({}, { status: 404 });
       });
       const view = renderInInterface(appInterface, <App identity={identity} />);
-      fireEvent.change(await recordingForm(appInterface), {
+      fireEvent.change(await recordingForm(), {
         target: { value: 'Old identity draft' },
       });
       fireEvent.change(screen.getByLabelText('Origin'), {
@@ -793,7 +788,7 @@ describe.each(appInterfaces)(
           })}
         />,
       );
-      expect(await recordingForm(appInterface)).toHaveValue('');
+      expect(await recordingForm()).toHaveValue('');
       await act(async () => {
         resolveSave?.(
           Response.json(
@@ -858,7 +853,7 @@ describe.each(appInterfaces)(
         });
         renderInInterface(appInterface, <App identity={browserIdentity} />);
         // Clarity shows one side panel at a time: the draft comes first.
-        fireEvent.change(await recordingForm(appInterface), {
+        fireEvent.change(await recordingForm(), {
           target: { value: 'Retired session confidential draft' },
         });
         fireEvent.click(
@@ -924,7 +919,7 @@ describe.each(appInterfaces)(
           <App identity={identity} />
         </>,
       );
-      const description = await recordingForm(appInterface);
+      const description = await recordingForm();
       fireEvent.change(description, {
         target: {
           value: '  Literal multilingual intent — Идея\nîmbunătățire ',

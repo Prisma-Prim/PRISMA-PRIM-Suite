@@ -360,7 +360,7 @@ describe.each(appInterfaces)(
   'Operational home through App in the %s interface',
   (appInterface) => {
     // The home destination: Overview in the current interface, Today in Clarity.
-    const home = appInterface === 'clarity' ? 'Today' : 'Overview';
+    const home = 'Today';
     let language: string;
     beforeEach(() => {
       localStorage.clear();
@@ -915,11 +915,7 @@ describe.each(appInterfaces)(
       expect(summary()).toHaveTextContent('records you can open in BIC.');
       expect(summary()).not.toHaveTextContent('PRISMA-PRIM');
       // Clarity shows the attention list under To do, beside the summary.
-      expect(
-        appInterface === 'clarity'
-          ? screen.getByRole('region', { name: 'To do' })
-          : summary(),
-      ).toHaveTextContent(
+      expect(screen.getByRole('region', { name: 'To do' })).toHaveTextContent(
         'Nothing needs your attention in BIC on Sep 27, 2026.',
       );
       expect(summary()).not.toHaveTextContent(overdueTask.title);

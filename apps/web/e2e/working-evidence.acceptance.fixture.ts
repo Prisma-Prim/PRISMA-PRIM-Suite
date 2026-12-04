@@ -1,3 +1,8 @@
+import {
+  changeDocumentLocale,
+  documentBrowser,
+  type DocumentInterface,
+} from './document-browser.fixture';
 import { randomUUID } from 'node:crypto';
 import { mkdtemp, readFile, mkdir, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -72,9 +77,14 @@ function entries(bytes: Buffer) {
   expect(bytes.readUInt32LE(offset)).toBe(0x02014b50);
   return files;
 }
-export async function workingEvidenceJourney(page: Page, info: TestInfo) {
+export async function workingEvidenceJourney(
+  page: Page,
+  info: TestInfo,
+  browserInterface: DocumentInterface = 'clarity',
+) {
+  const browser = documentBrowser(page);
   const narrow = info.project.name.endsWith('narrow'),
-    suffix = narrow ? 'narrow' : 'desktop';
+    suffix = browserInterface + (narrow ? '-narrow' : '-desktop');
   const companyId = text(process.env.ACCEPTANCE_PRIMARY_COMPANY_ID),
     membershipId = text(process.env.ACCEPTANCE_PRIMARY_MEMBERSHIP_ID);
   const headers = { ...person, 'x-company-context-id': companyId };
@@ -92,14 +102,6 @@ export async function workingEvidenceJourney(page: Page, info: TestInfo) {
     );
     expect(response.status()).toBe(201);
     grants.push(bundle);
-  }
-  async function navigate(name: string) {
-    if (narrow)
-      await page.getByRole('button', { name: 'Open navigation' }).click();
-    await page
-      .getByRole('navigation', { name: 'Primary navigation' })
-      .getByRole('link', { name, exact: true })
-      .click();
   }
   try {
     for (const bundle of [
@@ -132,16 +134,11 @@ export async function workingEvidenceJourney(page: Page, info: TestInfo) {
         import.meta.url,
       ),
     );
-    await page.goto('/');
-    if (narrow)
-      await page.getByRole('button', { name: 'Open navigation' }).click();
-    await selectOption(page.getByLabel('Active Company', { exact: true }), {
-      label: 'PRISMA-PRIM',
-    });
-    if (narrow)
-      await page.getByRole('button', { name: 'Close navigation' }).click();
-    await navigate('Working Documents');
-    const documents = page.locator('.working-documents');
+    await browser.start();
+    await browser.selectCompany({ label: 'PRISMA-PRIM' });
+    await browser.navigate('Working Documents', 'Documents');
+    const documents = browser.register;
+    await browser.openRegistration();
     await selectOption(documents.getByLabel('Document family'), {
       value: 'received-audit-source',
     });
@@ -166,6 +163,7 @@ export async function workingEvidenceJourney(page: Page, info: TestInfo) {
     await expect(
       documents.getByRole('heading', { name: sourceTitle, exact: true }),
     ).toBeVisible();
+    await browser.showVersionDetails();
     await documents.getByLabel('Choose the PDF file').setInputFiles({
       name: 'fictional-original.pdf',
       mimeType: 'application/pdf',
@@ -186,8 +184,19 @@ export async function workingEvidenceJourney(page: Page, info: TestInfo) {
     await expect(
       documents.getByText('Version 1 is now official.'),
     ).toBeVisible();
-    await navigate('Projects');
-    const projects = page.locator('.project-workspace');
+    {
+      await browser.closeDetail();
+      const registration = documents.getByRole('dialog', {
+        name: 'Register a Document',
+        exact: true,
+      });
+      if (await registration.isVisible())
+        await registration
+          .getByRole('button', { name: 'Close', exact: true })
+          .click();
+    }
+    await browser.navigate('Projects', 'Missions and audits');
+    const projects = page.locator('section#projects');
     await projects
       .getByLabel('Find Projects', { exact: true })
       .fill(projectTitle);
@@ -215,7 +224,7 @@ export async function workingEvidenceJourney(page: Page, info: TestInfo) {
       'Literal fictional support; no certification claim',
     );
     for (const locale of ['ro', 'ru', 'fr', 'en'] as const) {
-      await selectOption(page.locator('#interface-locale'), { value: locale });
+      await changeDocumentLocale(page, browserInterface, locale);
       await expect(
         cases.getByLabel(
           resolveMessage(workingEvidenceMessages, locale, 'statement'),
@@ -326,21 +335,8 @@ export async function workingEvidenceJourney(page: Page, info: TestInfo) {
         url.pathname === '/' &&
         url.hash.startsWith(`#working-evidence/${caseId}/${revisionId}/`),
     );
-    if (narrow) {
-      const navigation = standalone.getByRole('button', {
-        name: 'Open navigation',
-      });
-      await expect(navigation).toBeVisible();
-      await navigation.click();
-    }
-    await selectOption(
-      standalone.getByLabel('Active Company', { exact: true }),
-      { label: 'PRISMA-PRIM' },
-    );
-    if (narrow)
-      await standalone
-        .getByRole('button', { name: 'Close navigation' })
-        .click();
+    const standaloneBrowser = documentBrowser(standalone);
+    await standaloneBrowser.selectCompany({ label: 'PRISMA-PRIM' });
     const standaloneResolver = standalone.getByRole('region', {
       name: 'Open exact original PDF',
       exact: true,
@@ -406,8 +402,10 @@ export async function workingEvidenceJourney(page: Page, info: TestInfo) {
       ),
       fullPage: true,
     });
-    await navigate('Projects');
+    await browser.navigate('Projects', 'Missions and audits');
     await projects.getByRole('tab', { name: 'Working Evidence Cases' }).click();
+    // Clarity lists the Cases and opens one in its own panel.
+    await cases.getByRole('button', { name: caseTitle, exact: true }).click();
     await cases
       .getByRole('button', { name: 'Correct complete revision' })
       .click();
@@ -466,7 +464,14 @@ export async function workingEvidenceJourney(page: Page, info: TestInfo) {
       fullPage: true,
     });
     for (const locale of ['ro', 'ru', 'fr'] as const) {
-      await selectOption(page.locator('#interface-locale'), { value: locale });
+      {
+        // The previous Case panel covers the list actions.
+        const panel = cases.getByRole('dialog');
+        if (await panel.count())
+          await panel.locator('header').getByRole('button').click();
+        await expect(panel).toHaveCount(0);
+      }
+      await changeDocumentLocale(page, browserInterface, locale);
       const message = (key: (typeof workingEvidenceMessages.keys)[number]) =>
         resolveMessage(workingEvidenceMessages, locale, key);
       const localizedTitle = `Fictional localized Case ${suffix} ${locale}`;

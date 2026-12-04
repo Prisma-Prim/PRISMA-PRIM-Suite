@@ -492,182 +492,168 @@ it('does not read an intent from a fragment without the hash route', () => {
   expect(intent?.attempted).toBe(false);
   expect(intent?.ticket).toBeUndefined();
 });
-describe.each(appInterfaces)(
-  'invitation entry in the %s interface',
-  (appInterface) => {
-    for (const entry of ['Sign in', 'Create your invited account']) {
-      it(`retains the captured intent through ${entry} and the provider return without session storage`, async () => {
+describe.each(appInterfaces)('invitation entry in the %s interface', () => {
+  for (const entry of ['Sign in', 'Create your invited account']) {
+    it(`retains the captured intent through ${entry} and the provider return without session storage`, async () => {
+      vi.stubEnv('VITE_CLERK_PUBLISHABLE_KEY', 'pk_test_fixture');
+      localStorage.setItem(interfaceLocaleStorageKey, 'en');
+      vi.spyOn(crypto, 'randomUUID')
+        .mockReturnValueOnce(key)
+        .mockReturnValue('cccccccc-0000-4000-8000-000000000163');
+      window.history.replaceState(
+        null,
+        '',
+        '/accept-invitation?invitation=' +
+          invitationId +
+          '&__clerk_ticket=opaque_ticket',
+      );
+      const fetch = vi.fn(async (url: string, request: RequestInit) => {
+        if (url.endsWith('/invitations/accept')) {
+          expect(new Headers(request.headers).get('Idempotency-Key')).toBe(key);
+          expect(JSON.parse(String(request.body))).toEqual({
+            invitationId,
+            ticket: 'opaque_ticket',
+          });
+          return Response.json({
+            ...actor,
+            invitationId,
+            acceptedAt: '2026-09-18T12:00:00.000Z',
+          });
+        }
+        if (url.endsWith('/current-actor')) return Response.json(actor);
+        if (url.endsWith('/companies')) return Response.json([]);
+        return Response.json({ events: [] });
+      });
+      vi.stubGlobal('fetch', fetch);
+      let view = render(<ApplicationRoot pathname="/accept-invitation" />);
+      const originalGetItem = Storage.prototype.getItem;
+      vi.spyOn(Storage.prototype, 'getItem').mockImplementation(function (
+        this: Storage,
+        itemKey,
+      ) {
+        if (this === window.sessionStorage)
+          throw new DOMException('Unavailable', 'SecurityError');
+        return originalGetItem.call(this, itemKey);
+      });
+      const originalSetItem = Storage.prototype.setItem;
+      vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (
+        this: Storage,
+        itemKey,
+        value,
+      ) {
+        if (this === window.sessionStorage)
+          throw new DOMException('Full', 'QuotaExceededError');
+        originalSetItem.call(this, itemKey, value);
+      });
+      function navigate(linkName: string) {
+        const destination = screen
+          .getByRole('link', { name: linkName })
+          .getAttribute('href');
+        if (!destination)
+          throw new Error('Missing authentication continuation');
+        view.unmount();
+        // A full navigation has a fresh history entry, just like the provider return.
+        window.history.replaceState(null, '', destination);
+        view = render(<ApplicationRoot pathname="/accept-invitation" />);
+      }
+      if (entry === 'Sign in') {
+        fireEvent.click(
+          screen.getByRole('combobox', { name: 'Interface language' }),
+        );
+        fireEvent.click(screen.getByRole('option', { name: 'Română' }));
+        expect(
+          screen.getByRole('link', { name: 'Conectați-vă' }),
+        ).toBeVisible();
+        fireEvent.click(
+          screen.getByRole('combobox', { name: 'Limba interfeței' }),
+        );
+        fireEvent.click(screen.getByRole('option', { name: 'English' }));
+      }
+      navigate(entry);
+      auth.signedIn = true;
+      navigate('Complete authentication');
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Accept invitation' }),
+      );
+      await expectWorkspaceEntered();
+      expect(fetch).toHaveBeenCalled();
+      expect(window.location.href).not.toContain('opaque_ticket');
+    });
+  }
+
+  it.each([
+    ['ro', 'Conectați-vă', 'Creați contul invitat'],
+    ['ru', 'Войти', 'Создать приглашённую учётную запись'],
+    ['fr', 'Se connecter', 'Créer votre compte invité'],
+    ['en', 'Sign in', 'Create your invited account'],
+  ] as const)(
+    'localizes the invitation-owned authentication choices in %s',
+    (locale, signIn, signUp) => {
+      vi.stubEnv('VITE_CLERK_PUBLISHABLE_KEY', 'pk_test_fixture');
+      localStorage.setItem(interfaceLocaleStorageKey, locale);
+      window.history.replaceState(
+        null,
+        '',
+        '/accept-invitation?invitation=' +
+          invitationId +
+          '&__clerk_ticket=opaque_ticket',
+      );
+
+      render(<ApplicationRoot pathname="/accept-invitation" />);
+
+      expect(screen.getByRole('link', { name: signIn })).toBeVisible();
+      expect(screen.getByRole('link', { name: signUp })).toBeVisible();
+      const invitation = screen.getByRole('main');
+      const language = screen.getByRole('combobox');
+      expect(language).toHaveAttribute('data-value', locale);
+      const heading = within(invitation).getByRole('heading', { level: 1 });
+      expect(heading.parentElement).not.toContainElement(language);
+      expect(invitation).not.toHaveTextContent('PRISMA-PRIM Suite');
+      expect(within(invitation).queryByRole('radio')).toBeNull();
+    },
+  );
+
+  {
+    for (const continuation of [
+      '{invalid-json',
+      'x'.repeat(100_001),
+      JSON.stringify({ invitationId, key: 'not-a-key', attempted: true }),
+      JSON.stringify({
+        invitationId: 'aaaaaaaa-0000-4000-8000-000000000999',
+        key,
+        attempted: true,
+      }),
+    ]) {
+      it(`denies malformed or foreign authentication continuation without admission`, async () => {
         vi.stubEnv('VITE_CLERK_PUBLISHABLE_KEY', 'pk_test_fixture');
-        localStorage.setItem(interfaceLocaleStorageKey, 'en');
-        vi.spyOn(crypto, 'randomUUID')
-          .mockReturnValueOnce(key)
-          .mockReturnValue('cccccccc-0000-4000-8000-000000000163');
+        auth.signedIn = true;
+        const fetch = vi.fn();
+        vi.stubGlobal('fetch', fetch);
         window.history.replaceState(
           null,
           '',
           '/accept-invitation?invitation=' +
             invitationId +
-            '&__clerk_ticket=opaque_ticket',
+            '#/?' +
+            new URLSearchParams({
+              'invitation-intent': continuation,
+            }).toString(),
         );
-        const fetch = vi.fn(async (url: string, request: RequestInit) => {
-          if (url.endsWith('/invitations/accept')) {
-            expect(new Headers(request.headers).get('Idempotency-Key')).toBe(
-              key,
-            );
-            expect(JSON.parse(String(request.body))).toEqual({
-              invitationId,
-              ticket: 'opaque_ticket',
-            });
-            return Response.json({
-              ...actor,
-              invitationId,
-              acceptedAt: '2026-09-18T12:00:00.000Z',
-            });
-          }
-          if (url.endsWith('/current-actor')) return Response.json(actor);
-          if (url.endsWith('/companies')) return Response.json([]);
-          return Response.json({ events: [] });
-        });
-        vi.stubGlobal('fetch', fetch);
-        let view = render(<ApplicationRoot pathname="/accept-invitation" />);
-        const originalGetItem = Storage.prototype.getItem;
-        vi.spyOn(Storage.prototype, 'getItem').mockImplementation(function (
-          this: Storage,
-          itemKey,
-        ) {
-          if (this === window.sessionStorage)
-            throw new DOMException('Unavailable', 'SecurityError');
-          return originalGetItem.call(this, itemKey);
-        });
-        const originalSetItem = Storage.prototype.setItem;
-        vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (
-          this: Storage,
-          itemKey,
-          value,
-        ) {
-          if (this === window.sessionStorage)
-            throw new DOMException('Full', 'QuotaExceededError');
-          originalSetItem.call(this, itemKey, value);
-        });
-        function navigate(linkName: string) {
-          const destination = screen
-            .getByRole('link', { name: linkName })
-            .getAttribute('href');
-          if (!destination)
-            throw new Error('Missing authentication continuation');
-          view.unmount();
-          // A full navigation has a fresh history entry, just like the provider return.
-          window.history.replaceState(null, '', destination);
-          view = render(<ApplicationRoot pathname="/accept-invitation" />);
-        }
-        if (appInterface === 'clarity' && entry === 'Sign in') {
-          fireEvent.click(
-            screen.getByRole('combobox', { name: 'Interface language' }),
-          );
-          fireEvent.click(screen.getByRole('option', { name: 'Română' }));
-          expect(
-            screen.getByRole('link', { name: 'Conectați-vă' }),
-          ).toBeVisible();
-          fireEvent.click(
-            screen.getByRole('combobox', { name: 'Limba interfeței' }),
-          );
-          fireEvent.click(screen.getByRole('option', { name: 'English' }));
-        }
-        navigate(entry);
-        auth.signedIn = true;
-        navigate('Complete authentication');
-        fireEvent.click(
-          screen.getByRole('button', { name: 'Accept invitation' }),
+        render(<ApplicationRoot pathname="/accept-invitation" />);
+        expect(screen.getByRole('alert')).toHaveTextContent(
+          'cannot be accepted',
         );
-        await expectWorkspaceEntered(appInterface);
-        expect(fetch).toHaveBeenCalled();
-        expect(window.location.href).not.toContain('opaque_ticket');
+        expect(fetch).not.toHaveBeenCalled();
       });
     }
-
-    it.each([
-      ['ro', 'Conectați-vă', 'Creați contul invitat'],
-      ['ru', 'Войти', 'Создать приглашённую учётную запись'],
-      ['fr', 'Se connecter', 'Créer votre compte invité'],
-      ['en', 'Sign in', 'Create your invited account'],
-    ] as const)(
-      'localizes the invitation-owned authentication choices in %s',
-      (locale, signIn, signUp) => {
-        vi.stubEnv('VITE_CLERK_PUBLISHABLE_KEY', 'pk_test_fixture');
-        localStorage.setItem(interfaceLocaleStorageKey, locale);
-        window.history.replaceState(
-          null,
-          '',
-          '/accept-invitation?invitation=' +
-            invitationId +
-            '&__clerk_ticket=opaque_ticket',
-        );
-
-        render(<ApplicationRoot pathname="/accept-invitation" />);
-
-        expect(screen.getByRole('link', { name: signIn })).toBeVisible();
-        expect(screen.getByRole('link', { name: signUp })).toBeVisible();
-        const invitation = screen.getByRole('main');
-        const language = screen.getByRole('combobox');
-        expect(language).toHaveAttribute('data-value', locale);
-        const heading = within(invitation).getByRole('heading', { level: 1 });
-        expect(heading.parentElement).not.toContainElement(language);
-        if (appInterface === 'clarity') {
-          expect(invitation).not.toHaveTextContent('PRISMA-PRIM Suite');
-          expect(within(invitation).queryByRole('radio')).toBeNull();
-        }
-      },
-    );
-
-    {
-      for (const continuation of [
-        '{invalid-json',
-        'x'.repeat(100_001),
-        JSON.stringify({ invitationId, key: 'not-a-key', attempted: true }),
-        JSON.stringify({
-          invitationId: 'aaaaaaaa-0000-4000-8000-000000000999',
-          key,
-          attempted: true,
-        }),
-      ]) {
-        it(`denies malformed or foreign authentication continuation without admission`, async () => {
-          vi.stubEnv('VITE_CLERK_PUBLISHABLE_KEY', 'pk_test_fixture');
-          auth.signedIn = true;
-          const fetch = vi.fn();
-          vi.stubGlobal('fetch', fetch);
-          window.history.replaceState(
-            null,
-            '',
-            '/accept-invitation?invitation=' +
-              invitationId +
-              '#/?' +
-              new URLSearchParams({
-                'invitation-intent': continuation,
-              }).toString(),
-          );
-          render(<ApplicationRoot pathname="/accept-invitation" />);
-          expect(screen.getByRole('alert')).toHaveTextContent(
-            'cannot be accepted',
-          );
-          expect(fetch).not.toHaveBeenCalled();
-        });
-      }
-    }
-  },
-);
+  }
+});
 
 /** The accepted Workspace opens in the chosen interface. */
-async function expectWorkspaceEntered(
-  appInterface: (typeof appInterfaces)[number],
-): Promise<void> {
-  if (appInterface === 'clarity') {
-    expect(
-      await screen.findByRole('button', { name: 'Go to a screen' }),
-    ).toBeVisible();
-    expect(screen.getByText('Hello, Recipient.')).toBeVisible();
-    return;
-  }
+async function expectWorkspaceEntered(): Promise<void> {
   expect(
-    await screen.findByRole('heading', { name: 'Hello, Recipient.' }),
+    await screen.findByRole('button', { name: 'Go to a screen' }),
   ).toBeVisible();
+  expect(screen.getByText('Hello, Recipient.')).toBeVisible();
+  return;
 }

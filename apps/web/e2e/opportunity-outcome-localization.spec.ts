@@ -1,3 +1,13 @@
+import {
+  commercialInterfaces,
+  openCommercialApp,
+  selectCommercialCompany,
+  openCommercialSection,
+  openCommercialRequest,
+  changeCommercialLocale,
+  mockDealRead,
+  leaveCommercialRequest,
+} from './commercial-browser.fixture';
 import { expect, test, type Page } from '@playwright/test';
 import {
   actorContextFixture,
@@ -10,6 +20,8 @@ import {
   requestListItemFor,
 } from '../src/test/commercial-intake-responses';
 import { companyGrants } from '../src/access/company-grants.test-fixture';
+
+test.use({ timezoneId: 'UTC' });
 
 const locales = [
   {
@@ -218,6 +230,8 @@ async function installRoutes(page: Page) {
       return route.fulfill({ json: { events: [] } });
     if (path === '/api/operational-home')
       return route.fulfill({ json: operationalHomeFixture(company.id, {}) });
+    if (path === '/api/deals' || path.startsWith('/api/deals/'))
+      return mockDealRead(route, [saved]);
     if (path === '/api/commercial-intake/requests')
       return route.fulfill({ json: { items: [requestListItemFor(saved)] } });
     if (path === '/api/commercial-intake/requests/request-1')
@@ -264,175 +278,172 @@ async function installRoutes(page: Page) {
   return { commands, olderReadCount: () => olderReads };
 }
 
-for (const locale of locales) {
-  test(`changes and reopens Opportunity outcome and older history in ${locale.code}`, async ({
-    page,
-  }, testInfo) => {
-    test.setTimeout(90_000);
-    const observed = await installRoutes(page);
-    await page.emulateMedia({ reducedMotion: 'reduce' });
-    await page.goto('/');
-    if (testInfo.project.name === 'narrow')
-      await page.getByRole('button', { name: 'Open navigation' }).click();
-    await selectOption(page.getByLabel('Active Company', { exact: true }), {
-      label: company.displayName,
-    });
-    await page
-      .getByRole('navigation', { name: 'Primary navigation' })
-      .getByRole('link', { name: 'Client Requests', exact: true })
-      .click();
-    await selectOption(page.getByLabel('Interface language', { exact: true }), {
-      label: locale.name,
-    });
-    const intake = page.locator('.commercial-intake-workspace');
-    const open = () =>
-      intake
-        .getByRole('button')
-        .filter({ has: page.getByText('Source {original}', { exact: true }) })
-        .click();
-    await open();
-    await intake
-      .getByRole('button', { name: locale.change, exact: true })
-      .click();
-    await selectOption(
-      intake.getByRole('combobox', { name: locale.transition, exact: true }),
-      { label: locale.lose },
-    );
-    await selectOption(
-      intake.getByRole('combobox', { name: locale.loss, exact: true }),
-      { label: locale.other },
-    );
-    await intake
-      .getByRole('button', { name: locale.save, exact: true })
-      .click();
-    const feedback = intake.locator(':scope > [role="alert"]');
-    await expect(feedback).toHaveText(locale.validation);
-    expect(observed.commands).toHaveLength(0);
-    await intake
-      .getByRole('textbox', { name: locale.note, exact: true })
-      .fill(note);
-    const alternate = locale.code === 'en' ? locales[0] : locales[3];
-    await selectOption(page.getByLabel(locale.language, { exact: true }), {
-      label: alternate.name,
-    });
-    await expect(
-      intake.getByRole('textbox', { name: alternate.note, exact: true }),
-    ).toHaveValue(note);
-    await expect(
-      intake.getByRole('combobox', { name: alternate.transition, exact: true }),
-    ).toHaveText(alternate.lose);
-    await expect(
-      intake.getByRole('combobox', { name: alternate.loss, exact: true }),
-    ).toHaveAttribute('data-value', 'OTHER');
-    expect(observed.commands).toHaveLength(0);
-    await intake
-      .getByRole('button', { name: alternate.save, exact: true })
-      .click();
-    await expect(feedback).toHaveText(alternate.uncertain);
-    await selectOption(page.getByLabel(alternate.language, { exact: true }), {
-      label: locale.name,
-    });
-    await expect(feedback).toHaveText(locale.uncertain);
-    await expect(
-      intake.getByRole('textbox', { name: locale.note, exact: true }),
-    ).toHaveValue(note);
-    await expect(
-      intake.getByRole('textbox', { name: locale.note, exact: true }),
-    ).toBeDisabled();
-    expect(observed.commands).toHaveLength(1);
-    expect(observed.olderReadCount()).toBe(0);
-    await intake
-      .getByRole('button', { name: locale.retry, exact: true })
-      .click();
-    await expect(feedback).toHaveText(locale.success);
-    expect(observed.commands).toHaveLength(2);
-    expect(observed.commands[0]?.key).toBeTruthy();
-    expect(observed.commands[1]).toEqual(observed.commands[0]);
-    expect(observed.commands[0]).toMatchObject({
-      path: '/api/commercial-intake/opportunities/opportunity-1/outcome',
-      companyId: company.id,
-      body: JSON.stringify({
-        expectedVersion: 3,
-        status: 'LOST',
-        lossReasonCode: 'OTHER',
-        note,
-      }),
-    });
-    await intake
-      .getByRole('button', { name: locale.older, exact: true })
-      .click();
-    await expect(
-      intake.getByText(locale.olderError, { exact: true }),
-    ).toBeVisible();
-    await selectOption(page.getByLabel(locale.language, { exact: true }), {
-      label: alternate.name,
-    });
-    await expect(feedback).toHaveText(alternate.success);
-    await expect(
-      intake.getByText(alternate.olderError, { exact: true }),
-    ).toBeVisible();
-    let history = intake.getByRole('list', {
-      name: alternate.history,
-      exact: true,
-    });
-    await expect(history.getByRole('listitem')).toHaveCount(2);
-    expect(observed.olderReadCount()).toBe(1);
-    await intake
-      .getByRole('button', { name: alternate.older, exact: true })
-      .click();
-    await expect(history.getByRole('listitem')).toHaveCount(3);
-    await selectOption(page.getByLabel(alternate.language, { exact: true }), {
-      label: locale.name,
-    });
-    history = intake.getByRole('list', { name: locale.history, exact: true });
-    const rows = history.getByRole('listitem');
-    await expect(rows).toHaveCount(3);
-    await expect(rows.nth(0)).toContainText(locale.lost);
-    await expect(rows.nth(1)).toContainText(locale.resumed);
-    await expect(rows.nth(2)).toContainText(locale.hold);
-    await expect(rows.nth(0)).toContainText('{Motiv} / Причина păstrată');
-    await expect(rows.nth(2)).toContainText('Așteaptă {bugetul} / бюджет');
-    await expect(rows.nth(0).locator('time')).toHaveAttribute(
-      'datetime',
-      '2026-09-23T10:00:00.000Z',
-    );
-    await expect(rows.nth(0).locator('time')).toHaveText(locale.date);
-    expect(observed.olderReadCount()).toBe(2);
-    await intake
-      .getByRole('button', { name: locale.back, exact: true })
-      .click();
-    await page.reload();
-    await expect(page.locator('html')).toHaveAttribute('lang', locale.code);
-    await open();
-    const reopened = intake.getByRole('list', {
-      name: locale.history,
-      exact: true,
-    });
-    await expect(reopened.getByRole('listitem')).toHaveCount(2);
-    await expect(reopened.getByRole('listitem').first()).toContainText(
-      locale.lost,
-    );
-    await expect(reopened.getByRole('listitem').first()).toContainText(
-      'Ana {nume} / Имя',
-    );
-    await expect(reopened.getByRole('listitem').first()).toContainText(
-      '{Motiv} / Причина păstrată',
-    );
-    await expect(reopened.locator('time').first()).toHaveText(locale.date);
-    await expect(intake.getByText(source, { exact: true })).toBeVisible();
-    await expect(intake.locator('.commercial-intake-detail')).toContainText(
-      `${locale.version}: 4`,
-    );
-    expect(observed.commands).toHaveLength(2);
-    expect(observed.olderReadCount()).toBe(2);
-    await expect(page.getByRole('banner')).toContainText(company.displayName);
-    expect(
-      await page.evaluate(() => document.documentElement.scrollWidth),
-    ).toBeLessThanOrEqual(testInfo.project.name === 'narrow' ? 390 : 1440);
-    await page.evaluate(() => window.scrollTo(0, 0));
-    await page.screenshot({
-      path: testInfo.outputPath(`outcome-${locale.code}.png`),
-      fullPage: true,
-    });
+for (const mode of commercialInterfaces) {
+  test.describe(mode, () => {
+    for (const locale of locales) {
+      test(`changes and reopens Opportunity outcome and older history in ${locale.code}`, async ({
+        page,
+      }, testInfo) => {
+        test.setTimeout(90_000);
+        const observed = await installRoutes(page);
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        await openCommercialApp(page, mode);
+        await selectCommercialCompany(page, mode, company.displayName);
+        await openCommercialSection(page, mode, 'Client Requests', 'requests');
+        await changeCommercialLocale(page, mode, 'en', locale.code);
+        const intake = page.locator('.commercial-intake-request-stage:visible');
+        const open = () =>
+          openCommercialRequest(page, mode, {
+            subject: 'Source {original}',
+            stage: 'request',
+            locale: locale.code,
+          });
+        await open();
+        await intake
+          .getByRole('button', { name: locale.change, exact: true })
+          .click();
+        await selectOption(
+          intake.getByRole('combobox', {
+            name: locale.transition,
+            exact: true,
+          }),
+          { label: locale.lose },
+        );
+        await selectOption(
+          intake.getByRole('combobox', { name: locale.loss, exact: true }),
+          { label: locale.other },
+        );
+        await intake
+          .getByRole('button', { name: locale.save, exact: true })
+          .click();
+        const feedback = intake.locator(':scope > [role="alert"]');
+        await expect(feedback).toHaveText(locale.validation);
+        expect(observed.commands).toHaveLength(0);
+        await intake
+          .getByRole('textbox', { name: locale.note, exact: true })
+          .fill(note);
+        const alternate = locale.code === 'en' ? locales[0] : locales[3];
+        await changeCommercialLocale(page, mode, locale.code, alternate.code);
+        await expect(
+          intake.getByRole('textbox', { name: alternate.note, exact: true }),
+        ).toHaveValue(note);
+        await expect(
+          intake.getByRole('combobox', {
+            name: alternate.transition,
+            exact: true,
+          }),
+        ).toHaveText(alternate.lose);
+        await expect(
+          intake.getByRole('combobox', { name: alternate.loss, exact: true }),
+        ).toHaveAttribute('data-value', 'OTHER');
+        expect(observed.commands).toHaveLength(0);
+        await intake
+          .getByRole('button', { name: alternate.save, exact: true })
+          .click();
+        await expect(feedback).toHaveText(alternate.uncertain);
+        await changeCommercialLocale(page, mode, alternate.code, locale.code);
+        await expect(feedback).toHaveText(locale.uncertain);
+        await expect(
+          intake.getByRole('textbox', { name: locale.note, exact: true }),
+        ).toHaveValue(note);
+        await expect(
+          intake.getByRole('textbox', { name: locale.note, exact: true }),
+        ).toBeDisabled();
+        expect(observed.commands).toHaveLength(1);
+        expect(observed.olderReadCount()).toBe(0);
+        await intake
+          .getByRole('button', { name: locale.retry, exact: true })
+          .click();
+        await expect(feedback).toHaveText(locale.success);
+        expect(observed.commands).toHaveLength(2);
+        expect(observed.commands[0]?.key).toBeTruthy();
+        expect(observed.commands[1]).toEqual(observed.commands[0]);
+        expect(observed.commands[0]).toMatchObject({
+          path: '/api/commercial-intake/opportunities/opportunity-1/outcome',
+          companyId: company.id,
+          body: JSON.stringify({
+            expectedVersion: 3,
+            status: 'LOST',
+            lossReasonCode: 'OTHER',
+            note,
+          }),
+        });
+        await intake
+          .getByRole('button', { name: locale.older, exact: true })
+          .click();
+        await expect(
+          intake.getByText(locale.olderError, { exact: true }),
+        ).toBeVisible();
+        await changeCommercialLocale(page, mode, locale.code, alternate.code);
+        await expect(feedback).toHaveText(alternate.success);
+        await expect(
+          intake.getByText(alternate.olderError, { exact: true }),
+        ).toBeVisible();
+        let history = intake.getByRole('list', {
+          name: alternate.history,
+          exact: true,
+        });
+        await expect(history.getByRole('listitem')).toHaveCount(2);
+        expect(observed.olderReadCount()).toBe(1);
+        await intake
+          .getByRole('button', { name: alternate.older, exact: true })
+          .click();
+        await expect(history.getByRole('listitem')).toHaveCount(3);
+        await changeCommercialLocale(page, mode, alternate.code, locale.code);
+        history = intake.getByRole('list', {
+          name: locale.history,
+          exact: true,
+        });
+        const rows = history.getByRole('listitem');
+        await expect(rows).toHaveCount(3);
+        await expect(rows.nth(0)).toContainText(locale.lost);
+        await expect(rows.nth(1)).toContainText(locale.resumed);
+        await expect(rows.nth(2)).toContainText(locale.hold);
+        await expect(rows.nth(0)).toContainText('{Motiv} / Причина păstrată');
+        await expect(rows.nth(2)).toContainText('Așteaptă {bugetul} / бюджет');
+        await expect(rows.nth(0).locator('time')).toHaveAttribute(
+          'datetime',
+          '2026-09-23T10:00:00.000Z',
+        );
+        await expect(rows.nth(0).locator('time')).toHaveText(locale.date);
+        expect(observed.olderReadCount()).toBe(2);
+        await leaveCommercialRequest(page, mode, locale.back, locale.code);
+        await page.reload();
+        await expect(page.locator('html')).toHaveAttribute('lang', locale.code);
+        await open();
+        const reopened = intake.getByRole('list', {
+          name: locale.history,
+          exact: true,
+        });
+        await expect(reopened.getByRole('listitem')).toHaveCount(2);
+        await expect(reopened.getByRole('listitem').first()).toContainText(
+          locale.lost,
+        );
+        await expect(reopened.getByRole('listitem').first()).toContainText(
+          'Ana {nume} / Имя',
+        );
+        await expect(reopened.getByRole('listitem').first()).toContainText(
+          '{Motiv} / Причина păstrată',
+        );
+        await expect(reopened.locator('time').first()).toHaveText(locale.date);
+        await expect(intake.getByText(source, { exact: true })).toBeVisible();
+        await expect(intake.locator('.commercial-intake-detail')).toContainText(
+          `${locale.version}: 4`,
+        );
+        expect(observed.commands).toHaveLength(2);
+        expect(observed.olderReadCount()).toBe(2);
+        await expect(page.getByRole('banner')).toContainText(
+          company.displayName,
+        );
+        expect(
+          await page.evaluate(() => document.documentElement.scrollWidth),
+        ).toBeLessThanOrEqual(testInfo.project.name === 'narrow' ? 390 : 1440);
+        await page.evaluate(() => window.scrollTo(0, 0));
+        await page.screenshot({
+          path: testInfo.outputPath(`outcome-${locale.code}.png`),
+          fullPage: true,
+        });
+      });
+    }
   });
 }

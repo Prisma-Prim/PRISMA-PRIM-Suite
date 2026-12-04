@@ -1,3 +1,12 @@
+import { openClientApp } from './client-interface.fixture';
+import {
+  browserInterfaceCases,
+  changeBrowserLocale,
+  openClientHistory,
+  jumpToBrowserSection,
+  browserClientDossier,
+  type BrowserInterface,
+} from './clarity.fixture';
 import {
   expect,
   test,
@@ -66,40 +75,23 @@ async function chooseLocale({
 }: {
   page: Page;
   code: InterfaceLocale;
+  mode: BrowserInterface;
 }) {
-  const control = page.locator('#interface-locale');
-  await control.focus();
-  await page.keyboard.press('Space');
-  await page.keyboard.press('Home');
-  const index = ['ro', 'ru', 'fr', 'en'].indexOf(code);
-  for (let step = 0; step < index; step += 1)
-    await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('Enter');
-  await expect(control).toHaveAttribute('data-value', code);
-  await expect(control).toBeFocused();
-  await expect(page.locator('html')).toHaveAttribute('lang', code);
+  return changeBrowserLocale(page, code);
 }
 
 async function navigate({
   page,
-  code,
   section,
 }: {
   page: Page;
   code: InterfaceLocale;
   section: 'activity' | 'clients';
+  mode: BrowserInterface;
 }) {
-  const menu = page.getByRole('button', {
-    name: shell[code].openMenu,
-    exact: true,
-  });
-  if (await menu.isVisible()) await menu.click();
-  const link = page
-    .getByRole('navigation', { name: shell[code].navigation })
-    .getByRole('link', { name: shell[code][section], exact: true });
-  await link.focus();
-  await page.keyboard.press('Enter');
-  await expect(page.locator(`#${section}`)).toBeVisible();
+  await jumpToBrowserSection(page, section);
+  await expect(page.locator('#' + section)).toBeVisible();
+  return;
 }
 
 async function discover({
@@ -188,17 +180,21 @@ async function capture({
 }
 
 for (const copy of unionHistoryLocaleCases) {
-  test(`keeps the real App history, local timestamps and exact reversal through locale changes in ${copy.code}`, async ({
-    page,
-  }, info) => {
+  async function reverseUnionFromHistory(
+    { page }: { page: Page },
+    info: TestInfo,
+    mode: BrowserInterface,
+  ) {
     const state = await installHistoryLocalizationFixture({ page });
     await page.addInitScript((code) => {
       localStorage.setItem('prisma-prim.interface-locale', code);
     }, copy.code);
-    await page.goto('/#clients');
+    await openClientApp(page, mode, '/#clients', copy.code);
     const panel = page.getByRole('region', { name: copy.title });
     await expect(panel).toBeVisible();
-    await expect(page.locator('#client-dossier-title')).toHaveCount(0);
+    await expect(
+      browserClientDossier(page).getByRole('heading', { level: 2 }),
+    ).toHaveCount(0);
     expect(state.dossierReads).toEqual([]);
     await discover({ page, copy });
     await expect(panel.getByRole('listitem')).toHaveCount(2);
@@ -212,7 +208,12 @@ for (const copy of unionHistoryLocaleCases) {
     await expect(panel).not.toContainText('PRIVATE');
     await expect(panel).not.toContainText('redacted-projection-712');
     await expect(panel).not.toContainText('scope=B');
-    await capture({ page, info, name: `${copy.code}-redacted`, focus: panel });
+    await capture({
+      page,
+      info,
+      name: `${copy.code}-redacted`,
+      focus: panel,
+    });
     await panel.getByRole('button', { name: copy.details }).click();
     await expect(
       panel.getByRole('heading', { name: copy.heading }),
@@ -294,8 +295,12 @@ for (const copy of unionHistoryLocaleCases) {
     if (!formNode || !reasonNode)
       throw new Error('Expected mounted reversal controls.');
     const requests = state.apiReads.slice();
-    await chooseLocale({ page, code: copy.code === 'ro' ? 'fr' : 'ro' });
-    await chooseLocale({ page, code: copy.code });
+    await chooseLocale({
+      page,
+      mode,
+      code: copy.code === 'ro' ? 'fr' : 'ro',
+    });
+    await chooseLocale({ page, mode, code: copy.code });
     expect(state.apiReads).toEqual(requests);
     expect(
       await form.evaluate((node, original) => node === original, formNode),
@@ -321,17 +326,21 @@ for (const copy of unionHistoryLocaleCases) {
       form.getByRole('button', { name: copy.pending }),
     ).toBeDisabled();
     const pendingRequests = state.apiReads.slice();
-    await chooseLocale({ page, code: copy.code === 'ro' ? 'fr' : 'ro' });
-    await chooseLocale({ page, code: copy.code });
+    await chooseLocale({
+      page,
+      mode,
+      code: copy.code === 'ro' ? 'fr' : 'ro',
+    });
+    await chooseLocale({ page, mode, code: copy.code });
     expect(state.apiReads).toEqual(pendingRequests);
     if (!releaseUncertain)
       throw new Error('Expected a received pending reversal.');
     await releaseUncertain();
     await expect(form.getByRole('alert')).toHaveText(copy.uncertain);
     const uncertainRequests = state.apiReads.slice();
-    await navigate({ page, code: copy.code, section: 'activity' });
+    await navigate({ page, mode, code: copy.code, section: 'activity' });
     await expect(panel).toBeHidden();
-    await navigate({ page, code: copy.code, section: 'clients' });
+    await navigate({ page, mode, code: copy.code, section: 'clients' });
     await expect(panel).toBeVisible();
     expect(state.apiReads).toEqual(uncertainRequests);
     expect(
@@ -380,7 +389,7 @@ for (const copy of unionHistoryLocaleCases) {
       name: `${copy.code}-confirmed-list-failure`,
       focus: panel,
     });
-    await navigate({ page, code: copy.code, section: 'activity' });
+    await navigate({ page, mode, code: copy.code, section: 'activity' });
     await expect(
       page.getByText(shell[copy.code].activityError, { exact: true }),
     ).toBeVisible();
@@ -390,22 +399,30 @@ for (const copy of unionHistoryLocaleCases) {
       name: `${copy.code}-confirmed-activity-failure`,
       focus: page.locator('#activity'),
     });
-    await navigate({ page, code: copy.code, section: 'clients' });
+    await navigate({ page, mode, code: copy.code, section: 'clients' });
     await expect(
       panel.getByText(copy.confirmed, { exact: true }),
     ).toBeVisible();
-  });
+  }
+  for (const variant of browserInterfaceCases(
+    `keeps the real App history, local timestamps and exact reversal through locale changes in ${copy.code}`,
+    reverseUnionFromHistory,
+  )) {
+    test(variant.title, variant.run);
+  }
 
-  test(`keeps blocked, reversed, stale, denied and truly retired history safe in ${copy.code}`, async ({
-    page,
-  }, info) => {
+  async function recoverUnionHistory(
+    { page }: { page: Page },
+    info: TestInfo,
+    mode: BrowserInterface,
+  ) {
     const state = await installHistoryLocalizationFixture({ page });
     state.detail = { ...historyDetail, canReverse: false };
     await page.addInitScript(
       (code) => localStorage.setItem('prisma-prim.interface-locale', code),
       copy.code,
     );
-    await page.goto('/#clients');
+    await openClientApp(page, mode, '/#clients', copy.code);
     let panel = await openDetail({ page, copy });
     await expect(panel.getByText(copy.blocked, { exact: true })).toBeVisible();
     await expect(panel.getByRole('form')).toHaveCount(0);
@@ -417,9 +434,10 @@ for (const copy of unionHistoryLocaleCases) {
     });
     await panel.getByRole('button', { name: copy.openCanonical }).click();
     await expect.poll(() => state.dossierReads).toEqual([historyFirst.id]);
-    await expect(page.locator('#client-dossier-title')).toHaveText(
-      historyFirst.displayName,
-    );
+    await expect(
+      browserClientDossier(page).getByRole('heading', { level: 2 }),
+    ).toHaveText(historyFirst.displayName);
+    await openClientHistory(page, mode, copy.code);
     state.detail = {
       ...historyDetail,
       state: 'reversed',
@@ -547,5 +565,11 @@ for (const copy of unionHistoryLocaleCases) {
     expect(
       state.commands.every((command) => command.company === 'company-b-712'),
     ).toBe(true);
-  });
+  }
+  for (const variant of browserInterfaceCases(
+    `keeps blocked, reversed, stale, denied and truly retired history safe in ${copy.code}`,
+    recoverUnionHistory,
+  )) {
+    test(variant.title, variant.run);
+  }
 }

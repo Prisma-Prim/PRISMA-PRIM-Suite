@@ -6,7 +6,6 @@ import { resolveMessage } from '../src/localization/messages';
 import { projectTaskMessages } from '../src/project/task.copy';
 import { projectNextActionMessages } from '../src/project/project-next-action.copy';
 import { companyContextMessages } from '../src/company/company-context.copy';
-import { prismeMessages } from '../src/production-shell/prisme/prisme-localized.copy';
 import type {
   BrowserAction,
   BrowserSequenceAdapter,
@@ -28,6 +27,29 @@ import {
   installProjectTaskReadHolds,
   projectTaskReadProof,
 } from './project-task-read-holds.fixture';
+
+/** The navigation drawer labels of the previous application shell. */
+const navigationLabels = {
+  en: {
+    openNavigation: 'Open navigation',
+    closeNavigation: 'Close navigation',
+  },
+  ro: {
+    openNavigation: 'Deschideți navigarea',
+    closeNavigation: 'Închideți navigarea',
+  },
+  ru: {
+    openNavigation: 'Открыть навигацию',
+    closeNavigation: 'Закрыть навигацию',
+  },
+  fr: {
+    openNavigation: 'Ouvrir la navigation',
+    closeNavigation: 'Fermer la navigation',
+  },
+} satisfies Record<
+  InterfaceLocale,
+  Record<'openNavigation' | 'closeNavigation', string>
+>;
 
 type Variant = 'a' | 'b';
 type Values = {
@@ -159,17 +181,15 @@ export const projectTaskSequenceAdapter: BrowserSequenceAdapter<
     async function drawer(open: boolean) {
       if (!info.project.name.endsWith('narrow')) return;
       const close = page.getByRole('button', {
-        name: resolveMessage(prismeMessages, locale, 'closeNavigation'),
+        name: navigationLabels[locale].closeNavigation,
         exact: true,
       });
       if ((await close.isVisible()) !== open)
         await page
           .getByRole('button', {
-            name: resolveMessage(
-              prismeMessages,
-              locale,
-              open ? 'openNavigation' : 'closeNavigation',
-            ),
+            name: navigationLabels[locale][
+              open ? 'openNavigation' : 'closeNavigation'
+            ],
             exact: true,
           })
           .click();

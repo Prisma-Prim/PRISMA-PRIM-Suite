@@ -12,6 +12,7 @@ import {
   openClarityEntry,
 } from './clarity.fixture';
 import { selectOption } from './select-option';
+import { changeTaskLanguage, openMissionReviewForm } from './task-interface';
 
 async function capture(page: Page, name: string, target: Locator) {
   await target.scrollIntoViewIfNeeded();
@@ -40,13 +41,29 @@ test('works through readiness, Task filters, applicability, frozen evidence and 
 }) => {
   test.setTimeout(100_000);
   const api = createMissionWorkApi();
+  const reviewAttempts: { body: string | null; key: string | undefined }[] = [];
+  let reviewReads = 0;
   await page.route('**/api/**', async (route) => {
     const request = route.request();
+    const url = new URL(request.url());
     const reply = api.reply({
       method: request.method(),
-      url: new URL(request.url()),
+      url,
       body: request.postDataJSON(),
     });
+    if (url.pathname.includes('/mission-result-reviews')) {
+      if (request.method() === 'GET') reviewReads += 1;
+      if (request.method() === 'POST') {
+        reviewAttempts.push({
+          body: request.postData(),
+          key: request.headers()['idempotency-key'],
+        });
+        if (reviewAttempts.length === 1) {
+          expect(reply.status).toBe(201);
+          return route.abort('failed');
+        }
+      }
+    }
     if (reply.text !== undefined)
       return route.fulfill({
         status: reply.status,
@@ -293,30 +310,49 @@ test('works through readiness, Task filters, applicability, frozen evidence and 
   await openClarityEntry(page, 'Missions and audits');
   if (!(await mission.isVisible())) await openMission();
   await mission.getByRole('tab', { name: 'Results review' }).click();
-  await mission.getByRole('button', { name: 'Add a results review' }).click();
-  const review = mission.getByRole('dialog', { name: 'Add a results review' });
+  const results = mission.locator('.mission-result-review');
+  const review = await openMissionReviewForm(results);
+  await expect(review.getByRole('checkbox')).toHaveCount(13);
   await review
     .getByRole('checkbox', {
       name: `Select activity — ${missionWorkActivity.key}`,
     })
     .check();
+  const basis = 'Evidence checked against the copied activities.';
+  const reference = 'Workshop inspection file 12';
   await review
     .getByRole('textbox', { name: /Literal external reference/u })
-    .fill('Workshop inspection file 12');
+    .fill(reference);
   await review
     .getByRole('textbox', { name: 'Shared review basis' })
-    .fill('Evidence checked against the copied activities.');
+    .fill(basis);
   await review.getByRole('button', { name: 'Record human review' }).click();
+  const retry = review.getByRole('button', { name: 'Retry identical review' });
+  await expect(retry).toBeVisible();
+  const readsBeforeLanguageChanges = reviewReads;
+  for (const [locale, label] of Object.entries({
+    ro: 'Română',
+    ru: 'Русский',
+    fr: 'Français',
+    en: 'English',
+  })) {
+    await changeTaskLanguage(page, 'clarity', isPhoneLayout(page), label);
+    await expect(page.locator('html')).toHaveAttribute('lang', locale);
+    await expect(review.locator('textarea')).toHaveValue(basis);
+    await expect(review.locator('input:not([type="checkbox"])')).toHaveValue(
+      reference,
+    );
+  }
+  expect(reviewReads).toBe(readsBeforeLanguageChanges);
+  await retry.click();
   await expect(review.getByText('Review confirmed.')).toBeVisible();
+  expect(reviewAttempts).toHaveLength(2);
+  expect(reviewAttempts[0]?.key).toBeTruthy();
+  expect(reviewAttempts[1]).toEqual(reviewAttempts[0]);
   await review.getByRole('button', { name: 'Close' }).click();
-  const results = mission.getByRole('region', {
-    name: 'Mission result review',
-  });
   await expect(
-    results
-      .getByRole('article')
-      .filter({ hasText: 'Evidence checked against the copied activities.' }),
-  ).toContainText('Workshop inspection file 12');
+    results.getByRole('article').filter({ hasText: basis }),
+  ).toContainText(reference);
   await capture(
     page,
     'mission-results-review',
@@ -345,6 +381,10 @@ test('works through readiness, Task filters, applicability, frozen evidence and 
     expect.objectContaining({
       expectedRevision: 1,
       reason: 'Clarify the exact location',
+    }),
+    expect.objectContaining({
+      expectedReviewRevision: 0,
+      outcome: 'NEEDS_WORK',
     }),
     expect.objectContaining({
       expectedReviewRevision: 0,

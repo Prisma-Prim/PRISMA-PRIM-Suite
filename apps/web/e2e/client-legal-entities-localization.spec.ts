@@ -1,5 +1,14 @@
-import { expect, test, type Page } from '@playwright/test';
-import { installDossierFixture, openDossier } from './prisme-dossier.fixture';
+import type { TestInfo } from '@playwright/test';
+import { test } from '@playwright/test';
+import { showClientDossierView } from './client-interface.fixture';
+import {
+  browserInterfaceCases,
+  changeBrowserLocale,
+  openClientLegalEntities,
+  type BrowserInterface,
+} from './clarity.fixture';
+import { expect, type Page } from '@playwright/test';
+import { installDossierFixture, openDossier } from './client-dossier.fixture';
 
 const locales = [
   {
@@ -87,25 +96,15 @@ async function chooseLocale(
   page: Page,
   code: (typeof locales)[number]['code'],
 ) {
-  const control = page.locator('#interface-locale');
-  await control.focus();
-  await page.keyboard.press('Space');
-  await page.keyboard.press('Home');
-  for (
-    let index = 0;
-    index < locales.findIndex((locale) => locale.code === code);
-    index += 1
-  )
-    await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('Enter');
-  await expect(control).toHaveAttribute('data-value', code);
-  await expect(control).toBeFocused();
+  return changeBrowserLocale(page, code);
 }
 
 for (const locale of locales) {
-  test(`keeps legal-entity drafts, exact retry and explicit stale recovery in ${locale.code}`, async ({
-    page,
-  }, testInfo) => {
+  async function correctLegalEntitiesInLocale(
+    { page }: { page: Page },
+    testInfo: TestInfo,
+    mode: BrowserInterface,
+  ) {
     const state = await installDossierFixture(page);
     const longName = 'Organizație — Юридическое лицо {legalName} '.repeat(4);
     state.legalEntities = [
@@ -148,7 +147,8 @@ for (const locale of locales) {
       },
     );
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await openDossier(page);
+    await openDossier(page, mode);
+    await showClientDossierView(page, mode, 'Legal entities and branches');
     await expect(page.getByText(longName, { exact: true })).toBeVisible();
     const beforeLocale = allRequests;
     await chooseLocale(page, locale.code);
@@ -157,7 +157,10 @@ for (const locale of locales) {
       name: locale.title,
       exact: true,
     });
-    const add = section.getByRole('button', { name: locale.add, exact: true });
+    const add = section.getByRole('button', {
+      name: locale.add,
+      exact: true,
+    });
     await add.focus();
     await page.keyboard.press('Enter');
     const form = section.getByRole('form', {
@@ -328,10 +331,11 @@ for (const locale of locales) {
     });
     await page.reload();
     await page
-      .locator('.client-directory-rows')
+      .locator('.clarity-clients-grid')
       .getByRole('button')
       .first()
       .click();
+    await openClientLegalEntities(page, mode, locale.code);
     const reopened = page.getByRole('region', {
       name: locale.title,
       exact: true,
@@ -375,5 +379,11 @@ for (const locale of locales) {
       path: testInfo.outputPath(`legal-entities-${locale.code}-reloaded.png`),
       fullPage: true,
     });
-  });
+  }
+  for (const variant of browserInterfaceCases(
+    `keeps legal-entity drafts, exact retry and explicit stale recovery in ${locale.code}`,
+    correctLegalEntitiesInLocale,
+  )) {
+    test(variant.title, variant.run);
+  }
 }

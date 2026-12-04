@@ -1,3 +1,4 @@
+import { type CommercialInterface } from './commercial-browser.fixture';
 import { replaceScopeBeforeFinancialReply } from './financial-held-read.fixture';
 import { publishNativeGrantLoss } from './native-grant-loss.fixture';
 import * as fc from 'fast-check';
@@ -56,10 +57,9 @@ const inputs = (variant: Values['variant']) => ({
   pricingIntent: { kind: 'ORDINARY' },
   costConfirmation: true,
 });
-export const profitabilityOwnerSequenceAdapter: BrowserSequenceAdapter<
-  'empty',
-  Values
-> = {
+export const profitabilityOwnerSequenceAdapter = (
+  interfaceMode: CommercialInterface,
+): BrowserSequenceAdapter<'empty', Values> => ({
   caseId: 'profitability-version-owner',
   initial: fc.constant('empty'),
   values: fc.record({
@@ -82,10 +82,10 @@ export const profitabilityOwnerSequenceAdapter: BrowserSequenceAdapter<
       info,
       source.companies,
       source.subject,
+      interfaceMode,
+      'costing',
     );
-    const panel = page.locator(
-      '.commercial-intake-workspace:visible .profitability-estimate',
-    );
+    const panel = page.locator('.profitability-estimate:visible');
     const copy = (key: (typeof profitabilityMessages.keys)[number]) =>
       resolveMessage(profitabilityMessages, browser.locale(), key);
     const versions: Version[] = [];
@@ -311,11 +311,12 @@ export const profitabilityOwnerSequenceAdapter: BrowserSequenceAdapter<
       selected = 0;
       mode = 'ready';
     }
-    const queue = page.locator('.profitability-decision-queue:visible');
+    const queue = page.locator('[data-queue="profitability"]:visible');
+    const review = page.getByRole('dialog');
     async function openQueue() {
       await browser.navigate('#overview');
       await expect(
-        queue.locator('ol').getByRole('listitem').first(),
+        queue.getByRole('list').getByRole('listitem').first(),
       ).toBeVisible();
       mode = 'queue';
     }
@@ -326,12 +327,12 @@ export const profitabilityOwnerSequenceAdapter: BrowserSequenceAdapter<
       if (!version)
         throw new Error('Missing independently pending queue Version');
       const row = queue
-        .locator('ol > li')
+        .getByRole('listitem')
         .filter({ hasText: source.subject })
         .filter({
-          has: page
-            .getByRole('button')
-            .filter({ hasText: new RegExp(' ' + number + '$') }),
+          has: page.getByRole('button', {
+            name: new RegExp(' ' + number + '$', 'u'),
+          }),
         });
       const response = page.waitForResponse(
         (reply) =>
@@ -342,7 +343,7 @@ export const profitabilityOwnerSequenceAdapter: BrowserSequenceAdapter<
       await row.getByRole('button').click();
       expect((await response).status()).toBe(200);
       await expect(
-        queue.getByRole('article', {
+        review.getByRole('article', {
           name: copy('version') + ' ' + number,
           exact: true,
         }),
@@ -360,7 +361,7 @@ export const profitabilityOwnerSequenceAdapter: BrowserSequenceAdapter<
           new URL(reply.url()).pathname ===
             '/api' + base + '/versions/' + version.id + '/decision',
       );
-      await queue
+      await review
         .getByRole('button', { name: copy('approve'), exact: true })
         .click();
       const receipt = await response;
@@ -373,7 +374,7 @@ export const profitabilityOwnerSequenceAdapter: BrowserSequenceAdapter<
       });
       version.decision = 'APPROVE';
       await expect(
-        queue.getByText(copy('decided'), { exact: true }),
+        review.getByText(copy('decided'), { exact: true }),
       ).toBeVisible();
     }
     async function retireQueueRead(reply: 'authorized' | 'denied') {
@@ -442,7 +443,7 @@ export const profitabilityOwnerSequenceAdapter: BrowserSequenceAdapter<
               ],
               start: () =>
                 page
-                  .locator('.offer-decision-queue')
+                  .locator('[data-queue="offer"]')
                   .getByRole('button', {
                     name:
                       browser.locale() === 'ro'
@@ -467,11 +468,15 @@ export const profitabilityOwnerSequenceAdapter: BrowserSequenceAdapter<
       mode = 'away';
     }
     async function leaveQueue() {
+      if (await review.isVisible())
+        await review
+          .getByRole('button', { name: /^(?:Close|Închideți|Закрыть)$/u })
+          .click();
       await browser.openRequest();
       await reload();
     }
     try {
-      await page.goto('/#requests');
+      await browser.start();
       await browser.open();
       await expect(
         panel.getByRole('button', { name: copy('save'), exact: true }),
@@ -657,4 +662,4 @@ export const profitabilityOwnerSequenceAdapter: BrowserSequenceAdapter<
       }),
     };
   },
-};
+});

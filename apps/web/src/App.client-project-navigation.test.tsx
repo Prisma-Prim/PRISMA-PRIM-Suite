@@ -7,12 +7,12 @@ import { changeValue } from './test/select-option';
 import {
   act,
   fireEvent,
-  render,
   screen,
   waitFor,
   within,
 } from './test/render-with-interface-locale';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { publishAccessInInterface } from './test/deal-interface';
 import {
   appInterfaces,
   renderInInterface,
@@ -325,7 +325,7 @@ function taskTitle() {
   const back = within(projectsRegion()).queryByRole('button', {
     name: /^Return to /u,
   });
-  if (shown === 'clarity' && back) fireEvent.click(back);
+  if (back) fireEvent.click(back);
   return within(
     within(projectsRegion()).getByRole('region', { name: 'Tasks' }),
   ).getByLabelText('Task title');
@@ -524,10 +524,7 @@ describe.each(appInterfaces)('in the %s interface', (appInterface) => {
         } else {
           if (recovery === 'company') {
             // Clarity names the member inside its user menu.
-            if (shown === 'clarity')
-              fireEvent.click(
-                screen.getByRole('button', { name: 'User menu' }),
-              );
+            fireEvent.click(screen.getByRole('button', { name: 'User menu' }));
             await screen.findAllByText('Current Client recovery Actor');
             expect(
               within(missions).queryByRole('region', {
@@ -824,203 +821,196 @@ describe.each(appInterfaces)('in the %s interface', (appInterface) => {
   });
 });
 
-// These drive the Company access administration of another slice, so they
-// stay in the current interface until that screen migrates.
-describe('Client Task-preview recovery after actual administration', () => {
-  beforeEach(() => {
-    shown = 'clarity';
-    resetCurrentWorkApp();
-    scrollable.scrollIntoView = vi.fn();
-    window.history.replaceState(null, '', '/#clients');
-  });
-  afterEach(() => {
-    vi.restoreAllMocks();
-    vi.unstubAllGlobals();
-    scrollable.scrollIntoView = nativeScrollIntoView;
-    window.history.replaceState(null, '', '/');
-  });
-  it.each(
-    ['company', 'workspace'].flatMap((phase) =>
-      [200, 403].map((status) => ({ phase, status })),
-    ),
-  )(
-    'retires held Client Task-preview $phase recovery$status after actual unrelated administration without losing native instructions',
-    async ({ phase, status }) => {
-      installTransport();
-      const original = fetch,
-        selected = deferred(),
-        workspace = deferred();
-      let taskStatus = 200,
-        holdSelected = false,
-        holdWorkspace = false,
-        recoveryStarted = false,
-        actorReads = 0,
-        activityReads = 0,
-        selectedSeen = false,
-        workspaceSeen = false,
-        capture = 'old-content-reader';
-      const latestActor = () => {
-        const actor = actorFor(companyA.id);
-        actor.workspacePermissions = [
-          'client.manage',
-          'company.assignment.manage',
-        ];
-        if (actor.activeCompany)
-          actor.activeCompany = {
-            ...actor.activeCompany,
+describe.each(appInterfaces)(
+  'Client Task-preview recovery after actual administration in %s',
+  (appInterface) => {
+    beforeEach(() => {
+      shown = appInterface;
+      resetCurrentWorkApp();
+      scrollable.scrollIntoView = vi.fn();
+      window.history.replaceState(null, '', '/#clients');
+    });
+    afterEach(() => {
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
+      scrollable.scrollIntoView = nativeScrollIntoView;
+      window.history.replaceState(null, '', '/');
+    });
+    it.each(
+      ['company', 'workspace'].flatMap((phase) =>
+        [200, 403].map((status) => ({ phase, status })),
+      ),
+    )(
+      'retires held Client Task-preview $phase recovery$status after actual unrelated administration without losing native instructions',
+      async ({ phase, status }) => {
+        installTransport();
+        const original = fetch,
+          selected = deferred(),
+          workspace = deferred();
+        let taskStatus = 200,
+          holdSelected = false,
+          holdWorkspace = false,
+          recoveryStarted = false,
+          actorReads = 0,
+          activityReads = 0,
+          selectedSeen = false,
+          workspaceSeen = false,
+          capture = 'old-content-reader';
+        const latestActor = () => {
+          const actor = actorFor(companyA.id);
+          actor.workspacePermissions = [
+            'client.manage',
+            'company.assignment.manage',
+          ];
+          if (actor.activeCompany)
+            actor.activeCompany = {
+              ...actor.activeCompany,
 
-            grants: withCompanyGrants(
-              withCompanyGrants(actor.activeCompany.grants, {
-                bundle: 'company_document_content_reader',
-                version: 'v1',
-                assignmentId: capture,
-              }),
-              {
-                bundle: 'company_document_registrar',
-                version: 'v1',
-                assignmentId:
-                  grantOf(
-                    {
-                      grants: withCompanyGrants(actor.activeCompany.grants, {
-                        bundle: 'company_document_content_reader',
-                        version: 'v1',
-                        assignmentId: capture,
-                      }),
-                    },
-                    'company_document_registrar',
-                  )?.assignmentId ?? 'fixture-document-access',
-              },
-            ),
-          };
-        return actor;
-      };
-      vi.stubGlobal(
-        'fetch',
-        vi.fn(async (input: RequestInfo | URL, init: RequestInit = {}) => {
-          const path = new URL(String(input), window.location.origin).pathname;
-          if (path.endsWith('/access/current-actor')) {
-            actorReads++;
-            const company = new Headers(init.headers).has(
-              'x-company-context-id',
-            );
-            if (company && holdSelected) {
-              holdSelected = false;
-              selectedSeen = true;
-              return selected.promise;
-            }
-            if (!company && holdWorkspace) {
-              holdWorkspace = false;
-              workspaceSeen = true;
-              return workspace.promise;
-            }
-            const actor = latestActor();
-            if (!company && recoveryStarted) delete actor.activeCompany;
-            return respond(actor);
-          }
-          if (path.endsWith('/company-context-assignments/administration'))
-            return respond({
-              members: [
+              grants: withCompanyGrants(
+                withCompanyGrants(actor.activeCompany.grants, {
+                  bundle: 'company_document_content_reader',
+                  version: 'v1',
+                  assignmentId: capture,
+                }),
                 {
-                  workspaceMembershipId: membershipId,
-                  displayName: 'Resolver',
-                  email: 'resolver@example.test',
+                  bundle: 'company_document_registrar',
+                  version: 'v1',
+                  assignmentId:
+                    grantOf(
+                      {
+                        grants: withCompanyGrants(actor.activeCompany.grants, {
+                          bundle: 'company_document_content_reader',
+                          version: 'v1',
+                          assignmentId: capture,
+                        }),
+                      },
+                      'company_document_registrar',
+                    )?.assignmentId ?? 'fixture-document-access',
                 },
-              ],
-              companies: [companyA, companyB],
-              assignments: [],
-            });
-          if (
-            path.endsWith('/company-document-content-reader-assignments') &&
-            init.method === 'POST'
-          ) {
-            capture = 'new-content-reader';
-            return respond({ id: capture }, 201);
-          }
-          if (path.endsWith('/activity-log')) {
-            activityReads++;
-            return respond({ events: [] });
-          }
-          if (path === `/api/projects/${historicalProject.id}/tasks`)
-            return respond({ mutable: true, tasks: [] }, taskStatus);
-          return original(input, init);
-        }),
-      );
-      render(<App identity={deterministicBrowserIdentity()} />);
-      await openProjectWithTaskDraft();
-      const instructions = within(projectsRegion()).getByLabelText(
-        'Task instructions (optional)',
-      );
-      changeValue(
-        instructions,
-        'Independent literal instructions during preview recovery\n  Ș / Я / 😀',
-      );
-      navigateTo('Clients');
-      const dossier = await openDossier(firstClient.displayName);
-      fireEvent.click(
-        await within(dossier).findByRole('button', {
-          name: `View Tasks: ${historicalProject.title}`,
-        }),
-      );
-      const preview = await within(dossier).findByRole('region', {
-        name: `Tasks for: ${historicalProject.title}`,
-      });
-      await within(preview).findByText('No manual Tasks for this Project yet.');
-      taskStatus = 403;
-      holdSelected = true;
-      holdWorkspace = phase === 'workspace';
-      recoveryStarted = true;
-      fireEvent.click(
-        within(preview).getByRole('button', { name: 'Reload Tasks' }),
-      );
-      await waitFor(() => expect(selectedSeen).toBe(true));
-      if (phase === 'workspace') {
-        await act(async () => selected.resolve(respond({}, 403)));
-        await waitFor(() => expect(workspaceSeen).toBe(true));
-      }
-      navigateTo('Team & access');
-      const access = await screen.findByRole('region', {
-        name: 'Company access',
-      });
-      changeValue(
-        within(access).getByLabelText('Workspace member'),
-        membershipId,
-      );
-      changeValue(
-        within(access).getByLabelText('Company', { exact: true }),
-        companyA.id,
-      );
-      changeValue(
-        within(access).getByLabelText('Access bundle'),
-        'document-content-reader',
-      );
-      fireEvent.click(
-        within(access).getByRole('button', { name: 'Grant access' }),
-      );
-      await waitFor(() =>
-        expect(
-          within(access).getByRole('button', { name: 'Grant access' }),
-        ).toBeEnabled(),
-      );
-      expect(capture).toBe('new-content-reader');
-      expect(instructions).toBeInTheDocument();
-      const before = { actorReads, activityReads };
-      const stale = latestActor();
-      stale.displayName = 'Retired instructions preview recovery Actor';
-      if (phase === 'workspace') delete stale.activeCompany;
-      await act(async () => {
-        (phase === 'company' ? selected : workspace).resolve(
-          respond(status === 200 ? stale : {}, status),
+              ),
+            };
+          return actor;
+        };
+        vi.stubGlobal(
+          'fetch',
+          vi.fn(async (input: RequestInfo | URL, init: RequestInit = {}) => {
+            const path = new URL(String(input), window.location.origin)
+              .pathname;
+            if (path.endsWith('/access/current-actor')) {
+              actorReads++;
+              const company = new Headers(init.headers).has(
+                'x-company-context-id',
+              );
+              if (company && holdSelected) {
+                holdSelected = false;
+                selectedSeen = true;
+                return selected.promise;
+              }
+              if (!company && holdWorkspace) {
+                holdWorkspace = false;
+                workspaceSeen = true;
+                return workspace.promise;
+              }
+              const actor = latestActor();
+              if (!company && recoveryStarted) delete actor.activeCompany;
+              return respond(actor);
+            }
+            if (path.endsWith('/company-context-assignments/administration'))
+              return respond({
+                members: [
+                  {
+                    workspaceMembershipId: membershipId,
+                    displayName: 'Resolver',
+                    email: 'resolver@example.test',
+                  },
+                ],
+                companies: [companyA, companyB],
+                assignments: [],
+              });
+            if (
+              path.endsWith('/company-document-content-reader-assignments') &&
+              init.method === 'POST'
+            ) {
+              capture = 'new-content-reader';
+              return respond({ id: capture }, 201);
+            }
+            if (path.endsWith('/activity-log')) {
+              activityReads++;
+              return respond({ events: [] });
+            }
+            if (path === `/api/projects/${historicalProject.id}/tasks`)
+              return respond({ mutable: true, tasks: [] }, taskStatus);
+            return original(input, init);
+          }),
         );
-        await new Promise<void>((resolve) => setTimeout(resolve, 0));
-      });
-      expect({ actorReads, activityReads }).toEqual(before);
-      expect(
-        screen.queryAllByText(/Retired instructions preview recovery Actor/),
-      ).toHaveLength(0);
-      expect(instructions).toBeInTheDocument();
-      expect(instructions).toHaveValue(
-        'Independent literal instructions during preview recovery\n  Ș / Я / 😀',
-      );
-    },
-  );
-});
+        renderInInterface(
+          appInterface,
+          <App identity={deterministicBrowserIdentity()} />,
+        );
+        await openProjectWithTaskDraft();
+        const instructions = within(projectsRegion()).getByLabelText(
+          'Task instructions (optional)',
+        );
+        changeValue(
+          instructions,
+          'Independent literal instructions during preview recovery\n  Ș / Я / 😀',
+        );
+        navigateTo('Clients');
+        const dossier = await openDossier(firstClient.displayName);
+        fireEvent.click(
+          await within(dossier).findByRole('button', {
+            name: `View Tasks: ${historicalProject.title}`,
+          }),
+        );
+        const preview = await within(dossier).findByRole('region', {
+          name: `Tasks for: ${historicalProject.title}`,
+        });
+        await within(preview).findByText(
+          'No manual Tasks for this Project yet.',
+        );
+        taskStatus = 403;
+        holdSelected = true;
+        holdWorkspace = phase === 'workspace';
+        recoveryStarted = true;
+        fireEvent.click(
+          within(preview).getByRole('button', { name: 'Reload Tasks' }),
+        );
+        await waitFor(() => expect(selectedSeen).toBe(true));
+        if (phase === 'workspace') {
+          await act(async () => selected.resolve(respond({}, 403)));
+          await waitFor(() => expect(workspaceSeen).toBe(true));
+        }
+        await publishAccessInInterface(appInterface, {
+          operation: 'grant',
+          member: {
+            workspaceMembershipId: membershipId,
+            displayName: 'Resolver',
+          },
+          company: companyA,
+          bundle: 'document-content-reader',
+          bundleLabel: 'Company confidential PDF reader',
+        });
+        expect(capture).toBe('new-content-reader');
+        expect(instructions).toBeInTheDocument();
+        const before = { actorReads, activityReads };
+        const stale = latestActor();
+        stale.displayName = 'Retired instructions preview recovery Actor';
+        if (phase === 'workspace') delete stale.activeCompany;
+        await act(async () => {
+          (phase === 'company' ? selected : workspace).resolve(
+            respond(status === 200 ? stale : {}, status),
+          );
+          await new Promise<void>((resolve) => setTimeout(resolve, 0));
+        });
+        expect({ actorReads, activityReads }).toEqual(before);
+        expect(
+          screen.queryAllByText(/Retired instructions preview recovery Actor/),
+        ).toHaveLength(0);
+        expect(instructions).toBeInTheDocument();
+        expect(instructions).toHaveValue(
+          'Independent literal instructions during preview recovery\n  Ș / Я / 😀',
+        );
+      },
+    );
+  },
+);

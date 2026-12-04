@@ -326,33 +326,26 @@ function installServer({
 /** The interface the running parameterized test renders. */
 let shown: AppInterface = 'clarity';
 function navigateTo(label: string) {
-  if (shown === 'clarity') {
-    // Clarity's jump list reaches any section; the overview is Today.
-    fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
-    const field = screen.getByRole('combobox', { name: 'Screen name' });
-    fireEvent.change(field, {
-      target: { value: label === 'Overview' ? 'Today' : label },
-    });
-    fireEvent.keyDown(field, { key: 'Enter' });
-    return;
-  }
-  fireEvent.click(
-    within(
-      screen.getByRole('navigation', { name: 'Primary navigation' }),
-    ).getByRole('link', { name: label }),
-  );
+  // Clarity's jump list reaches any section; the overview is Today.
+  fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+  const field = screen.getByRole('combobox', { name: 'Screen name' });
+  fireEvent.change(field, {
+    target: { value: label === 'Overview' ? 'Today' : label },
+  });
+  fireEvent.keyDown(field, { key: 'Enter' });
+  return;
 }
 const projectsRegion = () => screen.getByRole('region', { name: 'Projects' });
 /** The listed Projects; Clarity keeps its table mounted, hidden, beside an opened Project. */
 const projectList = () =>
   within(projectsRegion()).getByRole('table', {
     name: 'Projects',
-    hidden: shown === 'clarity',
+    hidden: true,
   });
 function expectListed(list: HTMLElement, name: string) {
   const button = within(list).getByRole('button', {
     name,
-    hidden: shown === 'clarity',
+    hidden: true,
   });
   expect(button).toBeInTheDocument();
 }
@@ -512,7 +505,7 @@ describe.each(appInterfaces)('in the %s interface', (appInterface) => {
       await projectRow(atelierRow);
       const closed = within(projectsRegion()).getByRole('checkbox', {
         name: 'Include closed Projects',
-        hidden: shown === 'clarity',
+        hidden: true,
       });
       fireEvent.click(closed);
       expect(closed).toBeChecked();
@@ -520,13 +513,13 @@ describe.each(appInterfaces)('in the %s interface', (appInterface) => {
       await waitFor(() => {
         const list = projectList();
         expect(
-          within(list).getAllByRole('button', { hidden: shown === 'clarity' }),
+          within(list).getAllByRole('button', { hidden: true }),
         ).toHaveLength(1);
         expectListed(list, atelierRow);
         expect(
           within(list).queryByRole('button', {
             name: `${sharedTitle} Client: ${beta.displayName}`,
-            hidden: shown === 'clarity',
+            hidden: true,
           }),
         ).toBeNull();
       });
@@ -539,7 +532,7 @@ describe.each(appInterfaces)('in the %s interface', (appInterface) => {
       expect(server.count('GET /api/projects')).toBe(allReads);
       const list = projectList();
       expect(
-        within(list).getAllByRole('button', { hidden: shown === 'clarity' }),
+        within(list).getAllByRole('button', { hidden: true }),
       ).toHaveLength(1);
       expectListed(list, atelierRow);
       expect(server.count(betaProjectRead)).toBe(1);
@@ -550,7 +543,7 @@ describe.each(appInterfaces)('in the %s interface', (appInterface) => {
       expect(
         within(projectsRegion()).getByRole('checkbox', {
           name: 'Include closed Projects',
-          hidden: shown === 'clarity',
+          hidden: true,
         }),
       ).toBeChecked();
     });
@@ -568,7 +561,7 @@ describe.each(appInterfaces)('in the %s interface', (appInterface) => {
         fireEvent.click(
           within(projectsRegion()).getByRole('checkbox', {
             name: 'Include closed Projects',
-            hidden: shown === 'clarity',
+            hidden: true,
           }),
         );
         if (selectedView === 'mine_open') {
@@ -604,7 +597,7 @@ describe.each(appInterfaces)('in the %s interface', (appInterface) => {
         expect(
           await within(projectsRegion()).findByRole('checkbox', {
             name: 'Include closed Projects',
-            hidden: shown === 'clarity',
+            hidden: true,
           }),
         ).toHaveProperty('checked', selectedView === 'mine_open');
         expect(server.commands()).toEqual([]);
@@ -639,13 +632,13 @@ describe.each(appInterfaces)('in the %s interface', (appInterface) => {
       await waitFor(() => {
         const list = projectList();
         expect(
-          within(list).getAllByRole('button', { hidden: shown === 'clarity' }),
+          within(list).getAllByRole('button', { hidden: true }),
         ).toHaveLength(1);
         expectListed(list, atelierRow);
         expect(
           within(list).queryByRole('button', {
             name: `${sharedTitle} Client: ${beta.displayName}`,
-            hidden: shown === 'clarity',
+            hidden: true,
           }),
         ).toBeNull();
       });
@@ -682,13 +675,13 @@ describe.each(appInterfaces)('in the %s interface', (appInterface) => {
       expectView('My open Projects');
       const list = projectList();
       expect(
-        within(list).getAllByRole('button', { hidden: shown === 'clarity' }),
+        within(list).getAllByRole('button', { hidden: true }),
       ).toHaveLength(1);
       expectListed(list, atelierRow);
       expect(
         within(list).queryByRole('button', {
           name: `${sharedTitle} Client: ${beta.displayName}`,
-          hidden: shown === 'clarity',
+          hidden: true,
         }),
       ).toBeNull();
       expect(server.count('GET /api/projects')).toBe(allReads);
@@ -717,10 +710,9 @@ describe.each(appInterfaces)('in the %s interface', (appInterface) => {
       await openedTask(atelierTask);
       // Clarity opens a Task chosen from the list in its side panel, where the
       // edit form is shown on request.
-      if (appInterface === 'clarity')
-        fireEvent.click(
-          within(visibleTasks()).getByRole('button', { name: 'Edit the Task' }),
-        );
+      fireEvent.click(
+        within(visibleTasks()).getByRole('button', { name: 'Edit the Task' }),
+      );
       changeValue(taskTitleField(), taskDraft);
 
       navigateTo(taskCopy.myTasks.title);

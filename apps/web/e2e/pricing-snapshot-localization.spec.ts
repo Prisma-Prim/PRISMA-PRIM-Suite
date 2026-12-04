@@ -1,9 +1,19 @@
+import {
+  commercialInterfaces,
+  openCommercialApp,
+  selectCommercialCompany,
+  openCommercialSection,
+  openCommercialRequest,
+  changeCommercialLocale,
+  type CommercialInterface,
+  mockDealRead,
+  commercialWorkspace,
+} from './commercial-browser.fixture';
 import { expect, test, type Page } from '@playwright/test';
 import {
   actorContextFixture,
   operationalHomeFixture,
 } from './actor-context.fixture';
-import { selectOption } from './select-option';
 import {
   buildClientRequest,
   requestListItemFor,
@@ -219,6 +229,8 @@ async function installRoutes(page: Page) {
       return route.fulfill({ json: { events: [] } });
     if (path === '/api/operational-home')
       return route.fulfill({ json: operationalHomeFixture(company.id, {}) });
+    if (path === '/api/deals' || path.startsWith('/api/deals/'))
+      return mockDealRead(route, [requestRecord]);
     if (path === '/api/commercial-intake/requests')
       return route.fulfill({
         json: { items: [requestListItemFor(requestRecord)] },
@@ -287,188 +299,190 @@ async function installRoutes(page: Page) {
   return { calls, commands };
 }
 
-async function chooseLanguage(page: Page, currentLabel: string, index: number) {
-  const picker = page.getByRole('combobox', {
-    name: currentLabel,
-    exact: true,
-  });
-  await picker.focus();
-  await picker.press('Enter');
-  const listbox = page.getByRole('listbox');
-  await expect(listbox).toBeVisible();
-  await picker.press('Home');
-  for (let step = 0; step < index; step += 1) await picker.press('ArrowDown');
-  await picker.press('Enter');
-  await expect(page.getByRole('listbox')).toHaveCount(0);
+async function chooseLanguage(
+  page: Page,
+  mode: CommercialInterface,
+  currentLabel: string,
+  index: number,
+) {
+  const from = locales.find((item) => item.language === currentLabel);
+  const to = locales.find((item) => item.index === index);
+  if (!from || !to) throw new Error('Missing synthetic language.');
+  return changeCommercialLocale(page, mode, from.code, to.code);
 }
 
-for (const locale of locales) {
-  test(`calculates, corrects and reopens an immutable adjusted Pricing Snapshot in ${locale.code}`, async ({
-    page,
-  }, testInfo) => {
-    test.setTimeout(90_000);
-    const observed = await installRoutes(page);
-    await page.emulateMedia({ reducedMotion: 'reduce' });
-    await page.goto('/');
-    if (testInfo.project.name === 'narrow')
-      await page.getByRole('button', { name: 'Open navigation' }).click();
-    await selectOption(
-      page.getByRole('combobox', { name: 'Active Company', exact: true }),
-      { label: company.displayName },
-    );
-    await page
-      .getByRole('navigation', { name: 'Primary navigation' })
-      .getByRole('link', { name: 'Client Requests', exact: true })
-      .click();
-    const intake = page.locator('.commercial-intake-workspace');
-    await intake
-      .getByRole('button')
-      .filter({
-        has: page.getByText('Request {original} / Запрос', { exact: true }),
-      })
-      .click();
-    const panel = intake.locator('.pricing-snapshot-panel');
-    await panel
-      .getByRole('checkbox', { name: offeringName, exact: true })
-      .check();
-    await panel
-      .getByRole('textbox', { name: 'Quantity', exact: true })
-      .fill('2.500');
-    await panel
-      .getByRole('checkbox', {
-        name: 'Apply a fixed net discount',
-        exact: true,
-      })
-      .check();
-    await panel
-      .getByRole('textbox', { name: 'Net reduction', exact: true })
-      .fill('999.00');
-    await panel
-      .getByRole('textbox', { name: 'Adjustment reason', exact: true })
-      .fill(reason);
-    const beforeChoice = observed.calls.length;
-    await chooseLanguage(page, 'Interface language', locale.index);
-    await expect(
-      panel.getByRole('heading', { name: locale.title, exact: true }),
-    ).toBeVisible();
-    await expect(
-      panel.getByRole('textbox', { name: locale.quantity, exact: true }),
-    ).toHaveValue('2.500');
-    await expect(
-      panel.getByRole('textbox', { name: locale.reduction, exact: true }),
-    ).toHaveValue('999.00');
-    await expect(
-      panel.getByRole('textbox', { name: locale.reason, exact: true }),
-    ).toHaveValue(reason);
-    expect(observed.calls).toHaveLength(beforeChoice);
-    await panel
-      .getByRole('button', { name: locale.calculate, exact: true })
-      .click();
-    const reduction = panel.getByRole('textbox', {
-      name: locale.reduction,
-      exact: true,
-    });
-    await expect(reduction).toHaveAccessibleDescription(locale.invalid);
-    await expect(reduction).toHaveAttribute('aria-invalid', 'true');
-    await expect(
-      panel.getByText(locale.provisional, { exact: true }),
-    ).toBeVisible();
-    expect(
-      await page.evaluate(() => document.documentElement.scrollWidth),
-    ).toBeLessThanOrEqual(testInfo.project.name === 'narrow' ? 390 : 1440);
-    await panel.scrollIntoViewIfNeeded();
-    await page.screenshot({
-      path: testInfo.outputPath(`snapshot-${locale.code}-validation.png`),
-      fullPage: true,
-    });
-    const alternate = locale.code === 'en' ? locales[2] : locales[3];
-    const beforeCorrectionChoice = observed.calls.length;
-    await chooseLanguage(page, locale.language, alternate.index);
-    await expect(
-      panel.getByRole('textbox', { name: alternate.reduction, exact: true }),
-    ).toHaveAccessibleDescription(alternate.invalid);
-    expect(observed.calls).toHaveLength(beforeCorrectionChoice);
-    await panel
-      .getByRole('textbox', { name: alternate.reduction, exact: true })
-      .fill('8.63');
-    await panel
-      .getByRole('button', { name: alternate.calculate, exact: true })
-      .click();
-    await expect(
-      panel.getByText(alternate.uncertain, { exact: true }),
-    ).toBeVisible();
-    const beforeRetryChoice = observed.calls.length;
-    await chooseLanguage(page, alternate.language, locale.index);
-    await expect(
-      panel.getByText(locale.uncertain, { exact: true }),
-    ).toBeVisible();
-    await expect(
-      panel.getByRole('textbox', { name: locale.reason, exact: true }),
-    ).toHaveValue(reason);
-    await expect(
-      panel.getByRole('textbox', { name: locale.quantity, exact: true }),
-    ).toBeDisabled();
-    expect(observed.calls).toHaveLength(beforeRetryChoice);
-    expect(observed.commands).toHaveLength(2);
-    await panel
-      .getByRole('button', { name: locale.retry, exact: true })
-      .click();
-    const detail = panel.locator('.pricing-snapshot-detail');
-    await expect(detail.getByText(locale.total, { exact: true })).toBeVisible();
-    expect(observed.commands).toHaveLength(3);
-    expect(observed.commands[1]?.key).toBeTruthy();
-    expect(observed.commands[2]).toEqual(observed.commands[1]);
-    expect(observed.commands[1]).toMatchObject({
-      company: company.id,
-      payload: JSON.stringify({
-        pricingRuleVersionNumber: 3,
-        lines: [
-          {
-            offeringId,
-            tariffVersionNumber: 4,
-            quantity: '2.500',
-            adjustment: {
-              type: 'FIXED_NET_DISCOUNT',
-              netReduction: '8.63',
-              reason,
-            },
-          },
-        ],
-      }),
-    });
-    await detail
-      .getByRole('button', { name: locale.close, exact: true })
-      .click();
-    const tariffReads = observed.calls.filter((call) =>
-      call.includes('/tariff-scope'),
-    ).length;
-    await panel
-      .getByRole('button', { name: new RegExp(`^${locale.reopen}`, 'u') })
-      .click();
-    await expect(detail.getByText(locale.total, { exact: true })).toBeVisible();
-    await expect(detail).toContainText(`${locale.tariff}: 4`);
-    await expect(detail).toContainText(locale.original);
-    await expect(detail).toContainText(locale.adjusted);
-    await expect(detail).toContainText('membership-adjuster');
-    await expect(detail).toContainText('Client {original} / Клиент');
-    await expect(detail).toContainText('Motiv {literal} / Причина păstrată');
-    await expect(detail).toContainText(
-      locale.code === 'en'
-        ? '2.500 × 123.4500 EUR/literal-unit'
-        : '2,500 × 123,4500 EUR/literal-unit',
-    );
-    expect(
-      observed.calls.filter((call) => call.includes('/tariff-scope')),
-    ).toHaveLength(tariffReads);
-    expect(observed.commands).toHaveLength(3);
-    await expect(page.getByRole('banner')).toContainText(company.displayName);
-    expect(
-      await page.evaluate(() => document.documentElement.scrollWidth),
-    ).toBeLessThanOrEqual(testInfo.project.name === 'narrow' ? 390 : 1440);
-    await detail.scrollIntoViewIfNeeded();
-    await page.screenshot({
-      path: testInfo.outputPath(`snapshot-${locale.code}-reopened.png`),
-      fullPage: true,
-    });
+for (const mode of commercialInterfaces) {
+  test.describe(mode, () => {
+    for (const locale of locales) {
+      test(`calculates, corrects and reopens an immutable adjusted Pricing Snapshot in ${locale.code}`, async ({
+        page,
+      }, testInfo) => {
+        test.setTimeout(90_000);
+        const observed = await installRoutes(page);
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        await openCommercialApp(page, mode);
+        await selectCommercialCompany(page, mode, company.displayName);
+        await openCommercialSection(page, mode, 'Client Requests', 'requests');
+        const intake = commercialWorkspace(page);
+        await openCommercialRequest(page, mode, {
+          subject: 'Request {original} / Запрос',
+          stage: 'costing',
+        });
+        const panel = intake.locator('.pricing-snapshot-panel');
+        await panel
+          .getByRole('checkbox', { name: offeringName, exact: true })
+          .check();
+        await panel
+          .getByRole('textbox', { name: 'Quantity', exact: true })
+          .fill('2.500');
+        await panel
+          .getByRole('checkbox', {
+            name: 'Apply a fixed net discount',
+            exact: true,
+          })
+          .check();
+        await panel
+          .getByRole('textbox', { name: 'Net reduction', exact: true })
+          .fill('999.00');
+        await panel
+          .getByRole('textbox', { name: 'Adjustment reason', exact: true })
+          .fill(reason);
+        const beforeChoice = observed.calls.length;
+        await chooseLanguage(page, mode, 'Interface language', locale.index);
+        await expect(
+          panel.getByRole('heading', { name: locale.title, exact: true }),
+        ).toBeVisible();
+        await expect(
+          panel.getByRole('textbox', { name: locale.quantity, exact: true }),
+        ).toHaveValue('2.500');
+        await expect(
+          panel.getByRole('textbox', { name: locale.reduction, exact: true }),
+        ).toHaveValue('999.00');
+        await expect(
+          panel.getByRole('textbox', { name: locale.reason, exact: true }),
+        ).toHaveValue(reason);
+        expect(observed.calls).toHaveLength(beforeChoice);
+        await panel
+          .getByRole('button', { name: locale.calculate, exact: true })
+          .click();
+        const reduction = panel.getByRole('textbox', {
+          name: locale.reduction,
+          exact: true,
+        });
+        await expect(reduction).toHaveAccessibleDescription(locale.invalid);
+        await expect(reduction).toHaveAttribute('aria-invalid', 'true');
+        await expect(
+          panel.getByText(locale.provisional, { exact: true }),
+        ).toBeVisible();
+        expect(
+          await page.evaluate(() => document.documentElement.scrollWidth),
+        ).toBeLessThanOrEqual(testInfo.project.name === 'narrow' ? 390 : 1440);
+        await panel.scrollIntoViewIfNeeded();
+        await page.screenshot({
+          path: testInfo.outputPath(`snapshot-${locale.code}-validation.png`),
+          fullPage: true,
+        });
+        const alternate = locale.code === 'en' ? locales[2] : locales[3];
+        const beforeCorrectionChoice = observed.calls.length;
+        await chooseLanguage(page, mode, locale.language, alternate.index);
+        await expect(
+          panel.getByRole('textbox', {
+            name: alternate.reduction,
+            exact: true,
+          }),
+        ).toHaveAccessibleDescription(alternate.invalid);
+        expect(observed.calls).toHaveLength(beforeCorrectionChoice);
+        await panel
+          .getByRole('textbox', { name: alternate.reduction, exact: true })
+          .fill('8.63');
+        await panel
+          .getByRole('button', { name: alternate.calculate, exact: true })
+          .click();
+        await expect(
+          panel.getByText(alternate.uncertain, { exact: true }),
+        ).toBeVisible();
+        const beforeRetryChoice = observed.calls.length;
+        await chooseLanguage(page, mode, alternate.language, locale.index);
+        await expect(
+          panel.getByText(locale.uncertain, { exact: true }),
+        ).toBeVisible();
+        await expect(
+          panel.getByRole('textbox', { name: locale.reason, exact: true }),
+        ).toHaveValue(reason);
+        await expect(
+          panel.getByRole('textbox', { name: locale.quantity, exact: true }),
+        ).toBeDisabled();
+        expect(observed.calls).toHaveLength(beforeRetryChoice);
+        expect(observed.commands).toHaveLength(2);
+        await panel
+          .getByRole('button', { name: locale.retry, exact: true })
+          .click();
+        const detail = panel.locator('.pricing-snapshot-detail');
+        await expect(
+          detail.getByText(locale.total, { exact: true }),
+        ).toBeVisible();
+        expect(observed.commands).toHaveLength(3);
+        expect(observed.commands[1]?.key).toBeTruthy();
+        expect(observed.commands[2]).toEqual(observed.commands[1]);
+        expect(observed.commands[1]).toMatchObject({
+          company: company.id,
+          payload: JSON.stringify({
+            pricingRuleVersionNumber: 3,
+            lines: [
+              {
+                offeringId,
+                tariffVersionNumber: 4,
+                quantity: '2.500',
+                adjustment: {
+                  type: 'FIXED_NET_DISCOUNT',
+                  netReduction: '8.63',
+                  reason,
+                },
+              },
+            ],
+          }),
+        });
+        await detail
+          .getByRole('button', { name: locale.close, exact: true })
+          .click();
+        const tariffReads = observed.calls.filter((call) =>
+          call.includes('/tariff-scope'),
+        ).length;
+        await panel
+          .getByRole('button', { name: new RegExp(`^${locale.reopen}`, 'u') })
+          .click();
+        await expect(
+          detail.getByText(locale.total, { exact: true }),
+        ).toBeVisible();
+        await expect(detail).toContainText(`${locale.tariff}: 4`);
+        await expect(detail).toContainText(locale.original);
+        await expect(detail).toContainText(locale.adjusted);
+        await expect(detail).toContainText('membership-adjuster');
+        await expect(detail).toContainText('Client {original} / Клиент');
+        await expect(detail).toContainText(
+          'Motiv {literal} / Причина păstrată',
+        );
+        await expect(detail).toContainText(
+          locale.code === 'en'
+            ? '2.500 × 123.4500 EUR/literal-unit'
+            : '2,500 × 123,4500 EUR/literal-unit',
+        );
+        expect(
+          observed.calls.filter((call) => call.includes('/tariff-scope')),
+        ).toHaveLength(tariffReads);
+        expect(observed.commands).toHaveLength(3);
+        await expect(page.getByRole('banner')).toContainText(
+          company.displayName,
+        );
+        expect(
+          await page.evaluate(() => document.documentElement.scrollWidth),
+        ).toBeLessThanOrEqual(testInfo.project.name === 'narrow' ? 390 : 1440);
+        await detail.scrollIntoViewIfNeeded();
+        await page.screenshot({
+          path: testInfo.outputPath(`snapshot-${locale.code}-reopened.png`),
+          fullPage: true,
+        });
+      });
+    }
   });
 }

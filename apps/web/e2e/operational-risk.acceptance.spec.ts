@@ -285,6 +285,10 @@ async function riskJourney(page: Page, testInfo: TestInfo) {
   });
   const openProjectDraft = async () => {
     await projects
+      .getByRole('button', { name: 'New Project', exact: true })
+      .click();
+    await projects
+      .getByRole('dialog', { name: 'New Project', exact: true })
       .getByRole('button', { name: 'Preparatory Project', exact: true })
       .click();
   };

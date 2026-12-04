@@ -1,13 +1,22 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   fireEvent,
-  render,
   screen,
   waitFor,
   within,
 } from '../test/render-with-interface-locale';
 import { selectOption, selectOptionByLabel } from '../test/select-option';
 import type { ActorContext } from '../access-types';
+import {
+  appInterfaces,
+  renderInInterface,
+  type AppInterface,
+} from '../test/app-interface';
+import {
+  caseHeading,
+  caseStage,
+  showCaseSection,
+} from './certification-navigation.test-fixture';
 import { CertificationWorkspace } from './CertificationWorkspace';
 import {
   CERTIFICATE_TEXTS,
@@ -25,6 +34,8 @@ import {
   stagePlan,
   teamMember,
 } from './certification.test-fixture';
+
+let appInterface: AppInterface;
 
 // Fictional people and organisations only.
 const ACTING =
@@ -83,7 +94,8 @@ afterEach(() => {
 });
 
 function renderWorkspace(actor: ActorContext) {
-  return render(
+  return renderInInterface(
+    appInterface,
     <CertificationWorkspace
       actor={actor}
       identity={certificationIdentity}
@@ -109,12 +121,13 @@ function change(element: HTMLElement, value: string) {
 
 async function openSeededCase(reference: string) {
   fireEvent.click(await screen.findByRole('button', { name: reference }));
-  return screen.findByRole('heading', {
-    name: `Certification Case ${reference}`,
-  });
+  return screen.findByRole('heading', caseHeading(appInterface, reference));
 }
 
 function region(name: string) {
+  if (name === 'Stage 1 audit' || name === 'Stage 2 audit')
+    return caseStage(appInterface, name);
+  showCaseSection(appInterface, name === 'Team decision' ? 'Audit team' : name);
   return screen.getByRole('region', { name });
 }
 
@@ -235,7 +248,10 @@ function grantedCase(server: FakeCertificationServer, reference: string) {
   return caseId;
 }
 
-describe('Certification acts on behalf of the certification body', () => {
+describe.each(appInterfaces)('Certification body acts (%s)', (mode) => {
+  beforeEach(() => {
+    appInterface = mode;
+  });
   it('records the application review on behalf of the certification body with its signed form', async () => {
     const { server, actor } = serve({ manager: true });
     const caseId = server.seed({
@@ -624,7 +640,10 @@ describe('Certification acts on behalf of the certification body', () => {
   });
 });
 
-describe('Certification impartiality declarations and analysis', () => {
+describe.each(appInterfaces)('Certification impartiality (%s)', (mode) => {
+  beforeEach(() => {
+    appInterface = mode;
+  });
   it('proposes a team with a declaration to verify and the analysis a declared consultant requires', async () => {
     const { server, actor } = serve({ manager: true });
     const caseId = server.seed({
@@ -819,204 +838,217 @@ describe('Certification impartiality declarations and analysis', () => {
   });
 });
 
-describe('Certification Decision text correction', () => {
-  it('corrects the decided texts from the latest values with a reason and keeps the outcome', async () => {
-    const { server, actor } = serve({ manager: false, approver: true });
-    const caseId = grantedCase(server, 'CERT-ACT-CORRECT');
-    const dataForm = server.attachAsColleague(
-      caseId,
-      server.addSource('Certificate data form'),
-      'certificate_data',
-    );
-    server.recordStepAsColleague(caseId, 'certificate_data', {
-      texts: [CERTIFICATE_TEXTS[0]],
-      agreedOn: '2026-11-06',
-      agreementAttachmentId: dataForm,
+describe.each(appInterfaces)(
+  'Certification Decision text correction (%s)',
+  (mode) => {
+    beforeEach(() => {
+      appInterface = mode;
     });
-    server.interceptions.push({
-      match: (request) =>
-        request.method === 'POST' && request.path.endsWith('/decision'),
-      respond: () =>
-        Response.json(
-          { code: 'CERTIFICATION_DECISION_OUTCOME_FIXED' },
-          { status: 409 },
-        ),
-    });
-    server.install();
-    renderWorkspace(actor);
-    await openSeededCase('CERT-ACT-CORRECT');
-    click(region('Certification Decision'), 'Correct the decision texts');
-    const correction = form(
-      'Certification Decision',
-      'Correct the decision texts',
-    );
-    // The outcome is shown, never offered; the values start from the latest.
-    expect(within(correction).queryAllByRole('radio')).toEqual([]);
-    expect(
-      within(correction).getByText(
-        'Decision: Certification granted. A correction keeps the decided outcome.',
-      ),
-    ).toBeVisible();
-    expect(within(correction).getByLabelText('Decision maker')).toHaveValue(
-      'Decision Maker Demo',
-    );
-    expect(
-      within(group(correction, 'Certificate text 2')).getByLabelText(
-        'Language',
-      ),
-    ).toHaveValue('en');
-    click(correction, 'Remove Certificate text 2');
-    click(correction, 'Record the correction');
-    expect(
-      await within(region('Certification Decision')).findByText(
-        'Confirm that the decision maker is not a member of the audit team.',
-      ),
-    ).toBeVisible();
-    fireEvent.click(
-      within(correction).getByRole('checkbox', {
-        name: 'I attest that the decision maker is not a member of the audit team.',
-      }),
-    );
-    click(correction, 'Record the correction');
-    expect(
-      await within(region('Certification Decision')).findByText(
-        REASON_REQUIRED,
-      ),
-    ).toBeVisible();
-    expect(server.mutations()).toEqual([]);
-
-    change(
-      within(correction).getByLabelText('Correction reason'),
-      'The English text is not part of the decision.',
-    );
-    click(correction, 'Record the correction');
-    expect(
-      await within(region('Certification Decision')).findByText(
-        'A correction keeps the decided outcome; only its texts and references change. Reload the Case.',
-      ),
-    ).toBeVisible();
-    expect(
-      within(correction).getByRole('button', { name: 'Record the correction' }),
-    ).toBeDisabled();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Reload Case' }));
-    const kept = await within(
-      await screen.findByRole('region', { name: 'Certification Decision' }),
-    ).findByRole('form', { name: 'Correct the decision texts' });
-    click(kept, 'Record the correction');
-    await waitFor(() =>
+    it('corrects the decided texts from the latest values with a reason and keeps the outcome', async () => {
+      const { server, actor } = serve({ manager: false, approver: true });
+      const caseId = grantedCase(server, 'CERT-ACT-CORRECT');
+      const dataForm = server.attachAsColleague(
+        caseId,
+        server.addSource('Certificate data form'),
+        'certificate_data',
+      );
+      server.recordStepAsColleague(caseId, 'certificate_data', {
+        texts: [CERTIFICATE_TEXTS[0]],
+        agreedOn: '2026-11-06',
+        agreementAttachmentId: dataForm,
+      });
+      server.interceptions.push({
+        match: (request) =>
+          request.method === 'POST' && request.path.endsWith('/decision'),
+        respond: () =>
+          Response.json(
+            { code: 'CERTIFICATION_DECISION_OUTCOME_FIXED' },
+            { status: 409 },
+          ),
+      });
+      server.install();
+      renderWorkspace(actor);
+      await openSeededCase('CERT-ACT-CORRECT');
+      click(region('Certification Decision'), 'Correct the decision texts');
+      const correction = form(
+        'Certification Decision',
+        'Correct the decision texts',
+      );
+      // The outcome is shown, never offered; the values start from the latest.
+      expect(within(correction).queryAllByRole('radio')).toEqual([]);
       expect(
-        within(region('Certification Decision')).getByText(
-          /Correction reason: The English text is not part of the decision\./u,
+        within(correction).getByText(
+          'Decision: Certification granted. A correction keeps the decided outcome.',
         ),
-      ).toBeVisible(),
-    );
-    const sent = server.mutations();
-    expect(sent).toHaveLength(2);
-    expect(sent[0]?.body).toEqual(sent[1]?.body);
-    expect(sent[1]).toEqual(
-      expect.objectContaining({
-        path: `/api/certification-cases/${caseId}/decision`,
-        body: {
-          expectedRevision: 21,
-          reason: 'The English text is not part of the decision.',
-          ...certificationDecision({ grantedTexts: [CERTIFICATE_TEXTS[0]] }),
-        },
-      }),
-    );
-    const decided = region('Certification Decision');
-    expect(
-      within(decided)
-        .getAllByText('Language', { selector: 'dt' })
-        .map((term) => term.nextElementSibling?.textContent),
-    ).toEqual(['ro', 'ro', 'en']);
-    expect(
-      within(decided).getByText('Earlier versions of the decision (1)'),
-    ).toBeInTheDocument();
-    expect(timelineTitles().at(-1)).toBe(
-      'Certification Decision — Certification granted (version 2)',
-    );
-    expect(definition(decided, 'Decision')).toBe('Certification granted');
-  });
-
-  it('offers a texts-only correction after issuance and preserves the broader independent correction of a refused decision', async () => {
-    const { server, actor } = serve({ manager: false, approver: true });
-    const certified = grantedCase(server, 'CERT-ACT-CERTIFIED');
-    const dataForm = server.attachAsColleague(
-      certified,
-      server.addSource('Certificate data form'),
-      'certificate_data',
-    );
-    server.recordStepAsColleague(certified, 'certificate_data', {
-      texts: CERTIFICATE_TEXTS,
-      agreedOn: '2026-11-06',
-      agreementAttachmentId: dataForm,
-    });
-    const pdf = server.attachAsColleague(
-      certified,
-      server.addSource('Issued Certificate'),
-      'certificate',
-    );
-    server.recordCertificateAsColleague(certified, {
-      number: 'CERT-DEMO-001',
-      attachmentId: pdf,
-    });
-    const refused = reportedCase(server, 'CERT-ACT-REFUSED');
-    server.recordStepAsColleague(refused, 'recommendation', {
-      recommendation: 'do_not_grant',
-      basis: 'Major nonconformity not closed.',
-      recommendedOn: null,
-    });
-    server.recordStepAsColleague(refused, 'dossier_review', dossierReview());
-    server.recordStepAsColleague(
-      refused,
-      'decision',
-      certificationDecision({ decision: 'refused', grantedTexts: null }),
-    );
-    server.install();
-    renderWorkspace(actor);
-    await openSeededCase('CERT-ACT-CERTIFIED');
-    expect(
-      within(region('Certification Decision')).getByRole('button', {
-        name: 'Correct the decision texts',
-      }),
-    ).toBeVisible();
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Back to Certification Cases' }),
-    );
-    await openSeededCase('CERT-ACT-REFUSED');
-    click(region('Certification Decision'), 'Correct the decision texts');
-    const correction = form(
-      'Certification Decision',
-      'Correct the decision texts',
-    );
-    expect(within(correction).queryByRole('radio')).not.toBeInTheDocument();
-    change(
-      within(correction).getByLabelText('Decision maker'),
-      'Corrected Independent Decider',
-    );
-    change(
-      within(correction).getByLabelText('Correction reason'),
-      'Correct the decider reference.',
-    );
-    fireEvent.click(
-      within(correction).getByRole('checkbox', {
-        name: 'I attest that the decision maker is not a member of the audit team.',
-      }),
-    );
-    click(correction, 'Record the correction');
-    await waitFor(() =>
+      ).toBeVisible();
+      expect(within(correction).getByLabelText('Decision maker')).toHaveValue(
+        'Decision Maker Demo',
+      );
       expect(
-        definition(region('Certification Decision'), 'Decision maker'),
-      ).toBe('Corrected Independent Decider'),
-    );
-    expect(definition(region('Certification Decision'), 'Decision')).toBe(
-      'Certification refused',
-    );
-  });
-});
+        within(group(correction, 'Certificate text 2')).getByLabelText(
+          'Language',
+        ),
+      ).toHaveValue('en');
+      click(correction, 'Remove Certificate text 2');
+      click(correction, 'Record the correction');
+      expect(
+        await within(region('Certification Decision')).findByText(
+          'Confirm that the decision maker is not a member of the audit team.',
+        ),
+      ).toBeVisible();
+      fireEvent.click(
+        within(correction).getByRole('checkbox', {
+          name: 'I attest that the decision maker is not a member of the audit team.',
+        }),
+      );
+      click(correction, 'Record the correction');
+      expect(
+        await within(region('Certification Decision')).findByText(
+          REASON_REQUIRED,
+        ),
+      ).toBeVisible();
+      expect(server.mutations()).toEqual([]);
 
-describe('Certification business dates', () => {
+      change(
+        within(correction).getByLabelText('Correction reason'),
+        'The English text is not part of the decision.',
+      );
+      click(correction, 'Record the correction');
+      expect(
+        await within(region('Certification Decision')).findByText(
+          'A correction keeps the decided outcome; only its texts and references change. Reload the Case.',
+        ),
+      ).toBeVisible();
+      expect(
+        within(correction).getByRole('button', {
+          name: 'Record the correction',
+        }),
+      ).toBeDisabled();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Reload Case' }));
+      const kept = await within(
+        await screen.findByRole('region', { name: 'Certification Decision' }),
+      ).findByRole('form', { name: 'Correct the decision texts' });
+      click(kept, 'Record the correction');
+      await waitFor(() =>
+        expect(
+          within(region('Certification Decision')).getByText(
+            /Correction reason: The English text is not part of the decision\./u,
+          ),
+        ).toBeVisible(),
+      );
+      const sent = server.mutations();
+      expect(sent).toHaveLength(2);
+      expect(sent[0]?.body).toEqual(sent[1]?.body);
+      expect(sent[1]).toEqual(
+        expect.objectContaining({
+          path: `/api/certification-cases/${caseId}/decision`,
+          body: {
+            expectedRevision: 21,
+            reason: 'The English text is not part of the decision.',
+            ...certificationDecision({ grantedTexts: [CERTIFICATE_TEXTS[0]] }),
+          },
+        }),
+      );
+      const decided = region('Certification Decision');
+      const earlier = within(decided).getByText(
+        'Earlier versions of the decision (1)',
+      );
+      expect(earlier).toBeInTheDocument();
+      fireEvent.click(earlier);
+      expect(
+        within(decided)
+          .getAllByRole('rowheader')
+          .map((cell) => cell.textContent),
+      ).toEqual(['ro', 'ro', 'en']);
+      expect(timelineTitles().at(-1)).toBe(
+        'Certification Decision — Certification granted (version 2)',
+      );
+      expect(definition(decided, 'Decision')).toBe('Certification granted');
+    });
+
+    it('offers a texts-only correction after issuance and preserves the broader independent correction of a refused decision', async () => {
+      const { server, actor } = serve({ manager: false, approver: true });
+      const certified = grantedCase(server, 'CERT-ACT-CERTIFIED');
+      const dataForm = server.attachAsColleague(
+        certified,
+        server.addSource('Certificate data form'),
+        'certificate_data',
+      );
+      server.recordStepAsColleague(certified, 'certificate_data', {
+        texts: CERTIFICATE_TEXTS,
+        agreedOn: '2026-11-06',
+        agreementAttachmentId: dataForm,
+      });
+      const pdf = server.attachAsColleague(
+        certified,
+        server.addSource('Issued Certificate'),
+        'certificate',
+      );
+      server.recordCertificateAsColleague(certified, {
+        number: 'CERT-DEMO-001',
+        attachmentId: pdf,
+      });
+      const refused = reportedCase(server, 'CERT-ACT-REFUSED');
+      server.recordStepAsColleague(refused, 'recommendation', {
+        recommendation: 'do_not_grant',
+        basis: 'Major nonconformity not closed.',
+        recommendedOn: null,
+      });
+      server.recordStepAsColleague(refused, 'dossier_review', dossierReview());
+      server.recordStepAsColleague(
+        refused,
+        'decision',
+        certificationDecision({ decision: 'refused', grantedTexts: null }),
+      );
+      server.install();
+      renderWorkspace(actor);
+      await openSeededCase('CERT-ACT-CERTIFIED');
+      expect(
+        within(region('Certification Decision')).getByRole('button', {
+          name: 'Correct the decision texts',
+        }),
+      ).toBeVisible();
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Back to Certification Cases' }),
+      );
+      await openSeededCase('CERT-ACT-REFUSED');
+      click(region('Certification Decision'), 'Correct the decision texts');
+      const correction = form(
+        'Certification Decision',
+        'Correct the decision texts',
+      );
+      expect(within(correction).queryByRole('radio')).not.toBeInTheDocument();
+      change(
+        within(correction).getByLabelText('Decision maker'),
+        'Corrected Independent Decider',
+      );
+      change(
+        within(correction).getByLabelText('Correction reason'),
+        'Correct the decider reference.',
+      );
+      fireEvent.click(
+        within(correction).getByRole('checkbox', {
+          name: 'I attest that the decision maker is not a member of the audit team.',
+        }),
+      );
+      click(correction, 'Record the correction');
+      await waitFor(() =>
+        expect(
+          definition(region('Certification Decision'), 'Decision maker'),
+        ).toBe('Corrected Independent Decider'),
+      );
+      expect(definition(region('Certification Decision'), 'Decision')).toBe(
+        'Certification refused',
+      );
+    });
+  },
+);
+
+describe.each(appInterfaces)('Certification business dates (%s)', (mode) => {
+  beforeEach(() => {
+    appInterface = mode;
+  });
   it('accepts an agreement signed today in the user’s time zone', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     // Still Nov 6 in UTC, already Nov 7 in Romania.

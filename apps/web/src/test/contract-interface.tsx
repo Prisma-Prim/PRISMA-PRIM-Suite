@@ -12,13 +12,12 @@ export async function openContractInInterface(
   await act(async () => {
     fireEvent.click(row);
   });
-  if (appInterface === 'clarity') {
-    fireEvent.click(
-      within(
-        await screen.findByRole('list', { name: 'Deal stages' }),
-      ).getByRole('button', { name: /Contract/u }),
-    );
-  }
+  fireEvent.click(
+    within(await screen.findByRole('list', { name: 'Deal stages' })).getByRole(
+      'button',
+      { name: /Contract/u },
+    ),
+  );
 }
 
 /** Exact-version navigation opens the owning stage instead of the Request. */

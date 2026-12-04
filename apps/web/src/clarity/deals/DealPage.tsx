@@ -1,3 +1,4 @@
+import type { RequestStageProtection } from '../../commercial-intake/CommercialIntakeWorkspace';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
 import {
   useCallback,
@@ -15,6 +16,7 @@ import { useCommercialRequestCopy } from '../../commercial-intake/commercial-req
 import { useSalesStageCopy } from '../../commercial-intake/sales-stage.copy';
 import { useInterfaceLocale } from '../../localization/interface-locale';
 import { formatMessage } from '../../localization/messages';
+import { displayDecimal } from '../../profitability-estimate/profitability-contract';
 import { ClarityBadge } from '../components/ClarityBadge';
 import { ClarityButton } from '../components/ClarityButton';
 import { ClarityCard } from '../components/ClarityCard';
@@ -71,17 +73,20 @@ type PageContext = Omit<
  */
 export function DealPage({
   target,
+  sourceSignal,
   requestedVersion,
   agreement,
   companyId,
   context,
   readAuthority,
   leaveHeld,
+  openingHeld,
   onBack,
   onProtectedChange,
   onSummary,
 }: Readonly<{
   target: DealTarget;
+  sourceSignal?: AbortSignal;
   /** Opens its owning stage at this exact version. */
   requestedVersion?: DealRequestedVersion;
   /** Opens this linked agreement's current version in the Contract stage. */
@@ -96,8 +101,9 @@ export function DealPage({
   readAuthority: string;
   /** The Request stage protects pending or uncertain work: Back waits. */
   leaveHeld: boolean;
+  openingHeld: boolean;
   onBack: () => void;
-  onProtectedChange: (active: boolean) => void;
+  onProtectedChange: (protection: RequestStageProtection) => void;
   onSummary: (update: DealUpdate) => void;
 }>) {
   const copy = useDealCopy();
@@ -117,11 +123,12 @@ export function DealPage({
       : requestedVersion &&
         requestedVersionStages[requestedVersion.version.type],
   );
-  const [requestProtected, setRequestProtected] = useState(false);
+  const [requestProtection, setRequestProtection] =
+    useState<RequestStageProtection>('clear');
   const [agreementProtected, setAgreementProtected] = useState(false);
   useEffect(() => {
-    onProtectedChange(requestProtected || agreementProtected);
-  }, [requestProtected, agreementProtected, onProtectedChange]);
+    onProtectedChange(agreementProtected ? 'pending' : requestProtection);
+  }, [requestProtection, agreementProtected, onProtectedChange]);
   const [command, setCommand] =
     useState<DealStagePanelContext['requestCommand']>();
   const opportunity = useRef(
@@ -176,6 +183,18 @@ export function DealPage({
       setState({ kind: 'error' });
     }
   }, [target]);
+
+  // Inline navigation belongs to the dossier until its exact deal is read.
+  useLayoutEffect(() => {
+    if (!sourceSignal || state.kind !== 'loading') return;
+    const retire = () => {
+      requests.retire();
+      onBack();
+    };
+    if (sourceSignal.aborted) retire();
+    else sourceSignal.addEventListener('abort', retire, { once: true });
+    return () => sourceSignal.removeEventListener('abort', retire);
+  }, [sourceSignal, state.kind, requests.retire, onBack]);
 
   useEffect(() => {
     void load();
@@ -240,17 +259,22 @@ export function DealPage({
       </div>
     );
 
-  const deal: DealDetail =
-    state.projection === readAuthority ? state.deal : withdrawn(state.deal);
+  const refreshingAuthority = state.projection !== readAuthority;
+  const deal = refreshingAuthority ? withdrawn(state.deal) : state.deal;
   const current =
     deal.thread.kind === 'in_progress' ? deal.thread.currentStage : undefined;
   const shown: DealStage = selected ?? current ?? 'request';
+  const previousStage =
+    state.deal.thread.kind === 'in_progress'
+      ? state.deal.thread.currentStage
+      : undefined;
   const panelContext: DealStagePanelContext = {
     ...context,
     onDealChanged,
-    onRequestProtectedChange: setRequestProtected,
+    onRequestProtectedChange: setRequestProtection,
     onAgreementProtectedChange: setAgreementProtected,
     requestCommand: command,
+    openingHeld,
     requestedVersion,
     requestedAgreement: agreement,
   };
@@ -294,6 +318,9 @@ export function DealPage({
           context={panelContext}
           onReturn={() => setSelected(current)}
           selectionHeld={agreementProtected}
+          holdOffer={
+            refreshingAuthority && (selected ?? previousStage) === 'offer'
+          }
         />
       </div>
     </div>
@@ -312,9 +339,24 @@ function DealHeader({
   const copy = useDealCopy();
   const request = useCommercialRequestCopy();
   const stageCopy = useSalesStageCopy();
+  const { locale } = useInterfaceLocale();
   const stage =
     deal.thread.kind === 'in_progress' ? deal.thread.currentStage : undefined;
   const dossier = deal.client?.clientDossierId;
+  const company = context.actor.activeCompany;
+  const pricing = deal.stages.find(
+    (view) => view.stage === 'costing' && view.marker !== 'not_available',
+  )?.pricingSnapshot;
+  const price = pricing?.readable
+    ? pricing.value
+      ? formatMessage(copy('pricingValue'), {
+          total: /^-?\d+(\.\d+)?$/u.test(pricing.value.total)
+            ? displayDecimal(pricing.value.total, locale)
+            : pricing.value.total,
+          currency: pricing.value.currency,
+        })
+      : copy('pricingNone')
+    : copy('notAvailable');
   return (
     <header className="clarity-deal-head">
       <p className="clarity-deal-kicker">
@@ -359,6 +401,16 @@ function DealHeader({
             )}
           </dd>
         </div>
+        {company && (
+          <div>
+            <dt>{copy('headerCompany')}</dt>
+            <dd>{company.displayName}</dd>
+          </div>
+        )}
+        <div>
+          <dt>{copy('headerPrice')}</dt>
+          <dd>{price}</dd>
+        </div>
         <div>
           <dt>{copy('headerOwner')}</dt>
           <dd>{deal.owner.displayName}</dd>
@@ -382,18 +434,16 @@ function DealThread({
   const copy = useDealCopy();
   const request = useCommercialRequestCopy();
   const list = useRef<HTMLOListElement>(null);
-  // On a narrow screen the thread scrolls sideways: show the current stage.
-  useEffect(() => {
+  // Keep the stage whose panel is open in view without moving the page.
+  useLayoutEffect(() => {
     const element = list.current;
-    const current = element?.querySelector<HTMLElement>(
-      '[data-marker="current"]',
-    );
-    if (element && current && element.scrollWidth > element.clientWidth)
+    const selected = element?.querySelector('button[aria-pressed="true"]');
+    if (element && selected && element.scrollWidth > element.clientWidth)
       element.scrollLeft +=
-        current.getBoundingClientRect().left -
+        selected.getBoundingClientRect().left -
         element.getBoundingClientRect().left -
         10;
-  }, []);
+  }, [shown]);
   return (
     <div className="clarity-thread-wrap">
       <ol
@@ -478,6 +528,7 @@ function NextStepCard({
   return (
     <ClarityCard title={copy('nextStepTitle')}>
       <div className="clarity-next-step">
+        <p className="clarity-next-step-action">{deal.nextAction}</p>
         <p className="clarity-next-step-stage">
           {deal.thread.kind === 'in_progress'
             ? formatMessage(copy('nextStepCurrent'), {
@@ -493,8 +544,6 @@ function NextStepCard({
               view={deal.stages.find(({ stage }) => stage === 'contract')}
             />
           )}
-        <p className="clarity-next-step-label">{copy('nextStepAction')}</p>
-        <p className="clarity-next-step-action">{deal.nextAction}</p>
         <p className="clarity-next-step-meta">
           <span>{deal.owner.displayName}</span>
           {followUpOn ? (
@@ -560,8 +609,10 @@ function StagePanel({
   onReturn,
   panelRef,
   selectionHeld,
+  holdOffer,
 }: Readonly<{
   selectionHeld: boolean;
+  holdOffer: boolean;
   deal: DealDetail;
   shown: DealStage;
   current: DealStage | undefined;
@@ -573,6 +624,18 @@ function StagePanel({
   const titleId = useId();
   const Panel = dealStagePanels[shown];
   const view = deal.stages.find((stage) => stage.stage === shown);
+  const OfferPanel = dealStagePanels.offer;
+  const offer =
+    view?.stage === 'offer' && view.marker !== 'not_available'
+      ? view
+      : undefined;
+  // Keep the independent PDF owner through authority revalidation. Stage facts
+  // are withdrawn, and the owner still reevaluates access with the new actor.
+  const offerView: DealStageView | undefined =
+    offer ??
+    (holdOffer
+      ? { stage: 'offer', marker: 'upcoming', offer: null }
+      : undefined);
   const requestView = deal.stages.find((stage) => stage.stage === 'request');
   const RequestPanel = dealStagePanels.request;
   // The agreement owner keeps its drafts when a read under changed
@@ -645,11 +708,16 @@ function StagePanel({
           />
         </div>
       ) : null}
+      {offerView ? (
+        <div hidden={!offer}>
+          <OfferPanel deal={deal} view={offerView} context={context} />
+        </div>
+      ) : null}
       {shown === 'request' || !view ? null : !available(view) ? (
         <ClarityEmptyState title={copy('panelNotAvailable')}>
           <p>{copy('panelNotAvailableHelp')}</p>
         </ClarityEmptyState>
-      ) : showingAgreement ? null : (
+      ) : showingAgreement || shown === 'offer' ? null : (
         <Panel deal={deal} view={view} context={context} />
       )}
     </section>

@@ -176,7 +176,7 @@ describe('Contract Project creation', () => {
       acknowledgedCandidateProjectIds: [],
       expectedContractRevision: 3,
     });
-    expect(linked).toHaveBeenCalledWith(result.link, project);
+    expect(linked).toHaveBeenCalledWith(result.link, project, true);
   });
   it('keeps the chosen title and clears acknowledgement after changed-set refusal', async () => {
     const reload = vi.fn();

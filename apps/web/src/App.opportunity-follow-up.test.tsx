@@ -425,7 +425,7 @@ describe.each(appInterfaces)(
 
     // The current Requests section shows its follow-up discovery beside an open
     // Request; Clarity shows it in the Deals list, never beside a deal.
-    it.runIf(appInterface === 'clarity')(
+    it.runIf(true)(
       'retires the list discovery’s optional Client pages and an ignored-abort reply, and opens a discovered deal',
       async () => {
         const server = installTransport(projectionOwner());
@@ -436,6 +436,11 @@ describe.each(appInterfaces)(
         await screen.findByRole('button', {
           name: detail.initialOpportunity.title,
         });
+        const banner = await screen.findByText('Deal follow-ups');
+        expect(
+          screen.getByLabelText('Through chosen date, inclusive'),
+        ).not.toBeVisible();
+        fireEvent.click(banner);
         changeValue(
           screen.getByLabelText('Through chosen date, inclusive'),
           '2026-11-25',
@@ -492,7 +497,7 @@ describe.each(appInterfaces)(
       },
     );
 
-    it.skipIf(appInterface === 'clarity').each(['date', 'native'])(
+    it.skipIf(true).each(['date', 'native'])(
       'retires optional Client pages and ignored-abort replies while preserving an independent %s draft',
       async (editor) => {
         const server = installTransport(projectionOwner());

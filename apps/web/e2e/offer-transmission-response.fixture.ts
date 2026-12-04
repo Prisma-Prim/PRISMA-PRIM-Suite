@@ -1,3 +1,4 @@
+import { mockDealRead } from './commercial-browser.fixture';
 import { withoutCompanyGrants } from '../src/access/company-grants.test-fixture';
 import type { Page } from '@playwright/test';
 import {
@@ -211,6 +212,11 @@ export async function installTransmissionRoutes(
       return route.fulfill({ json: operationalHomeFixture(company707.id, {}) });
     if (path === '/api/activity-log')
       return route.fulfill({ json: { events: [] } });
+    if (path === '/api/deals' || path.startsWith('/api/deals/'))
+      return mockDealRead(
+        route,
+        requests707.map(({ request }) => request),
+      );
     if (path === '/api/commercial-intake/requests')
       return route.fulfill({
         json: {

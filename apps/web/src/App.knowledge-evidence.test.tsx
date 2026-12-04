@@ -67,8 +67,31 @@ async function openAppCitation() {
 describe.each(appInterfaces)(
   'Knowledge evidence in the %s interface',
   (appInterface) => {
-    const knowledgeRegion =
-      appInterface === 'clarity' ? 'Knowledge base' : 'Knowledge evidence';
+    const knowledgeRegion = 'Knowledge base';
+    it('moves focus to the citation heading when a passage opens', async () => {
+      installParentServer(
+        () => knowledgeActor,
+        async (path) => {
+          if (!path.startsWith('/api/knowledge/evidence/')) return undefined;
+          if (path.includes('/passages/')) return Response.json(passage());
+          return Response.json({
+            items: [path.endsWith('/search') ? passage() : source],
+            nextCursor: null,
+          });
+        },
+      );
+      renderInInterface(
+        appInterface,
+        <App identity={deterministicBrowserIdentity()} />,
+      );
+      await openAppCitation();
+      const heading = screen.getByRole('heading', {
+        name: source.title,
+        level: 2,
+      });
+      await waitFor(() => expect(heading).toHaveFocus());
+    });
+
     for (const mode of ['current', 'historical'] as const)
       it.each([
         {
@@ -270,7 +293,7 @@ describe.each(appInterfaces)(
             within(
               screen.getByRole('navigation', { name: 'Primary navigation' }),
             ).getByRole('link', {
-              name: appInterface === 'clarity' ? 'Today' : 'Overview',
+              name: 'Today',
             }),
           );
           await waitFor(() =>

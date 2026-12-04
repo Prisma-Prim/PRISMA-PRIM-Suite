@@ -90,6 +90,15 @@
   border-top: 0;
 }
 
+/* The generic list row (flex, padded) would otherwise win inside Project lists. */
+.clarity-frame .clarity-list > .clarity-task-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 14px;
+  padding: 9px 0;
+}
+
 .clarity-frame .clarity-task-mark {
   display: grid;
   place-items: center;
@@ -241,11 +250,15 @@
   justify-content: flex-end;
   gap: 6px 10px;
   margin: 0;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .clarity-frame .clarity-task-facts div {
   display: flex;
   align-items: center;
+  min-width: 0;
+  max-width: 100%;
 }
 
 /* The values carry their meaning; the labels stay for assistive technology. */
@@ -263,7 +276,9 @@
   color: var(--clarity-ink-soft);
   font-size: 13px;
   font-weight: 600;
-  white-space: nowrap;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 .clarity-frame .clarity-task-due {
@@ -276,6 +291,8 @@
   color: var(--clarity-info);
   background: var(--clarity-info-soft);
   font-size: 12px;
+  /* A short date stays whole; only the long values around it may wrap. */
+  white-space: nowrap;
 }
 
 .clarity-frame .clarity-task-due svg {
@@ -835,6 +852,10 @@
 }
 
 @media (max-width: 768px) {
+  .clarity-frame .clarity-tasks-pagination {
+    flex-wrap: wrap;
+  }
+
   .clarity-frame .clarity-tasks-toolbar-actions {
     width: 100%;
   }
@@ -847,7 +868,8 @@
     padding: 0 12px;
   }
 
-  .clarity-frame .clarity-task-row {
+  .clarity-frame .clarity-task-row,
+  .clarity-frame .clarity-list > .clarity-task-row {
     grid-template-columns: auto minmax(0, 1fr);
     gap: 8px 12px;
   }

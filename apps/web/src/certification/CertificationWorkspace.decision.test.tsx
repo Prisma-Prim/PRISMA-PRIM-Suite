@@ -1,13 +1,24 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   fireEvent,
-  render,
   screen,
   waitFor,
   within,
 } from '../test/render-with-interface-locale';
 import { selectOptionByLabel } from '../test/select-option';
 import type { ActorContext } from '../access-types';
+import {
+  appInterfaces,
+  renderInInterface,
+  type AppInterface,
+} from '../test/app-interface';
+import {
+  caseHeading,
+  registerPdfDownload,
+  showCaseSection,
+  caseStepState,
+  clarityNextStep,
+} from './certification-navigation.test-fixture';
 import { CertificationWorkspace } from './CertificationWorkspace';
 import {
   CERTIFICATE_TEXTS,
@@ -21,6 +32,8 @@ import {
   stage2Report,
   stagePlan,
 } from './certification.test-fixture';
+
+let appInterface: AppInterface;
 
 const RECOMMENDATION = 'Team recommendation';
 const DOSSIER = 'Dossier review';
@@ -73,7 +86,8 @@ afterEach(() => {
 });
 
 function renderWorkspace(actor: ActorContext) {
-  return render(
+  return renderInInterface(
+    appInterface,
     <CertificationWorkspace
       actor={actor}
       identity={certificationIdentity}
@@ -99,12 +113,12 @@ function change(element: HTMLElement, value: string) {
 
 async function openSeededCase(reference: string) {
   fireEvent.click(await screen.findByRole('button', { name: reference }));
-  return screen.findByRole('heading', {
-    name: `Certification Case ${reference}`,
-  });
+  return screen.findByRole('heading', caseHeading(appInterface, reference));
 }
 
 function region(name: string) {
+  if (name === 'Dossier register PDF') return screen.getByRole('article');
+  showCaseSection(appInterface, name === DATA ? 'Certificate data' : name);
   return screen.getByRole('region', { name });
 }
 
@@ -114,17 +128,60 @@ function definition(container: HTMLElement, term: string) {
   return first?.nextElementSibling?.textContent;
 }
 
+function dossierItem(name: string) {
+  const review = region(DOSSIER);
+
+  const row = within(review).getByRole('rowheader', { name }).closest('tr');
+  if (!row) throw new Error(`Missing dossier review row for ${name}`);
+  return within(row)
+    .getAllByRole('cell')
+    .map((cell) => cell.textContent)
+    .filter(Boolean)
+    .join(' — ');
+}
+
 function caseDefinition(term: string) {
+  if (term === 'Next step') return clarityNextStep();
+  if (term === 'Status') {
+    const article = screen.getByRole('article');
+    return within(article).getByText(
+      /^(Open|Certified|Closed — certification refused)$/u,
+    ).textContent;
+  }
   const [caseArticle] = screen.getAllByRole('article');
   if (!caseArticle) throw new Error('Expected the Case.');
   return definition(caseArticle, term);
 }
 
 function stepState(name: string) {
-  const step = within(screen.getByRole('list', { name: 'Steps' }))
-    .getByText(name, { selector: 'strong' })
-    .closest('li');
-  return step?.textContent?.replace(name, '').trim();
+  return caseStepState(appInterface, name);
+}
+
+function caseCommands(sections: readonly string[], name: RegExp) {
+  const buttonNames = () =>
+    screen
+      .queryAllByRole('button', { name })
+      .map((button) => button.textContent);
+
+  const expectedSections = sections.flatMap((section) => {
+    showCaseSection(appInterface, section);
+    return buttonNames();
+  });
+  const navigation = screen.getByRole('navigation', {
+    name: 'Steps of the Certification Case',
+  });
+  const otherSections = within(navigation)
+    .getAllByRole('button')
+    .filter((button) =>
+      sections.every((section) => !within(button).queryByText(section)),
+    );
+  return [
+    ...expectedSections,
+    ...otherSections.flatMap((button) => {
+      fireEvent.click(button);
+      return buttonNames();
+    }),
+  ];
 }
 
 function timelineTitles() {
@@ -369,7 +426,10 @@ function approvedDraft(
   });
 }
 
-describe('Certification recommendation, decision and Certificate', () => {
+describe.each(appInterfaces)('Certificate decision (%s)', (mode) => {
+  beforeEach(() => {
+    appInterface = mode;
+  });
   it('shows Certificate data after the recommendation and seeds a first decision from the agreed texts', async () => {
     const { server, actor } = serve({ manager: true, approver: true });
     const caseId = reportedCase(server, {
@@ -387,7 +447,7 @@ describe('Certification recommendation, decision and Certificate', () => {
     renderWorkspace(actor);
     await openSeededCase('CERT-DATA-FIRST');
     const labels = [
-      ...screen.getByRole('list', { name: 'Steps' }).querySelectorAll('strong'),
+      ...screen.getByRole('list', { name: 'Steps' }).querySelectorAll('b'),
     ].map((item) => item.textContent);
     expect(labels.indexOf('Certificate data')).toBe(
       labels.indexOf(RECOMMENDATION) + 1,
@@ -596,7 +656,7 @@ describe('Certification recommendation, decision and Certificate', () => {
         body: { expectedRevision: 21, ...dossierReview() },
       }),
     );
-    expect(definition(region(DOSSIER), 'Participant lists')).toBe('Present');
+    expect(dossierItem('Participant lists')).toBe('Present');
     expect(caseDefinition('Next step')).toBe('Certification Decision');
 
     // The decision: no outcome preselected and the attestation unchecked.
@@ -662,8 +722,8 @@ describe('Certification recommendation, decision and Certificate', () => {
     );
     expect(
       within(decided)
-        .getAllByText('Language', { selector: 'dt' })
-        .map((term) => term.nextElementSibling?.textContent),
+        .getAllByRole('rowheader')
+        .map((cell) => cell.textContent),
     ).toEqual(['ro', 'en']);
     // While the Case is open, only its texts and references may be corrected.
     expect(within(decided).queryByRole('form')).not.toBeInTheDocument();
@@ -746,6 +806,8 @@ describe('Certification recommendation, decision and Certificate', () => {
 
     approvedDraft(server, caseId);
     fireEvent.click(screen.getByRole('button', { name: 'Reload Case' }));
+    await screen.findByRole('heading', caseHeading(appInterface, 'CERT-ISSUE'));
+    showCaseSection(appInterface, 'Certificate');
     await screen.findByRole('form', { name: 'Record the issued Certificate' });
 
     // The Certificate, with the validity the server computes.
@@ -809,9 +871,16 @@ describe('Certification recommendation, decision and Certificate', () => {
     ).toBeVisible();
     // Issuance stays frozen; corrections and separately recorded transmissions remain available.
     expect(
-      screen
-        .queryAllByRole('button', { name: /^(Record|Correct|Add|Remove)\b/u })
-        .map((button) => button.textContent),
+      caseCommands(
+        [
+          'Exchange register',
+          'Re-verification Items',
+          'Certificate data',
+          DECISION,
+          CERTIFICATE,
+        ],
+        /^(Record|Correct|Add|Remove)\b/u,
+      ),
     ).toEqual([
       'Record an exchange',
       'Add an item to re-verify',
@@ -901,18 +970,21 @@ describe('Certification recommendation, decision and Certificate', () => {
     );
     expect(stepState('Certificate')).toBe('Not applicable: the Case is closed');
     // A refusal needs neither Certificate data nor a Certificate.
+    showCaseSection(appInterface, CERTIFICATE);
     expect(
       screen.queryByRole('region', { name: CERTIFICATE }),
     ).not.toBeInTheDocument();
+    showCaseSection(appInterface, 'Certificate data');
     expect(
       screen.queryByRole('region', { name: DATA }),
     ).not.toBeInTheDocument();
     expect(screen.queryByRole('form')).not.toBeInTheDocument();
     // A refused Case still records its exchanges (dossier control PRD §1.2).
     expect(
-      screen
-        .queryAllByRole('button', { name: /^(Record|Correct)\b/u })
-        .map((button) => button.textContent),
+      caseCommands(
+        ['Exchange register', 'Certificate data', CERTIFICATE, DECISION],
+        /^(Record|Correct)\b/u,
+      ),
     ).toEqual(['Record an exchange', 'Correct the decision texts']);
     expect(timelineTitles().at(-1)).toBe(
       'Certification Decision — Certification refused',
@@ -938,7 +1010,7 @@ describe('Certification recommendation, decision and Certificate', () => {
     expect(definition(region(DOSSIER), 'Result')).toBe(
       'Incomplete — missing items: 1',
     );
-    expect(definition(region(DOSSIER), 'Participant lists')).toBe(
+    expect(dossierItem('Participant lists')).toBe(
       'Missing — Signed participant list not received.',
     );
     // Only the leader of the approved team recommends.
@@ -1244,13 +1316,14 @@ describe('Certification recommendation, decision and Certificate', () => {
     // The attached signed PDFs and the generated PDF carry distinct names.
     expect(
       within(region('Document archive')).getByText('Stage 1 plan — version 1', {
-        selector: 'strong',
+        selector: 'span',
       }),
     ).toBeVisible();
     expect(
-      within(region('Dossier register PDF')).getByRole('button', {
-        name: 'Download the dossier register (PDF)',
-      }),
+      within(region('Dossier register PDF')).getByRole(
+        'button',
+        registerPdfDownload(),
+      ),
     ).toBeVisible();
     expect(
       screen.queryByRole('region', { name: 'Dossier register' }),
@@ -1324,9 +1397,10 @@ describe('Certification recommendation, decision and Certificate', () => {
     expect(stepState('Certificate data')).toBe('Recorded — version 1');
     expect(screen.queryByRole('form')).not.toBeInTheDocument();
     expect(
-      screen
-        .queryAllByRole('button', { name: /^(Record|Correct|Add|Remove)\b/u })
-        .map((button) => button.textContent),
+      caseCommands(
+        [RECOMMENDATION, DOSSIER, DECISION, 'Certificate data', CERTIFICATE],
+        /^(Record|Correct|Add|Remove)\b/u,
+      ),
     ).toEqual([]);
     expect(server.requests.some((request) => request.method !== 'GET')).toBe(
       false,

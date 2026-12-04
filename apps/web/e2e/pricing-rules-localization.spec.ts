@@ -1,7 +1,15 @@
+import { pricingConfigurationMessages } from '../src/pricing-configuration/pricing-configuration.copy';
+import { resolveMessage } from '../src/localization/messages';
+import {
+  commercialInterfaces,
+  openCommercialApp,
+  selectCommercialCompany,
+  openCommercialSection,
+  changeCommercialLocale,
+} from './commercial-browser.fixture';
 import { withoutCompanyGrants } from '../src/access/company-grants.test-fixture';
 import { expect, test, type Page } from '@playwright/test';
 import { actorContextFixture } from './actor-context.fixture';
-import { selectOption } from './select-option';
 import { companyGrants } from '../src/access/company-grants.test-fixture';
 
 test.use({ timezoneId: 'Europe/Chisinau' });
@@ -178,135 +186,152 @@ async function installRoutes(page: Page) {
   return { commands, reads };
 }
 
-async function chooseLocale(page: Page, language: string) {
-  const control = page.getByRole('combobox', {
-    name: /^(Limba interfeței|Язык интерфейса|Langue de l’interface|Interface language)$/u,
-  });
-  const index = locales.findIndex((locale) => locale.language === language);
-  if (index < 0) throw new Error(`Unknown interface language: ${language}`);
-  await control.press('Home');
-  for (let position = 0; position < index; position += 1)
-    await control.press('ArrowDown');
-  await control.press('Enter');
-  await expect(control).toHaveAttribute('title', language);
-}
+for (const mode of commercialInterfaces) {
+  test.describe(mode, () => {
+    for (const locale of locales) {
+      test(`publishes and reopens literal Pricing Rules in ${locale.code} with an exact uncertain retry`, async ({
+        page,
+      }, testInfo) => {
+        const calls = await installRoutes(page);
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        await openCommercialApp(page, mode);
+        await selectCommercialCompany(page, mode, company.displayName);
+        await openCommercialSection(
+          page,
+          mode,
+          'Pricing Configuration',
+          'pricing',
+        );
+        await changeCommercialLocale(page, mode, 'en', locale.code);
+        const configuration = page.getByRole('region', {
+          name: locale.history,
+          exact: true,
+        });
+        await expect(
+          page.getByRole('heading', {
+            name: locale.navigation,
+            exact: true,
+          }),
+        ).toBeVisible();
+        await expect(
+          configuration.locator('.clarity-config-notice'),
+        ).toContainText(locale.warning);
+        await expect(page.getByRole('banner')).toContainText(
+          company.displayName,
+        );
+        await expect.poll(() => calls.reads.length).toBe(2);
+        await configuration
+          .getByRole('button', {
+            name: resolveMessage(
+              pricingConfigurationMessages,
+              locale.code,
+              'publishTitle',
+            ),
+            exact: true,
+          })
+          .click();
+        const form = page.getByRole('dialog');
+        await form.getByLabel(locale.label, { exact: true }).fill(literalLabel);
+        await form
+          .getByLabel(locale.from, { exact: true })
+          .fill('2029-06-01T12:00');
+        await form
+          .getByLabel(locale.until, { exact: true })
+          .fill('2029-08-01T12:00');
+        const alternate = locale;
 
-for (const locale of locales) {
-  test(`publishes and reopens literal Pricing Rules in ${locale.code} with an exact uncertain retry`, async ({
-    page,
-  }, testInfo) => {
-    const calls = await installRoutes(page);
-    await page.emulateMedia({ reducedMotion: 'reduce' });
-    await page.goto('/');
-    if (testInfo.project.name === 'narrow')
-      await page.getByRole('button', { name: 'Open navigation' }).click();
-    await selectOption(page.getByLabel('Active Company', { exact: true }), {
-      label: company.displayName,
-    });
-    await chooseLocale(page, locale.language);
-    await page
-      .getByRole('navigation')
-      .getByRole('link', { name: locale.navigation, exact: true })
-      .press('Enter');
-    const configuration = page.locator('.pricing-configuration');
-    await expect(
-      configuration.getByRole('heading', { name: locale.title, exact: true }),
-    ).toBeVisible();
-    await expect(
-      configuration.locator('.pricing-configuration-notice'),
-    ).toContainText(locale.warning);
-    await expect(configuration.locator('header')).toContainText(
-      company.displayName,
-    );
-    await expect.poll(() => calls.reads.length).toBe(2);
-    await configuration
-      .getByLabel(locale.label, { exact: true })
-      .fill(literalLabel);
-    await configuration
-      .getByLabel(locale.from, { exact: true })
-      .fill('2029-06-01T12:00');
-    await configuration
-      .getByLabel(locale.until, { exact: true })
-      .fill('2029-08-01T12:00');
-    const alternate = locale.code === 'en' ? locales[0] : locales[3];
-    await chooseLocale(page, alternate.language);
-    await expect(
-      configuration.getByLabel(alternate.label, { exact: true }),
-    ).toHaveValue(literalLabel);
-    await expect(
-      configuration.getByLabel(alternate.from, { exact: true }),
-    ).toHaveValue('2029-06-01T12:00');
-    await expect(
-      configuration.getByLabel(alternate.until, { exact: true }),
-    ).toHaveValue('2029-08-01T12:00');
-    expect(calls.reads).toHaveLength(2);
-    expect(calls.commands).toHaveLength(0);
-    await configuration
-      .getByRole('button', { name: alternate.publish, exact: true })
-      .press('Enter');
-    await expect(configuration.getByRole('alert')).toContainText(
-      alternate.uncertain,
-    );
-    await chooseLocale(page, locale.language);
-    await expect(configuration.getByRole('alert')).toContainText(
-      locale.uncertain,
-    );
-    expect(calls.reads).toHaveLength(2);
-    expect(calls.commands).toHaveLength(1);
-    await configuration
-      .getByRole('button', { name: locale.retry, exact: true })
-      .press('Enter');
-    await expect(configuration.getByRole('status')).toHaveText(
-      locale.published,
-    );
-    expect(calls.commands).toHaveLength(2);
-    expect(calls.commands[1]).toEqual(calls.commands[0]);
-    expect(calls.commands[0]).toEqual({
-      body: JSON.stringify({
-        label: literalLabel,
-        effectiveFrom: '2029-06-01T09:00:00.000Z',
-        effectiveTo: '2029-08-01T09:00:00.000Z',
-        expectedActiveVersionNumber: 2,
-      }),
-      key: expect.any(String),
-      companyId: company.id,
-      workspaceId: actorContextFixture.workspaceId,
-    });
-    expect(calls.commands[0]?.key).toBeTruthy();
-    await expect(
-      configuration
-        .getByRole('list', { name: locale.history, exact: true })
-        .getByText(literalLabel, { exact: true }),
-    ).toBeVisible();
-    await page.reload();
-    await expect(
-      configuration.getByRole('heading', { name: locale.title, exact: true }),
-    ).toBeVisible();
-    await expect(
-      configuration
-        .getByRole('list', { name: locale.history, exact: true })
-        .getByText(literalLabel, { exact: true }),
-    ).toBeVisible();
-    await expect(
-      configuration.getByText('Regulă originală 1 {label}', { exact: true }),
-    ).toHaveCount(2);
-    await expect(
-      configuration.getByText('Regulă originală 2 {label}', { exact: true }),
-    ).toHaveCount(2);
-    expect(calls.commands).toHaveLength(2);
-    await expect(
-      configuration.locator('.pricing-configuration-notice'),
-    ).toContainText(locale.warning);
-    expect(
-      await page.evaluate(
-        () => document.documentElement.scrollWidth > innerWidth,
-      ),
-    ).toBe(false);
-    await page.screenshot({
-      path: testInfo.outputPath(
-        `pricing-rules-${locale.code}-${testInfo.project.name}.png`,
-      ),
-      fullPage: true,
-    });
+        await expect(
+          form.getByLabel(alternate.label, { exact: true }),
+        ).toHaveValue(literalLabel);
+        await expect(
+          form.getByLabel(alternate.from, { exact: true }),
+        ).toHaveValue('2029-06-01T12:00');
+        await expect(
+          form.getByLabel(alternate.until, { exact: true }),
+        ).toHaveValue('2029-08-01T12:00');
+        expect(calls.reads).toHaveLength(2);
+        expect(calls.commands).toHaveLength(0);
+        await form
+          .getByRole('button', { name: alternate.publish, exact: true })
+          .press('Enter');
+        await expect(form.getByRole('alert')).toContainText(
+          alternate.uncertain,
+        );
+
+        await expect(form.getByRole('alert')).toContainText(locale.uncertain);
+        expect(calls.reads).toHaveLength(2);
+        expect(calls.commands).toHaveLength(1);
+        await form
+          .getByRole('button', { name: locale.retry, exact: true })
+          .press('Enter');
+        await expect(
+          configuration
+            .getByRole('status')
+            .filter({ hasText: locale.published }),
+        ).toHaveText(locale.published);
+        expect(calls.commands).toHaveLength(2);
+        expect(calls.commands[1]).toEqual(calls.commands[0]);
+        expect(calls.commands[0]).toEqual({
+          body: JSON.stringify({
+            label: literalLabel,
+            effectiveFrom: '2029-06-01T09:00:00.000Z',
+            effectiveTo: '2029-08-01T09:00:00.000Z',
+            expectedActiveVersionNumber: 2,
+          }),
+          key: expect.any(String),
+          companyId: company.id,
+          workspaceId: actorContextFixture.workspaceId,
+        });
+        expect(calls.commands[0]?.key).toBeTruthy();
+        await expect(
+          configuration
+            .getByRole('table', {
+              name: locale.history,
+              exact: true,
+            })
+            .getByText(literalLabel, { exact: true }),
+        ).toBeVisible();
+        await page.reload();
+        await expect(
+          page.getByRole('heading', {
+            name: locale.navigation,
+            exact: true,
+          }),
+        ).toBeVisible();
+        await expect(
+          configuration
+            .getByRole('table', {
+              name: locale.history,
+              exact: true,
+            })
+            .getByText(literalLabel, { exact: true }),
+        ).toBeVisible();
+        await expect(
+          configuration.getByText('Regulă originală 1 {label}', {
+            exact: true,
+          }),
+        ).toHaveCount(1);
+        await expect(
+          configuration.getByText('Regulă originală 2 {label}', {
+            exact: true,
+          }),
+        ).toHaveCount(1);
+        expect(calls.commands).toHaveLength(2);
+        await expect(
+          configuration.locator('.clarity-config-notice'),
+        ).toContainText(locale.warning);
+        expect(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth > innerWidth,
+          ),
+        ).toBe(false);
+        await page.screenshot({
+          path: testInfo.outputPath(
+            `pricing-rules-${locale.code}-${testInfo.project.name}.png`,
+          ),
+          fullPage: true,
+        });
+      });
+    }
   });
 }

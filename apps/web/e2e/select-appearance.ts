@@ -1,7 +1,10 @@
 import { expect, test, type Locator } from '@playwright/test';
 
 /** Checks the real field in its feature layout, including inherited action CSS. */
-export async function expectSelectAppearance(select: Locator): Promise<void> {
+export async function expectSelectAppearance(
+  select: Locator,
+  outlineWidth?: string,
+): Promise<void> {
   const trigger = select.and(select.page().getByRole('combobox'));
   await expect(trigger).toBeVisible();
   await expect(trigger).toBeEnabled();
@@ -20,26 +23,38 @@ export async function expectSelectAppearance(select: Locator): Promise<void> {
   });
   expect(Math.abs(layout.triggerWidth - layout.fieldWidth)).toBeLessThan(1);
   await expect(trigger).toHaveCSS('display', 'grid');
+  // Clarity's Company selector has its own geometry (clarity-frame.css): a
+  // 40 px field, 44 px touch target on a narrow screen, 10 px radius.
+  const clarityCompany =
+    (await trigger
+      .locator('xpath=ancestor::*[contains(@class, "clarity-company")]')
+      .count()) > 0;
   await expect(trigger).toHaveCSS(
     'min-height',
-    `${layout.rootFontSize * (layout.narrow ? 3 : 2.75)}px`,
+    clarityCompany
+      ? layout.narrow
+        ? '44px'
+        : '40px'
+      : `${layout.rootFontSize * (layout.narrow ? 3 : 2.75)}px`,
   );
   await expect(trigger).toHaveCSS(
     'padding-top',
-    `${layout.rootFontSize * 0.65}px`,
+    `${layout.rootFontSize * (clarityCompany ? 0.4 : 0.65)}px`,
   );
-  await expect(trigger).toHaveCSS(
-    'padding-right',
-    `${layout.rootFontSize * 0.75}px`,
-  );
-  await expect(trigger).toHaveCSS(
-    'padding-left',
-    `${layout.rootFontSize * 0.85}px`,
-  );
+  if (!clarityCompany) {
+    await expect(trigger).toHaveCSS(
+      'padding-right',
+      `${layout.rootFontSize * 0.75}px`,
+    );
+    await expect(trigger).toHaveCSS(
+      'padding-left',
+      `${layout.rootFontSize * 0.85}px`,
+    );
+  }
   await expect(trigger).toHaveCSS('border-top-width', '1px');
   await expect(trigger).toHaveCSS(
     'border-top-left-radius',
-    `${layout.rootFontSize * 0.65}px`,
+    clarityCompany ? '10px' : `${layout.rootFontSize * 0.65}px`,
   );
   await expect(trigger).toHaveCSS('background-color', 'rgb(255, 255, 255)');
   await expect(trigger).toHaveCSS('color', layout.ink);
@@ -49,7 +64,15 @@ export async function expectSelectAppearance(select: Locator): Promise<void> {
   await trigger.press('ArrowLeft');
   await expect(trigger).toBeFocused();
   await expect(trigger).toHaveCSS('outline-style', 'solid');
-  await expect(trigger).toHaveCSS('outline-width', '3px');
+  // The focus ring is 2 px inside the Clarity frame (clarity-tokens.css), 3 px outside it.
+  const inClarity =
+    (await trigger
+      .locator('xpath=ancestor::*[contains(@class, "clarity-frame")]')
+      .count()) > 0;
+  await expect(trigger).toHaveCSS(
+    'outline-width',
+    outlineWidth ?? (inClarity ? '2px' : '3px'),
+  );
   await expect(trigger).toHaveCSS('outline-offset', '2px');
   const id = (await trigger.getAttribute('id'))?.replace(/[^a-z0-9-]/giu, '-');
   if (!id) throw new Error('Expected a labelled Select with an id');
