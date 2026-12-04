@@ -14,6 +14,7 @@ import {
   text,
   invoiceApiOrigin,
 } from './external-invoice-source.acceptance.fixture';
+import { expectClarityActiveCompany } from './active-company.fixture';
 import { selectOption } from './select-option';
 import { invoiceRecordMessages } from '../src/invoice-record/invoice-record-copy';
 import { sourceKey } from '../src/invoice-record/invoice-record-contract';
@@ -212,9 +213,12 @@ for (const interfaceMode of financeInterfaces) {
         const workspace = finance.workspace('invoice-records');
         const panel = finance.panel('invoice-records');
         await expect(workspace).toBeFocused();
-        await expect(
-          finance.sidePanels ? page.locator('.clarity-screen-head') : workspace,
-        ).toContainText(ready.companyName);
+        if (finance.sidePanels)
+          await expectClarityActiveCompany(page, {
+            locale: 'en',
+            company: { id: ready.companyId, name: ready.companyName },
+          });
+        else await expect(workspace).toContainText(ready.companyName);
         await activate(
           workspace.getByRole('button', { name: en.create, exact: true }),
         );

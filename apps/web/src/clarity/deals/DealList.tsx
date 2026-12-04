@@ -28,6 +28,10 @@ import { OpportunityFollowUpDiscovery } from '../../opportunity-follow-up/Opport
 import { ClarityBadge } from '../components/ClarityBadge';
 import { ClarityButton } from '../components/ClarityButton';
 import {
+  ClarityPageActions,
+  ClarityPageIntroduction,
+} from '../components/ClarityPageActions';
+import {
   ClarityEmptyState,
   ClarityErrorState,
   ClarityLoadingState,
@@ -94,6 +98,7 @@ export type ClientRestriction = {
  * groups the same loaded rows by current stage.
  */
 export function DealList({
+  showPageActions,
   companyId,
   context,
   readAuthority,
@@ -103,6 +108,7 @@ export function DealList({
   onOpen,
   onOpenRequest,
 }: Readonly<{
+  showPageActions: boolean;
   companyId: string;
   context: Pick<
     DealStagePanelContext,
@@ -267,9 +273,18 @@ export function DealList({
         )
       : [];
 
+  // Shown under the frame title, so a phone reads it before the actions.
+  const introduction = (
+    <p className="clarity-deals-intro">{copy('listIntro')}</p>
+  );
+
   return (
     <div className="clarity-deals-list">
-      <p className="clarity-deals-intro">{copy('listIntro')}</p>
+      {showPageActions ? (
+        <ClarityPageIntroduction>{introduction}</ClarityPageIntroduction>
+      ) : (
+        introduction
+      )}
       <div className="clarity-deals-toolbar">
         <div
           className="clarity-segmented"
@@ -287,28 +302,32 @@ export function DealList({
             </button>
           ))}
         </div>
-        <div
-          className="clarity-segmented"
-          role="group"
-          aria-label={copy('layoutLabel')}
-        >
-          <button
-            type="button"
-            aria-pressed={layout === 'list'}
-            onClick={() => setLayout('list')}
-          >
-            <List aria-hidden="true" />
-            {copy('layoutList')}
-          </button>
-          <button
-            type="button"
-            aria-pressed={layout === 'board'}
-            onClick={() => setLayout('board')}
-          >
-            <Columns3 aria-hidden="true" />
-            {copy('layoutBoard')}
-          </button>
-        </div>
+        {showPageActions && (
+          <ClarityPageActions>
+            <div
+              className="clarity-segmented"
+              role="group"
+              aria-label={copy('layoutLabel')}
+            >
+              <button
+                type="button"
+                aria-pressed={layout === 'list'}
+                onClick={() => setLayout('list')}
+              >
+                <List aria-hidden="true" />
+                {copy('layoutList')}
+              </button>
+              <button
+                type="button"
+                aria-pressed={layout === 'board'}
+                onClick={() => setLayout('board')}
+              >
+                <Columns3 aria-hidden="true" />
+                {copy('layoutBoard')}
+              </button>
+            </div>
+          </ClarityPageActions>
+        )}
         <div className="clarity-deals-filter">
           <Search aria-hidden="true" />
           <input

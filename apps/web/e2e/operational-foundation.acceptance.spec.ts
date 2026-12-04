@@ -363,8 +363,10 @@ for (const appInterface of todayInterfaces) {
         narrow,
         appInterface,
       );
+      // Clarity places the register's primary action in the page header.
       if (clarity)
-        await workingDocuments
+        await page
+          .locator('.clarity-screen-head')
           .getByRole('button', { name: 'Register a Document', exact: true })
           .click();
       await selectOption(

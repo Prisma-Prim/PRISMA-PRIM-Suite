@@ -17,6 +17,7 @@ import {
   type APIRequestContext,
   type Page,
 } from '@playwright/test';
+import { expectClarityActiveCompany } from './active-company.fixture';
 import { expectValue, selectOption } from './select-option';
 
 function object(value: unknown): Record<string, unknown> {
@@ -244,13 +245,16 @@ for (const appInterface of taskInterfaces) {
       await expect(companyControl).toBeEnabled();
       await expectValue(companyControl, companyId);
       await expect(companyControl).toHaveText(companyName);
-      await expect(
-        appInterface === 'clarity'
-          ? page
-              .locator('.clarity-eyebrow')
-              .getByText(companyName, { exact: true })
-          : page.locator('.prisme-breadcrumb strong'),
-      ).toHaveText(companyName);
+      // The actor's own Company name; the page is still in English here.
+      if (appInterface === 'clarity')
+        await expectClarityActiveCompany(page, {
+          locale: 'en',
+          company: { id: companyId, name: companyName },
+        });
+      else
+        await expect(page.locator('.prisme-breadcrumb strong')).toHaveText(
+          companyName,
+        );
       await taskMenu(page, appInterface, narrow, false);
       const firstRead = page.waitForResponse(
         (response) =>

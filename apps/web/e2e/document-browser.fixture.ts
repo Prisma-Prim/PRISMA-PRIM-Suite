@@ -64,10 +64,15 @@ export function documentBrowser(
         .click();
     },
     async openRegistration() {
-      if (clarity)
-        await register
-          .getByRole('button', { name: 'Register a Document', exact: true })
-          .click();
+      if (!clarity) return;
+      // Clarity places the register's primary action in the page header.
+      const action = page
+        .locator('.clarity-screen-head')
+        .getByRole('button', { name: 'Register a Document', exact: true });
+      // Waits as long as a click would, then requires exactly one button.
+      await action.waitFor();
+      await expect(action).toHaveCount(1);
+      await action.click();
     },
     closeDetail(label = 'Back to references') {
       return detail

@@ -166,6 +166,17 @@ function companyActor(companyId: string | null) {
   return directorIn(companyId === bic.id ? bic : prismaPrim);
 }
 
+/**
+ * The top bar selector on one exact Company: its identifier and title come
+ * from the actor's active Company, its text from the loaded Company list.
+ */
+function expectActiveCompany(company: Company) {
+  const selector = screen.getByRole('combobox', { name: 'Active Company' });
+  expect(selector).toHaveAttribute('data-value', company.id);
+  expect(selector).toHaveAttribute('title', company.displayName);
+  expect(selector.textContent).toBe(company.displayName);
+}
+
 async function clarityShown() {
   return screen.findByRole('button', { name: 'Go to a screen' });
 }
@@ -667,6 +678,11 @@ describe('Clarity top bar', () => {
     expect(
       within(languages).getByRole('radio', { name: 'Română' }),
     ).toBeChecked();
+    expect(
+      within(languages)
+        .getAllByRole('radio')
+        .map((radio) => radio.closest('label')?.textContent),
+    ).toEqual(['Français', 'Română', 'Русский', 'English']);
     fireEvent.click(within(languages).getByRole('radio', { name: 'Français' }));
     expect(
       screen.getByRole('heading', { level: 1, name: 'Aujourd’hui' }),
@@ -689,17 +705,19 @@ describe('Clarity top bar', () => {
     await clarityShown();
     fireEvent.click(await screen.findByRole('button', { name: 'New Client' }));
     changeValue(screen.getByLabelText('Client display name'), 'Draft Client');
+    expectActiveCompany(prismaPrim);
 
     selectOption(
       screen.getByRole('combobox', { name: 'Active Company' }),
       bic.id,
     );
 
-    await waitFor(() =>
-      expect(document.querySelector('.clarity-eyebrow')).toHaveTextContent(
-        'BIC',
-      ),
-    );
+    await waitFor(() => {
+      expect(
+        screen.getByRole('combobox', { name: 'Active Company' }),
+      ).toHaveTextContent('BIC');
+      expectActiveCompany(bic);
+    });
     fireEvent.click(await screen.findByRole('button', { name: 'New Client' }));
     expect(screen.getByLabelText('Client display name')).toHaveValue('');
     expect(window.location.hash).toBe('#clients');
@@ -719,6 +737,21 @@ describe('Clarity top bar', () => {
     expect(
       await screen.findByRole('combobox', { name: 'Active Company' }),
     ).toHaveTextContent('Select a Company');
+
+    // Without a Company, the frame greets once, in every language.
+    fireEvent.click(screen.getByRole('button', { name: 'User menu' }));
+    for (const [language, greeting] of [
+      ['English', 'Hello, Ada Ionescu.'],
+      ['Français', 'Bonjour, Ada Ionescu.'],
+      ['Русский', 'Здравствуйте, Ada Ionescu.'],
+      ['Română', 'Bună ziua, Ada Ionescu.'],
+    ] as const) {
+      fireEvent.click(screen.getByRole('radio', { name: language }));
+      expect(screen.getByText(greeting)).toHaveClass(
+        'clarity-screen-description',
+      );
+      expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+    }
   });
 });
 

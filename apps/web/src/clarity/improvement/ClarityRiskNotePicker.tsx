@@ -45,23 +45,26 @@ export function ClarityRiskNotePicker({
         }}
       >
         <h2 id={titleId}>{text('pickNote')}</h2>
-        <ClarityField label={text('noteChoice')}>
-          {(field) => (
-            <select
-              {...field}
-              className="clarity-input"
-              value={canView ? selected : ''}
-              onChange={(event) => setSelected(event.target.value)}
-            >
-              <option value="">{text('chooseNote')}</option>
-              {Array.from(choices, ([id, label]) => (
-                <option key={id} value={id}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          )}
-        </ClarityField>
+        {/* The shared dialog spaces its body; its footer holds the actions. */}
+        <div className="clarity-dialog-body">
+          <ClarityField label={text('noteChoice')}>
+            {(field) => (
+              <select
+                {...field}
+                className="clarity-input"
+                value={canView ? selected : ''}
+                onChange={(event) => setSelected(event.target.value)}
+              >
+                <option value="">{text('chooseNote')}</option>
+                {Array.from(choices, ([id, label]) => (
+                  <option key={id} value={id}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            )}
+          </ClarityField>
+        </div>
         <div className="clarity-dialog-actions">
           <ClarityButton onClick={onClose}>{components.cancel}</ClarityButton>
           <ClarityButton type="submit" variant="primary" disabled={!canView}>

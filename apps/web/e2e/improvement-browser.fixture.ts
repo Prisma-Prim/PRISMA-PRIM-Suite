@@ -32,14 +32,23 @@ export function improvementView(
       : workspace.locator('.ideas-register')
     : workspace.getByRole('region', { name: 'Recorded risks', exact: true });
   const panel = redesign ? workspace.getByRole('dialog') : workspace;
-  const recordButton = (redesign ? register : workspace).getByRole('button', {
+  const recordAction = {
     name: ideas
       ? redesign
         ? 'Propose an Idea'
         : 'Record Idea'
       : 'Record a risk',
     exact: true,
-  });
+  };
+  // Clarity places a screen's primary action in the frame's page header.
+  const recordButton = (
+    redesign ? page.locator('.clarity-screen-head') : workspace
+  ).getByRole('button', recordAction);
+  // Counts the action on the whole Clarity page, so it is absent everywhere.
+  const everyRecordButton = (redesign ? page : workspace).getByRole(
+    'button',
+    recordAction,
+  );
   const rows = redesign
     ? register.getByRole('row').getByRole('button')
     : ideas
@@ -51,6 +60,7 @@ export function improvementView(
     register,
     panel,
     recordButton,
+    everyRecordButton,
     async start() {
       if (redesign) await openClarity(page);
       else await page.goto('/');

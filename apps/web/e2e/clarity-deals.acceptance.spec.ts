@@ -4,14 +4,20 @@ import {
   withCompanyGrants,
   withoutCompanyGrants,
 } from '../src/access/company-grants.test-fixture';
+import { dealMessages } from '../src/clarity/deals/deals.copy';
 import type { ClientRequest } from '../src/commercial-intake/CommercialIntakeWorkspace';
+import { resolveMessage } from '../src/localization/messages';
 import { dealDetailFor, dealSummaryFor } from '../src/test/deal-responses';
 import {
   buildClientRequest,
   buildStageHistoryEntry,
 } from '../src/test/commercial-intake-responses';
 import { actorContextFixture } from './actor-context.fixture';
-import { isPhoneLayout, openClarity } from './clarity.fixture';
+import {
+  changeBrowserLocale,
+  isPhoneLayout,
+  openClarity,
+} from './clarity.fixture';
 import { selectOption } from './select-option';
 
 // Every API response is intercepted: fictional Clients, deals and people.
@@ -325,6 +331,9 @@ test('lists, sorts and groups deals, then follows one deal through its Request s
   const reads = await serveDeals(page);
   await openClarity(page, '/#requests');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Deals');
+  await expect(
+    page.locator('.clarity-screen-head').getByRole('button', { name: 'Board' }),
+  ).toBeVisible();
   const dealLinks = page.locator('.clarity-row-link');
   await expect(dealLinks).toHaveText([
     'HACCP set-up',
@@ -415,8 +424,9 @@ test('lists, sorts and groups deals, then follows one deal through its Request s
   // Open the deal at the Offer stage.
   await offerColumn.getByRole('button').click();
   await expect(
-    page.getByRole('heading', { level: 2, name: 'Certification ISO 22000' }),
+    page.getByRole('heading', { level: 1, name: 'Certification ISO 22000' }),
   ).toBeFocused();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
   const thread = page.getByRole('list', { name: 'Deal stages' });
   await expect(thread.getByRole('button')).toHaveText([
     /Request.*Done/u,
@@ -500,12 +510,72 @@ test('lists, sorts and groups deals, then follows one deal through its Request s
 
   // Back to the list: the row shows the new next action and Sales Stage.
   await page.getByRole('button', { name: 'Back to deals' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Deals');
   await page.getByRole('button', { name: 'List', exact: true }).click();
   const editedRow = page.getByRole('row', { name: /Certification ISO 22000/u });
   await expect(editedRow).toContainText('Send the signed questionnaire');
   await expect(editedRow.locator('.clarity-deal-sales-stage-cell')).toHaveText(
     'Negotiation',
   );
+});
+
+test('shows one introduction on the list in every language, none on a deal, and one again after going back', async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  await serveDeals(page);
+  await openClarity(page, '/#requests');
+  const title = page.getByRole('heading', { level: 1 });
+  const introduction = page.locator('.clarity-deals-intro:visible');
+  const description = page.locator('.clarity-screen-description:visible');
+  const deal = page
+    .locator('.clarity-row-link')
+    .filter({ hasText: 'Certification ISO 22000' });
+  await expect(deal).toBeVisible();
+  for (const locale of ['ro', 'ru', 'fr', 'en'] as const) {
+    await changeBrowserLocale(page, locale);
+    await expect(introduction).toHaveText([
+      resolveMessage(dealMessages, locale, 'listIntro'),
+    ]);
+    await expect(description).toHaveCount(0);
+    await expect(title).toHaveCount(1);
+  }
+
+  await deal.click();
+  await expect(title).toHaveText(['Certification ISO 22000']);
+  await expect(introduction).toHaveCount(0);
+  await expect(description).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Back to deals' }).click();
+  await expect(title).toHaveText(['Deals']);
+  await expect(introduction).toHaveText([
+    resolveMessage(dealMessages, 'en', 'listIntro'),
+  ]);
+  await expect(description).toHaveCount(0);
+
+  // The introduction sits under the title. The layout switch is on its right
+  // on desktop and below it on a phone.
+  const layout = page.getByRole('group', {
+    name: resolveMessage(dealMessages, 'en', 'layoutLabel'),
+    exact: true,
+  });
+  await expect(layout).toBeVisible();
+  const titleBox = await title.boundingBox();
+  const introductionBox = await introduction.boundingBox();
+  const layoutBox = await layout.boundingBox();
+  expect(
+    titleBox &&
+      introductionBox &&
+      introductionBox.y >= titleBox.y + titleBox.height - 1,
+  ).toBe(true);
+  expect(
+    introductionBox &&
+      layoutBox &&
+      (isPhoneLayout(page)
+        ? layoutBox.y >= introductionBox.y + introductionBox.height - 1
+        : layoutBox.x >= introductionBox.x + introductionBox.width - 1),
+  ).toBe(true);
 });
 
 test('shows the deal read error with a retry when the reread after a grant change fails, then rereads the deal', async ({

@@ -89,7 +89,7 @@ async function riskJourney(
   await view.selectCompany(company.id);
   await view.open();
   await expect(risks.getByText('No risks recorded.')).toBeVisible();
-  await expect(view.recordButton).toHaveCount(0);
+  await expect(view.everyRecordButton).toHaveCount(0);
   await grant({
     request: page.request,
     path: 'company-operational-risk-recorder-assignments',
@@ -700,7 +700,7 @@ async function journalCorrectionJourney({
       exact: true,
     }),
   ).toHaveCount(0);
-  await expect(view.recordButton).toHaveCount(0);
+  await expect(view.everyRecordButton).toHaveCount(0);
   const denied = await page.request.post(
     `${apiOrigin}/api/operational-risks/${riskId}/journal/${observationId}/corrections`,
     {

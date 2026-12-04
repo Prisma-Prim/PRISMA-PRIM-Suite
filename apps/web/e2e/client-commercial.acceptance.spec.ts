@@ -261,7 +261,7 @@ async function continueClientDeal(
 
   const title =
     mode === 'clarity'
-      ? intake.locator('.clarity-deal-head h2')
+      ? intake.locator('.clarity-deal-head h1')
       : intake.locator('#commercial-intake-detail-title');
   const original = intake.getByText(`Synthetic original source: ${subject}`, {
     exact: true,

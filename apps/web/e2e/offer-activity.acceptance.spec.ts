@@ -164,7 +164,7 @@ for (const mode of commercialInterfaces) {
       expect((await versionRead).status()).toBe(200);
       if (mode === 'current')
         await expect(page.locator('#requests')).toBeFocused();
-      else await expect(page.locator('.clarity-deal-head h2')).toBeFocused();
+      else await expect(page.locator('.clarity-deal-head h1')).toBeFocused();
       await expect(
         offerPanel.getByText('Historical version · read only'),
       ).toBeVisible();

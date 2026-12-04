@@ -332,6 +332,7 @@ async function openRiskSequence(
       [...visible.values()].sort(),
     );
     await expect(newButton).toHaveCount(recorder ? 1 : 0);
+    await expect(view.everyRecordButton).toHaveCount(recorder ? 1 : 0);
     if (phase.kind !== 'list') {
       await expect(processField).toHaveValue(phase.literal);
       if (phase.kind === 'uncertain') {

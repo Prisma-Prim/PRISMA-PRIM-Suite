@@ -1663,13 +1663,36 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
     mode: ContractInterface,
     configuration: Locator,
   ) {
-    if (mode === 'clarity')
-      await configuration
-        .getByRole('button', { name: 'Close', exact: true })
-        .click();
+    const reload = configuration.getByRole('button', {
+      name: 'Reload current Template head',
+    });
+    if (mode === 'current') {
+      await reload.click();
+      return;
+    }
     await configuration
-      .getByRole('button', { name: 'Reload current Template head' })
+      .getByRole('button', { name: 'Close', exact: true })
       .click();
+    // Clarity hides the detail panel before this read starts and shows it again
+    // over the list once the read is done. Looking for the panel in between
+    // finds none, and the list button is then covered.
+    const head = page.waitForRequest((request) => {
+      const { pathname, search } = new URL(request.url());
+      return (
+        request.method() === 'GET' &&
+        pathname === '/api/project-templates' &&
+        search === ''
+      );
+    });
+    await reload.click();
+    const response = await (await head).response();
+    expect(response?.status()).toBe(200);
+    await expect(
+      configuration.getByRole('button', {
+        name: 'Publish a Template successor',
+        exact: true,
+      }),
+    ).toBeVisible();
     await openTemplateConfiguration(page, mode);
   }
 
