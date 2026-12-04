@@ -324,13 +324,10 @@ for (const mode of commercialInterfaces) {
                 .getByRole('listitem');
         await expect(scheduled).toHaveCount(2);
         await expect(scheduled.nth(0)).toContainText('Version 1');
-        if (mode === 'current')
-          await expect(scheduled.nth(1)).toContainText('Takes over from');
-        else {
-          // The successor's row states its own start, from which it takes over.
+        await expect(scheduled.nth(1)).toContainText('Takes over from');
+        // Clarity's successor row also names its version.
+        if (mode === 'clarity')
           await expect(scheduled.nth(1)).toContainText('Version 2');
-          await expect(scheduled.nth(1)).toContainText('from');
-        }
 
         // 4. The second tab still expecting head 1 gets a stale conflict.
         const startC = await localDateTime(secondTab, 3 * 60 * 60 * 1000);
