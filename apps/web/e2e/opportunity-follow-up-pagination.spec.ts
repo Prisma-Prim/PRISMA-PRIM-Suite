@@ -1,3 +1,11 @@
+import { openClarity } from './clarity.fixture';
+import {
+  mockDealRead,
+  openCommercialRequest,
+} from './commercial-browser.fixture';
+import { actorContextFixture } from './actor-context.fixture';
+import { companyGrants } from '../src/access/company-grants.test-fixture';
+import { buildClientRequest } from '../src/test/commercial-intake-responses';
 import { expect, test } from '@playwright/test';
 import {
   openRequestCase,
@@ -128,3 +136,79 @@ test('opens an attached Request once it becomes visible without a continuation b
     intake.getByRole('article', { name: target.subject, exact: true }),
   ).toBeVisible();
 });
+
+const target = buildClientRequest({
+  id: 'request-late-page',
+  companyId: 'company-pagination',
+  subject: 'Discovery 00',
+  originalText: 'The preserved original Request.',
+  initialOpportunity: { id: 'deal-late-page', title: 'Final page Deal' },
+});
+const first = buildClientRequest({
+  id: 'request-first-page',
+  companyId: target.companyId,
+  subject: 'Another Request',
+  initialOpportunity: { id: 'deal-first-page', title: 'First page Deal' },
+});
+
+for (const paged of [true, false]) {
+  test(
+    paged
+      ? 'Clarity opens the Request after the final Deal page removes its continuation'
+      : 'Clarity opens a Request that arrives with no Deal continuation',
+    async ({ page }) => {
+      const company = {
+        id: target.companyId,
+        displayName: 'Synthetic Pagination Company',
+      };
+      await page.route('**/api/**', (route) => {
+        const url = new URL(route.request().url());
+        if (url.pathname === '/api/companies')
+          return route.fulfill({ json: [company] });
+        if (url.pathname === '/api/access/current-actor')
+          return route.fulfill({
+            json: {
+              ...actorContextFixture,
+              activeCompany: {
+                ...company,
+                grants: companyGrants({
+                  bundle: 'company_commercial_intake',
+                  version: 'v1',
+                  assignmentId: 'pagination-reader',
+                }),
+              },
+            },
+          });
+        if (url.pathname === '/api/deals' && paged) {
+          return url.searchParams.has('cursor')
+            ? mockDealRead(route, [target])
+            : mockDealRead(route, [first], 'final');
+        }
+        if (url.pathname.startsWith('/api/deals'))
+          return mockDealRead(route, [target]);
+        if (url.pathname === '/api/commercial-intake/requests/' + target.id)
+          return route.fulfill({ json: target });
+        return route.fulfill({ status: 404 });
+      });
+      await openClarity(page, '/#requests');
+      const older = page.getByRole('button', {
+        name: 'Load older deals',
+        exact: true,
+      });
+      if (paged) await older.click();
+      await expect(
+        page.getByRole('button', { name: 'Final page Deal' }),
+      ).toBeVisible();
+      await expect(older).toHaveCount(0);
+      await openCommercialRequest(page, 'clarity', {
+        subject: 'Discovery 00',
+        stage: 'request',
+      });
+      await expect(
+        page
+          .getByRole('article', { name: 'Discovery 00' })
+          .getByText(target.originalText, { exact: true }),
+      ).toBeVisible();
+    },
+  );
+}

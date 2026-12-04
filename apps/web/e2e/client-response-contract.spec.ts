@@ -1,13 +1,20 @@
+import type { BrowserInterface } from './clarity.fixture';
+import type { Page, TestInfo } from '@playwright/test';
+import { test } from '@playwright/test';
+import { browserInterfaceCases } from './clarity.fixture';
 import { companyGrants } from '../src/access/company-grants.test-fixture';
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 import {
   actorContextFixture,
   operationalHomeFixture,
 } from './actor-context.fixture';
+import { openClientApp } from './client-interface.fixture';
 
-test('rejects the whole malformed Client list and recovers on a deliberate reload', async ({
-  page,
-}, testInfo) => {
+async function recoverMalformedClientList(
+  { page }: { page: Page },
+  testInfo: TestInfo,
+  clientInterface: BrowserInterface,
+) {
   const company = {
     id: 'company-response-contract',
     displayName: 'PRISMA-PRIM',
@@ -59,8 +66,11 @@ test('rejects the whole malformed Client list and recovers on a deliberate reloa
     return route.fulfill({ status: 404 });
   });
 
-  await page.goto('/#clients');
-  const clients = page.getByRole('region', { name: 'Clients', exact: true });
+  await openClientApp(page, clientInterface);
+  const clients = page.getByRole('region', {
+    name: `Clients in ${company.displayName}`,
+    exact: true,
+  });
   const listError = clients.getByRole('alert').filter({
     hasText: 'We could not load Clients. Please try again.',
   });
@@ -120,12 +130,21 @@ test('rejects the whole malformed Client list and recovers on a deliberate reloa
   await clients
     .getByRole('button', { name: 'New Client', exact: true })
     .click();
-  await expect(clients.getByLabel('Client display name')).toBeFocused();
+  const registration = page.getByRole('dialog', { name: 'Register a Client' });
+  await expect(registration.getByLabel('Client display name')).toBeFocused();
   await expect(
-    clients.getByRole('button', { name: 'Create Client', exact: true }),
+    registration.getByRole('button', { name: 'Create Client', exact: true }),
   ).toBeEnabled();
-  await clients.getByRole('button', { name: 'Close registration' }).click();
+  await registration
+    .getByRole('button', { name: 'Close registration' })
+    .click();
   await expect(
     clients.getByRole('button', { name: 'New Client', exact: true }),
   ).toBeFocused();
-});
+}
+for (const variant of browserInterfaceCases(
+  'rejects the whole malformed Client list and recovers on a deliberate reload',
+  recoverMalformedClientList,
+)) {
+  test(variant.title, variant.run);
+}

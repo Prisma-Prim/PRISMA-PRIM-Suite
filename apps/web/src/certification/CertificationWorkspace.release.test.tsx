@@ -1,7 +1,6 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   fireEvent,
-  render,
   screen,
   within,
   waitFor,
@@ -9,6 +8,12 @@ import {
 import { useInterfaceLocale } from '../localization/interface-locale';
 import { assertMessageCoverage } from '../localization/messages';
 import { releaseMessages } from './certification-release.copy';
+import {
+  appInterfaces,
+  renderInInterface,
+  type AppInterface,
+} from '../test/app-interface';
+import { openCaseSection } from './certification-navigation.test-fixture';
 import { CertificationWorkspace } from './CertificationWorkspace';
 import {
   FakeCertificationServer,
@@ -22,6 +27,8 @@ import {
   certificationIdentity,
   certificationIds,
 } from './certification.test-fixture';
+
+let appInterface: AppInterface;
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -101,7 +108,10 @@ function releaseRegion() {
   return screen.getByRole('region', { name: 'Certificate release' });
 }
 
-describe('Certificate release region', () => {
+describe.each(appInterfaces)('Certificate release region (%s)', (mode) => {
+  beforeEach(() => {
+    appInterface = mode;
+  });
   it('shows all five release steps to a reader without commands', async () => {
     const actor = certificationActor({ manager: false });
     const server = new FakeCertificationServer({ actor: () => actor });
@@ -110,16 +120,15 @@ describe('Certificate release region', () => {
       leader: certificationIds.colleague,
     });
     server.install();
-    render(
+    renderInInterface(
+      appInterface,
       <CertificationWorkspace
         actor={actor}
         identity={certificationIdentity}
         projectId={certificationIds.project}
       />,
     );
-    fireEvent.click(
-      await screen.findByRole('button', { name: 'CERT-RELEASE-READER' }),
-    );
+    await openCaseSection(appInterface, 'CERT-RELEASE-READER', 'Certificate');
     const region = await screen.findByRole('region', {
       name: 'Certificate release',
     });
@@ -146,16 +155,15 @@ describe('Certificate release region', () => {
     const server = new FakeCertificationServer({ actor: () => actor });
     const { draftPdf } = grantedCase(server, 'CERT-RELEASE-FLOW');
     server.install();
-    render(
+    renderInInterface(
+      appInterface,
       <CertificationWorkspace
         actor={actor}
         identity={certificationIdentity}
         projectId={certificationIds.project}
       />,
     );
-    fireEvent.click(
-      await screen.findByRole('button', { name: 'CERT-RELEASE-FLOW' }),
-    );
+    await openCaseSection(appInterface, 'CERT-RELEASE-FLOW', 'Certificate');
     const draft = await screen.findByRole('form', {
       name: 'Record a Certificate draft',
     });
@@ -224,16 +232,15 @@ describe('Certificate release region', () => {
     const server = new FakeCertificationServer({ actor: () => actor });
     const { draftPdf } = grantedCase(server, 'CERT-RELEASE-RETRY');
     server.install();
-    render(
+    renderInInterface(
+      appInterface,
       <CertificationWorkspace
         actor={actor}
         identity={certificationIdentity}
         projectId={certificationIds.project}
       />,
     );
-    fireEvent.click(
-      await screen.findByRole('button', { name: 'CERT-RELEASE-RETRY' }),
-    );
+    await openCaseSection(appInterface, 'CERT-RELEASE-RETRY', 'Certificate');
     let draft = await screen.findByRole('form', {
       name: 'Record a Certificate draft',
     });
@@ -287,7 +294,8 @@ describe('Certificate release region', () => {
       leader: certificationIds.colleague,
     });
     server.install();
-    render(
+    renderInInterface(
+      appInterface,
       <>
         <LocaleSwitch />
         <CertificationWorkspace
@@ -297,9 +305,7 @@ describe('Certificate release region', () => {
         />
       </>,
     );
-    fireEvent.click(
-      await screen.findByRole('button', { name: 'CERT-RELEASE-LOCALES' }),
-    );
+    await openCaseSection(appInterface, 'CERT-RELEASE-LOCALES', 'Certificate');
     for (const [locale, title] of [
       ['ro', 'Eliberarea certificatului'],
       ['ru', 'Выпуск сертификата'],
@@ -318,16 +324,15 @@ describe('Certificate release region', () => {
     const server = new FakeCertificationServer({ actor: () => actor });
     const { caseId, draftPdf } = grantedCase(server, 'CERT-RELEASE-BOUND');
     server.install();
-    render(
+    renderInInterface(
+      appInterface,
       <CertificationWorkspace
         actor={actor}
         identity={certificationIdentity}
         projectId={certificationIds.project}
       />,
     );
-    fireEvent.click(
-      await screen.findByRole('button', { name: 'CERT-RELEASE-BOUND' }),
-    );
+    await openCaseSection(appInterface, 'CERT-RELEASE-BOUND', 'Certificate');
     let form = await screen.findByRole('form', {
       name: 'Record a Certificate draft',
     });
@@ -398,16 +403,15 @@ describe('Certificate release region', () => {
       'Fictional corrected draft.',
     );
     server.install();
-    render(
+    renderInInterface(
+      appInterface,
       <CertificationWorkspace
         actor={actor}
         identity={certificationIdentity}
         projectId={certificationIds.project}
       />,
     );
-    fireEvent.click(
-      await screen.findByRole('button', { name: 'CERT-RELEASE-DRAFTS' }),
-    );
+    await openCaseSection(appInterface, 'CERT-RELEASE-DRAFTS', 'Certificate');
     const region = await screen.findByRole('region', {
       name: 'Certificate release',
     });
@@ -471,15 +475,18 @@ describe('Certificate release region', () => {
       originalApproval,
     );
     server.install();
-    render(
+    renderInInterface(
+      appInterface,
       <CertificationWorkspace
         actor={actor}
         identity={certificationIdentity}
         projectId={certificationIds.project}
       />,
     );
-    fireEvent.click(
-      await screen.findByRole('button', { name: 'CERT-OPINION-REAPPROVE' }),
+    await openCaseSection(
+      appInterface,
+      'CERT-OPINION-REAPPROVE',
+      'Certificate',
     );
     expect(
       await screen.findByRole('form', {

@@ -251,17 +251,9 @@ function installTransport(
   );
   return state;
 }
-
-function navigation() {
-  return screen.getByRole('navigation', { name: 'Primary navigation' });
-}
 /** The interface the running parameterized test renders. */
-let shown: (typeof appInterfaces)[number] = 'current';
+let shown: (typeof appInterfaces)[number] = 'clarity';
 function navigateTo(label: string) {
-  if (shown === 'current') {
-    fireEvent.click(within(navigation()).getByRole('link', { name: label }));
-    return;
-  }
   // Clarity groups sections under entries; its jump list reaches any of them.
   fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
   const field = screen.getByRole('combobox', { name: 'Screen name' });
@@ -275,40 +267,19 @@ function navigateTo(label: string) {
  */
 async function grantDirectorClientAccess() {
   navigateTo('Team & access');
-  if (shown === 'current') {
-    const access = await screen.findByRole('region', {
-      name: 'Company access',
-    });
-    changeValue(
-      within(access).getByLabelText('Workspace member'),
-      membershipId,
-    );
-    changeValue(
-      within(access).getByLabelText('Company', { exact: true }),
-      companyA.id,
-    );
-    changeValue(
-      within(access).getByLabelText('Access bundle'),
-      'director-client',
-    );
-    fireEvent.click(
-      within(access).getByRole('button', { name: 'Grant access' }),
-    );
-  } else {
-    const team = await screen.findByRole('region', { name: 'Team & access' });
-    fireEvent.click(
-      await within(team).findByRole('button', { name: 'Resolver' }),
-    );
-    const panel = screen.getByRole('dialog', { name: 'Resolver' });
-    fireEvent.click(
-      within(panel).getByRole('button', { name: companyA.displayName }),
-    );
-    fireEvent.click(
-      within(panel).getByRole('switch', {
-        name: 'Company Director Client Access',
-      }),
-    );
-  }
+  const team = await screen.findByRole('region', { name: 'Team & access' });
+  fireEvent.click(
+    await within(team).findByRole('button', { name: 'Resolver' }),
+  );
+  const panel = screen.getByRole('dialog', { name: 'Resolver' });
+  fireEvent.click(
+    within(panel).getByRole('button', { name: companyA.displayName }),
+  );
+  fireEvent.click(
+    within(panel).getByRole('switch', {
+      name: 'Company Director Client Access',
+    }),
+  );
   await screen.findByText('Access granted. Server state refreshed.');
 }
 function documentsRegion() {
@@ -411,7 +382,7 @@ describe.each(appInterfaces)(
       localStorage.clear();
       sessionStorage.clear();
       scrollable.scrollIntoView = vi.fn();
-      // The Prisme overview renders the motion hero before a section is selected.
+      // jsdom has no matchMedia; a screen may query it.
       vi.stubGlobal(
         'matchMedia',
         vi.fn(

@@ -1,9 +1,17 @@
-import { expect, test, type Page, type Route } from '@playwright/test';
+import type { BrowserInterface } from './clarity.fixture';
+import type { TestInfo } from '@playwright/test';
+import { test } from '@playwright/test';
+import { openClientApp } from './client-interface.fixture';
+import {
+  browserInterfaceCases,
+  changeBrowserLocale,
+  selectBrowserCompany,
+} from './clarity.fixture';
+import { expect, type Page, type Route } from '@playwright/test';
 import {
   actorContextFixture,
   operationalHomeFixture,
 } from './actor-context.fixture';
-import { selectOption } from './select-option';
 
 const locales = [
   {
@@ -151,20 +159,15 @@ async function installRoutes(page: Page) {
 }
 
 for (const locale of locales) {
-  test(`Client search and explicit Company link preserve content and recovery in ${locale.code}`, async ({
-    page,
-  }, testInfo) => {
+  async function linkClientInLocale(
+    { page }: { page: Page },
+    testInfo: TestInfo,
+    mode: BrowserInterface,
+  ) {
     const observed = await installRoutes(page);
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await page.goto('/#clients');
-    if (testInfo.project.name === 'narrow')
-      await page.getByRole('button', { name: 'Open navigation' }).click();
-    await selectOption(
-      page.getByLabel('Active Company', { exact: true }),
-      company.id,
-    );
-    if (testInfo.project.name === 'narrow')
-      await page.getByRole('button', { name: 'Close navigation' }).click();
+    await openClientApp(page, mode);
+    await selectBrowserCompany(page, mode, company.id);
     const workspace = page.locator('#clients');
     await expect(workspace.getByLabel('Find a shared Client')).toBeVisible();
     await expect(
@@ -174,9 +177,7 @@ for (const locale of locales) {
     ).toBeVisible();
     await workspace.getByLabel('Find a shared Client').fill(query);
     const loadedDirectoryReads = observed.directoryReads();
-    await selectOption(page.getByLabel('Interface language', { exact: true }), {
-      label: locale.name,
-    });
+    await changeBrowserLocale(page, locale.code);
     await expect(workspace.getByLabel(locale.searchLabel)).toHaveValue(query);
     expect(observed.searches).toHaveLength(0);
     expect(observed.commands).toHaveLength(0);
@@ -185,7 +186,10 @@ for (const locale of locales) {
       .getByRole('button', { name: locale.search, exact: true })
       .click();
     await expect(
-      workspace.getByRole('heading', { name: client.displayName, exact: true }),
+      workspace.getByRole('heading', {
+        name: client.displayName,
+        exact: true,
+      }),
     ).toBeVisible();
     expect(
       await page.evaluate(
@@ -204,9 +208,7 @@ for (const locale of locales) {
       workspace.getByRole('button', { name: locale.linking, exact: true }),
     ).toBeDisabled();
     const alternate = locale.code === 'en' ? locales[0] : locales[3];
-    await selectOption(page.getByLabel(locale.localeLabel, { exact: true }), {
-      label: alternate.name,
-    });
+    await changeBrowserLocale(page, alternate.code);
     await expect(
       workspace.getByRole('button', { name: alternate.linking, exact: true }),
     ).toBeDisabled();
@@ -218,10 +220,7 @@ for (const locale of locales) {
     expect(observed.directoryReads()).toBe(loadedDirectoryReads);
     await observed.failFirstLink();
     await expect(workspace.getByRole('alert')).toHaveText(alternate.error);
-    await selectOption(
-      page.getByLabel(alternate.localeLabel, { exact: true }),
-      { label: locale.name },
-    );
+    await changeBrowserLocale(page, locale.code);
     await expect(workspace.getByRole('alert')).toHaveText(locale.error);
     await expect(workspace.getByLabel(locale.searchLabel)).toHaveValue(query);
     expect(observed.commands).toHaveLength(1);
@@ -231,7 +230,10 @@ for (const locale of locales) {
       .getByRole('button', { name: locale.search, exact: true })
       .click();
     await expect(
-      workspace.getByRole('heading', { name: client.displayName, exact: true }),
+      workspace.getByRole('heading', {
+        name: client.displayName,
+        exact: true,
+      }),
     ).toBeVisible();
     await workspace
       .getByRole('button', { name: locale.link, exact: true })
@@ -264,14 +266,15 @@ for (const locale of locales) {
       .click();
     await page.reload();
     await expect(
-      workspace.getByRole('heading', { name: client.displayName, exact: true }),
+      workspace.getByRole('heading', {
+        name: client.displayName,
+        exact: true,
+      }),
     ).toBeVisible();
     await expect(
       workspace.getByText(locale.available, { exact: true }),
     ).toBeVisible();
-    await expect(
-      page.getByLabel(locale.localeLabel, { exact: true }),
-    ).toHaveAttribute('data-value', locale.code);
+    await expect(page.locator('html')).toHaveAttribute('lang', locale.code);
     expect(observed.commands).toHaveLength(2);
     expect(observed.searches).toHaveLength(2);
     expect(
@@ -283,5 +286,11 @@ for (const locale of locales) {
       path: testInfo.outputPath(`client-directory-${locale.code}.png`),
       fullPage: true,
     });
-  });
+  }
+  for (const variant of browserInterfaceCases(
+    `Client search and explicit Company link preserve content and recovery in ${locale.code}`,
+    linkClientInLocale,
+  )) {
+    test(variant.title, variant.run);
+  }
 }

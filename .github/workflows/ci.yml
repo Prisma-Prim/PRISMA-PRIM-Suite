@@ -354,7 +354,7 @@ jobs:
           name: ci-test-results-acceptance-${{ matrix.shard }}-${{ github.run_id }}
           overwrite: true
           path: ${{ runner.temp }}/ci-test-results/
-          if-no-files-found: warn
+          if-no-files-found: error
           retention-days: 14
 
       - name: Verify acceptance failure evidence
@@ -550,6 +550,11 @@ jobs:
         env:
           CI_JOB_RESULTS: ${{ toJSON(needs) }}
         run: node scripts/verify-ci-results.mjs
+
+      # Builtins only: Prisme & lumière stays retired from the web app (#1548).
+      - name: Refuse the retired Prisme & lumière interface
+        if: ${{ !cancelled() }}
+        run: node scripts/verify-retired-interface.mjs
 
       - name: Download complete browser evidence
         if: ${{ always() && (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch') }}

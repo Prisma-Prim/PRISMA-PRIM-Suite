@@ -115,7 +115,21 @@
 
 .clarity-frame .clarity-deals-filter input {
   width: 100%;
-  padding-left: 36px;
+  padding-inline: 36px 42px;
+}
+
+.clarity-frame .clarity-deals-filter input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.clarity-frame .clarity-deals-filter .clarity-deals-filter-clear {
+  position: absolute;
+  inset-inline-end: 3px;
+  top: 50%;
+  width: 36px;
+  min-height: 36px;
+  padding: 0;
+  transform: translateY(-50%);
 }
 
 .clarity-frame .clarity-deals-restriction {
@@ -126,19 +140,48 @@
   margin: 0;
 }
 
-/* The existing follow-up discovery, set in a Clarity card. */
-.clarity-frame .clarity-deals-follow-ups:empty {
+.clarity-frame .clarity-deals-follow-ups {
+  border: 1px solid var(--clarity-line);
+  border-radius: var(--clarity-radius-lg);
+  background: var(--clarity-surface);
+  box-shadow: var(--clarity-shadow);
+}
+
+.clarity-frame .clarity-deals-follow-ups > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--clarity-touch-target);
+  padding: 8px 16px;
+  border-radius: inherit;
+  color: var(--clarity-ink);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.clarity-frame .clarity-deals-follow-ups > summary::-webkit-details-marker {
   display: none;
+}
+
+.clarity-frame .clarity-deals-follow-ups > summary > svg {
+  flex: 0 0 16px;
+  height: 16px;
+  color: var(--clarity-accent-text);
+}
+
+.clarity-frame .clarity-deals-follow-ups > summary > svg:last-child {
+  margin-left: auto;
+}
+
+.clarity-frame .clarity-deals-follow-ups[open] > summary > svg:last-child {
+  transform: rotate(180deg);
 }
 
 .clarity-frame .clarity-deals-follow-ups > section {
   display: grid;
   gap: 10px;
-  padding: 16px 20px;
-  border: 1px solid var(--clarity-line);
-  border-radius: var(--clarity-radius-lg);
-  background: var(--clarity-surface);
-  box-shadow: var(--clarity-shadow);
+  padding: 12px 16px 16px;
+  border-top: 1px solid var(--clarity-line);
 }
 
 .clarity-frame .clarity-deals-follow-ups h3 {
@@ -195,6 +238,14 @@
   padding: 12px;
 }
 
+.clarity-frame .clarity-deals-table .clarity-deal-sales-stage-heading {
+  padding: 0 12px;
+}
+
+.clarity-frame .clarity-deal-sales-stage-cell {
+  overflow-wrap: anywhere;
+}
+
 .clarity-frame .clarity-deals-table tbody tr:hover {
   background: var(--clarity-surface-muted);
 }
@@ -202,6 +253,25 @@
 .clarity-frame .clarity-deals-table td small {
   display: block;
   color: var(--clarity-muted);
+}
+
+.clarity-frame .clarity-deal-owner {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+
+.clarity-frame .clarity-deal-owner-avatar {
+  display: grid;
+  flex: 0 0 24px;
+  height: 24px;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--clarity-accent-text);
+  background: var(--clarity-accent-soft);
+  font-size: 11px;
+  font-weight: 700;
 }
 
 .clarity-frame .clarity-row-link {
@@ -314,8 +384,22 @@
   cursor: pointer;
 }
 
-.clarity-frame .clarity-board-column li small {
-  color: var(--clarity-muted);
+.clarity-frame .clarity-board-action {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-top: 4px;
+  color: var(--clarity-accent-text);
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.clarity-frame .clarity-board-action > svg {
+  flex: 0 0 14px;
+  height: 14px;
+  align-self: start;
+  margin-top: 3px;
 }
 
 .clarity-frame .clarity-board-foot {
@@ -352,7 +436,7 @@
   margin: 0;
 }
 
-.clarity-frame .clarity-deal-head h2 {
+.clarity-frame .clarity-deal-head h1 {
   margin: 0;
   font-size: 28px;
   line-height: 1.2;
@@ -383,6 +467,7 @@
 .clarity-frame .clarity-deal-meta dd {
   margin: 0;
   font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
 /* The seven-stage thread in the prism colours */
@@ -491,6 +576,11 @@
   gap: 16px;
 }
 
+/* A failed deal reread hides the stages; their drafts stay mounted. */
+.clarity-frame .clarity-deal-layout[hidden] {
+  display: none;
+}
+
 .clarity-frame .clarity-deal-side {
   grid-area: side;
   display: grid;
@@ -513,21 +603,21 @@
   margin: 0;
 }
 
-.clarity-frame .clarity-next-step-stage,
-.clarity-frame .clarity-next-step-label {
+.clarity-frame .clarity-deal-side .clarity-card-head h2 {
   color: var(--clarity-accent-text);
-  font-size: 12px;
-  font-weight: 700;
+  font-size: 13px;
   letter-spacing: 0.05em;
   text-transform: uppercase;
 }
 
-.clarity-frame .clarity-next-step-label {
+.clarity-frame .clarity-next-step-stage {
   color: var(--clarity-muted);
+  font-size: 13px;
 }
 
 .clarity-frame .clarity-next-step-action {
   font-family: var(--clarity-font-heading);
+  word-spacing: var(--clarity-heading-word-spacing);
   font-size: 19px;
   font-weight: 700;
   line-height: 1.3;
@@ -593,6 +683,7 @@
 .clarity-frame .clarity-fact-figure {
   margin: 0;
   font-family: var(--clarity-font-heading);
+  word-spacing: var(--clarity-heading-word-spacing);
   font-size: 22px;
   font-weight: 700;
 }
@@ -694,7 +785,7 @@
     margin-left: 0;
   }
 
-  .clarity-frame .clarity-deal-head h2 {
+  .clarity-frame .clarity-deal-head h1 {
     font-size: 23px;
   }
 
@@ -741,11 +832,24 @@
     white-space: nowrap;
   }
 
+  .clarity-frame .clarity-deals-table .clarity-deal-sales-stage-heading {
+    display: none;
+  }
+
   .clarity-frame .clarity-deals-table tbody tr {
     display: grid;
-    gap: 6px;
+    grid-template-areas:
+      'client stage'
+      'title title'
+      'sales-stage sales-stage'
+      'action action'
+      'owner follow-up'
+      'change change';
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: 5px 12px;
     margin-bottom: 10px;
-    padding: 14px 16px;
+    padding: 12px 14px;
     border: 1px solid var(--clarity-line);
     border-radius: var(--clarity-radius-lg);
     background: var(--clarity-surface);
@@ -755,27 +859,63 @@
   .clarity-frame .clarity-deals-table td {
     padding: 0;
     border: 0;
+    overflow-wrap: anywhere;
   }
 
-  .clarity-frame .clarity-deals-table td:not(.clarity-cell-lead) {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 2px 8px;
+  .clarity-frame .clarity-deal-client-cell {
+    grid-area: client;
+    align-self: center;
+    font-weight: 700;
   }
 
-  .clarity-frame .clarity-deals-table td:not(.clarity-cell-lead)::before {
-    min-width: 96px;
+  .clarity-frame .clarity-deal-title-cell {
+    grid-area: title;
+  }
+
+  .clarity-frame .clarity-deal-stage-cell {
+    grid-area: stage;
+    justify-self: end;
+  }
+
+  .clarity-frame .clarity-deal-sales-stage-cell {
+    grid-area: sales-stage;
+  }
+
+  .clarity-frame .clarity-deal-action-cell {
+    grid-area: action;
+    color: var(--clarity-accent-text);
+    font-weight: 600;
+  }
+
+  .clarity-frame .clarity-deal-owner-cell {
+    grid-area: owner;
+  }
+
+  .clarity-frame .clarity-deal-follow-up-cell {
+    grid-area: follow-up;
+  }
+
+  .clarity-frame .clarity-deal-change-cell {
+    grid-area: change;
+  }
+
+  .clarity-frame .clarity-deal-sales-stage-cell::before,
+  .clarity-frame .clarity-deal-action-cell::before,
+  .clarity-frame .clarity-deal-owner-cell::before,
+  .clarity-frame .clarity-deal-follow-up-cell::before,
+  .clarity-frame .clarity-deal-change-cell::before {
+    display: inline;
+    margin-right: 6px;
     color: var(--clarity-muted);
     font-size: 12px;
     font-weight: 600;
     content: attr(data-label);
   }
 
-  .clarity-frame .clarity-deals-table td.clarity-cell-lead:first-child {
-    color: var(--clarity-muted);
-    font-size: 12.5px;
-    font-weight: 600;
+  .clarity-frame .clarity-deal-owner-cell::before,
+  .clarity-frame .clarity-deal-follow-up-cell::before {
+    display: block;
+    margin-right: 0;
   }
 
   .clarity-frame .clarity-row-link {

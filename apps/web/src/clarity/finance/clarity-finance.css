@@ -401,7 +401,9 @@
   box-shadow: var(--clarity-focus);
 }
 
-.clarity-frame .clarity-finance button[type='submit'] {
+.clarity-frame
+  .clarity-finance
+  button[type='submit']:not(.clarity-button--soft) {
   border-color: var(--clarity-accent);
   color: var(--clarity-accent-ink);
   background: var(--clarity-accent);
@@ -448,6 +450,19 @@
   gap: 14px;
 }
 
+.clarity-frame .clarity-finance .clarity-card-actions .clarity-button {
+  max-width: 100%;
+  white-space: normal;
+}
+
+.clarity-frame
+  .clarity-finance-proof
+  .payment-evidence-registration
+  .payment-evidence-party
+  > p {
+  overflow-wrap: anywhere;
+}
+
 .clarity-frame .clarity-finance .payment-observation-revision-values,
 .clarity-frame .clarity-finance .invoice-record-revision-values {
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
@@ -491,32 +506,8 @@
   }
 
   .clarity-frame .clarity-finance-table td {
-    display: grid;
-    grid-template-columns: minmax(7rem, 38%) minmax(0, 1fr);
-    gap: 2px 12px;
     padding: 4px 0;
     border: 0;
-  }
-
-  .clarity-frame .clarity-finance-table td:first-child {
-    display: block;
-  }
-
-  .clarity-frame .clarity-finance-table td[data-label]::before {
-    content: attr(data-label);
-    grid-row: span 2;
-    color: var(--clarity-muted);
-    font-size: 12.5px;
-  }
-
-  .clarity-frame .clarity-finance-table td > small,
-  .clarity-frame .clarity-finance-table td > .clarity-badge {
-    grid-column: 2;
-    justify-self: start;
-  }
-
-  .clarity-frame .clarity-finance-table .clarity-badge {
-    white-space: normal;
   }
 
   .clarity-frame .clarity-finance-table .clarity-finance-chevron {

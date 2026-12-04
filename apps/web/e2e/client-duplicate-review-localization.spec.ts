@@ -1,4 +1,9 @@
-import { expect, test } from '@playwright/test';
+import type { BrowserInterface } from './clarity.fixture';
+import type { Page, TestInfo } from '@playwright/test';
+import { test } from '@playwright/test';
+import { openClientApp } from './client-interface.fixture';
+import { browserInterfaceCases, changeBrowserLocale } from './clarity.fixture';
+import { expect } from '@playwright/test';
 import {
   captureReview,
   comparisonFixture,
@@ -7,9 +12,8 @@ import {
   reviewCompany,
   reviewCursor,
   reviewReference,
-} from './prisme-duplicate-review.fixture';
+} from './client-duplicate-review.fixture';
 import {
-  chooseReviewLocale,
   responseGate,
   reviewLocales,
 } from './client-duplicate-review-localization.fixture';
@@ -18,9 +22,11 @@ for (const [localeIndex, locale] of reviewLocales.entries()) {
   const nextLocale = reviewLocales[(localeIndex + 1) % reviewLocales.length];
   if (!nextLocale) throw new Error('Every test locale needs a next locale.');
 
-  test(`retains exact-ID review state through delayed reads and uncertain attachment in ${locale.code}`, async ({
-    page,
-  }, testInfo) => {
+  async function retainExactDuplicateReview(
+    { page }: { page: Page },
+    testInfo: TestInfo,
+    mode: BrowserInterface,
+  ) {
     const state = await installReviewFixture(page);
     const listGate = responseGate();
     const detailGate = responseGate();
@@ -104,14 +110,14 @@ for (const [localeIndex, locale] of reviewLocales.entries()) {
         !url.searchParams.has('cursor')
       );
     });
-    await page.goto('/#clients');
+    await openClientApp(page, mode, '/#clients', locale.code);
     const panel = page.locator('.client-duplicate-review');
     await expect(
       panel.getByText(locale.listLoading, { exact: true }),
     ).toBeVisible();
     await initialListRequest;
     const beforeListSwitch = [...apiRequests];
-    await chooseReviewLocale(page, nextLocale.code);
+    await changeBrowserLocale(page, nextLocale.code);
     await expect(
       panel.getByText(nextLocale.listLoading, { exact: true }),
     ).toBeVisible();
@@ -141,7 +147,7 @@ for (const [localeIndex, locale] of reviewLocales.entries()) {
     ).toBeVisible();
     await initialDetailRequest;
     const beforeDetailSwitch = [...apiRequests];
-    await chooseReviewLocale(page, locale.code);
+    await changeBrowserLocale(page, locale.code);
     await expect(
       panel.getByText(locale.detailLoading, { exact: true }),
     ).toBeVisible();
@@ -149,7 +155,7 @@ for (const [localeIndex, locale] of reviewLocales.entries()) {
     detailGate.release();
     const comparison = panel.getByRole('region', { name: locale.comparison });
     await expect(comparison.getByRole('heading')).toBeVisible();
-    await expect(page.locator('#interface-locale')).toBeFocused();
+
     if (testInfo.project.name === 'narrow') {
       const visibleRows = comparison.getByRole('row');
       await expect(visibleRows).toHaveCount(9);
@@ -160,7 +166,9 @@ for (const [localeIndex, locale] of reviewLocales.entries()) {
           row.getByRole('cell', { name: new RegExp(`^${locale.proposal} `) }),
         ).toBeVisible();
         await expect(
-          row.getByRole('cell', { name: new RegExp(`^${locale.candidate} `) }),
+          row.getByRole('cell', {
+            name: new RegExp(`^${locale.candidate} `),
+          }),
         ).toBeVisible();
       }
     } else {
@@ -186,7 +194,9 @@ for (const [localeIndex, locale] of reviewLocales.entries()) {
     const rows = await comparison.getByRole('row').elementHandles();
     const table = await comparison.getByRole('table').elementHandle();
     const proposedName = await comparison
-      .getByText(state.comparison.proposal.fields.displayName, { exact: true })
+      .getByText(state.comparison.proposal.fields.displayName, {
+        exact: true,
+      })
       .elementHandle();
     const candidateName = await comparison
       .getByText(state.comparison.candidate.displayName, { exact: true })
@@ -216,9 +226,12 @@ for (const [localeIndex, locale] of reviewLocales.entries()) {
     ).toBeDisabled();
     await initialOlderRequest;
     const beforeOlderSwitch = [...apiRequests];
-    await chooseReviewLocale(page, nextLocale.code);
+    await changeBrowserLocale(page, nextLocale.code);
     await expect(
-      panel.getByRole('button', { name: nextLocale.olderLoading, exact: true }),
+      panel.getByRole('button', {
+        name: nextLocale.olderLoading,
+        exact: true,
+      }),
     ).toBeDisabled();
     expect(apiRequests).toEqual(beforeOlderSwitch);
     olderGate.release();
@@ -226,7 +239,7 @@ for (const [localeIndex, locale] of reviewLocales.entries()) {
       panel.getByText(nextLocale.olderFailed, { exact: true }),
     ).toBeVisible();
     const beforeFailedSwitch = [...apiRequests];
-    await chooseReviewLocale(page, locale.code);
+    await changeBrowserLocale(page, locale.code);
     await expect(
       panel.getByText(locale.olderFailed, { exact: true }),
     ).toBeVisible();
@@ -294,7 +307,7 @@ for (const [localeIndex, locale] of reviewLocales.entries()) {
     ).toBeDisabled();
     await initialPutRequest;
     const beforePutSwitch = [...apiRequests];
-    await chooseReviewLocale(page, nextLocale.code);
+    await changeBrowserLocale(page, nextLocale.code);
     await expect(
       panel.getByRole('button', { name: nextLocale.pending, exact: true }),
     ).toBeDisabled();
@@ -307,7 +320,7 @@ for (const [localeIndex, locale] of reviewLocales.entries()) {
       panel.getByText(nextLocale.confirmed, { exact: true }),
     ).toHaveCount(0);
     const beforeUncertainSwitch = [...apiRequests];
-    await chooseReviewLocale(page, locale.code);
+    await changeBrowserLocale(page, locale.code);
     await expect(
       panel.getByText(locale.uncertain, { exact: true }),
     ).toBeVisible();
@@ -351,11 +364,11 @@ for (const [localeIndex, locale] of reviewLocales.entries()) {
       })),
     );
     const beforeConfirmedSwitch = [...apiRequests];
-    await chooseReviewLocale(page, nextLocale.code);
+    await changeBrowserLocale(page, nextLocale.code);
     await expect(
       panel.getByText(nextLocale.confirmed, { exact: true }),
     ).toBeVisible();
-    await chooseReviewLocale(page, locale.code);
+    await changeBrowserLocale(page, locale.code);
     await expect(
       panel.getByText(locale.confirmed, { exact: true }),
     ).toBeVisible();
@@ -368,11 +381,19 @@ for (const [localeIndex, locale] of reviewLocales.entries()) {
       testInfo,
       `${locale.code}-localized-review-confirmed-refresh-failure`,
     );
-  });
+  }
+  for (const variant of browserInterfaceCases(
+    `retains exact-ID review state through delayed reads and uncertain attachment in ${locale.code}`,
+    retainExactDuplicateReview,
+  )) {
+    test(variant.title, variant.run);
+  }
 
-  test(`keeps comparison-only authority, correction guidance and remediation separate in ${locale.code}`, async ({
-    page,
-  }, testInfo) => {
+  async function limitDuplicateReviewToCapturedAuthority(
+    { page }: { page: Page },
+    testInfo: TestInfo,
+    mode: BrowserInterface,
+  ) {
     const state = await installReviewFixture(page, 'director');
     state.list = (route) =>
       route.fulfill({
@@ -387,7 +408,7 @@ for (const [localeIndex, locale] of reviewLocales.entries()) {
       (code) => localStorage.setItem('prisma-prim.interface-locale', code),
       locale.code,
     );
-    await page.goto('/#clients');
+    await openClientApp(page, mode, '/#clients', locale.code);
     const panel = page.getByRole('region', { name: locale.title });
     await expect(
       panel.getByText(locale.emptyPage, { exact: true }),
@@ -451,7 +472,9 @@ for (const [localeIndex, locale] of reviewLocales.entries()) {
     ).toBeVisible();
     await expect(panel.getByRole('table')).toHaveCount(0);
     await expect(
-      panel.getByText(state.comparison.candidate.displayName, { exact: true }),
+      panel.getByText(state.comparison.candidate.displayName, {
+        exact: true,
+      }),
     ).toHaveCount(0);
     await panel
       .getByText(locale.remediation, { exact: true })
@@ -471,7 +494,9 @@ for (const [localeIndex, locale] of reviewLocales.entries()) {
     await expect(panel.getByText(locale.denied, { exact: true })).toBeVisible();
     await expect(panel.getByRole('table')).toHaveCount(0);
     await expect(
-      panel.getByText(state.comparison.candidate.displayName, { exact: true }),
+      panel.getByText(state.comparison.candidate.displayName, {
+        exact: true,
+      }),
     ).toHaveCount(0);
     expect(state.commands).toEqual([]);
     await panel
@@ -482,5 +507,11 @@ for (const [localeIndex, locale] of reviewLocales.entries()) {
       testInfo,
       `${locale.code}-localized-review-authority-retired`,
     );
-  });
+  }
+  for (const variant of browserInterfaceCases(
+    `keeps comparison-only authority, correction guidance and remediation separate in ${locale.code}`,
+    limitDuplicateReviewToCapturedAuthority,
+  )) {
+    test(variant.title, variant.run);
+  }
 }

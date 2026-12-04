@@ -6,15 +6,15 @@ import type { DealDetail } from './deal-response';
 /** An exact version awaiting a decision the actor may take, by its stage. */
 export type PendingDecision = Readonly<{
   stage: 'costing' | 'offer';
+  versionId: string;
   versionNumber: number;
 }>;
 
 /**
  * The decision the deal's current stage awaits from this actor, as the deal
  * read states it: an undecided estimate version for a Profitability
- * Director, a pending Offer version for an Offer Approver. It only leads to
- * the stage, where the decision is taken beside the exact version; the
- * server decides whether the decision is allowed.
+ * Director, a pending Offer version for an Offer Approver. The stage owner
+ * reads the exact version and the server decides whether it can be decided.
  */
 export function pendingDecision(
   deal: DealDetail,
@@ -30,7 +30,11 @@ export function pendingDecision(
       estimate.value &&
       estimate.value.decision === null &&
       profitabilityAuthority(actor).decide
-      ? { stage: 'costing', versionNumber: estimate.value.versionNumber }
+      ? {
+          stage: 'costing',
+          versionId: estimate.value.versionId,
+          versionNumber: estimate.value.versionNumber,
+        }
       : undefined;
   }
   if (view.stage === 'offer')
@@ -40,7 +44,11 @@ export function pendingDecision(
         'company_offer_approver',
         'commercial.offer.approve',
       )
-      ? { stage: 'offer', versionNumber: view.offer.versionNumber }
+      ? {
+          stage: 'offer',
+          versionId: view.offer.versionId,
+          versionNumber: view.offer.versionNumber,
+        }
       : undefined;
   return undefined;
 }

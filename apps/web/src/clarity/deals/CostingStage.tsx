@@ -21,9 +21,8 @@ type CostingView = Extract<
 /**
  * The Costing stage (EX-078 to EX-082): the existing Profitability Estimate
  * and pricing snapshot owners with their own drafts, retries, receipts and
- * permission states, then the stage's facts from the deal read. The latest
- * estimate version opens first, and the Director decides it beside its
- * exact figures.
+ * permission states, then the stage's facts from the deal read. The Director
+ * decides the opened estimate version beside its exact figures.
  */
 export function CostingStagePanel({
   deal,
@@ -41,7 +40,9 @@ export function CostingStagePanel({
           opportunityId={deal.opportunityId}
           besideVersion
           openLatest
+          openVersion={context.decisions?.estimateOpening}
           onChanged={context.onDealChanged}
+          onVersionOpenBlocked={context.decisions?.onBlockedChange}
           onCompanyContextRejected={context.onCompanyContextRejected}
           onActorRevalidated={context.onActorRevalidated}
           onWorkspaceAccessRejected={context.onWorkspaceAccessRejected}

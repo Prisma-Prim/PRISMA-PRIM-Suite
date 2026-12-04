@@ -1,3 +1,10 @@
+import {
+  changeDocumentLocale,
+  documentBrowser,
+  selectDocumentCompany,
+  type DocumentInterface,
+} from './document-browser.fixture';
+import { clarityDocumentsMessages } from '../src/clarity/documents/clarity-documents.copy';
 import * as fc from 'fast-check';
 import { createHash, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -7,7 +14,6 @@ import { formatMessage, resolveMessage } from '../src/localization/messages';
 import { documentPdfMessages } from '../src/documents/document-pdf.copy';
 import { documentVersionsMessages } from '../src/documents/document-versions.copy';
 import { companyContextMessages } from '../src/company/company-context.copy';
-import { prismeMessages } from '../src/production-shell/prisme/prisme-localized.copy';
 import type {
   BrowserAction,
   BrowserSequenceAdapter,
@@ -47,9 +53,11 @@ type Intent = { plan: Plan; sent: Sent; receipt: Record<string, unknown> };
 
 function createDocumentAdapter(
   mode: 'versions' | 'pdf',
+  browserInterface: DocumentInterface = 'clarity',
 ): BrowserSequenceAdapter<Variant, Values> {
   return {
-    caseId: mode === 'versions' ? 'document-version' : 'document-pdf',
+    caseId:
+      (mode === 'versions' ? 'document-version' : 'document-pdf') + '-clarity',
     initial: fc.constantFrom<Variant>('a', 'b'),
     values: fc.record({
       locale: fc.constantFrom<InterfaceLocale>('en', 'ro', 'ru', 'fr'),
@@ -77,7 +85,8 @@ function createDocumentAdapter(
       let failedReads = 0;
       const sent: Sent[] = [];
       const contentReads: string[] = [];
-      const documents = page.locator('.working-documents');
+      const browser = documentBrowser(page);
+      const documents = browser.register;
       const pdfWord = (key: (typeof documentPdfMessages)['keys'][number]) =>
         resolveMessage(documentPdfMessages, locale, key);
       const word = (key: (typeof documentVersionsMessages)['keys'][number]) =>
@@ -126,27 +135,14 @@ function createDocumentAdapter(
       };
       await page.route('**/api/**', identify);
       page.on('request', observe);
-      async function chooseCompany(company: 'a' | 'b', closeNavigation = true) {
-        const narrow = info.project.name.endsWith('narrow');
-        const close = page.getByRole('button', {
-          name: resolveMessage(prismeMessages, locale, 'closeNavigation'),
-          exact: true,
-        });
-        if (narrow && !(await close.isVisible()))
-          await page
-            .getByRole('button', {
-              name: resolveMessage(prismeMessages, locale, 'openNavigation'),
-              exact: true,
-            })
-            .click();
+      async function chooseCompany(company: 'a' | 'b') {
         const control = page.getByLabel(
           resolveMessage(companyContextMessages, locale, 'activeCompany'),
           { exact: true },
         );
-        await selectOption(control, { value: source.companies[company].id });
+        await selectDocumentCompany(control, source.companies[company].id);
         await expect(control).toBeEnabled();
         await expectValue(control, source.companies[company].id);
-        if (narrow && closeNavigation) await close.click();
       }
       async function reopen() {
         await page.evaluate(() => {
@@ -164,6 +160,26 @@ function createDocumentAdapter(
         await expect(
           documents.getByRole('heading', { name: source.title, exact: true }),
         ).toBeVisible();
+        {
+          const show = browser.detail.getByRole('button', {
+            name: resolveMessage(
+              clarityDocumentsMessages,
+              locale,
+              'showVersionDetails',
+            ),
+            exact: true,
+          });
+          const hide = browser.detail.getByRole('button', {
+            name: resolveMessage(
+              clarityDocumentsMessages,
+              locale,
+              'hideVersionDetails',
+            ),
+            exact: true,
+          });
+          await expect(show.or(hide)).toBeVisible();
+          if (await show.isVisible()) await show.click();
+        }
         await expect(
           documents.locator('.working-document-version'),
         ).toHaveCount(versions.length);
@@ -200,7 +216,7 @@ function createDocumentAdapter(
           documentObject(await stored.json()),
         );
       }
-      await page.goto('/');
+      await browser.start();
       await chooseCompany('a');
       await reopen();
 
@@ -533,7 +549,7 @@ function createDocumentAdapter(
       async function replaceCompanySource() {
         failedRead?.dispose();
         failedRead = null;
-        await chooseCompany('b', false);
+        await chooseCompany('b');
         await chooseCompany('a');
         selected = null;
         intent = null;
@@ -730,9 +746,11 @@ function createDocumentAdapter(
             {
               label: 'change-interface-locale',
               run: async () => {
-                await selectOption(page.locator('#interface-locale'), {
-                  value: value.locale,
-                });
+                await changeDocumentLocale(
+                  page,
+                  browserInterface,
+                  value.locale,
+                );
                 locale = value.locale;
               },
             },
@@ -865,5 +883,11 @@ function createDocumentAdapter(
   };
 }
 
-export const documentVersionSequenceAdapter = createDocumentAdapter('versions');
-export const documentPdfSequenceAdapter = createDocumentAdapter('pdf');
+export const clarityDocumentVersionSequenceAdapter = createDocumentAdapter(
+  'versions',
+  'clarity',
+);
+export const clarityDocumentPdfSequenceAdapter = createDocumentAdapter(
+  'pdf',
+  'clarity',
+);

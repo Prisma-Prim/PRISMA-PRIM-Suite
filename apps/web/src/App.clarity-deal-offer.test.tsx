@@ -34,10 +34,24 @@ function serve(options: CommercialApiOptions = {}) {
   const api = createDealCommercialApi(options);
   const held: Held[] = [];
   let holdOwnerReads = false;
+  const heldPdf: Held[] = [];
+  let holdPdf = false;
+  const heldDeals: Held[] = [];
+  let holdDealReads = false;
   const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input), 'http://application.test');
     const method = init?.method ?? 'GET';
-    if (url.pathname.endsWith('/pdf')) return pdfReply(api.pdfTarget());
+    if (url.pathname.endsWith('/pdf')) {
+      if (holdPdf)
+        await new Promise<void>((resolve) =>
+          heldPdf.push({ release: resolve }),
+        );
+      return pdfReply(api.pdfTarget());
+    }
+    if (holdDealReads && url.pathname.includes('/deals/'))
+      await new Promise<void>((resolve) =>
+        heldDeals.push({ release: resolve }),
+      );
     const owner =
       /\/(pricing|offers)\/opportunities\/|\/profitability-estimates/u.test(
         url.pathname,
@@ -62,6 +76,42 @@ function serve(options: CommercialApiOptions = {}) {
       holdOwnerReads = false;
       for (const read of held.splice(0)) read.release();
     },
+    holdPdf() {
+      holdPdf = true;
+    },
+    releasePdf() {
+      holdPdf = false;
+      for (const request of heldPdf.splice(0)) request.release();
+    },
+    pdfRequests: () =>
+      fetch.mock.calls.filter(([input]) =>
+        String(input).includes('/pdf?sourceHtmlSha256='),
+      ).length,
+    holdDealReads() {
+      holdDealReads = true;
+    },
+    releaseDealReads() {
+      holdDealReads = false;
+      for (const read of heldDeals.splice(0)) read.release();
+    },
+    /** Reads whose path contains `owner`. */
+    ownerReads: (owner: string) =>
+      fetch.mock.calls.filter(
+        ([input, init]) =>
+          (init?.method ?? 'GET') === 'GET' && String(input).includes(owner),
+      ).length,
+    /** Another member succeeds the head Offer version. */
+    createVersionElsewhere(commercialConditions: string) {
+      const created = api.reply({
+        method: 'POST',
+        url: new URL(
+          `/api/offers/opportunities/${MODEL_OPPORTUNITY_TAIL}/versions`,
+          'http://application.test',
+        ),
+        body: { commercialConditions },
+      });
+      expect(created.status).toBe(201);
+    },
   };
 }
 
@@ -74,7 +124,7 @@ async function openDeal() {
   await act(async () => {
     fireEvent.click(row);
   });
-  await screen.findByRole('heading', { level: 2, name: dealTitle });
+  await screen.findByRole('heading', { level: 1, name: dealTitle });
 }
 
 function thread() {
@@ -92,6 +142,13 @@ function stageMarker(stage: 'Costing' | 'Offer') {
   return within(thread()).getByRole('button', {
     name: new RegExp(stage, 'u'),
   });
+}
+
+function nextStepCommand(name: string) {
+  return within(screen.getByRole('region', { name: 'Next step' })).findByRole(
+    'button',
+    { name },
+  );
 }
 
 /** Requests of this slice's owners the fictional API did not answer. */
@@ -225,7 +282,7 @@ describe('Costing and Offer stages in the Clarity interface', () => {
     expect(screen.queryByRole('region', { name: 'Costing' })).toBeNull();
     fireEvent.click(decide);
     expect(screen.getByRole('region', { name: 'Costing' })).toBeVisible();
-    // The stage mounts again and opens the latest version first.
+    // The reopened stage reads the version named by Next step.
     estimate = await within(costing).findByRole('region', {
       name: 'Profitability Estimate',
     });
@@ -265,20 +322,50 @@ describe('Costing and Offer stages in the Clarity interface', () => {
     // EX-082: the immutable history opens any version.
     const history = within(estimate).getByRole('list');
     expect(history).toHaveTextContent('Version 1');
+    const exactReads = () =>
+      api.fetch.mock.calls.filter(([input]) =>
+        String(input).includes('/profitability-estimates/versions/'),
+      ).length;
+    const readsBeforeReopening = exactReads();
     fireEvent.click(
       within(history).getByRole('button', { name: 'Open version 1' }),
     );
-    await waitFor(() =>
-      expect(
-        api.fetch.mock.calls.some(([input]) =>
-          String(input).includes('/profitability-estimates/versions/'),
-        ),
-      ).toBe(true),
-    );
+    await waitFor(() => expect(exactReads()).toBe(readsBeforeReopening + 1));
     expect(api.writes).toEqual([
       `POST /api/opportunities/${commercialRequest.initialOpportunity.id}/profitability-estimates`,
       expect.stringMatching(/\/decision$/u),
     ]);
+  });
+
+  it('opens the estimate named by Next step while an earlier version is shown', async () => {
+    const api = serve({ initial: 'awaiting-estimate' });
+    await openDeal();
+    const costing = await openStage('Costing');
+    const estimate = within(costing).getByRole('region', {
+      name: 'Profitability Estimate',
+    });
+    fireEvent.click(
+      await within(estimate).findByRole('button', { name: 'Open version 1' }),
+    );
+    expect(
+      await within(estimate).findByRole('article', { name: 'Version 1' }),
+    ).toBeVisible();
+    const decide = within(
+      screen.getByRole('region', { name: 'Next step' }),
+    ).getByRole('button', { name: 'Decide estimate version 2' });
+
+    fireEvent.click(decide);
+
+    const version = await within(estimate).findByRole('article', {
+      name: 'Version 2',
+    });
+    const decision = within(version).getByRole('region', {
+      name: 'Decision for this version',
+    });
+    expect(
+      within(decision).getByRole('button', { name: 'Approve this version' }),
+    ).toBeEnabled();
+    expect(api.writes).toEqual([]);
   });
 
   it('prepares the illustrative Offer from a snapshot, checks it, approves it beside its exact version and records the simulated transmission and acceptance', async () => {
@@ -491,6 +578,286 @@ describe('Costing and Offer stages in the Clarity interface', () => {
       await within(stage).findByText('Historical version · read only'),
     ).toBeVisible();
     expect(ownerReadsUnhandled(api)).toEqual([]);
+  });
+
+  it('opens the Offer named by Next step while an earlier version is shown', async () => {
+    const api = serve({ initial: 'costed' });
+    await openDeal();
+    const stage = await openStage('Offer');
+    fireEvent.click(
+      await within(stage).findByRole('button', { name: 'Prepare version 1' }),
+    );
+    fireEvent.click(
+      await within(stage).findByRole('button', {
+        name: 'Prepare a new version',
+      }),
+    );
+    changeValue(
+      await within(stage).findByLabelText('Commercial conditions'),
+      'Second warehouse added to the scope',
+    );
+    fireEvent.click(
+      within(stage).getByRole('button', { name: 'Create new version' }),
+    );
+    fireEvent.click(
+      await within(stage).findByRole('button', { name: 'Open version 1' }),
+    );
+    expect(
+      await within(stage).findByText('Historical version · read only'),
+    ).toBeVisible();
+    const decide = await within(
+      screen.getByRole('region', { name: 'Next step' }),
+    ).findByRole('button', { name: 'Decide Offer version 2' });
+    const writes = [...api.writes];
+
+    fireEvent.click(decide);
+
+    await waitFor(() =>
+      expect(
+        within(offerPart('details')).getByText(
+          'Second warehouse added to the scope',
+        ),
+      ).toBeVisible(),
+    );
+    const decision = within(offerPart('commands')).getByRole('region', {
+      name: 'Internal decision',
+    });
+    expect(
+      within(decision).getByRole('button', { name: 'Approve this version' }),
+    ).toBeVisible();
+    expect(api.writes).toEqual(writes);
+    expect(ownerReadsUnhandled(api)).toEqual([]);
+  });
+
+  it('keeps a new Offer version draft when Next step names the version on screen', async () => {
+    const api = serve({ initial: 'costed' });
+    await openDeal();
+    const stage = await openStage('Offer');
+    fireEvent.click(
+      await within(stage).findByRole('button', { name: 'Prepare version 1' }),
+    );
+    fireEvent.click(
+      await within(stage).findByRole('button', {
+        name: 'Prepare a new version',
+      }),
+    );
+    const conditions = await within(stage).findByLabelText(
+      'Commercial conditions',
+    );
+    changeValue(conditions, 'Unsaved conditions');
+    const decide = await nextStepCommand('Decide Offer version 1');
+    const writes = [...api.writes];
+    const reads = api.ownerReads('/offers/');
+    expect(decide).toBeEnabled();
+
+    await act(async () => {
+      fireEvent.click(decide);
+    });
+
+    expect(within(stage).getByLabelText('Commercial conditions')).toBe(
+      conditions,
+    );
+    expect(conditions).toHaveValue('Unsaved conditions');
+    expect(api.ownerReads('/offers/')).toBe(reads);
+    expect(api.writes).toEqual(writes);
+  });
+
+  it('finishes an Offer PDF download when Next step names the version on screen', async () => {
+    const api = serve({ initial: 'costed' });
+    const download = vi
+      .spyOn(HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(() => undefined);
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:offer-1600');
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+    await openDeal();
+    const stage = await openStage('Offer');
+    fireEvent.click(
+      await within(stage).findByRole('button', { name: 'Prepare version 1' }),
+    );
+    const decide = await nextStepCommand('Decide Offer version 1');
+    api.holdPdf();
+    fireEvent.click(
+      await within(stage).findByRole('button', {
+        name: 'Download non-official PDF',
+      }),
+    );
+    await waitFor(() => expect(api.pdfRequests()).toBe(1));
+
+    await act(async () => {
+      fireEvent.click(decide);
+    });
+    expect(download).not.toHaveBeenCalled();
+    await act(async () => {
+      api.releasePdf();
+    });
+
+    await waitFor(() => expect(download).toHaveBeenCalledTimes(1));
+    expect(api.pdfRequests()).toBe(1);
+  });
+
+  it('keeps an Offer message draft when Next step names the version on screen', async () => {
+    const api = serve({ initial: 'costed' });
+    await openDeal();
+    const stage = await openStage('Offer');
+    fireEvent.click(
+      await within(stage).findByRole('button', { name: 'Prepare version 1' }),
+    );
+    const decide = await nextStepCommand('Decide Offer version 1');
+    fireEvent.click(
+      await within(stage).findByRole('button', { name: 'Prepare message' }),
+    );
+    const subject = await screen.findByRole('textbox', { name: 'Subject' });
+    changeValue(subject, 'Unsent subject');
+    const writes = [...api.writes];
+
+    await act(async () => {
+      fireEvent.click(decide);
+    });
+
+    expect(screen.getByRole('textbox', { name: 'Subject' })).toBe(subject);
+    expect(subject).toHaveValue('Unsent subject');
+    expect(api.writes).toEqual(writes);
+  });
+
+  it('keeps a confirmed estimate draft when Next step names the estimate on screen', async () => {
+    const api = serve({ initial: 'awaiting-estimate' });
+    await openDeal();
+    const costing = await openStage('Costing');
+    const estimate = within(costing).getByRole('region', {
+      name: 'Profitability Estimate',
+    });
+    await within(estimate).findByRole('article', { name: 'Version 2' });
+    const cost = within(estimate).getByLabelText('Executor cost');
+    changeValue(cost, '9100.00');
+    const confirmed = within(estimate).getByRole('checkbox');
+    fireEvent.click(confirmed);
+    expect(confirmed).toBeChecked();
+    const decide = await nextStepCommand('Decide estimate version 2');
+    const reads = api.ownerReads('/profitability-estimates');
+
+    await act(async () => {
+      fireEvent.click(decide);
+    });
+
+    expect(
+      within(estimate).getByRole('article', { name: 'Version 2' }),
+    ).toBeVisible();
+    expect(within(estimate).getByLabelText('Executor cost')).toBe(cost);
+    expect(cost).toHaveValue('9100.00');
+    expect(confirmed).toBeChecked();
+    expect(api.ownerReads('/profitability-estimates')).toBe(reads);
+    expect(api.writes).toEqual([]);
+  });
+
+  it('keeps an estimate draft when Next step opens another estimate', async () => {
+    const api = serve({ initial: 'awaiting-estimate' });
+    await openDeal();
+    const costing = await openStage('Costing');
+    const estimate = within(costing).getByRole('region', {
+      name: 'Profitability Estimate',
+    });
+    fireEvent.click(
+      await within(estimate).findByRole('button', { name: 'Open version 1' }),
+    );
+    await within(estimate).findByRole('article', { name: 'Version 1' });
+    const cost = within(estimate).getByLabelText('Executor cost');
+    changeValue(cost, '9100.00');
+
+    fireEvent.click(await nextStepCommand('Decide estimate version 2'));
+
+    expect(
+      await within(estimate).findByRole('article', { name: 'Version 2' }),
+    ).toBeVisible();
+    expect(within(estimate).getByLabelText('Executor cost')).toBe(cost);
+    expect(cost).toHaveValue('9100.00');
+    expect(api.writes).toEqual([]);
+  });
+
+  it('never opens another Offer version over an open draft', async () => {
+    const api = serve({ initial: 'costed' });
+    await openDeal();
+    const stage = await openStage('Offer');
+    fireEvent.click(
+      await within(stage).findByRole('button', { name: 'Prepare version 1' }),
+    );
+    await nextStepCommand('Decide Offer version 1');
+    // A confirmed command rereads the deal while a draft can be opened.
+    api.holdDealReads();
+    fireEvent.click(
+      await within(stage).findByRole('button', { name: 'Run Quality Checks' }),
+    );
+    await within(stage).findByText('All Quality Checks passed.', {
+      selector: '[role="status"]',
+    });
+    // The checks release their command lock one commit after their result.
+    const prepare = within(stage).getByRole('button', {
+      name: 'Prepare a new version',
+    });
+    await waitFor(() => expect(prepare).toBeEnabled());
+    fireEvent.click(prepare);
+    const conditions = await within(stage).findByLabelText(
+      'Commercial conditions',
+    );
+    changeValue(conditions, 'Unsaved conditions');
+    api.createVersionElsewhere('Conditions from a colleague');
+    const writes = [...api.writes];
+    await act(async () => {
+      api.releaseDealReads();
+    });
+    const decide = await nextStepCommand('Decide Offer version 2');
+
+    await act(async () => {
+      fireEvent.click(decide);
+    });
+
+    expect(within(stage).getByLabelText('Commercial conditions')).toBe(
+      conditions,
+    );
+    expect(conditions).toHaveValue('Unsaved conditions');
+    expect(decide).toBeDisabled();
+    expect(api.writes).toEqual(writes);
+
+    // Once the draft is closed, the command opens the version it names.
+    const form = conditions.closest('form');
+    if (!form) throw new Error('Expected the new version form.');
+    fireEvent.click(within(form).getByRole('button', { name: /^Cancel/u }));
+    await waitFor(() => expect(decide).toBeEnabled());
+    fireEvent.click(decide);
+    await waitFor(() =>
+      expect(
+        within(offerPart('details')).getByText('Conditions from a colleague'),
+      ).toBeVisible(),
+    );
+    expect(api.writes).toEqual(writes);
+  });
+
+  it('opens the latest Offer version when returning after the version Next step opened was replaced', async () => {
+    const api = serve({ initial: 'costed' });
+    await openDeal();
+    let stage = await openStage('Offer');
+    fireEvent.click(
+      await within(stage).findByRole('button', { name: 'Prepare version 1' }),
+    );
+    const decide = await nextStepCommand('Decide Offer version 1');
+    fireEvent.click(within(thread()).getByRole('button', { name: /Request/u }));
+    fireEvent.click(decide);
+    stage = await screen.findByRole('region', { name: 'Offer' });
+    expect(
+      await within(stage).findByRole('button', {
+        name: 'Approve this version',
+      }),
+    ).toBeVisible();
+    fireEvent.click(within(thread()).getByRole('button', { name: /Request/u }));
+    api.createVersionElsewhere('Conditions from a colleague');
+
+    await openStage('Offer');
+
+    await waitFor(() =>
+      expect(
+        within(offerPart('details')).getByText('Conditions from a colleague'),
+      ).toBeVisible(),
+    );
+    expect(screen.queryByText('Historical version · read only')).toBeNull();
   });
 
   it('prepares an internal Offer from an approved estimate on the Offer stage', async () => {

@@ -37,6 +37,12 @@
   min-width: 0;
 }
 
+.clarity-frame .clarity-certification-case-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
 .clarity-frame .clarity-certification-case-name small,
 .clarity-frame .clarity-certification-case-next {
   color: var(--clarity-muted);
@@ -109,6 +115,7 @@
 .clarity-frame .clarity-certification-head h4 {
   margin: 0;
   font-family: var(--clarity-font-heading);
+  word-spacing: var(--clarity-heading-word-spacing);
   font-size: 26px;
   letter-spacing: -0.01em;
   line-height: 1.2;
@@ -289,9 +296,18 @@
   min-width: 0;
 }
 
+.clarity-frame .clarity-certification-step-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 .clarity-frame .clarity-certification-step-head h5 {
   margin: 0;
   font-family: var(--clarity-font-heading);
+  word-spacing: var(--clarity-heading-word-spacing);
   font-size: 20px;
   letter-spacing: -0.01em;
 }
@@ -313,32 +329,62 @@
   align-items: start;
 }
 
-/* The plan and the report sit side by side: each value under its label. */
+/* Stage 1 keeps dates and durations in pairs and evidence below. */
+.clarity-frame .clarity-certification-step-body[data-step='stage1'] > section {
+  container-type: inline-size;
+}
+
 .clarity-frame
-  .clarity-certification-step-body:is(
-    [data-step='stage1'],
-    [data-step='stage2']
-  )
+  .clarity-certification-step-body[data-step='stage1']
+  > section
+  > .certification-facts
+  > div:nth-child(n + 5) {
+  grid-column: 1 / -1;
+}
+
+@container (max-width: 249px) {
+  .clarity-frame
+    .clarity-certification-step-body[data-step='stage1']
+    > section
+    > .certification-facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.clarity-frame .clarity-certification-step-body[data-step='stage1'] {
+  container-type: inline-size;
+}
+
+.clarity-frame .clarity-certification-plan-note {
+  grid-column: 1;
+}
+
+@container (min-width: 614px) {
+  .clarity-frame .clarity-certification-plan-note + section {
+    grid-column: 1;
+  }
+
+  .clarity-frame .clarity-certification-plan-note + section + section {
+    grid-column: 2;
+  }
+}
+
+.clarity-frame
+  .clarity-certification-step-body[data-step='stage2']
   .certification-facts {
   grid-template-columns: minmax(0, 1fr);
   gap: 2px;
 }
 
 .clarity-frame
-  .clarity-certification-step-body:is(
-    [data-step='stage1'],
-    [data-step='stage2']
-  )
+  .clarity-certification-step-body[data-step='stage2']
   .certification-facts
   > :is(dt, dd):nth-of-type(n) {
   grid-column: 1;
 }
 
 .clarity-frame
-  .clarity-certification-step-body:is(
-    [data-step='stage1'],
-    [data-step='stage2']
-  )
+  .clarity-certification-step-body[data-step='stage2']
   .certification-facts
   dd {
   margin-bottom: 8px;
@@ -801,9 +847,88 @@
   overflow-wrap: anywhere;
 }
 
+.clarity-frame
+  .certification-documents
+  > .clarity-certification-application-document {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+
+.clarity-frame .clarity-certification-application-document small {
+  display: block;
+  color: var(--clarity-muted);
+}
+
+.clarity-frame .clarity-certification-team-summary,
+.clarity-frame .clarity-certification-team-content,
+.clarity-frame .clarity-certification-team-content > section {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.clarity-frame .clarity-certification-team-content > section + section {
+  padding-top: 14px;
+  border-top: 1px solid var(--clarity-line);
+}
+
+.clarity-frame
+  .clarity-certification-team-content[data-details='collapsed']
+  .certification-team {
+  display: none;
+}
+
+.clarity-frame .clarity-certification-team-summary > button {
+  justify-self: start;
+}
+
+.clarity-frame .clarity-certification-team-table small {
+  display: block;
+  color: var(--clarity-muted);
+}
+
+.clarity-frame .clarity-certification-team-table td:last-child {
+  min-width: 0;
+}
+
+.clarity-frame .clarity-certification-team-table td:last-child .clarity-badge {
+  white-space: normal;
+  margin: 2px;
+}
+
+.clarity-frame button.clarity-certification-reload {
+  min-width: var(--clarity-touch-target);
+}
+
 @media (max-width: 768px) {
+  .clarity-frame .clarity-certification .clarity-certification-page {
+    gap: 10px;
+    scroll-margin-top: 0;
+  }
+
+  .clarity-frame .clarity-certification-head {
+    gap: 8px;
+  }
+
+  .clarity-frame .clarity-certification-head-text {
+    gap: 4px;
+    font-size: 13px;
+  }
+
   .clarity-frame .clarity-certification-head h4 {
-    font-size: 22px;
+    font-size: 21px;
+  }
+
+  .clarity-frame .clarity-certification-head-actions {
+    gap: 6px;
+  }
+
+  .clarity-frame .clarity-certification-head-actions .clarity-button {
+    min-height: var(--clarity-touch-target);
+  }
+
+  .clarity-frame .clarity-certification-step {
+    gap: 10px;
   }
 
   .clarity-frame .clarity-certification-console {

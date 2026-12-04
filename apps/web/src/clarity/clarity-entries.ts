@@ -26,8 +26,8 @@ export type ClarityEntryId =
   | 'settings';
 
 /**
- * Destinations only the Clarity interface has, composed by App and passed to
- * the frame as `clarityScreens`: the current interface never shows them.
+ * Destinations that are not App sections, composed by App and passed to the
+ * frame as `clarityScreens`: the Settings console's home and Language and region.
  */
 export type ClarityOnlyDestinationId = 'settings' | 'language';
 
@@ -35,21 +35,17 @@ export type ClarityOnlyDestinationId = 'settings' | 'language';
 export type ClarityDestinationId =
   'overview' | ApplicationSection['id'] | ClarityOnlyDestinationId;
 
-/**
- * What App composed for one destination, as its tab renderer receives it:
- * `content` is the current interface's component and `clarityContent` the
- * Clarity screen a slice composed next to it in App.
- */
+/** What App composed for one destination, as its tab renderer receives it. */
 export type ClarityScreen = Omit<ApplicationSection, 'id'> & {
   id: ClarityDestinationId;
 };
 
-/** A destination only Clarity shows, with no current-interface component. */
+/** A destination that is not an App section, such as the Settings console's home. */
 export type ClarityOnlyScreen = Readonly<{
   id: ClarityOnlyDestinationId;
   label: string;
   description: string;
-  clarityContent: ReactNode;
+  content: ReactNode;
 }>;
 
 /** One offered view of an entry, as a screen that draws its own views receives it. */
@@ -77,13 +73,9 @@ export type ClarityTabRenderer = (
   entry: ClarityEntryViews,
 ) => ReactNode;
 
-/** A tab no slice replaced yet shows the current interface's component. */
-export const renderCurrentScreen: ClarityTabRenderer = (screen) =>
-  screen.content;
-
-/** A migrated tab shows the Clarity screen App composed as `clarityContent`. */
+/** A tab shows the screen App composed for its destination. */
 export const renderClarityScreen: ClarityTabRenderer = (screen) =>
-  screen.clarityContent;
+  screen.content;
 
 export type ClarityTab = Readonly<{
   destination: ClarityDestinationId;

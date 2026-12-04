@@ -1,8 +1,16 @@
+import type { BrowserInterface } from './clarity.fixture';
+import type { TestInfo } from '@playwright/test';
+import { openClientApp } from './client-interface.fixture';
+import {
+  browserInterfaceCases,
+  browserClientDirectory,
+  openBrowserSection,
+  selectBrowserCompany,
+} from './clarity.fixture';
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { selectOption } from './select-option';
 
 const origin = 'http://127.0.0.1:4174/api';
 const owner = {
@@ -31,14 +39,6 @@ function integer(value: unknown): number {
     throw new Error('Expected revision');
   return value;
 }
-async function navigate(page: Page, name: string, narrow: boolean) {
-  if (narrow)
-    await page.getByRole('button', { name: 'Open navigation' }).click();
-  await page
-    .getByRole('navigation', { name: 'Primary navigation' })
-    .getByRole('link', { name, exact: true })
-    .click();
-}
 async function download(page: Page, button: Locator, bytes: Buffer) {
   const pending = page.waitForEvent('download');
   await button.click();
@@ -47,12 +47,14 @@ async function download(page: Page, button: Locator, bytes: Buffer) {
   expect(await readFile(saved)).toEqual(bytes);
 }
 
-test('continues Client Documents beyond its first local window through exact preserved Version and PDF history', async ({
-  page,
-}, info) => {
+async function openExactDocumentVersions(
+  { page }: { page: Page },
+  info: TestInfo,
+  mode: BrowserInterface,
+) {
   test.setTimeout(120_000);
   const narrow = info.project.name.endsWith('narrow'),
-    suffix = narrow ? 'Narrow' : 'Desktop';
+    suffix = (narrow ? 'Narrow' : 'Desktop') + '-Clarity';
   const companyName = `Client Documents DEMO ${suffix}`,
     clientName = `Same-name Document Client ${suffix}`;
   const title = `Representative governed mission ${suffix}`;
@@ -220,18 +222,11 @@ test('continues Client Documents beyond its first local window through exact pre
       browserWrites.push(request.method());
   });
   async function openInline() {
-    await page.goto('/#clients');
-    if (narrow)
-      await page.getByRole('button', { name: 'Open navigation' }).click();
-    await selectOption(page.getByLabel('Active Company', { exact: true }), {
-      label: companyName,
-    });
-    if (narrow)
-      await page.getByRole('button', { name: 'Close navigation' }).click();
-    await navigate(page, 'Clients', narrow);
-    const clients = page.locator('.client-workspace');
-    const row = clients
-      .locator('.client-directory li')
+    await openClientApp(page, mode);
+    await selectBrowserCompany(page, mode, { label: companyName });
+    await openBrowserSection(page, mode, 'Clients');
+    const row = browserClientDirectory(page)
+      .getByRole('listitem')
       .filter({ hasText: clientId });
     await expect(row).toHaveCount(1);
     await row
@@ -263,11 +258,15 @@ test('continues Client Documents beyond its first local window through exact pre
   await overview
     .getByRole('button', { name: 'Open Document', exact: true })
     .click();
-  const documents = page.locator('.working-documents'),
-    detail = documents.locator('.working-document-detail');
+  const detail = page
+    .locator('#documents')
+    .getByRole('dialog', { name: title, exact: true });
   await expect(
     detail.getByRole('heading', { name: title, exact: true }),
   ).toBeFocused();
+  await detail
+    .getByRole('button', { name: 'Show version details', exact: true })
+    .click();
   const version1 = detail
     .locator('.working-document-versions-list > li')
     .filter({
@@ -341,6 +340,9 @@ test('continues Client Documents beyond its first local window through exact pre
   await expect(
     detail.getByRole('heading', { name: title, exact: true }),
   ).toBeFocused();
+  await detail
+    .getByRole('button', { name: 'Show version details', exact: true })
+    .click();
   await expect(
     detail.getByRole('heading', { name: 'Version 1', exact: true }),
   ).toBeVisible();
@@ -376,4 +378,10 @@ test('continues Client Documents beyond its first local window through exact pre
     ),
   });
   expect(browserWrites).toEqual([]);
-});
+}
+for (const variant of browserInterfaceCases(
+  'continues Client Documents beyond its first local window through exact preserved Version and PDF history',
+  openExactDocumentVersions,
+)) {
+  test(variant.title, variant.run);
+}

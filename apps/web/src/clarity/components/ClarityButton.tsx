@@ -1,6 +1,7 @@
 import type { ComponentProps } from 'react';
 
-export type ClarityButtonVariant = 'primary' | 'secondary' | 'quiet' | 'danger';
+export type ClarityButtonVariant =
+  'primary' | 'soft' | 'secondary' | 'quiet' | 'danger';
 
 /**
  * A Clarity button. `primary` carries the one accent colour and is kept for

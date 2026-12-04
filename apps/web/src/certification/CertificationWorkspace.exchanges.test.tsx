@@ -1,8 +1,7 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   act,
   fireEvent,
-  render,
   screen,
   waitFor,
   within,
@@ -11,6 +10,16 @@ import { selectOptionByLabel } from '../test/select-option';
 import type { ActorContext } from '../access-types';
 import { useInterfaceLocale } from '../localization/interface-locale';
 import { assertMessageCoverage } from '../localization/messages';
+import {
+  appInterfaces,
+  renderInInterface,
+  type AppInterface,
+} from '../test/app-interface';
+import {
+  caseHeading,
+  caseStage,
+  showCaseSection,
+} from './certification-navigation.test-fixture';
 import { CertificationWorkspace } from './CertificationWorkspace';
 import { exchangeMessages } from './certification-exchanges.copy';
 import {
@@ -21,7 +30,7 @@ import {
   stagePlan,
 } from './certification.test-fixture';
 
-const REGION = 'Exchanges and deadlines';
+let appInterface: AppInterface;
 const FICTIONAL = {
   stage_plan_sent: 10,
   audit_dossier_transmitted: 20,
@@ -48,19 +57,29 @@ function LocaleSwitch() {
   );
 }
 
+function workspace(
+  actor: ActorContext,
+  onActorRevalidated?: (actor: ActorContext) => void,
+) {
+  return (
+    <CertificationWorkspace
+      actor={actor}
+      identity={certificationIdentity}
+      projectId={certificationIds.project}
+      onActorRevalidated={onActorRevalidated}
+    />
+  );
+}
+
 function renderWorkspace(
   actor: ActorContext,
   onActorRevalidated?: (actor: ActorContext) => void,
 ) {
-  return render(
+  return renderInInterface(
+    appInterface,
     <>
       <LocaleSwitch />
-      <CertificationWorkspace
-        actor={actor}
-        identity={certificationIdentity}
-        projectId={certificationIds.project}
-        onActorRevalidated={onActorRevalidated}
-      />
+      {workspace(actor, onActorRevalidated)}
     </>,
   );
 }
@@ -131,13 +150,14 @@ function pagedCase(server: FakeCertificationServer, reference: string) {
 
 async function openSeededCase(reference: string) {
   fireEvent.click(await screen.findByRole('button', { name: reference }));
-  return screen.findByRole('heading', {
-    name: `Certification Case ${reference}`,
-  });
+  return screen.findByRole('heading', caseHeading(appInterface, reference));
 }
 
-function region() {
-  return screen.getByRole('region', { name: REGION });
+function region(section = 'Exchange register') {
+  showCaseSection(appInterface, section);
+  return screen.getByRole('region', {
+    name: section,
+  });
 }
 
 function change(element: HTMLElement, value: string) {
@@ -275,7 +295,10 @@ const entries = [
   },
 ];
 
-describe('Exchanges and deadlines region', () => {
+describe.each(appInterfaces)('Certification exchanges (%s)', (mode) => {
+  beforeEach(() => {
+    appInterface = mode;
+  });
   it('reads the following Exchange Records and their correction history while the Stage sending stays visible beyond the first page', async () => {
     const { server, actor } = serve({ manager: false });
     const { caseId } = pagedCase(server, 'CERT-PAGED');
@@ -289,9 +312,11 @@ describe('Exchanges and deadlines region', () => {
         name: /^Exchange Record \d+ —/u,
       }),
     ).toHaveLength(200);
+    showCaseSection(appInterface, 'Stage 1 audit');
     expect(
       screen.getByRole('list', { name: 'Sendings of this document' }),
     ).toHaveTextContent('Exchange Record 1');
+    showCaseSection(appInterface, 'Exchange register');
     for (const [locale, label] of [
       ['fr', 'Charger les échanges précédents'],
       ['ro', 'Încarcă schimburile anterioare'],
@@ -327,7 +352,9 @@ describe('Exchanges and deadlines region', () => {
     fireEvent.click(
       await within(region()).findByRole('button', { name: 'Reload the Case' }),
     );
-    await screen.findByRole('region', { name: REGION });
+    await screen.findByRole('region', {
+      name: 'Exchange register',
+    });
     await within(region()).findByRole('button', {
       name: 'Load earlier exchanges',
     });
@@ -370,7 +397,11 @@ describe('Exchanges and deadlines region', () => {
       within(region()).getByRole('button', { name: 'Load earlier exchanges' }),
     );
     await waitFor(() => expect(onActorRevalidated).toHaveBeenCalledOnce());
-    expect(screen.queryByRole('region', { name: REGION })).toBeNull();
+    expect(
+      screen.queryByRole('region', {
+        name: 'Exchange register',
+      }),
+    ).toBeNull();
     expect(
       screen.queryByRole('button', { name: 'CERT-PAGE-DENIED' }),
     ).toBeNull();
@@ -460,12 +491,12 @@ describe('Exchanges and deadlines region', () => {
     await openSeededCase('CERT-ITEM-FIELDS');
     const add = () =>
       fireEvent.click(
-        within(region()).getByRole('button', {
+        within(region('Re-verification Items')).getByRole('button', {
           name: 'Add an item to re-verify',
         }),
       );
     add();
-    let form = within(region()).getByRole('form', {
+    let form = within(region('Re-verification Items')).getByRole('form', {
       name: 'Item to re-verify',
     });
     fireEvent.click(within(form).getByRole('button', { name: 'Add the item' }));
@@ -478,11 +509,13 @@ describe('Exchanges and deadlines region', () => {
       'Fictional first item.',
     );
     fireEvent.click(within(form).getByRole('button', { name: 'Add the item' }));
-    await within(region()).findByRole('listitem', {
+    await within(region('Re-verification Items')).findByRole('listitem', {
       name: /^Item 1: Fictional first item/u,
     });
     add();
-    form = within(region()).getByRole('form', { name: 'Item to re-verify' });
+    form = within(region('Re-verification Items')).getByRole('form', {
+      name: 'Item to re-verify',
+    });
     change(
       within(form).getByLabelText('What to verify'),
       'Fictional second item.',
@@ -495,7 +528,7 @@ describe('Exchanges and deadlines region', () => {
     await within(form).findByRole('alert');
     expect(invalidFields(form)).toEqual([]);
     fireEvent.click(within(form).getByRole('button', { name: 'Cancel' }));
-    const item = within(region()).getByRole('listitem', {
+    const item = within(region('Re-verification Items')).getByRole('listitem', {
       name: /^Item 1: Fictional first item/u,
     });
     fireEvent.click(
@@ -531,14 +564,16 @@ describe('Exchanges and deadlines region', () => {
     server.install();
     renderWorkspace(actor);
     await openSeededCase('CERT-EMPTY');
-    const blank = region();
-    for (const text of [
-      'No procedure deadline configured',
-      'No exchange recorded',
-      'Nothing to re-verify',
-      'The latest start of the first surveillance is set with the Certificate.',
-    ])
-      expect(within(blank).getByText(text)).toBeVisible();
+    for (const [section, text] of [
+      ['Procedure deadlines', 'No procedure deadline configured'],
+      ['Exchange register', 'No exchange recorded'],
+      ['Re-verification Items', 'Nothing to re-verify'],
+      [
+        'Procedure deadlines',
+        'The latest start of the first surveillance is set with the Certificate.',
+      ],
+    ] as const)
+      expect(within(region(section)).getByText(text)).toBeVisible();
 
     server.seedDeadlineSet(FICTIONAL);
     server.seedDeadlineStates(caseId, entries);
@@ -562,7 +597,7 @@ describe('Exchanges and deadlines region', () => {
       screen.getByRole('button', { name: 'Back to Certification Cases' }),
     );
     await openSeededCase('CERT-DEADLINES');
-    const deadlines = within(region()).getByRole('list', {
+    const deadlines = within(region('Procedure deadlines')).getByRole('list', {
       name: 'Procedure deadlines',
     });
     expect(
@@ -576,18 +611,20 @@ describe('Exchanges and deadlines region', () => {
       'Stage 2 report released to the client ⚠ Sent too earlyExchange Record 2 of 2026-11-02',
     ]);
     expect(
-      within(region()).getByText(
+      within(region('Procedure deadlines')).getByText(
         /^Deadline set version 1, configured by Ana Demo/u,
       ),
     ).toBeVisible();
     expect(
-      within(region()).getByRole('listitem', {
+      within(region('Re-verification Items')).getByRole('listitem', {
         name: 'Minor nonconformity 2: verify the implementation of its plan Open',
       }),
     ).toBeVisible();
     // An automatic item cannot be withdrawn.
     expect(
-      within(region()).queryByRole('button', { name: /^Withdraw/u }),
+      within(region('Re-verification Items')).queryByRole('button', {
+        name: /^Withdraw/u,
+      }),
     ).toBeNull();
   });
 
@@ -665,7 +702,7 @@ describe('Exchanges and deadlines region', () => {
       },
     });
     // The Stage 1 plan shows its sending.
-    const stage1 = screen.getByRole('region', { name: 'Stage 1 audit' });
+    const stage1 = caseStage(appInterface, 'Stage 1 audit');
     expect(
       within(stage1).getByRole('list', { name: 'Sendings of this document' }),
     ).toHaveTextContent(
@@ -840,11 +877,11 @@ describe('Exchanges and deadlines region', () => {
     renderWorkspace(actor);
     await openSeededCase('CERT-ITEMS');
     fireEvent.click(
-      within(region()).getByRole('button', {
+      within(region('Re-verification Items')).getByRole('button', {
         name: 'Add an item to re-verify',
       }),
     );
-    const form = within(region()).getByRole('form', {
+    const form = within(region('Re-verification Items')).getByRole('form', {
       name: 'Item to re-verify',
     });
     change(
@@ -860,14 +897,20 @@ describe('Exchanges and deadlines region', () => {
       respond: () => Promise.reject(new TypeError('Network down')),
     });
     fireEvent.click(within(form).getByRole('button', { name: 'Add the item' }));
-    const retry = await within(region()).findByRole('button', {
-      name: 'Retry unchanged save',
-    });
+    const retry = await within(region('Re-verification Items')).findByRole(
+      'button',
+      {
+        name: 'Retry unchanged save',
+      },
+    );
     const firstKey = server.mutations().at(-1)?.key;
     fireEvent.click(retry);
-    const item = await within(region()).findByRole('listitem', {
-      name: /^Item 1: Fictional: verify the allergen labels at dispatch\./u,
-    });
+    const item = await within(region('Re-verification Items')).findByRole(
+      'listitem',
+      {
+        name: /^Item 1: Fictional: verify the allergen labels at dispatch\./u,
+      },
+    );
     expect(server.mutations()).toHaveLength(2);
     expect(server.mutations().at(-1)?.key).toBe(firstKey);
     expect(item).toHaveTextContent('Added by Ana Demo');
@@ -894,7 +937,9 @@ describe('Exchanges and deadlines region', () => {
     );
     await waitFor(() =>
       expect(
-        within(region()).getByRole('listitem', { name: /^Item 1:/u }),
+        within(region('Re-verification Items')).getByRole('listitem', {
+          name: /^Item 1:/u,
+        }),
       ).toHaveTextContent(
         /Withdrawn by Ana Demo on .*: Fictional: recorded by mistake\./u,
       ),
@@ -915,10 +960,18 @@ describe('Exchanges and deadlines region', () => {
     server.install();
     renderWorkspace(actor);
     await openSeededCase('CERT-READER');
-    expect(within(region()).queryAllByRole('button')).toEqual([]);
-    expect(within(region()).queryAllByRole('form')).toEqual([]);
+    for (const section of [
+      'Exchange register',
+      'Procedure deadlines',
+      'Re-verification Items',
+    ]) {
+      expect(within(region(section)).queryAllByRole('button')).toEqual([]);
+      expect(within(region(section)).queryAllByRole('form')).toEqual([]);
+    }
     expect(
-      within(region()).getByRole('list', { name: 'Procedure deadlines' }),
+      within(region('Procedure deadlines')).getByRole('list', {
+        name: 'Procedure deadlines',
+      }),
     ).toBeVisible();
   });
 
@@ -929,11 +982,11 @@ describe('Exchanges and deadlines region', () => {
     renderWorkspace(actor);
     await openSeededCase('CERT-RECEIPT');
     fireEvent.click(
-      within(region()).getByRole('button', {
+      within(region('Re-verification Items')).getByRole('button', {
         name: 'Add an item to re-verify',
       }),
     );
-    const form = within(region()).getByRole('form', {
+    const form = within(region('Re-verification Items')).getByRole('form', {
       name: 'Item to re-verify',
     });
     change(
@@ -945,15 +998,18 @@ describe('Exchanges and deadlines region', () => {
       caseId,
     });
     fireEvent.click(within(form).getByRole('button', { name: 'Add the item' }));
-    const retry = await within(region()).findByRole('button', {
-      name: 'Retry unchanged save',
-    });
+    const retry = await within(region('Re-verification Items')).findByRole(
+      'button',
+      {
+        name: 'Retry unchanged save',
+      },
+    );
     expect(within(form).getByLabelText('What to verify')).toHaveDisplayValue(
       'Fictional: verify the allergen labels at dispatch.',
     );
     const firstKey = server.mutations().at(-1)?.key;
     fireEvent.click(retry);
-    await within(region()).findByRole('listitem', {
+    await within(region('Re-verification Items')).findByRole('listitem', {
       name: /^Item 1: Fictional: verify the allergen labels at dispatch\./u,
     });
     expect(server.mutations()).toHaveLength(2);
@@ -967,13 +1023,16 @@ describe('Exchanges and deadlines region', () => {
     renderWorkspace(actor);
     await openSeededCase('CERT-ADMIN');
     fireEvent.click(
-      within(region()).getByRole('button', {
+      within(region('Procedure deadlines')).getByRole('button', {
         name: 'Configure the procedure deadlines',
       }),
     );
-    const panel = await within(region()).findByRole('form', {
-      name: 'Procedure deadline configuration',
-    });
+    const panel = await within(region('Procedure deadlines')).findByRole(
+      'form',
+      {
+        name: 'Procedure deadline configuration',
+      },
+    );
     change(
       within(panel).getByLabelText(
         'Stage plan sent to the client, in calendar days',
@@ -1012,7 +1071,9 @@ describe('Exchanges and deadlines region', () => {
       within(panel).getByRole('button', { name: 'Save the deadlines' }),
     );
     fireEvent.click(
-      await within(region()).findByRole('button', { name: 'Try again' }),
+      await within(region('Procedure deadlines')).findByRole('button', {
+        name: 'Try again',
+      }),
     );
     const posts = () =>
       server.requests.filter(
@@ -1021,13 +1082,15 @@ describe('Exchanges and deadlines region', () => {
           request.method === 'POST',
       );
     expect(
-      await within(region()).findByText('Deadline set version 1 saved.'),
+      await within(region('Procedure deadlines')).findByText(
+        'Deadline set version 1 saved.',
+      ),
     ).toBeVisible();
     expect(posts()).toHaveLength(2);
     expect(posts()[1]?.key).toBe(posts()[0]?.key);
     expect(posts()[1]?.body).toEqual({ expectedVersion: 0, days: FICTIONAL });
     expect(
-      within(region()).getByRole('list', {
+      within(region('Procedure deadlines')).getByRole('list', {
         name: 'History of the deadline set',
       }),
     ).toHaveTextContent(
@@ -1036,26 +1099,30 @@ describe('Exchanges and deadlines region', () => {
     // Another administrator changed the set meanwhile.
     server.seedDeadlineSet({ ...FICTIONAL, stage_plan_sent: 12 });
     change(
-      within(region()).getByLabelText(
+      within(region('Procedure deadlines')).getByLabelText(
         'Stage plan sent to the client, in calendar days',
       ),
       '',
     );
     fireEvent.click(
-      within(region()).getByRole('button', { name: 'Save the deadlines' }),
+      within(region('Procedure deadlines')).getByRole('button', {
+        name: 'Save the deadlines',
+      }),
     );
     expect(
-      await within(region()).findByText(
+      await within(region('Procedure deadlines')).findByText(
         'The deadlines changed meanwhile. Reload them, then save your values again.',
       ),
     ).toBeVisible();
     expect(panel.querySelectorAll('[aria-invalid="true"]')).toHaveLength(0);
     fireEvent.click(
-      within(region()).getByRole('button', { name: 'Reload the deadlines' }),
+      within(region('Procedure deadlines')).getByRole('button', {
+        name: 'Reload the deadlines',
+      }),
     );
     await waitFor(() =>
       expect(
-        within(region()).getByLabelText(
+        within(region('Procedure deadlines')).getByLabelText(
           'Stage plan sent to the client, in calendar days',
         ),
       ).toHaveValue('12'),
@@ -1069,7 +1136,7 @@ describe('Exchanges and deadlines region', () => {
     renderWorkspace(actor);
     await openSeededCase('CERT-NO-ADMIN');
     expect(
-      within(region()).queryByRole('button', {
+      within(region('Procedure deadlines')).queryByRole('button', {
         name: 'Configure the procedure deadlines',
       }),
     ).toBeNull();
@@ -1079,16 +1146,19 @@ describe('Exchanges and deadlines region', () => {
     const { server, actor } = serve({ manager: true, administrator: true });
     const { caseId } = plannedCase(server, 'CERT-ADMIN-RETIRED');
     server.install();
-    renderWorkspace(actor);
+    const { rerender } = renderInInterface(appInterface, workspace(actor));
     const heading = await openSeededCase('CERT-ADMIN-RETIRED');
     fireEvent.click(
-      within(region()).getByRole('button', {
+      within(region('Procedure deadlines')).getByRole('button', {
         name: 'Configure the procedure deadlines',
       }),
     );
-    const panel = await within(region()).findByRole('form', {
-      name: 'Procedure deadline configuration',
-    });
+    const panel = await within(region('Procedure deadlines')).findByRole(
+      'form',
+      {
+        name: 'Procedure deadline configuration',
+      },
+    );
     change(
       within(panel).getByLabelText(
         'Stage plan sent to the client, in calendar days',
@@ -1117,14 +1187,22 @@ describe('Exchanges and deadlines region', () => {
           }),
       },
     );
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Refresh Certification Cases' }),
+    const saveDeadlines = async () => {
+      fireEvent.click(
+        within(panel).getByRole('button', { name: 'Save the deadlines' }),
+      );
+      await waitFor(() => expect(confirmDeadlines).toBeDefined());
+    };
+    await saveDeadlines();
+    // Clarity holds the Case page during the save. A new actor scope can
+    // still retire it and read the list while that save is outstanding.
+    expect(
+      screen.getByRole('button', { name: 'Back to Certification Cases' }),
+    ).toBeDisabled();
+    rerender(
+      workspace(certificationActor({ manager: false, administrator: true })),
     );
     await waitFor(() => expect(refuseList).toBeDefined());
-    fireEvent.click(
-      within(panel).getByRole('button', { name: 'Save the deadlines' }),
-    );
-    await waitFor(() => expect(confirmDeadlines).toBeDefined());
     const details = () =>
       server.requests.filter(
         (request) =>
@@ -1135,6 +1213,9 @@ describe('Exchanges and deadlines region', () => {
     await act(async () => {
       refuseList?.(new Response(null, { status: 403 }));
     });
+    expect(
+      await screen.findByText(/Certification access is unavailable/u),
+    ).toBeVisible();
     expect(heading).not.toBeInTheDocument();
 
     server.seedDeadlineSet(FICTIONAL);
@@ -1143,16 +1224,15 @@ describe('Exchanges and deadlines region', () => {
     });
     expect(details()).toHaveLength(before);
     expect(
-      screen.queryByRole('heading', {
-        name: 'Certification Case CERT-ADMIN-RETIRED',
-      }),
+      screen.queryByRole(
+        'heading',
+        caseHeading(appInterface, 'CERT-ADMIN-RETIRED'),
+      ),
     ).not.toBeInTheDocument();
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Refresh Certification Cases' }),
-    );
+    rerender(workspace(actor));
     await openSeededCase('CERT-ADMIN-RETIRED');
     expect(
-      within(region()).getByRole('button', {
+      within(region('Procedure deadlines')).getByRole('button', {
         name: 'Configure the procedure deadlines',
       }),
     ).toBeVisible();
@@ -1163,24 +1243,19 @@ describe('Exchanges and deadlines region', () => {
     plannedCase(server, 'CERT-ADMIN-RESTORED');
     server.seedDeadlineSet(FICTIONAL);
     server.install();
-    const workspace = (currentActor: ActorContext) => (
-      <CertificationWorkspace
-        actor={currentActor}
-        identity={certificationIdentity}
-        projectId={certificationIds.project}
-      />
-    );
-    const { rerender } = render(workspace(actor));
+    const { rerender } = renderInInterface(appInterface, workspace(actor));
     await openSeededCase('CERT-ADMIN-RESTORED');
     const openDeadlines = () =>
       fireEvent.click(
-        within(region()).getByRole('button', {
+        within(region('Procedure deadlines')).getByRole('button', {
           name: 'Configure the procedure deadlines',
         }),
       );
     const planDays = 'Stage plan sent to the client, in calendar days';
     openDeadlines();
-    const first = await within(region()).findByLabelText(planDays);
+    const first = await within(region('Procedure deadlines')).findByLabelText(
+      planDays,
+    );
     expect(first).toHaveValue('10');
     change(first, '99');
 
@@ -1192,12 +1267,18 @@ describe('Exchanges and deadlines region', () => {
         ),
       }),
     );
-    expect(within(region()).queryByLabelText(planDays)).not.toBeInTheDocument();
+    expect(
+      within(region('Procedure deadlines')).queryByLabelText(planDays),
+    ).not.toBeInTheDocument();
     server.seedDeadlineSet({ ...FICTIONAL, stage_plan_sent: 12 });
     rerender(workspace(actor));
-    expect(within(region()).queryByLabelText(planDays)).not.toBeInTheDocument();
+    expect(
+      within(region('Procedure deadlines')).queryByLabelText(planDays),
+    ).not.toBeInTheDocument();
     openDeadlines();
-    expect(await within(region()).findByLabelText(planDays)).toHaveValue('12');
+    expect(
+      await within(region('Procedure deadlines')).findByLabelText(planDays),
+    ).toHaveValue('12');
   });
 
   it('is available in Romanian, Russian, French and English', async () => {
@@ -1211,13 +1292,16 @@ describe('Exchanges and deadlines region', () => {
     server.install();
     renderWorkspace(actor);
     await openSeededCase('CERT-LOCALE');
-    for (const [locale, title, state] of [
-      ['fr', 'Échanges et délais', 'Dépassé'],
-      ['ro', 'Schimburi și termene', 'Depășit'],
-      ['ru', 'Обмены и сроки', 'Просрочен'],
+    showCaseSection(appInterface, 'Procedure deadlines');
+    for (const [locale, , clarityTitle, state] of [
+      ['fr', 'Échanges et délais', 'Délais de procédure', 'Dépassé'],
+      ['ro', 'Schimburi și termene', 'Termene de procedură', 'Depășit'],
+      ['ru', 'Обмены и сроки', 'Процедурные сроки', 'Просрочен'],
     ] as const) {
       fireEvent.click(screen.getByRole('button', { name: `Locale ${locale}` }));
-      const panel = await screen.findByRole('region', { name: title });
+      const panel = await screen.findByRole('region', {
+        name: clarityTitle,
+      });
       expect(within(panel).getByText(state)).toBeVisible();
     }
   });

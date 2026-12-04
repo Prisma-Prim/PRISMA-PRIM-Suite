@@ -1,4 +1,13 @@
-import { expectValue, selectOption } from './select-option';
+import type { BrowserInterface } from './clarity.fixture';
+import { openClientApp } from './client-interface.fixture';
+import {
+  browserInterfaceCases,
+  browserClientDirectory,
+  browserClientDossier,
+  openBrowserSection,
+  selectBrowserCompany,
+} from './clarity.fixture';
+import { expectValue } from './select-option';
 import {
   expect,
   test,
@@ -16,12 +25,14 @@ const apiIdentityHeaders = {
   'x-test-email': 'ada@example.test',
 };
 
-test('navigates between one Client dossier and its working Documents through the real API and PostgreSQL', async ({
-  page,
-}, testInfo) => {
+async function navigateNativeClientDocuments(
+  { page }: { page: Page },
+  testInfo: TestInfo,
+  mode: BrowserInterface,
+) {
   test.setTimeout(120_000);
   const narrow = testInfo.project.name.endsWith('narrow');
-  const suffix = narrow ? 'Narrow' : 'Desktop';
+  const suffix = (narrow ? 'Narrow' : 'Desktop') + ' Clarity';
   const clientName = `Document Navigation Client ${suffix}`;
   const relatedClientName = `${clientName} Partner`;
   const documentTitle = `Navigation questionnaire ${suffix}`;
@@ -45,22 +56,21 @@ test('navigates between one Client dossier and its working Documents through the
   });
 
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.goto('/');
-  const company = page.getByLabel('Active Company', { exact: true });
-  const navigation = page.getByRole('navigation', {
-    name: 'Primary navigation',
-  });
-  const clients = page.locator('.client-workspace');
-  const dossier = page.locator('.client-dossier-detail');
-  const workingDocuments = page.locator('.working-documents');
+  await openClientApp(page, mode, '/');
+  const clients = browserClientDirectory(page);
+  const dossier = browserClientDossier(page);
+  const workingDocuments = page.locator('.clarity-documents');
   const documentFilter = workingDocuments.getByRole('searchbox', {
     name: 'Filter working Documents',
   });
-  await selectCompany(page, company, narrow);
+  await selectBrowserCompany(page, mode, { label: 'PRISMA-PRIM' });
 
-  await navigate(page, navigation, 'Working Documents', narrow);
+  await openBrowserSection(page, mode, 'Documents');
   await expect(
-    workingDocuments.getByRole('button', { name: documentTitle, exact: true }),
+    workingDocuments.getByRole('button', {
+      name: documentTitle,
+      exact: true,
+    }),
   ).toBeVisible();
   await expect(
     workingDocuments.getByRole('button', {
@@ -80,7 +90,7 @@ test('navigates between one Client dossier and its working Documents through the
   };
   page.on('request', recordRequest);
 
-  await navigate(page, navigation, 'Clients', narrow);
+  await openBrowserSection(page, mode, 'Clients');
   await openDossier(page, clients, clientName);
   await expect(
     dossier.getByRole('heading', { name: clientName, exact: true }),
@@ -101,12 +111,15 @@ test('navigates between one Client dossier and its working Documents through the
   await expect(workingDocuments.getByRole('listitem')).toHaveCount(1);
   expect(documentListReads).toHaveLength(1);
   await expect(
-    workingDocuments.getByRole('button', { name: documentTitle, exact: true }),
+    workingDocuments.getByRole('button', {
+      name: documentTitle,
+      exact: true,
+    }),
   ).toBeVisible();
   await capture(
     page,
     testInfo,
-    `client-document-navigation-${suffix.toLowerCase()}-prisme.png`,
+    `client-document-navigation-${suffix.toLowerCase()}-filtered.png`,
   );
 
   // The existing free-text filter stays available outside the identity restriction.
@@ -123,12 +136,17 @@ test('navigates between one Client dossier and its working Documents through the
     .getByRole('button', { name: documentTitle, exact: true })
     .click();
   await expect(
-    workingDocuments.getByRole('heading', { name: documentTitle, exact: true }),
+    workingDocuments.getByRole('heading', {
+      name: documentTitle,
+      exact: true,
+    }),
   ).toBeVisible();
   await workingDocuments
     .getByRole('button', { name: 'Open Client dossier' })
     .click();
-  await expect(page.locator('#clients')).toBeFocused();
+  await expect(
+    dossier.getByRole('heading', { name: clientName, exact: true }),
+  ).toBeFocused();
   await expect(
     dossier.getByRole('heading', { name: clientName, exact: true }),
   ).toBeVisible();
@@ -146,14 +164,23 @@ test('navigates between one Client dossier and its working Documents through the
   await expectValue(documentFilter, clientName);
   await expect(workingDocuments.getByRole('listitem')).toHaveCount(1);
   await expect(
-    workingDocuments.getByRole('button', { name: documentTitle, exact: true }),
+    workingDocuments.getByRole('button', {
+      name: documentTitle,
+      exact: true,
+    }),
   ).toBeVisible();
   await capture(
     page,
     testInfo,
     `client-document-navigation-${suffix.toLowerCase()}-return.png`,
   );
-});
+}
+for (const variant of browserInterfaceCases(
+  'navigates between one Client dossier and its working Documents through the real API and PostgreSQL',
+  navigateNativeClientDocuments,
+)) {
+  test(variant.title, variant.run);
+}
 
 async function seedClient(
   page: Page,
@@ -216,29 +243,6 @@ function requiredEnvironment(name: string): string {
   const value = process.env[name];
   if (!value) throw new Error(`${name} is required.`);
   return value;
-}
-
-async function selectCompany(
-  page: Page,
-  company: Locator,
-  narrow: boolean,
-): Promise<void> {
-  if (narrow)
-    await page.getByRole('button', { name: 'Open navigation' }).click();
-  await selectOption(company, { label: 'PRISMA-PRIM' });
-  if (narrow)
-    await page.getByRole('button', { name: 'Close navigation' }).click();
-}
-
-async function navigate(
-  page: Page,
-  navigation: Locator,
-  label: string,
-  narrow: boolean,
-): Promise<void> {
-  if (narrow)
-    await page.getByRole('button', { name: 'Open navigation' }).click();
-  await navigation.getByRole('link', { name: label, exact: true }).click();
 }
 
 async function expectNoHorizontalOverflow(page: Page): Promise<void> {

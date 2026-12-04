@@ -135,6 +135,15 @@ function ClarityPaymentOwner(
       onClose={owner.closeEditor}
       onReload={(id) => owner.load(id, undefined, true)}
       onSaved={owner.saved}
+      renderSubmit={
+        editor.action === 'CREATE'
+          ? (label) => (
+              <ClarityButton variant="soft" type="submit">
+                {label}
+              </ClarityButton>
+            )
+          : undefined
+      }
     />
   );
   return (
@@ -290,7 +299,7 @@ function ClarityPaymentTable({
       {inventory.items.length === 0 && <ClarityEmptyState title={copy.empty} />}
       {inventory.items.length > 0 && (
         <div className="clarity-table-wrap">
-          <table className="clarity-table clarity-finance-table">
+          <table className="clarity-table clarity-finance-table clarity-table--phone-fields">
             <thead>
               <tr>
                 <th scope="col">{finance.text('paymentColumn')}</th>

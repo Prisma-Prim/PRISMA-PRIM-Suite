@@ -1,3 +1,5 @@
+import type { Page, Route, TestInfo } from '@playwright/test';
+import { removeRoute } from './route-removal';
 import { test } from './ui-chaos.fixture';
 import { runBrowserSequences } from './browser-sequences.fixture';
 import { pricingOwnerSequenceAdapter } from './pricing-owner-browser-sequences.fixture';
@@ -14,15 +16,28 @@ test.describe('generated pricing owners', () => {
     });
   });
 });
-test('preserves literal pricing history, exact retry and stale native intentions through Company replacement', async ({
+test('preserves literal pricing history, exact retry and stale native intentions through Company replacement in Clarity', async ({
   page,
 }, info) => {
+  await verifyPricingOwnerSequence(page, info, 'clarity');
+});
+
+function isRuleVersionsRead(url: URL) {
+  return url.pathname === '/api/pricing-configuration/rule-versions';
+}
+
+async function verifyPricingOwnerSequence(
+  page: Page,
+  info: TestInfo,
+  appInterface: 'clarity',
+) {
   test.setTimeout(150_000);
   const world = await pricingOwnerSequenceAdapter.open({
     page,
     info,
     trial: 0,
     initial: 'empty',
+    appInterface,
   });
   async function run(label: string, quantity: '1' | '3' = '3') {
     const action = world
@@ -45,8 +60,21 @@ test('preserves literal pricing history, exact retry and stale native intentions
     await run('calculate-native-monetary-snapshot');
     await run('reopen-exact-monetary-history');
     await run('retire-native-pricing-denial-before-company-recovery');
+    // Keep the returning Company's background Pricing load unfinished until
+    // Pricing opens: revoking its grants first would refuse this read (#1672).
+    const opened = page.waitForURL((url) => url.hash === '#pricing');
+    const loading = page.waitForRequest((request) =>
+      isRuleVersionsRead(new URL(request.url())),
+    );
+    const holdLoad = async (route: Route) => {
+      await opened;
+      await route.fallback();
+    };
+    await page.route(isRuleVersionsRead, holdLoad);
     await run('return-to-native-pricing-company');
+    await loading;
     await run('retire-native-pricing-grant-in-current-company');
+    await removeRoute(page, isRuleVersionsRead, holdLoad);
     await run('return-to-native-pricing-company');
     await run('conflict-with-native-effective-rule');
     await run('recover-native-effective-pricing');
@@ -60,4 +88,4 @@ test('preserves literal pricing history, exact retry and stale native intentions
   } finally {
     await world.dispose();
   }
-});
+}

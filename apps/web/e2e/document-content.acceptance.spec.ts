@@ -1,3 +1,7 @@
+import {
+  documentBrowser,
+  documentInterfaces,
+} from './document-browser.fixture';
 import { randomUUID } from 'node:crypto';
 import { companyPermissionsOf } from './public-company-grants.test-support';
 import { readFile } from 'node:fs/promises';
@@ -9,7 +13,6 @@ import {
   type Locator,
   type Page,
 } from '@playwright/test';
-import { selectOption } from './select-option';
 
 const origin = 'http://127.0.0.1:4174';
 const ada = {
@@ -62,26 +65,17 @@ async function assign({
       });
   expect(response.status()).toBe(active ? 201 : 200);
 }
-async function openDocument(
-  page: Page,
-  title: string,
-  narrow: boolean,
-): Promise<Locator> {
-  await page.goto('/');
-  if (narrow)
-    await page.getByRole('button', { name: 'Open navigation' }).click();
-  await selectOption(page.getByLabel('Active Company', { exact: true }), {
-    label: 'PRISMA-PRIM',
-  });
-  await page
-    .getByRole('navigation', { name: 'Primary navigation' })
-    .getByRole('link', { name: 'Working Documents', exact: true })
-    .click();
-  const documents = page.locator('.working-documents');
+async function openDocument(page: Page, title: string): Promise<Locator> {
+  const browser = documentBrowser(page);
+  await browser.start();
+  await browser.selectCompany({ label: 'PRISMA-PRIM' });
+  await browser.navigate('Working Documents', 'Documents');
+  const documents = browser.register;
   await documents.getByRole('button', { name: title, exact: true }).click();
   await expect(
     documents.getByRole('heading', { name: title, exact: true }),
   ).toBeVisible();
+  await browser.showVersionDetails();
   return documents;
 }
 async function expectDownload(
@@ -99,255 +93,268 @@ async function expectDownload(
   expect(await readFile(path)).toEqual(expected);
 }
 
-test('preserves and corrects a questionnaire draft PDF, reopens both uploads and enforces live content rights', async ({
-  page,
-}, testInfo) => {
-  test.setTimeout(120_000);
-  const narrow = testInfo.project.name.endsWith('narrow');
-  const companyId = requiredEnvironment('ACCEPTANCE_PRIMARY_COMPANY_ID');
-  const membershipId = requiredEnvironment('ACCEPTANCE_PRIMARY_MEMBERSHIP_ID');
-  const title = `Preserved PDF DEMO ${narrow ? 'narrow' : 'desktop'}`;
-  const bytesA = await readFile(
-    fileURLToPath(
-      new URL(
-        '../../api/test-support/fixtures/questionnaire-demo.pdf',
-        import.meta.url,
-      ),
-    ),
-  );
-  const bytesB = Buffer.from(
-    bytesA
-      .toString('utf8')
-      .replace('DEMO questionnaire A', 'DEMO questionnaire B'),
-  );
-  const firstName = 'questionnaire-a.pdf';
-  const secondName = 'questionnaire-b.pdf';
-  const identity = {
-    ...ada,
-    'x-company-context-id': companyId,
-    'idempotency-key': randomUUID(),
-  };
-  const client = await page.request.post(`${origin}/api/clients`, {
-    headers: identity,
-    data: { displayName: `${title} Client` },
-  });
-  expect(client.status()).toBe(201);
-  const registered = await page.request.post(`${origin}/api/documents`, {
-    headers: { ...identity, 'idempotency-key': randomUUID() },
-    data: {
-      clientId: text(record(await client.json()).id),
-      title,
-      purpose: 'Synthetic PDF preservation acceptance',
-      url: 'https://example.test/synthetic-questionnaire',
-    },
-  });
-  expect(registered.status()).toBe(201);
-  const registeredDocument = record(await registered.json());
-  const documentId = text(registeredDocument.id);
-  const versionId = text(record(registeredDocument.version).id);
-  const granted = new Set<'reader' | 'uploader'>();
-  try {
-    let documents = await openDocument(page, title, narrow);
-    await expect(documents.getByLabel('Choose the PDF file')).toHaveCount(0);
-    const before = await page.request.get(
-      `${origin}/api/access/current-actor`,
-      { headers: identity },
-    );
-    expect(before.status()).toBe(200);
-    const initialPermissions = companyPermissionsOf(
-      record(record(await before.json()).activeCompany),
-      [
-        'company_document_project_organizer',
-        'company_document_registrar',
-        'company_document_approver',
-        'company_document_content_reader',
-        'company_document_content_uploader',
-        'company_mission_deliverable_access',
-        'company_received_contract_access',
-        'company_received_addendum_access',
-        'company_received_audit_source_access',
-      ],
-    );
-    expect(Array.isArray(initialPermissions)).toBe(true);
-    expect(initialPermissions).not.toContain('document.content.read');
-    expect(initialPermissions).not.toContain('document.content.upload');
-    await assign({
-      request: page.request,
-      role: 'reader',
-      companyId,
-      membershipId,
-      active: true,
-    });
-    granted.add('reader');
-    await assign({
-      request: page.request,
-      role: 'uploader',
-      companyId,
-      membershipId,
-      active: true,
-    });
-    granted.add('uploader');
-    documents = await openDocument(page, title, narrow);
-    const file = documents.getByLabel('Choose the PDF file');
-    await file.setInputFiles({
-      name: firstName,
-      mimeType: 'application/pdf',
-      buffer: bytesA,
-    });
-    await documents
-      .getByRole('button', { name: 'Preserve PDF', exact: true })
-      .click();
-    await expect(documents.getByText(firstName, { exact: true })).toBeVisible();
-    await expectDownload(
+for (const browserInterface of documentInterfaces) {
+  test.describe(browserInterface, () => {
+    test('preserves and corrects a questionnaire draft PDF, reopens both uploads and enforces live content rights', async ({
       page,
-      documents.getByRole('button', {
-        name: 'Download Version 1 PDF',
-        exact: true,
-      }),
-      bytesA,
-      firstName,
-    );
-    await expect(file).toHaveValue('');
-    await file.setInputFiles({
-      name: secondName,
-      mimeType: 'application/pdf',
-      buffer: bytesB,
-    });
-    // A competing public reference command advances this same Document. The
-    // selected PDF intention must conflict, reload, then use the fresh revision.
-    const competing = await page.request.post(
-      `${origin}/api/documents/${documentId}/versions/${versionId}/representations`,
-      {
+    }, testInfo) => {
+      test.setTimeout(120_000);
+      const narrow = testInfo.project.name.endsWith('narrow');
+      const companyId = requiredEnvironment('ACCEPTANCE_PRIMARY_COMPANY_ID');
+      const membershipId = requiredEnvironment(
+        'ACCEPTANCE_PRIMARY_MEMBERSHIP_ID',
+      );
+      const title = `Preserved PDF DEMO ${browserInterface} ${narrow ? 'narrow' : 'desktop'}`;
+      const bytesA = await readFile(
+        fileURLToPath(
+          new URL(
+            '../../api/test-support/fixtures/questionnaire-demo.pdf',
+            import.meta.url,
+          ),
+        ),
+      );
+      const bytesB = Buffer.from(
+        bytesA
+          .toString('utf8')
+          .replace('DEMO questionnaire A', 'DEMO questionnaire B'),
+      );
+      const firstName = 'questionnaire-a.pdf';
+      const secondName = 'questionnaire-b.pdf';
+      const identity = {
+        ...ada,
+        'x-company-context-id': companyId,
+        'idempotency-key': randomUUID(),
+      };
+      const client = await page.request.post(`${origin}/api/clients`, {
+        headers: identity,
+        data: { displayName: `${title} Client` },
+      });
+      expect(client.status()).toBe(201);
+      const registered = await page.request.post(`${origin}/api/documents`, {
         headers: { ...identity, 'idempotency-key': randomUUID() },
         data: {
-          expectedRevision: 2,
-          form: 'other',
-          url: 'https://example.test/concurrent-reference',
+          clientId: text(record(await client.json()).id),
+          title,
+          purpose: 'Synthetic PDF preservation acceptance',
+          url: 'https://example.test/synthetic-questionnaire',
         },
-      },
-    );
-    expect(competing.status()).toBe(201);
-    await documents
-      .getByRole('button', { name: 'Preserve PDF', exact: true })
-      .click();
-    await documents
-      .getByRole('button', {
-        name: 'Reload Document and Versions',
-        exact: true,
-      })
-      .click();
-    await expect(file).toBeVisible();
-    await expect(file).toHaveValue('');
-    await expect(
-      documents.getByRole('button', { name: 'Preserve PDF', exact: true }),
-    ).toBeDisabled();
-    await file.setInputFiles({
-      name: secondName,
-      mimeType: 'application/pdf',
-      buffer: bytesB,
-    });
-    await documents
-      .getByRole('button', { name: 'Preserve PDF', exact: true })
-      .click();
-    await expect(
-      documents.getByText(secondName, { exact: true }),
-    ).toBeVisible();
-    // A complete browser reload proves persistence rather than component memory.
-    documents = await openDocument(page, title, narrow);
-    await expect(
-      documents.getByText(secondName, { exact: true }),
-    ).toBeVisible();
-    await expectDownload(
-      page,
-      documents.getByRole('button', {
-        name: 'Download Version 1 PDF',
-        exact: true,
-      }),
-      bytesB,
-      secondName,
-    );
-    await documents
-      .getByRole('button', { name: 'PDF history', exact: true })
-      .click();
-    const history = documents.getByRole('list', {
-      name: 'PDF history',
-      exact: true,
-    });
-    await expect(history.getByRole('listitem')).toHaveCount(2);
-    await expectDownload(
-      page,
-      history
-        .getByRole('listitem')
-        .filter({ has: page.getByText(firstName, { exact: true }) })
-        .getByRole('button', { name: 'Download Version 1 PDF', exact: true }),
-      bytesA,
-      firstName,
-    );
-    const dimensions = await page.evaluate(() => ({
-      viewport: innerWidth,
-      document: document.documentElement.scrollWidth,
-    }));
-    expect(dimensions.document).toBeLessThanOrEqual(dimensions.viewport);
-    await page.screenshot({
-      path: testInfo.outputPath('preserved-questionnaire-pdf.png'),
-      fullPage: true,
-    });
-    await assign({
-      request: page.request,
-      role: 'reader',
-      companyId,
-      membershipId,
-      active: false,
-    });
-    documents = await openDocument(page, title, narrow);
-    await expect(
-      documents.getByText(
-        'Reading metadata does not grant access to the PDF file.',
-      ),
-    ).toBeVisible();
-    await expect(
-      documents.getByRole('button', {
-        name: 'Download Version 1 PDF',
-        exact: true,
-      }),
-    ).toHaveCount(0);
-    await expect(documents.getByText(firstName, { exact: true })).toHaveCount(
-      0,
-    );
-    await expect(documents.getByText(secondName, { exact: true })).toHaveCount(
-      0,
-    );
-    const refused = await page.request.get(
-      `${origin}/api/documents/${documentId}/versions/${versionId}/content`,
-      { headers: identity },
-    );
-    expect(refused.status()).toBe(403);
-  } finally {
-    for (const role of granted)
-      await assign({
-        request: page.request,
-        role,
-        companyId,
-        membershipId,
-        active: false,
       });
-  }
-});
+      expect(registered.status()).toBe(201);
+      const registeredDocument = record(await registered.json());
+      const documentId = text(registeredDocument.id);
+      const versionId = text(record(registeredDocument.version).id);
+      const granted = new Set<'reader' | 'uploader'>();
+      try {
+        let documents = await openDocument(page, title);
+        await expect(documents.getByLabel('Choose the PDF file')).toHaveCount(
+          0,
+        );
+        const before = await page.request.get(
+          `${origin}/api/access/current-actor`,
+          { headers: identity },
+        );
+        expect(before.status()).toBe(200);
+        const initialPermissions = companyPermissionsOf(
+          record(record(await before.json()).activeCompany),
+          [
+            'company_document_project_organizer',
+            'company_document_registrar',
+            'company_document_approver',
+            'company_document_content_reader',
+            'company_document_content_uploader',
+            'company_mission_deliverable_access',
+            'company_received_contract_access',
+            'company_received_addendum_access',
+            'company_received_audit_source_access',
+          ],
+        );
+        expect(Array.isArray(initialPermissions)).toBe(true);
+        expect(initialPermissions).not.toContain('document.content.read');
+        expect(initialPermissions).not.toContain('document.content.upload');
+        await assign({
+          request: page.request,
+          role: 'reader',
+          companyId,
+          membershipId,
+          active: true,
+        });
+        granted.add('reader');
+        await assign({
+          request: page.request,
+          role: 'uploader',
+          companyId,
+          membershipId,
+          active: true,
+        });
+        granted.add('uploader');
+        documents = await openDocument(page, title);
+        const file = documents.getByLabel('Choose the PDF file');
+        await file.setInputFiles({
+          name: firstName,
+          mimeType: 'application/pdf',
+          buffer: bytesA,
+        });
+        await documents
+          .getByRole('button', { name: 'Preserve PDF', exact: true })
+          .click();
+        await expect(
+          documents.getByText(firstName, { exact: true }),
+        ).toBeVisible();
+        await expectDownload(
+          page,
+          documents.getByRole('button', {
+            name: 'Download Version 1 PDF',
+            exact: true,
+          }),
+          bytesA,
+          firstName,
+        );
+        await expect(file).toHaveValue('');
+        await file.setInputFiles({
+          name: secondName,
+          mimeType: 'application/pdf',
+          buffer: bytesB,
+        });
+        // A competing public reference command advances this same Document. The
+        // selected PDF intention must conflict, reload, then use the fresh revision.
+        const competing = await page.request.post(
+          `${origin}/api/documents/${documentId}/versions/${versionId}/representations`,
+          {
+            headers: { ...identity, 'idempotency-key': randomUUID() },
+            data: {
+              expectedRevision: 2,
+              form: 'other',
+              url: 'https://example.test/concurrent-reference',
+            },
+          },
+        );
+        expect(competing.status()).toBe(201);
+        await documents
+          .getByRole('button', { name: 'Preserve PDF', exact: true })
+          .click();
+        await documents
+          .getByRole('button', {
+            name: 'Reload Document and Versions',
+            exact: true,
+          })
+          .click();
+        await expect(file).toBeVisible();
+        await expect(file).toHaveValue('');
+        await expect(
+          documents.getByRole('button', { name: 'Preserve PDF', exact: true }),
+        ).toBeDisabled();
+        await file.setInputFiles({
+          name: secondName,
+          mimeType: 'application/pdf',
+          buffer: bytesB,
+        });
+        await documents
+          .getByRole('button', { name: 'Preserve PDF', exact: true })
+          .click();
+        await expect(
+          documents.getByText(secondName, { exact: true }),
+        ).toBeVisible();
+        // A complete browser reload proves persistence rather than component memory.
+        documents = await openDocument(page, title);
+        await expect(
+          documents.getByText(secondName, { exact: true }),
+        ).toBeVisible();
+        await expectDownload(
+          page,
+          documents.getByRole('button', {
+            name: 'Download Version 1 PDF',
+            exact: true,
+          }),
+          bytesB,
+          secondName,
+        );
+        await documents
+          .getByRole('button', { name: 'PDF history', exact: true })
+          .click();
+        const history = documents.getByRole('list', {
+          name: 'PDF history',
+          exact: true,
+        });
+        await expect(history.getByRole('listitem')).toHaveCount(2);
+        await expectDownload(
+          page,
+          history
+            .getByRole('listitem')
+            .filter({ has: page.getByText(firstName, { exact: true }) })
+            .getByRole('button', {
+              name: 'Download Version 1 PDF',
+              exact: true,
+            }),
+          bytesA,
+          firstName,
+        );
+        const dimensions = await page.evaluate(() => ({
+          viewport: innerWidth,
+          document: document.documentElement.scrollWidth,
+        }));
+        expect(dimensions.document).toBeLessThanOrEqual(dimensions.viewport);
+        await page.screenshot({
+          path: testInfo.outputPath('preserved-questionnaire-pdf.png'),
+          fullPage: true,
+        });
+        await assign({
+          request: page.request,
+          role: 'reader',
+          companyId,
+          membershipId,
+          active: false,
+        });
+        documents = await openDocument(page, title);
+        await expect(
+          documents.getByText(
+            'Reading metadata does not grant access to the PDF file.',
+          ),
+        ).toBeVisible();
+        await expect(
+          documents.getByRole('button', {
+            name: 'Download Version 1 PDF',
+            exact: true,
+          }),
+        ).toHaveCount(0);
+        await expect(
+          documents.getByText(firstName, { exact: true }),
+        ).toHaveCount(0);
+        await expect(
+          documents.getByText(secondName, { exact: true }),
+        ).toHaveCount(0);
+        const refused = await page.request.get(
+          `${origin}/api/documents/${documentId}/versions/${versionId}/content`,
+          { headers: identity },
+        );
+        expect(refused.status()).toBe(403);
+      } finally {
+        for (const role of granted)
+          await assign({
+            request: page.request,
+            role,
+            companyId,
+            membershipId,
+            active: false,
+          });
+      }
+    });
 
-test('records and corrects a working Case with frozen factual output and functioning exact-original links', async ({
-  page,
-}, info) => {
-  test.setTimeout(120_000);
-  const { workingEvidenceJourney } =
-    await import('./working-evidence.acceptance.fixture');
-  await workingEvidenceJourney(page, info);
-});
+    test('records and corrects a working Case with frozen factual output and functioning exact-original links', async ({
+      page,
+    }, info) => {
+      test.setTimeout(120_000);
+      const { workingEvidenceJourney } =
+        await import('./working-evidence.acceptance.fixture');
+      await workingEvidenceJourney(page, info, browserInterface);
+    });
 
-test('retires actual-App token, response, parser, hash, Blob and recovery work under native authority changes', async ({
-  page,
-}, info) => {
-  test.setTimeout(120_000);
-  const { workingEvidenceLifetimes } =
-    await import('./working-evidence-lifetime.acceptance.fixture');
-  await workingEvidenceLifetimes(page, info);
-});
+    test('retires actual-App token, response, parser, hash, Blob and recovery work under native authority changes', async ({
+      page,
+    }, info) => {
+      test.setTimeout(120_000);
+      const { workingEvidenceLifetimes } =
+        await import('./working-evidence-lifetime.acceptance.fixture');
+      await workingEvidenceLifetimes(page, info, browserInterface);
+    });
+  });
+}

@@ -120,58 +120,6 @@
   flex: 1 1 100%;
 }
 
-.prisme-shell .working-document-versions {
-  gap: 1rem;
-  margin-top: 0.4rem;
-  padding-top: 1rem;
-  border-top: 1px solid var(--shell-line);
-}
-
-.prisme-shell .working-document-versions h4 {
-  font-size: 0.9375rem;
-}
-
-.prisme-shell .working-document-versions-list {
-  gap: 0;
-}
-
-.prisme-shell .working-document-version {
-  gap: 0.5rem;
-  padding: 1rem 0;
-  border-top: 1px solid var(--shell-line);
-}
-
-.prisme-shell .working-document-version:first-child {
-  padding-top: 0;
-  border-top: 0;
-}
-
-.prisme-shell .working-document-version-status {
-  padding: 0.1rem 0.55rem;
-  border: 1px solid var(--shell-line);
-  border-radius: 999px;
-  font-size: 0.75rem;
-  font-weight: 550;
-}
-
-.prisme-shell
-  .working-document-version--official
-  .working-document-version-status {
-  border-color: #5943bd;
-  color: #5943bd;
-}
-
-.prisme-shell .working-document-version-attribution,
-.prisme-shell .working-document-version-frozen dt {
-  color: var(--shell-muted);
-  font-size: 0.8125rem;
-}
-
-.prisme-shell .working-document-version-notice {
-  color: var(--shell-muted);
-  font-size: 0.875rem;
-}
-
 .working-document-pdf {
   min-width: 0;
   padding-block: 0.75rem;

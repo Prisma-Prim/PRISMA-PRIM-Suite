@@ -57,6 +57,7 @@ export type DealPage = { items: DealSummary[]; nextCursor?: string };
 
 export type DecisionState = 'PENDING' | 'APPROVED' | 'REJECTED';
 export type OfferFact = {
+  versionId: string;
   versionNumber: number;
   decisionState: DecisionState;
   transmissionState: 'NOT_TRANSMITTED' | 'TRANSMITTED';
@@ -102,6 +103,7 @@ export type DealStageView =
         total: string;
       } | null>;
       profitabilityEstimate: OwnerFact<{
+        versionId: string;
         versionNumber: number;
         decision: 'APPROVE' | 'MODIFY' | 'REJECT' | null;
       } | null>;
@@ -289,6 +291,7 @@ function parseStage(
             if (estimate === null) return null;
             if (
               !isRecord(estimate) ||
+              !isText(estimate.versionId) ||
               !isPositiveInteger(estimate.versionNumber) ||
               !(
                 estimate.decision === null ||
@@ -299,6 +302,7 @@ function parseStage(
             )
               throw new Error('Invalid Profitability Estimate.');
             return {
+              versionId: estimate.versionId,
               versionNumber: estimate.versionNumber,
               decision: estimate.decision,
             };
@@ -339,6 +343,7 @@ function parseStage(
 function parseOffer(value: unknown): OfferFact {
   if (
     !isRecord(value) ||
+    !isText(value.versionId) ||
     !isPositiveInteger(value.versionNumber) ||
     !isDecision(value.decisionState) ||
     !(
@@ -356,6 +361,7 @@ function parseOffer(value: unknown): OfferFact {
   )
     throw new Error('Invalid Offer.');
   return {
+    versionId: value.versionId,
     versionNumber: value.versionNumber,
     decisionState: value.decisionState,
     transmissionState: value.transmissionState,

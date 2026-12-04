@@ -7,7 +7,8 @@ import {
   OfferMessagePreparation,
   type OfferMessageTarget,
 } from '../offer-message/offer-message-preparation';
-import { OfferPanel } from './OfferPanel';
+import type { VersionOpening } from '../presentation/version-opening';
+import { OfferPanel, type OfferPanelWork } from './OfferPanel';
 
 /** The exact Offer Version a navigation opens, numbered by its request. */
 export type RequestedOfferVersion = Readonly<{
@@ -45,7 +46,10 @@ export function OfferWorkspace({
   clientDisplayName,
   panelKey,
   besideVersion,
+  openVersion,
   onChanged,
+  onProtectedWorkChange,
+  onWorkChange,
   onCompanyContextRejected,
   onActorRevalidated,
   onWorkspaceAccessRejected,
@@ -61,8 +65,12 @@ export function OfferWorkspace({
   panelKey: string;
   /** Lays the commands out beside the exact version they act on. */
   besideVersion?: boolean;
+  /** Opens an exact version in place, without remounting the panel. */
+  openVersion?: VersionOpening;
   /** After each confirmed Offer command. */
   onChanged?: () => void;
+  onProtectedWorkChange?: (active: boolean) => void;
+  onWorkChange?: (work: OfferPanelWork) => void;
   onCompanyContextRejected: (companyContextId: string) => void;
   onActorRevalidated: (actor: ActorContext) => Promise<void> | void;
   onWorkspaceAccessRejected: () => Promise<void> | void;
@@ -141,7 +149,10 @@ export function OfferWorkspace({
         currentClientId={currentClientId}
         clientDisplayName={clientDisplayName}
         besideVersion={besideVersion}
+        openVersion={openVersion}
         onChanged={onChanged}
+        onProtectedWorkChange={onProtectedWorkChange}
+        onWorkChange={onWorkChange}
         onCompanyContextRejected={onCompanyContextRejected}
         onActorRevalidated={onActorRevalidated}
         onWorkspaceAccessRejected={onWorkspaceAccessRejected}

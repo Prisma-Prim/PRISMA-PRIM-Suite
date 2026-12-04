@@ -1,7 +1,17 @@
+import type { TestInfo } from '@playwright/test';
+import { test } from '@playwright/test';
+import { openClientApp } from './client-interface.fixture';
+import {
+  browserInterfaceCases,
+  browserClientDirectory,
+  browserClientDossier,
+  selectBrowserCompany,
+  type BrowserInterface,
+} from './clarity.fixture';
 import { grantOf } from '../src/access/company-grants';
 import { withCompanyGrants } from '../src/access/company-grants.test-fixture';
-import { expectValue, selectOption } from './select-option';
-import { expect, test, type Page, type Route } from '@playwright/test';
+import { expectValue } from './select-option';
+import { expect, type Page, type Route } from '@playwright/test';
 import {
   actorContextFixture,
   operationalHomeFixture,
@@ -172,18 +182,28 @@ function routeApi(page: Page, documentPermissions: DocumentPermission[]) {
   };
 }
 
-test(`restricts working Documents to one dossier identity and returns to it`, async ({
-  page,
-}, testInfo) => {
+async function navigateClientDocuments(
+  { page }: { page: Page },
+  testInfo: TestInfo,
+  mode: BrowserInterface,
+) {
   const api = routeApi(page, ['document.read', 'document.reference.read']);
   await api.install();
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.goto('/#clients');
-  await selectCompany(page, testInfo.project.name, company.id);
-  await page.goto('/#clients');
+  await openClientApp(page, mode);
+  // The reload below must find the choice kept: wait until the Clients read
+  // made under the chosen Company has been answered.
+  const clientsRead = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === '/api/clients' &&
+      response.request().headers()['x-company-context-id'] === company.id,
+  );
+  await selectBrowserCompany(page, mode, company.id);
+  await clientsRead;
+  await openClientApp(page, mode);
 
-  const workingDocuments = page.locator('.working-documents');
-  const dossierRegion = page.locator('.client-dossier-detail');
+  const workingDocuments = page.locator('.clarity-documents');
+  const dossierRegion = browserClientDossier(page);
   const documentFilter = workingDocuments.getByRole('searchbox', {
     name: 'Filter working Documents',
   });
@@ -241,7 +261,12 @@ test(`restricts working Documents to one dossier identity and returns to it`, as
   await workingDocuments
     .getByRole('button', { name: 'Open Client dossier' })
     .click();
-  await expect(page.locator('#clients')).toBeFocused();
+  await expect(
+    dossierRegion.getByRole('heading', {
+      name: client.displayName,
+      exact: true,
+    }),
+  ).toBeFocused();
   await expect(
     dossierRegion.getByRole('heading', {
       name: client.displayName,
@@ -253,7 +278,7 @@ test(`restricts working Documents to one dossier identity and returns to it`, as
     .getByRole('button', { name: 'Open Client working Documents' })
     .click();
   await expect(workingDocuments.getByRole('listitem')).toHaveCount(1);
-  await selectCompany(page, testInfo.project.name, otherCompany.id);
+  await selectBrowserCompany(page, mode, otherCompany.id);
   await expect(
     workingDocuments.getByRole('button', {
       name: otherCompanyDocument.title,
@@ -271,20 +296,28 @@ test(`restricts working Documents to one dossier identity and returns to it`, as
     path: testInfo.outputPath('client-document-navigation.png'),
     fullPage: true,
   });
-});
+}
+for (const variant of browserInterfaceCases(
+  `restricts working Documents to one dossier identity and returns to it`,
+  navigateClientDocuments,
+)) {
+  test(variant.title, variant.run);
+}
 
-test(`hides the dossier action for working Documents without current read access`, async ({
-  page,
-}, testInfo) => {
+async function hideUnpermittedDocuments(
+  { page }: { page: Page },
+  _info: TestInfo,
+  mode: BrowserInterface,
+) {
   const api = routeApi(page, []);
   await api.install();
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.goto('/#clients');
-  await selectCompany(page, testInfo.project.name, company.id);
-  await page.goto('/#clients');
+  await openClientApp(page, mode);
+  await selectBrowserCompany(page, mode, company.id);
+  await openClientApp(page, mode);
 
   await openDossier(page, client.displayName, 0);
-  const dossierRegion = page.locator('.client-dossier-detail');
+  const dossierRegion = browserClientDossier(page);
   await expect(
     dossierRegion.getByRole('heading', {
       name: client.displayName,
@@ -296,15 +329,20 @@ test(`hides the dossier action for working Documents without current read access
       name: 'Open Client working Documents',
     }),
   ).toHaveCount(0);
-});
+}
+for (const variant of browserInterfaceCases(
+  `hides the dossier action for working Documents without current read access`,
+  hideUnpermittedDocuments,
+)) {
+  test(variant.title, variant.run);
+}
 
 async function openDossier(
   page: Page,
   displayName: string,
   index: number,
 ): Promise<void> {
-  await page
-    .locator('.client-workspace')
+  await browserClientDirectory(page)
     .getByRole('listitem')
     .filter({
       has: page.getByRole('heading', { name: displayName, exact: true }),
@@ -312,20 +350,4 @@ async function openDossier(
     .nth(index)
     .getByRole('button', { name: 'Open dossier' })
     .click();
-}
-
-async function selectCompany(
-  page: Page,
-  projectName: string,
-  companyId: string,
-): Promise<void> {
-  const narrow = projectName === 'narrow';
-  if (narrow)
-    await page.getByRole('button', { name: 'Open navigation' }).click();
-  await selectOption(
-    page.getByLabel('Active Company', { exact: true }),
-    companyId,
-  );
-  if (narrow)
-    await page.getByRole('button', { name: 'Close navigation' }).click();
 }

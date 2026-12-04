@@ -1,8 +1,18 @@
+import {
+  appInterfaces,
+  renderInInterface,
+  type AppInterface,
+} from './test/app-interface';
+import {
+  goToSection,
+  showClientDirectory,
+  showDossierView,
+} from './test/client-interface';
+import { dealDetailFor, dealSummaryFor } from './test/deal-responses';
 import { changeValue } from './test/select-option';
 import {
   act,
   fireEvent,
-  render,
   screen,
   waitFor,
   within,
@@ -175,6 +185,7 @@ function installTransport(
     dossierReads: [],
     mutations: [],
   };
+  let heldRead = options.readFirstRequest;
   const firstCurrent = () => (state.united ? secondClient.id : firstClient.id);
   // The server derives a dossier identity only for a current Company Client
   // reader; this transport mirrors that projection.
@@ -195,6 +206,56 @@ function installTransport(
       if (path.endsWith('/activity-log')) return respond({ events: [] });
       if (path.includes('/client-duplicate-reviews?'))
         return respond({ items: [], next_cursor: null });
+      const dealRequest = (id: string, subject: string, clientId?: string) =>
+        requestDetail(
+          id,
+          subject,
+          clientId
+            ? {
+                originalClientId: clientId,
+                currentClientId: derived(clientId),
+              }
+            : undefined,
+        );
+      if (path.includes('/deals?')) {
+        state.requestListReads += 1;
+        const personal =
+          new URL(path, 'http://localhost').searchParams.get('view') ===
+          'mine_open';
+        const items =
+          options.personalEmpty && personal
+            ? []
+            : companyContextId === companyB.id
+              ? [dealRequest('request-other', 'Company B Request', 'client-b')]
+              : [
+                  dealRequest('request-unlinked', 'Request without Client'),
+                  dealRequest(
+                    'request-second',
+                    'Second Client Request',
+                    secondClient.id,
+                  ),
+                  dealRequest(
+                    'request-first',
+                    'First Client Request',
+                    firstCurrent(),
+                  ),
+                ];
+        return respond({
+          items: items.map((request) => dealSummaryFor(request)),
+        });
+      }
+      if (path.endsWith('/deals/opportunity-request-first')) {
+        if (state.forbidRequestDetail) return respond({}, 403);
+        return respond(
+          dealDetailFor(
+            dealRequest(
+              'request-first',
+              'First Client Request',
+              firstCurrent(),
+            ),
+          ),
+        );
+      }
       if (path.includes('/commercial-intake/requests?')) {
         const dossierId = new URL(path, 'http://localhost').searchParams.get(
           'clientDossierId',
@@ -243,9 +304,12 @@ function installTransport(
       }
       if (
         path.endsWith('/commercial-intake/requests/request-first') &&
-        options.readFirstRequest
-      )
-        return options.readFirstRequest(init);
+        heldRead
+      ) {
+        const read = heldRead;
+        heldRead = undefined;
+        return read(init);
+      }
       if (path.endsWith('/commercial-intake/requests/request-first'))
         return state.forbidRequestDetail
           ? respond({}, 403)
@@ -326,29 +390,46 @@ function installTransport(
   return state;
 }
 
+let shown: AppInterface = 'clarity';
 function navigateTo(label: string) {
-  fireEvent.click(
-    within(
-      screen.getByRole('navigation', { name: 'Primary navigation' }),
-    ).getByRole('link', { name: label }),
-  );
+  goToSection(shown, label === 'Client Requests' ? 'Deals' : label);
 }
 function requestsRegion() {
-  return screen.getByRole('region', { name: 'Client Requests' });
+  const section = document.getElementById('requests');
+  if (!section) throw new Error('The Deals destination is absent.');
+  return section;
 }
 function listedRequests(): string[] {
-  const list = within(requestsRegion()).queryByRole('list', {
-    name: 'Client Requests',
-  });
-  if (!list) return [];
-  return within(list)
-    .queryAllByRole('listitem')
-    .map((item) => item.querySelector('strong')?.textContent ?? '');
+  const region = within(requestsRegion());
+  const table = region.queryByRole('table');
+  if (!table) return [];
+  return within(table)
+    .getAllByRole('row')
+    .slice(1)
+    .map(
+      (row) =>
+        within(row)
+          .getByRole('button')
+          .textContent?.replace(/ Opportunity$/u, '') ?? '',
+    );
 }
 function restrictionScope() {
-  return within(requestsRegion()).queryByRole('group', {
-    name: `Loaded Client Requests for ${sharedName}`,
+  return within(requestsRegion()).queryByRole('button', {
+    name: 'Show all deals',
   });
+}
+function requestRowButton(subject: string) {
+  return within(requestsRegion()).getByRole('button', {
+    name: `${subject} Opportunity`,
+  });
+}
+function selectRequestView(view: 'all' | 'mine_open') {
+  const region = within(requestsRegion());
+  fireEvent.click(
+    region.getByRole('button', {
+      name: view === 'all' ? 'All deals' : 'My open dossiers',
+    }),
+  );
 }
 async function openLoadedRequests(count = 3) {
   await screen.findByRole('navigation', { name: 'Primary navigation' });
@@ -359,6 +440,7 @@ async function openLoadedRequests(count = 3) {
 async function openDossier(clientId: string, contactName: string) {
   await screen.findByRole('navigation', { name: 'Primary navigation' });
   navigateTo('Clients');
+  showClientDirectory();
   await screen.findByText(`Client ID: ${clientId}`);
   openDirectoryRow(clientId);
   return dossierShowing(contactName);
@@ -367,7 +449,7 @@ function dossierShowing(contactName: string): Promise<HTMLElement> {
   return waitFor(() => {
     const dossier = screen
       .getAllByText(contactName, { selector: 'strong' })
-      .map((contact) => contact.closest('section.client-dossier-detail'))
+      .map((contact) => contact.closest('section.clarity-client-dossier'))
       .find((section) => section instanceof HTMLElement);
     if (!(dossier instanceof HTMLElement))
       throw new Error(`Expected the dossier of ${contactName}`);
@@ -375,6 +457,7 @@ function dossierShowing(contactName: string): Promise<HTMLElement> {
   });
 }
 function openDirectoryRow(clientId: string) {
+  showClientDirectory();
   const row = screen.getByText(`Client ID: ${clientId}`).closest('li');
   if (!row) throw new Error(`Expected a directory row for ${clientId}`);
   fireEvent.click(within(row).getByRole('button', { name: 'Open dossier' }));
@@ -385,14 +468,11 @@ function openClientRequests(dossier: HTMLElement) {
   );
 }
 async function openRequest(subject: string) {
-  fireEvent.click(
-    within(requestsRegion()).getByRole('button', {
-      name: new RegExp(`^${subject}`, 'u'),
-    }),
-  );
+  fireEvent.click(requestRowButton(subject));
   await within(requestsRegion()).findByText(`Original source of ${subject}`);
 }
 async function uniteFirstIntoSecond(dossier: HTMLElement) {
+  await showDossierView(shown, 'History');
   fireEvent.click(
     within(dossier.parentElement ?? dossier).getByRole('button', {
       name: 'Review existing duplicates',
@@ -435,512 +515,573 @@ function holdSectionFrames() {
   };
 }
 
-describe('Client dossier and Client Request navigation through App', () => {
-  beforeEach(() => {
-    localStorage.clear();
-    sessionStorage.clear();
-    scrollable.scrollIntoView = vi.fn();
-    vi.stubGlobal(
-      'matchMedia',
-      vi.fn(
-        (query: string) =>
-          ({
-            matches: true,
-            media: query,
-            onchange: null,
-            addListener: vi.fn(),
-            removeListener: vi.fn(),
-            addEventListener: vi.fn(),
-            removeEventListener: vi.fn(),
-            dispatchEvent: vi.fn(() => false),
-          }) satisfies MediaQueryList,
-      ),
-    );
-    window.history.replaceState(null, '', '/#clients');
-  });
-  afterEach(() => {
-    vi.restoreAllMocks();
-    vi.unstubAllGlobals();
-    scrollable.scrollIntoView = nativeScrollIntoView;
-    window.history.replaceState(null, '', '/');
-  });
-
-  it.each(['section-first', 'detail-first'] as const)(
-    'shows Client commercial affairs inline and opens the exact existing Request (%s)',
-    async (ordering) => {
-      const flushFrames = holdSectionFrames();
-      const transport = installTransport();
-      render(<App identity={deterministicBrowserIdentity()} />);
-      const dossier = await openDossier(firstClient.id, 'Alex');
-      const commercial = await within(dossier).findByRole('region', {
-        name: 'Commercial affairs',
-      });
-      expect(within(commercial).getByText('Company A')).toBeVisible();
-      expect(
-        await within(commercial).findByText('Follow up First Client Request'),
-      ).toBeVisible();
-      expect(within(commercial).getByText('Resolver')).toBeVisible();
-      expect(
-        within(commercial).queryByText('Second Client Request'),
-      ).not.toBeInTheDocument();
-      fireEvent.click(
-        within(commercial).getByRole('button', {
-          name: 'Open Request: First Client Request',
-        }),
-      );
-      if (ordering === 'section-first') await flushFrames();
-      expect(
-        await within(requestsRegion()).findByText(
-          'Original source of First Client Request',
+describe.each(appInterfaces)(
+  'Client dossier and Client Request navigation through App in %s',
+  (appInterface) => {
+    beforeEach(() => {
+      shown = appInterface;
+      localStorage.clear();
+      sessionStorage.clear();
+      scrollable.scrollIntoView = vi.fn();
+      vi.stubGlobal(
+        'matchMedia',
+        vi.fn(
+          (query: string) =>
+            ({
+              matches: true,
+              media: query,
+              onchange: null,
+              addListener: vi.fn(),
+              removeListener: vi.fn(),
+              addEventListener: vi.fn(),
+              removeEventListener: vi.fn(),
+              dispatchEvent: vi.fn(() => false),
+            }) satisfies MediaQueryList,
         ),
-      ).toBeVisible();
-      if (ordering === 'detail-first') await flushFrames();
-      expect(
-        within(requestsRegion()).getByRole('heading', {
-          name: 'First Client Request',
-        }),
-      ).toHaveFocus();
-      expect(transport.mutations).toEqual([]);
-    },
-  );
-
-  it('focuses the visible Requests section while its exact detail is still loading', async () => {
-    const flushFrames = holdSectionFrames();
-    let release: ((response: Response) => void) | undefined;
-    const held = new Promise<Response>((resolve) => {
-      release = resolve;
+      );
+      window.history.replaceState(null, '', '/#clients');
     });
-    const read = vi.fn(() => held);
-    installTransport({ readFirstRequest: read });
-    render(<App identity={deterministicBrowserIdentity()} />);
-    const dossier = await openDossier(firstClient.id, 'Alex');
-    fireEvent.click(
-      await within(dossier).findByRole('button', {
-        name: 'Open Request: First Client Request',
-      }),
-    );
-    await waitFor(() => expect(read).toHaveBeenCalledTimes(1));
-    await flushFrames();
-    expect(requestsRegion()).toHaveFocus();
-    if (!release) throw new Error('Missing held Request response');
-    await act(async () =>
-      release?.(
-        respond(requestDetail('request-first', 'First Client Request')),
-      ),
-    );
-    await within(requestsRegion()).findByText(
-      'Original source of First Client Request',
-    );
-    expect(
-      within(requestsRegion()).getByRole('heading', {
-        name: 'First Client Request',
-      }),
-    ).toHaveFocus();
-  });
+    afterEach(() => {
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
+      scrollable.scrollIntoView = nativeScrollIntoView;
+      window.history.replaceState(null, '', '/');
+    });
 
-  it.each(['Company', 'Company return', 'session'] as const)(
-    'ignores an old section frame after %s retirement',
-    async (retirement) => {
+    it.each(['section-first', 'detail-first'] as const)(
+      'shows Client commercial affairs inline and opens the exact existing Request (%s)',
+      async (ordering) => {
+        const flushFrames = holdSectionFrames();
+        const transport = installTransport();
+        renderInInterface(
+          appInterface,
+          <App identity={deterministicBrowserIdentity()} />,
+        );
+        const dossier = await openDossier(firstClient.id, 'Alex');
+        const commercial = await within(dossier).findByRole('region', {
+          name: 'Commercial affairs',
+        });
+        expect(within(commercial).getByText('Company A')).toBeVisible();
+        expect(
+          await within(commercial).findByText('Follow up First Client Request'),
+        ).toBeVisible();
+        expect(within(commercial).getByText('Resolver')).toBeVisible();
+        expect(
+          within(commercial).queryByText('Second Client Request'),
+        ).not.toBeInTheDocument();
+        fireEvent.click(
+          within(commercial).getByRole('button', {
+            name: 'Open Request: First Client Request',
+          }),
+        );
+        if (ordering === 'section-first') await flushFrames();
+        expect(
+          await within(requestsRegion()).findByText(
+            'Original source of First Client Request',
+          ),
+        ).toBeVisible();
+        if (ordering === 'detail-first') await flushFrames();
+        expect(
+          within(requestsRegion()).getByRole('heading', {
+            name: 'First Client Request Opportunity',
+          }),
+        ).toHaveFocus();
+        expect(transport.mutations).toEqual([]);
+      },
+    );
+
+    it('focuses the visible Requests section while its exact detail is still loading', async () => {
       const flushFrames = holdSectionFrames();
-      installTransport();
-      const { rerender } = render(
+      let release: ((response: Response) => void) | undefined;
+      const held = new Promise<Response>((resolve) => {
+        release = resolve;
+      });
+      const read = vi.fn(() => held);
+      installTransport({ readFirstRequest: read });
+      renderInInterface(
+        appInterface,
         <App identity={deterministicBrowserIdentity()} />,
       );
       const dossier = await openDossier(firstClient.id, 'Alex');
-      openClientRequests(dossier);
-      await waitFor(() =>
-        expect(listedRequests()).toEqual(['First Client Request']),
+      fireEvent.click(
+        await within(dossier).findByRole('button', {
+          name: 'Open Request: First Client Request',
+        }),
       );
-      if (retirement !== 'session') {
-        changeValue(
-          screen.getByLabelText('Active Company', { exact: true }),
-          companyB.id,
+      await waitFor(() => expect(read).toHaveBeenCalledTimes(1));
+      await flushFrames();
+      expect(requestsRegion()).toHaveFocus();
+      if (!release) throw new Error('Missing held Request response');
+      await act(async () =>
+        release?.(
+          respond(requestDetail('request-first', 'First Client Request')),
+        ),
+      );
+      await within(requestsRegion()).findByText(
+        'Original source of First Client Request',
+      );
+      expect(
+        within(requestsRegion()).getByRole('heading', {
+          name: 'First Client Request Opportunity',
+        }),
+      ).toHaveFocus();
+    });
+
+    it.each(['Company', 'Company return', 'session'] as const)(
+      'ignores an old section frame after %s retirement',
+      async (retirement) => {
+        const flushFrames = holdSectionFrames();
+        installTransport();
+        const { rerender } = renderInInterface(
+          appInterface,
+          <App identity={deterministicBrowserIdentity()} />,
         );
+        const dossier = await openDossier(firstClient.id, 'Alex');
+        openClientRequests(dossier);
         await waitFor(() =>
-          expect(listedRequests()).toEqual(['Company B Request']),
+          expect(listedRequests()).toEqual(['First Client Request']),
         );
-        if (retirement === 'Company return') {
+        if (retirement !== 'session') {
           changeValue(
             screen.getByLabelText('Active Company', { exact: true }),
-            companyA.id,
+            companyB.id,
           );
+          await waitFor(() =>
+            expect(listedRequests()).toEqual(['Company B Request']),
+          );
+          if (retirement === 'Company return') {
+            changeValue(
+              screen.getByLabelText('Active Company', { exact: true }),
+              companyA.id,
+            );
+            await waitFor(() => expect(listedRequests()).toHaveLength(3));
+          }
+        } else {
+          rerender(<App identity={deterministicBrowserIdentity()} />);
           await waitFor(() => expect(listedRequests()).toHaveLength(3));
         }
-      } else {
-        rerender(<App identity={deterministicBrowserIdentity()} />);
-        await waitFor(() => expect(listedRequests()).toHaveLength(3));
-      }
+        const currentControl = screen.getByLabelText('Active Company', {
+          exact: true,
+        });
+        currentControl.focus();
+        await flushFrames();
+        expect(currentControl).toHaveFocus();
+      },
+    );
+
+    it('does not restore queued focus after the originating Client dossier is replaced', async () => {
+      const flushFrames = holdSectionFrames();
+      installTransport();
+      renderInInterface(
+        appInterface,
+        <App identity={deterministicBrowserIdentity()} />,
+      );
+      const dossier = await openDossier(firstClient.id, 'Alex');
+      fireEvent.click(
+        await within(dossier).findByRole('button', {
+          name: 'Open Request: First Client Request',
+        }),
+      );
+      await within(requestsRegion()).findByText(
+        'Original source of First Client Request',
+      );
+      // Keep the captured section callback while letting Back to Clients run its own focus normally.
+      vi.mocked(window.requestAnimationFrame).mockRestore();
+      await openDossier(secondClient.id, 'Dana');
+      navigateTo('Client Requests');
       const currentControl = screen.getByLabelText('Active Company', {
         exact: true,
       });
       currentControl.focus();
       await flushFrames();
       expect(currentControl).toHaveFocus();
-    },
-  );
-
-  it('does not restore queued focus after the originating Client dossier is replaced', async () => {
-    const flushFrames = holdSectionFrames();
-    installTransport();
-    render(<App identity={deterministicBrowserIdentity()} />);
-    const dossier = await openDossier(firstClient.id, 'Alex');
-    fireEvent.click(
-      await within(dossier).findByRole('button', {
-        name: 'Open Request: First Client Request',
-      }),
-    );
-    await within(requestsRegion()).findByText(
-      'Original source of First Client Request',
-    );
-    await openDossier(secondClient.id, 'Dana');
-    navigateTo('Client Requests');
-    const currentControl = screen.getByLabelText('Active Company', {
-      exact: true,
     });
-    currentControl.focus();
-    await flushFrames();
-    expect(currentControl).toHaveFocus();
-  });
 
-  it.each([200, 403])(
-    'retires a held inline Request reply after Client union (%s)',
-    async (status) => {
-      let release: ((response: Response) => void) | undefined;
-      let readSignal: AbortSignal | null | undefined;
-      const held = new Promise<Response>((resolve) => {
-        release = resolve;
-      });
-      const read = vi.fn((init: RequestInit | undefined) => {
-        readSignal = init?.signal;
-        return held;
-      });
-      installTransport({ readFirstRequest: read });
-      render(<App identity={deterministicBrowserIdentity()} />);
-      const dossier = await openDossier(firstClient.id, 'Alex');
-      const commercial = await within(dossier).findByRole('region', {
-        name: 'Commercial affairs',
-      });
-      try {
-        fireEvent.click(
-          await within(commercial).findByRole('button', {
-            name: 'Open Request: First Client Request',
-          }),
-        );
-        await waitFor(() => expect(read).toHaveBeenCalledOnce());
-        navigateTo('Clients');
-        await uniteFirstIntoSecond(dossier);
-        await waitFor(() => expect(readSignal?.aborted).toBe(true));
-      } finally {
-        await act(async () => {
-          release?.(
-            respond(
-              status === 200
-                ? requestDetail('request-first', 'First Client Request', {
-                    originalClientId: firstClient.id,
-                    currentClientId: firstClient.id,
-                  })
-                : {},
-              status,
-            ),
-          );
-          await held;
+    it.each([200, 403])(
+      'retires a held inline Request reply after Client union (%s)',
+      async (status) => {
+        let release: ((response: Response) => void) | undefined;
+        let readSignal: AbortSignal | null | undefined;
+        const held = new Promise<Response>((resolve) => {
+          release = resolve;
         });
-      }
-      navigateTo('Client Requests');
-      await waitFor(() => expect(listedRequests()).toHaveLength(3));
+        const read = vi.fn((init: RequestInit | undefined) => {
+          readSignal = init?.signal;
+          return held;
+        });
+        installTransport({ readFirstRequest: read });
+        renderInInterface(
+          appInterface,
+          <App identity={deterministicBrowserIdentity()} />,
+        );
+        const dossier = await openDossier(firstClient.id, 'Alex');
+        const commercial = await within(dossier).findByRole('region', {
+          name: 'Commercial affairs',
+        });
+        try {
+          fireEvent.click(
+            await within(commercial).findByRole('button', {
+              name: 'Open Request: First Client Request',
+            }),
+          );
+          await waitFor(() => expect(read).toHaveBeenCalledOnce());
+          navigateTo('Clients');
+          await uniteFirstIntoSecond(dossier);
+          await waitFor(() => expect(readSignal?.aborted).toBe(true));
+        } finally {
+          await act(async () => {
+            release?.(
+              respond(
+                status === 200
+                  ? requestDetail('request-first', 'First Client Request', {
+                      originalClientId: firstClient.id,
+                      currentClientId: firstClient.id,
+                    })
+                  : {},
+                status,
+              ),
+            );
+            await held;
+          });
+        }
+        navigateTo('Client Requests');
+        await waitFor(() => expect(listedRequests()).toHaveLength(3));
+        expect(
+          within(requestsRegion()).queryByText(
+            'Original source of First Client Request',
+          ),
+        ).not.toBeInTheDocument();
+      },
+    );
+
+    it('keeps the exact readable v1 Request mounted when a fresh personal list no longer contains it', async () => {
+      const transport = installTransport({ personalEmpty: true });
+      renderInInterface(
+        appInterface,
+        <App identity={deterministicBrowserIdentity()} />,
+      );
+      await openLoadedRequests();
+      await openRequest('First Client Request');
+      const region = within(requestsRegion());
       expect(
-        within(requestsRegion()).queryByText(
-          'Original source of First Client Request',
-        ),
+        await region.findByText('Original source of First Client Request'),
+      ).toBeVisible();
+      // Clarity puts the view controls on the list. The dossier's exact
+      // shortcut still opens a deal missing from that selected view.
+      fireEvent.click(region.getByRole('button', { name: 'Back to deals' }));
+      selectRequestView('mine_open');
+      await waitFor(() => expect(transport.requestListReads).toBe(2));
+      expect(
+        await region.findByText('You have no open dossier.'),
+      ).toBeVisible();
+      const dossier = await openDossier(firstClient.id, 'Alex');
+      fireEvent.click(
+        await within(dossier).findByRole('button', {
+          name: 'Open Request: First Client Request',
+        }),
+      );
+      expect(
+        await region.findByText('Original source of First Client Request'),
+      ).toBeVisible();
+      expect(
+        region.queryByRole('button', { name: /^Edit next action$/u }),
       ).not.toBeInTheDocument();
-    },
-  );
+      fireEvent.click(region.getByRole('button', { name: 'Back to deals' }));
+      expect(
+        await region.findByText('You have no open dossier.'),
+      ).toBeVisible();
+      selectRequestView('all');
+      await waitFor(() => expect(listedRequests()).toHaveLength(3));
+      expect(transport.requestListReads).toBe(3);
+      expect(transport.mutations).toEqual([]);
+      return;
+    });
 
-  it('keeps the exact readable v1 Request mounted when a fresh personal list no longer contains it', async () => {
-    const transport = installTransport({ personalEmpty: true });
-    render(<App identity={deterministicBrowserIdentity()} />);
-    await openLoadedRequests();
-    await openRequest('First Client Request');
-    const region = within(requestsRegion());
-    expect(
-      await region.findByText('Original source of First Client Request'),
-    ).toBeVisible();
-    changeValue(
-      region.getByRole('combobox', { name: 'Request view' }),
-      'mine_open',
-    );
-    await waitFor(() => expect(transport.requestListReads).toBe(2));
-    expect(
-      region.getByText('Original source of First Client Request'),
-    ).toBeVisible();
-    expect(
-      region.queryByRole('button', { name: 'Edit next action' }),
-    ).not.toBeInTheDocument();
-    expect(transport.mutations).toEqual([]);
-    fireEvent.click(region.getByRole('button', { name: 'Back to Requests' }));
-    expect(
-      await region.findByText(
-        'No open cases are assigned to you in Company A.',
-      ),
-    ).toBeVisible();
-    changeValue(region.getByRole('combobox', { name: 'Request view' }), 'all');
-    await waitFor(() => expect(listedRequests()).toHaveLength(3));
-    expect(transport.requestListReads).toBe(3);
-    expect(transport.mutations).toEqual([]);
-  });
+    it('opens one dossier its loaded Requests by identity and returns to that dossier', async () => {
+      const transport = installTransport();
+      renderInInterface(
+        appInterface,
+        <App identity={deterministicBrowserIdentity()} />,
+      );
+      await openLoadedRequests();
 
-  it('opens one dossier its loaded Requests by identity and returns to that dossier', async () => {
-    const transport = installTransport();
-    render(<App identity={deterministicBrowserIdentity()} />);
-    await openLoadedRequests();
+      openClientRequests(await openDossier(firstClient.id, 'Alex'));
+      await waitFor(() =>
+        expect(listedRequests()).toEqual(['First Client Request']),
+      );
+      expect(window.location.hash).toBe('#requests');
+      expect(restrictionScope()).toBeVisible();
+      // The Requests workspace is its own navigation destination.
+      expect(document.getElementById('requests')).toBe(requestsRegion());
+      expect(requestsRegion()).toHaveAttribute('tabindex', '-1');
 
-    openClientRequests(await openDossier(firstClient.id, 'Alex'));
-    await waitFor(() =>
-      expect(listedRequests()).toEqual(['First Client Request']),
-    );
-    expect(window.location.hash).toBe('#requests');
-    expect(restrictionScope()).toBeVisible();
-    // The Requests workspace is its own navigation destination.
-    expect(document.getElementById('requests')).toBe(requestsRegion());
-    expect(requestsRegion()).toHaveAttribute('tabindex', '-1');
-
-    fireEvent.click(
-      within(requestsRegion()).getByRole('button', {
-        name: 'Show loaded Requests for every Client',
-      }),
-    );
-    expect(listedRequests()).toEqual([
-      'Request without Client',
-      'Second Client Request',
-      'First Client Request',
-    ]);
-
-    // With the same-named other dossier open, returning must switch to the
-    // Request's own dossier.
-    await openDossier(secondClient.id, 'Dana');
-    navigateTo('Client Requests');
-    await openRequest('First Client Request');
-    transport.dossierReads.length = 0;
-    fireEvent.click(
-      within(requestsRegion()).getByRole('button', {
-        name: 'Open Client dossier',
-      }),
-    );
-    expect(await dossierShowing('Alex')).toBeVisible();
-    expect(window.location.hash).toBe('#clients');
-    expect(transport.dossierReads).toEqual([firstClient.id]);
-    expect(transport.mutations).toEqual([]);
-  });
-
-  it('follows a union to the canonical dossier and never keeps the superseded restriction', async () => {
-    const transport = installTransport();
-    render(<App identity={deterministicBrowserIdentity()} />);
-    await openLoadedRequests();
-    const dossier = await openDossier(firstClient.id, 'Alex');
-    openClientRequests(dossier);
-    await waitFor(() =>
-      expect(listedRequests()).toEqual(['First Client Request']),
-    );
-    const readsBeforeUnion = transport.requestListReads;
-
-    navigateTo('Clients');
-    const canonical = await uniteFirstIntoSecond(dossier);
-    await waitFor(() =>
-      expect(transport.requestListReads).toBe(readsBeforeUnion + 1),
-    );
-    navigateTo('Client Requests');
-    expect(restrictionScope()).not.toBeInTheDocument();
-    await waitFor(() => expect(listedRequests()).toHaveLength(3));
-
-    navigateTo('Clients');
-    openClientRequests(canonical);
-    await waitFor(() =>
+      fireEvent.click(
+        within(requestsRegion()).getByRole('button', {
+          name: 'Show all deals',
+        }),
+      );
       expect(listedRequests()).toEqual([
+        'Request without Client',
         'Second Client Request',
         'First Client Request',
-      ]),
-    );
-    await openRequest('First Client Request');
-    transport.dossierReads.length = 0;
-    fireEvent.click(
-      within(requestsRegion()).getByRole('button', {
-        name: 'Open Client dossier',
-      }),
-    );
-    await waitFor(() => expect(window.location.hash).toBe('#clients'));
-    expect(await dossierShowing('Dana')).toBeVisible();
-    // The canonical dossier was already open; the superseded one is never read.
-    await act(async () => {
-      await new Promise((settle) => setTimeout(settle, 0));
+      ]);
+
+      // With the same-named other dossier open, returning must switch to the
+      // Request's own dossier.
+      await openDossier(secondClient.id, 'Dana');
+      navigateTo('Client Requests');
+      await openRequest('First Client Request');
+      transport.dossierReads.length = 0;
+      fireEvent.click(
+        within(requestsRegion()).getByRole('button', {
+          name: 'Open Client dossier',
+        }),
+      );
+      expect(await dossierShowing('Alex')).toBeVisible();
+      expect(window.location.hash).toBe('#clients');
+      expect(transport.dossierReads).toEqual([firstClient.id]);
+      expect(transport.mutations).toEqual([]);
     });
-    expect(transport.dossierReads).not.toContain(firstClient.id);
-    expect(screen.queryByText('Alex', { selector: 'strong' })).toBeNull();
-  });
 
-  it('follows a reversal back to the original dossier', async () => {
-    const transport = installTransport({ united: true });
-    render(<App identity={deterministicBrowserIdentity()} />);
-    await openLoadedRequests();
+    it('follows a union to the canonical dossier and never keeps the superseded restriction', async () => {
+      const transport = installTransport();
+      renderInInterface(
+        appInterface,
+        <App identity={deterministicBrowserIdentity()} />,
+      );
+      await openLoadedRequests();
+      const dossier = await openDossier(firstClient.id, 'Alex');
+      openClientRequests(dossier);
+      await waitFor(() =>
+        expect(listedRequests()).toEqual(['First Client Request']),
+      );
+      const readsBeforeUnion = transport.requestListReads;
 
-    const canonical = await openDossier(secondClient.id, 'Dana');
-    fireEvent.click(
-      within(canonical.parentElement ?? canonical).getByRole('button', {
-        name: 'Union history',
-      }),
-    );
-    fireEvent.click(
-      await screen.findByRole('button', {
-        name: 'View authorized union details',
-      }),
-    );
-    const reversal = await screen.findByRole('form', { name: 'Reverse union' });
-    changeValue(
-      within(reversal).getByLabelText('Reason for reversal'),
-      'Restore the separate dossiers deliberately.',
-    );
-    fireEvent.click(within(reversal).getByRole('checkbox'));
-    fireEvent.click(
-      within(reversal).getByRole('button', { name: 'Reverse union' }),
-    );
+      navigateTo('Clients');
+      const canonical = await uniteFirstIntoSecond(dossier);
+      await waitFor(() =>
+        expect(transport.requestListReads).toBe(readsBeforeUnion + 1),
+      );
+      navigateTo('Client Requests');
+      expect(restrictionScope()).not.toBeInTheDocument();
+      await waitFor(() => expect(listedRequests()).toHaveLength(3));
 
-    openClientRequests(await openDossier(firstClient.id, 'Alex'));
-    await waitFor(() =>
-      expect(listedRequests()).toEqual(['First Client Request']),
-    );
-    await openDossier(secondClient.id, 'Dana');
-    navigateTo('Client Requests');
-    await openRequest('First Client Request');
-    transport.dossierReads.length = 0;
-    fireEvent.click(
-      within(requestsRegion()).getByRole('button', {
-        name: 'Open Client dossier',
-      }),
-    );
-    expect(await dossierShowing('Alex')).toBeVisible();
-    expect(transport.dossierReads).toEqual([firstClient.id]);
-  });
-
-  it('does not restore a previous Company restriction when the member returns to that Company', async () => {
-    installTransport();
-    render(<App identity={deterministicBrowserIdentity()} />);
-    await openLoadedRequests();
-    openClientRequests(await openDossier(firstClient.id, 'Alex'));
-    await waitFor(() =>
-      expect(listedRequests()).toEqual(['First Client Request']),
-    );
-
-    const company = screen.getByLabelText('Active Company', { exact: true });
-    changeValue(company, companyB.id);
-    await waitFor(() =>
-      expect(listedRequests()).toEqual(['Company B Request']),
-    );
-    expect(restrictionScope()).not.toBeInTheDocument();
-    changeValue(company, companyA.id);
-
-    await waitFor(() => expect(listedRequests()).toHaveLength(3));
-    expect(restrictionScope()).not.toBeInTheDocument();
-  });
-
-  it('retires the restriction and both actions when Company Client read is lost', async () => {
-    const transport = installTransport();
-    render(<App identity={deterministicBrowserIdentity()} />);
-    await openLoadedRequests();
-    const dossier = await openDossier(firstClient.id, 'Alex');
-    openClientRequests(dossier);
-    await waitFor(() =>
-      expect(listedRequests()).toEqual(['First Client Request']),
-    );
-
-    // A rejected dossier read revalidates the actor, which lost Client read.
-    transport.companyClientRead = false;
-    transport.forbidDossier = true;
-    navigateTo('Clients');
-    openDirectoryRow(secondClient.id);
-    await waitFor(() =>
-      expect(
-        screen.queryByRole('button', { name: 'Open dossier' }),
-      ).not.toBeInTheDocument(),
-    );
-    expect(
-      screen.queryByRole('button', { name: 'Open Client Requests' }),
-    ).not.toBeInTheDocument();
-
-    navigateTo('Client Requests');
-    expect(restrictionScope()).not.toBeInTheDocument();
-    expect(listedRequests()).toHaveLength(3);
-    await openRequest('First Client Request');
-    expect(within(requestsRegion()).getByText(sharedName)).toBeVisible();
-    expect(
-      within(requestsRegion()).queryByRole('button', {
-        name: 'Open Client dossier',
-      }),
-    ).not.toBeInTheDocument();
-  });
-
-  it('does not reapply a restriction after Commercial Intake read is lost and granted again', async () => {
-    const transport = installTransport();
-    render(<App identity={deterministicBrowserIdentity()} />);
-    await openLoadedRequests();
-    openClientRequests(await openDossier(firstClient.id, 'Alex'));
-    await waitFor(() =>
-      expect(listedRequests()).toEqual(['First Client Request']),
-    );
-
-    // A rejected Request read revalidates the actor, which lost the bundle.
-    transport.intakeAssignment = undefined;
-    transport.forbidRequestDetail = true;
-    fireEvent.click(
-      within(requestsRegion()).getByRole('button', {
-        name: /^First Client Request/u,
-      }),
-    );
-    const navigation = screen.getByRole('navigation', {
-      name: 'Primary navigation',
+      navigateTo('Clients');
+      await showDossierView(shown, 'Overview');
+      openClientRequests(canonical);
+      await waitFor(() =>
+        expect(listedRequests()).toEqual([
+          'Second Client Request',
+          'First Client Request',
+        ]),
+      );
+      await openRequest('First Client Request');
+      transport.dossierReads.length = 0;
+      fireEvent.click(
+        within(requestsRegion()).getByRole('button', {
+          name: 'Open Client dossier',
+        }),
+      );
+      await waitFor(() => expect(window.location.hash).toBe('#clients'));
+      expect(await dossierShowing('Dana')).toBeVisible();
+      // The canonical dossier was already open; the superseded one is never read.
+      await act(async () => {
+        await new Promise((settle) => setTimeout(settle, 0));
+      });
+      expect(transport.dossierReads).not.toContain(firstClient.id);
+      expect(screen.queryByText('Alex', { selector: 'strong' })).toBeNull();
     });
-    await waitFor(() =>
+
+    it('follows a reversal back to the original dossier', async () => {
+      const transport = installTransport({ united: true });
+      renderInInterface(
+        appInterface,
+        <App identity={deterministicBrowserIdentity()} />,
+      );
+      await openLoadedRequests();
+
+      const canonical = await openDossier(secondClient.id, 'Dana');
+      await showDossierView(shown, 'History');
+      fireEvent.click(
+        within(canonical.parentElement ?? canonical).getByRole('button', {
+          name: 'Union history',
+        }),
+      );
+      fireEvent.click(
+        await screen.findByRole('button', {
+          name: 'View authorized union details',
+        }),
+      );
+      const reversal = await screen.findByRole('form', {
+        name: 'Reverse union',
+      });
+      changeValue(
+        within(reversal).getByLabelText('Reason for reversal'),
+        'Restore the separate dossiers deliberately.',
+      );
+      fireEvent.click(within(reversal).getByRole('checkbox'));
+      fireEvent.click(
+        within(reversal).getByRole('button', { name: 'Reverse union' }),
+      );
+
+      openClientRequests(await openDossier(firstClient.id, 'Alex'));
+      await waitFor(() =>
+        expect(listedRequests()).toEqual(['First Client Request']),
+      );
+      await openDossier(secondClient.id, 'Dana');
+      navigateTo('Client Requests');
+      await openRequest('First Client Request');
+      transport.dossierReads.length = 0;
+      fireEvent.click(
+        within(requestsRegion()).getByRole('button', {
+          name: 'Open Client dossier',
+        }),
+      );
+      expect(await dossierShowing('Alex')).toBeVisible();
+      expect(transport.dossierReads).toEqual([firstClient.id]);
+    });
+
+    it('does not restore a previous Company restriction when the member returns to that Company', async () => {
+      installTransport();
+      renderInInterface(
+        appInterface,
+        <App identity={deterministicBrowserIdentity()} />,
+      );
+      await openLoadedRequests();
+      openClientRequests(await openDossier(firstClient.id, 'Alex'));
+      await waitFor(() =>
+        expect(listedRequests()).toEqual(['First Client Request']),
+      );
+
+      const company = screen.getByLabelText('Active Company', { exact: true });
+      changeValue(company, companyB.id);
+      await waitFor(() =>
+        expect(listedRequests()).toEqual(['Company B Request']),
+      );
+      expect(restrictionScope()).not.toBeInTheDocument();
+      changeValue(company, companyA.id);
+
+      await waitFor(() => expect(listedRequests()).toHaveLength(3));
+      expect(restrictionScope()).not.toBeInTheDocument();
+    });
+
+    it('retires the restriction and both actions when Company Client read is lost', async () => {
+      const transport = installTransport();
+      renderInInterface(
+        appInterface,
+        <App identity={deterministicBrowserIdentity()} />,
+      );
+      await openLoadedRequests();
+      const dossier = await openDossier(firstClient.id, 'Alex');
+      openClientRequests(dossier);
+      await waitFor(() =>
+        expect(listedRequests()).toEqual(['First Client Request']),
+      );
+
+      // A rejected dossier read revalidates the actor, which lost Client read.
+      transport.companyClientRead = false;
+      transport.forbidDossier = true;
+      navigateTo('Clients');
+      openDirectoryRow(secondClient.id);
+      await waitFor(() =>
+        expect(
+          screen.queryByRole('button', { name: 'Open dossier' }),
+        ).not.toBeInTheDocument(),
+      );
       expect(
-        within(navigation).queryByRole('link', { name: 'Client Requests' }),
-      ).not.toBeInTheDocument(),
-    );
+        screen.queryByRole('button', { name: 'Open Client Requests' }),
+      ).not.toBeInTheDocument();
 
-    // A fresh grant becomes visible through the next revalidation.
-    transport.intakeAssignment = 'intake-2';
-    transport.forbidRequestDetail = false;
-    transport.forbidDossier = true;
-    navigateTo('Clients');
-    openDirectoryRow(secondClient.id);
-    await openLoadedRequests();
-    expect(restrictionScope()).not.toBeInTheDocument();
-  });
+      navigateTo('Client Requests');
+      expect(restrictionScope()).not.toBeInTheDocument();
+      expect(listedRequests()).toHaveLength(3);
+      await openRequest('First Client Request');
+      expect(
+        within(
+          within(requestsRegion()).getByRole('article', {
+            name: 'First Client Request',
+          }),
+        ).getByText(sharedName),
+      ).toBeVisible();
+      expect(
+        within(requestsRegion()).queryByRole('button', {
+          name: 'Open Client dossier',
+        }),
+      ).not.toBeInTheDocument();
+    });
 
-  it('shows the existing unavailable dossier state when the returned dossier cannot be read', async () => {
-    const transport = installTransport();
-    render(<App identity={deterministicBrowserIdentity()} />);
-    await openLoadedRequests();
-    await openRequest('First Client Request');
+    it('does not reapply a restriction after Commercial Intake read is lost and granted again', async () => {
+      const transport = installTransport();
+      renderInInterface(
+        appInterface,
+        <App identity={deterministicBrowserIdentity()} />,
+      );
+      await openLoadedRequests();
+      openClientRequests(await openDossier(firstClient.id, 'Alex'));
+      await waitFor(() =>
+        expect(listedRequests()).toEqual(['First Client Request']),
+      );
 
-    transport.missingDossier = firstClient.id;
-    fireEvent.click(
-      within(requestsRegion()).getByRole('button', {
-        name: 'Open Client dossier',
-      }),
-    );
-    expect(
-      await screen.findByText(
-        'The Client dossier is not available in this Company.',
-      ),
-    ).toBeVisible();
-    expect(transport.dossierReads).toEqual([firstClient.id]);
-    expect(transport.mutations).toEqual([]);
-  });
+      // A rejected Request read revalidates the actor, which lost the bundle.
+      transport.intakeAssignment = undefined;
+      transport.forbidRequestDetail = true;
+      fireEvent.click(requestRowButton('First Client Request'));
+      const navigation = screen.getByRole('navigation', {
+        name: 'Primary navigation',
+      });
+      await waitFor(() =>
+        expect(
+          within(navigation).queryByRole('link', {
+            name: 'Deals',
+          }),
+        ).not.toBeInTheDocument(),
+      );
 
-  it('offers no dossier action without Commercial Intake', async () => {
-    const transport = installTransport();
-    transport.intakeAssignment = undefined;
-    render(<App identity={deterministicBrowserIdentity()} />);
-    const dossier = await openDossier(firstClient.id, 'Alex');
-    expect(
-      within(dossier).queryByRole('button', { name: 'Open Client Requests' }),
-    ).not.toBeInTheDocument();
-  });
-});
+      // A fresh grant becomes visible through the next revalidation.
+      transport.intakeAssignment = 'intake-2';
+      transport.forbidRequestDetail = false;
+      transport.forbidDossier = true;
+      navigateTo('Clients');
+      openDirectoryRow(secondClient.id);
+      await openLoadedRequests();
+      expect(restrictionScope()).not.toBeInTheDocument();
+    });
+
+    it('shows the existing unavailable dossier state when the returned dossier cannot be read', async () => {
+      const transport = installTransport();
+      renderInInterface(
+        appInterface,
+        <App identity={deterministicBrowserIdentity()} />,
+      );
+      await openLoadedRequests();
+      await openRequest('First Client Request');
+
+      transport.missingDossier = firstClient.id;
+      fireEvent.click(
+        within(requestsRegion()).getByRole('button', {
+          name: 'Open Client dossier',
+        }),
+      );
+      expect(
+        await screen.findByText(
+          'The Client dossier is not available in this Company.',
+        ),
+      ).toBeVisible();
+      expect(transport.dossierReads).toEqual([firstClient.id]);
+      expect(transport.mutations).toEqual([]);
+    });
+
+    it('offers no dossier action without Commercial Intake', async () => {
+      const transport = installTransport();
+      transport.intakeAssignment = undefined;
+      renderInInterface(
+        appInterface,
+        <App identity={deterministicBrowserIdentity()} />,
+      );
+      const dossier = await openDossier(firstClient.id, 'Alex');
+      expect(
+        within(dossier).queryByRole('button', { name: 'Open Client Requests' }),
+      ).not.toBeInTheDocument();
+    });
+  },
+);

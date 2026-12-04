@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "runId": "9365ae03-c6be-4bc4-9c83-0fcb9ee33156:af1c49ebe2a90b906",
+  "date": "2026-12-04",
+  "runType": "pull-request-proof",
+  "issue": 1644,
+  "pullRequest": 1701,
+  "harness": "claude-code-local",
+  "figuresSource": "claude-code-transcript",
+  "time": {
+    "start": "2026-12-04T06:13:13.678Z",
+    "end": "2026-12-04T07:26:05.553Z",
+    "durationSeconds": 4372
+  },
+  "tokens": {
+    "input": 186,
+    "output": 36222,
+    "cacheCreation": 371518,
+    "cacheRead": 14500040
+  },
+  "models": [
+    {
+      "model": "claude-opus-5-5",
+      "tokens": {
+        "input": 186,
+        "output": 36222,
+        "cacheCreation": 371518,
+        "cacheRead": 14500040
+      },
+      "estimatedPriceUsd": 5.482782
+    }
+  ],
+  "price": {
+    "estimatedUsd": 5.482782,
+    "priceTable": "2026-11-11"
+  },
+  "outcome": {
+    "result": "pass",
+    "findings": {
+      "P0": 0,
+      "P1": 0,
+      "P2": 0,
+      "P3": 0
+    },
+    "notes": "Carried the remaining checks into the real-backend Clarity journeys; red-green on App tests; browser journeys proven in CI only (local RAM insufficient)."
+  }
+}

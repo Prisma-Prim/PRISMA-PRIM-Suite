@@ -87,16 +87,6 @@
   border-radius: 0.6rem;
   background: var(--shell-surface-soft, #f8fafc);
 }
-.prisme-shell .multi-company-summary-entry button {
-  border-color: #e2e4ee;
-  border-radius: 0.7rem;
-}
-.prisme-shell .multi-company-summary-entry button:hover:not(:disabled) {
-  border-color: #9b8aca;
-}
-.prisme-shell .multi-company-summary-cards button {
-  box-shadow: 0 3px 12px rgb(41 38 70 / 4%);
-}
 @media (max-width: 700px) {
   .multi-company-summary {
     padding: 0.75rem;

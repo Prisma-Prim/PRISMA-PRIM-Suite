@@ -6,10 +6,18 @@ import {
   RefreshCw,
   UserRound,
 } from 'lucide-react';
-import { useId, useState, type KeyboardEvent } from 'react';
+import {
+  useContext,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from 'react';
 import { useCertificationCopy } from '../../certification/certification.copy';
 import { useDossierAnalysisTitle } from '../../dossier-analysis/DossierAnalysisWorkspace';
 import { useInterfaceLocale } from '../../localization/interface-locale';
+import { SectionVisibility } from '../../production-shell/section-visibility';
 import { ProjectLifecycle } from '../../project/ProjectLifecycle';
 import {
   ProjectNextAction,
@@ -106,13 +114,45 @@ export function ClarityMissionSpace({
   const projectCopy = useProjectCopy();
   const labels = useMissionTabLabels();
   const { formatDateTime } = useInterfaceLocale();
+  const visible = useContext(SectionVisibility) && !hidden;
   const [panel, setPanel] = useState<Panel>(null);
+  const lifecycleContent = useRef<HTMLDivElement>(null);
   const nextActionId = useId();
   const [nextAction, setNextAction] = useState<NextActionRecord | undefined>();
   const { project } = selected;
   const closed = isClosedProjectStatus(project.status);
   const owner = session.responsible;
   const reloadAfterChange = () => session.reloadSelected({ refreshMine: true });
+
+  useLayoutEffect(() => {
+    if (visible && document.scrollingElement)
+      document.scrollingElement.scrollTop = 0;
+  }, [visible]);
+
+  useLayoutEffect(() => {
+    const content = lifecycleContent.current;
+    const body = content?.closest('.clarity-side-panel-body');
+    if (!visible || panel !== 'lifecycle' || !content || !body) return;
+
+    // The existing lifecycle owns when the editor appears, including after reads.
+    let previousEditor: HTMLElement | null = null;
+    const findEditor = () => {
+      const editor = content.querySelector<HTMLElement>(
+        '.project-lifecycle-form, .project-lifecycle-confirm',
+      );
+      if (editor === previousEditor) return;
+      previousEditor = editor;
+      if (editor)
+        body.scrollTop +=
+          editor.getBoundingClientRect().top - body.getBoundingClientRect().top;
+    };
+
+    body.scrollTop = 0;
+    findEditor();
+    const observer = new MutationObserver(findEditor);
+    observer.observe(content, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, [visible, panel]);
 
   function moveTab(event: KeyboardEvent<HTMLButtonElement>) {
     if (analysisWriteHeld) return;
@@ -169,13 +209,13 @@ export function ClarityMissionSpace({
       </div>
       <header className="clarity-mission-head">
         <div className="clarity-mission-identity">
-          <h2
+          <h1
             id="selected-project-title"
             tabIndex={-1}
             ref={session.projectHeading}
           >
             {project.title}
-          </h2>
+          </h1>
           <div className="clarity-mission-meta">
             <p>
               {projectCopy.clientPrefix} {project.clientDisplayName}
@@ -303,11 +343,17 @@ export function ClarityMissionSpace({
       <ClaritySidePanel
         open={panel === 'lifecycle'}
         title={copy.text('lifecyclePanelTitle')}
-        description={copy.text('lifecyclePanelDescription')}
+        description={project.title}
         icon={<RefreshCw />}
         onClose={() => setPanel(null)}
       >
-        <div className="clarity-mission-owner-panel">
+        <div
+          ref={lifecycleContent}
+          className="clarity-mission-owner-panel clarity-mission-lifecycle"
+        >
+          <p className="clarity-field-hint">
+            {copy.text('lifecyclePanelDescription')}
+          </p>
           <ProjectLifecycle
             actor={actor}
             identity={identity}

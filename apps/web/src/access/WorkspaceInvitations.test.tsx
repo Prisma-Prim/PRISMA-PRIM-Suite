@@ -78,35 +78,6 @@ describe('Workspace invitation controls', () => {
     expect(onWorkspaceAccessRejected).not.toHaveBeenCalled();
   });
 
-  it('presents invitation administration in Prisme', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () =>
-        Response.json({ invitations: [invitation], nextCursor: null }),
-      ),
-    );
-
-    render(
-      <WorkspaceInvitations
-        actor={actor}
-        identity={identity}
-        onActivityRecorded={() => {}}
-        onWorkspaceAccessRejected={() => {}}
-      />,
-    );
-    const prismeInvitations = await screen.findByRole('region', {
-      name: 'Workspace invitations',
-    });
-    await screen.findByLabelText('Recipient email');
-    expect(prismeInvitations).toHaveClass('workspace-invitations--prisme');
-    expect(prismeInvitations.querySelector('form')).toHaveClass(
-      'workspace-invitations-form',
-    );
-    expect(prismeInvitations.querySelector('ul')).toHaveClass(
-      'workspace-invitation-list',
-    );
-  });
-
   it.each([false, true])(
     'distinguishes provider use from local consumption = %s',
     async (consumed) => {

@@ -10,6 +10,7 @@ import {
   type ClarityImprovementApiOptions,
 } from './clarity/improvement/clarity-improvement.test-fixture';
 import { renderInInterface } from './test/app-interface';
+import { clarityPageHeader } from './test/clarity-page-header';
 import {
   fireEvent,
   screen,
@@ -121,7 +122,9 @@ describe('Clarity Improvement › Ideas', () => {
     expect(within(list).getByText('Ideas: 3')).toBeVisible();
 
     fireEvent.click(
-      within(list).getByRole('button', { name: 'Propose an Idea' }),
+      within(clarityPageHeader()).getByRole('button', {
+        name: 'Propose an Idea',
+      }),
     );
     const form = await screen.findByRole('dialog', {
       name: 'Propose an Idea',
@@ -351,9 +354,9 @@ describe('Clarity Improvement › Ideas', () => {
       ]),
     });
     openImprovement('#ideas');
-    const list = await ideasList();
+    await ideasList();
     expect(
-      within(list).queryByRole('button', { name: 'Propose an Idea' }),
+      screen.queryByRole('button', { name: 'Propose an Idea' }),
     ).not.toBeInTheDocument();
     const panel = await openIdea(/^Shared glossary for audit reports$/u);
     await within(panel).findByRole('article', { name: 'Original submission' });
@@ -380,7 +383,9 @@ describe('Clarity Improvement › Operational risks', () => {
     ).toHaveAttribute('aria-pressed', 'false');
 
     fireEvent.click(
-      within(register).getByRole('button', { name: 'Record a risk' }),
+      within(clarityPageHeader()).getByRole('button', {
+        name: 'Record a risk',
+      }),
     );
     const form = await screen.findByRole('dialog', { name: 'Record a risk' });
     const values = {
@@ -440,8 +445,9 @@ describe('Clarity Improvement › Operational risks', () => {
   it('keeps the line breaks of every fact when recording and correcting a risk', async () => {
     const { bodies } = serve();
     openImprovement('#operational-risks');
+    await riskRegister();
     fireEvent.click(
-      within(await riskRegister()).getByRole('button', {
+      within(clarityPageHeader()).getByRole('button', {
         name: 'Record a risk',
       }),
     );
@@ -699,14 +705,14 @@ describe('Clarity Improvement › Operational risks', () => {
       actor: clarityImprovementActor(['company_operational_risk_recorder']),
     });
     openImprovement('#operational-risks');
-    const register = await riskRegister();
+    await riskRegister();
     expect(
       screen.getByText(
         'You can read this register. Recording requires a separate permission.',
       ),
     ).toBeVisible();
     expect(
-      within(register).queryByRole('button', { name: 'Record a risk' }),
+      screen.queryByRole('button', { name: 'Record a risk' }),
     ).not.toBeInTheDocument();
     const panel = await openRisk(seededRisks.calibration.facts.process);
     expect(
@@ -776,7 +782,9 @@ describe('Clarity Improvement in every interface language', () => {
     expect(
       await screen.findByRole('heading', { level: 1, name: title }),
     ).toBeVisible();
-    const region = await screen.findByRole('region', { name: list });
-    expect(within(region).getByRole('button', { name: propose })).toBeVisible();
+    expect(await screen.findByRole('region', { name: list })).toBeVisible();
+    expect(
+      within(clarityPageHeader()).getByRole('button', { name: propose }),
+    ).toBeVisible();
   });
 });

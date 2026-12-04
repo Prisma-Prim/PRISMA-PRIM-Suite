@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import {
   BROWSER_SEQUENCE_CASES,
+  RETIRED_BROWSER_SEQUENCE_CASES,
   browserSequenceReplayCommand,
   readBrowserSequenceOptions,
 } from './browser-sequences.mjs';
@@ -28,31 +29,53 @@ function callsTo(root, name) {
 test('every generated browser case names its runnable native test and adapter', async () => {
   assert.deepEqual(BROWSER_SEQUENCE_CASES.map(({ id }) => id).sort(), [
     'certification-recommendation',
+    'certification-recommendation-clarity',
     'company-context',
+    'company-context-clarity',
     'contract-signing',
+    'contract-signing-clarity',
     'document-pdf',
+    'document-pdf-clarity',
     'document-version',
+    'document-version-clarity',
     'invoice-record',
     'mission-task-result',
+    'mission-task-result-clarity',
     'offer-version-owner',
     'operational-risk',
     'operational-risk-clarity',
     'payment-evidence',
+    'payment-evidence-clarity',
     'payment-observation',
     'pricing-snapshot-owner',
     'profitability-version-owner',
     'project-task',
+    'project-task-clarity',
     'working-evidence',
+    'working-evidence-clarity',
     'workspace-access',
+    'workspace-access-clarity',
   ]);
   const e2e = new URL('../apps/web/e2e/', import.meta.url);
+  for (const { id, journey, title } of BROWSER_SEQUENCE_CASES.filter(({ id }) =>
+    RETIRED_BROWSER_SEQUENCE_CASES.has(id),
+  )) {
+    // A retired case has no runnable test left until its Clarity replay.
+    const spec = await readFile(
+      new URL(`${journey}.acceptance.spec.ts`, e2e),
+      'utf8',
+    ).catch(() => '');
+    assert.ok(!spec.includes(`'${title}'`), `${id} is retired but still runs`);
+  }
   for (const {
     id,
     journey,
     title,
     fixture,
     adapter,
-  } of BROWSER_SEQUENCE_CASES) {
+  } of BROWSER_SEQUENCE_CASES.filter(
+    ({ id }) => !RETIRED_BROWSER_SEQUENCE_CASES.has(id),
+  )) {
     const specName = `${journey}.acceptance.spec.ts`;
     const [spec, implementation] = await Promise.all([
       readFile(new URL(specName, e2e), 'utf8'),
@@ -81,14 +104,23 @@ test('every generated browser case names its runnable native test and adapter', 
         property.name.text === 'adapter',
     );
     const expression = adapterOption?.initializer;
-    const argument =
+    // An adapter built for one interface is called with it: adapter(mode).
+    const interfaceAdapter =
       expression &&
+      ts.isCallExpression(expression) &&
+      ts.isIdentifier(expression.expression) &&
+      expression.expression.text === adapter
+        ? expression.expression
+        : undefined;
+    const argument =
+      interfaceAdapter ??
+      (expression &&
       ts.isCallExpression(expression) &&
       ts.isIdentifier(expression.expression) &&
       expression.expression.text === 'atNativeLocale' &&
       expression.arguments.length === 1
         ? expression.arguments[0]
-        : expression;
+        : expression);
     assert.ok(
       argument && ts.isIdentifier(argument) && argument.text === adapter,
       `${id} must run ${adapter} in ${title}; found ${expression?.getText(source)}`,
@@ -110,7 +142,10 @@ test('every generated browser case names its runnable native test and adapter', 
         ),
       `${id} must import ${adapter} from ${fixture}`,
     );
-    assert.match(implementation, new RegExp(`export const ${adapter}\\b`, 'u'));
+    assert.match(
+      implementation,
+      new RegExp(`export (const|function) ${adapter}\\b`, 'u'),
+    );
   }
 });
 
@@ -203,9 +238,12 @@ test('validates each Document replay only against its own journey', () => {
   );
   for (const selection of [
     'document-version@desktop~10~0:1',
+    'document-version-clarity@desktop~10~0:1',
     'document-pdf@narrow~10~0:1',
+    'document-pdf-clarity@narrow~10~0:1',
     'payment-evidence@desktop~10~0:1',
     'payment-evidence@narrow~10~0:1',
+    'payment-evidence-clarity@narrow~10~0:1',
   ]) {
     const command = (journey) =>
       spawnSync(process.execPath, [script, 'validate-replay', journey], {
@@ -356,35 +394,40 @@ test('refuses empty successful generated proof and malformed coverage or replay 
 });
 
 test('validates each native Contract replay against its own journey', () => {
-  for (const width of ['desktop', 'narrow']) {
-    const selection = `contract-signing@${width}~6~0:2`;
-    const environment = { UI_CHAOS_SEED: '57', UI_SEQUENCE_REPLAY: selection };
-    assert.deepEqual(
-      readBrowserSequenceOptions({
-        journey: 'contract-action-sequences',
-        environment,
-      }).replay,
-      { caseId: 'contract-signing', width, path: '0:2' },
-    );
-    for (const journey of [
-      'financial-action-sequences',
-      'access-action-sequences',
-      'document-action-sequences',
-    ])
-      assert.throws(
-        () => readBrowserSequenceOptions({ journey, environment }),
-        /Unknown sequence case/u,
+  for (const caseId of ['contract-signing', 'contract-signing-clarity']) {
+    for (const width of ['desktop', 'narrow']) {
+      const selection = `${caseId}@${width}~6~0:2`;
+      const environment = {
+        UI_CHAOS_SEED: '57',
+        UI_SEQUENCE_REPLAY: selection,
+      };
+      assert.deepEqual(
+        readBrowserSequenceOptions({
+          journey: 'contract-action-sequences',
+          environment,
+        }).replay,
+        { caseId, width, path: '0:2' },
       );
-    assert.equal(
-      browserSequenceReplayCommand({
-        caseId: 'contract-signing',
-        width,
-        seed: 57,
-        steps: 6,
-        path: '0:2',
-      }),
-      `UI_SEQUENCE_REPLAY='${selection}' pnpm verify:journey contract-action-sequences --chaos 57`,
-    );
+      for (const journey of [
+        'financial-action-sequences',
+        'access-action-sequences',
+        'document-action-sequences',
+      ])
+        assert.throws(
+          () => readBrowserSequenceOptions({ journey, environment }),
+          /Unknown sequence case/u,
+        );
+      assert.equal(
+        browserSequenceReplayCommand({
+          caseId,
+          width,
+          seed: 57,
+          steps: 6,
+          path: '0:2',
+        }),
+        `UI_SEQUENCE_REPLAY='${selection}' pnpm verify:journey contract-action-sequences --chaos 57`,
+      );
+    }
   }
 });
 

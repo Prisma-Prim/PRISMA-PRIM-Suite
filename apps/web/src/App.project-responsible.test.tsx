@@ -161,7 +161,7 @@ describe.each(appInterfaces)('in the %s interface', (appInterface) => {
       });
       expect(
         within(navigation).getByRole('link', {
-          name: projectsMenuLabel(appInterface),
+          name: projectsMenuLabel(),
         }),
       ).toBeInTheDocument();
       const projects = await screen.findByRole('region', { name: 'Projects' });

@@ -1,3 +1,13 @@
+import {
+  taskInterfaces,
+  openTaskApp,
+  navigateTaskApp,
+  taskTitleInput,
+  projectTasks,
+  taskDetail,
+  openProjectTask,
+  closeTaskPanel,
+} from './task-interface';
 import { expectValue, selectOption } from './select-option';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import {
@@ -231,15 +241,6 @@ async function installServer(page: Page) {
   return state;
 }
 
-async function navigate(page: Page, testInfo: TestInfo, section: string) {
-  if (testInfo.project.name === 'narrow')
-    await page.getByRole('button', { name: 'Open navigation' }).click();
-  await page
-    .getByRole('navigation', { name: 'Primary navigation' })
-    .getByRole('link', { name: section, exact: true })
-    .click();
-}
-
 async function capture(page: Page, testInfo: TestInfo, filename: string) {
   expect(
     await page.evaluate(
@@ -256,127 +257,137 @@ function openName(project: { title: string; clientDisplayName: string }) {
   return `Open ${taskTitle} in ${project.title} (${project.clientDisplayName})`;
 }
 
-test(`opens the exact assigned Task in its Project from My Tasks and keeps other drafts`, async ({
-  page,
-}, testInfo) => {
-  const server = await installServer(page);
-  const narrowPrisme = testInfo.project.name === 'narrow';
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.goto('/#projects');
-  if (narrowPrisme)
-    await page.getByRole('button', { name: 'Open navigation' }).click();
-  await selectOption(
-    page.getByLabel('Active Company', { exact: true }),
-    company.id,
-  );
-  if (narrowPrisme)
-    await page.getByRole('button', { name: 'Close navigation' }).click();
-  await page.goto('/#projects');
+for (const appInterface of taskInterfaces) {
+  test.describe(appInterface, () => {
+    test(`opens the exact assigned Task in its Project from My Tasks and keeps other drafts`, async ({
+      page,
+    }, testInfo) => {
+      const server = await installServer(page);
+      const narrowLayout = testInfo.project.name === 'narrow';
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await openTaskApp(page, appInterface, '/#projects');
+      await selectOption(
+        page.getByLabel('Active Company', { exact: true }),
+        company.id,
+      );
+      await openTaskApp(page, appInterface, '/#projects');
 
-  const workspace = page.locator('.project-workspace');
-  const projectTasks = workspace.getByRole('region', {
-    name: 'Tasks',
-    exact: true,
-  });
-  const myTasks = page.locator('.my-tasks');
-  const projectRow = (client: { displayName: string }) =>
-    workspace.getByRole('button', {
-      name: `${sharedTitle} Client: ${client.displayName}`,
-      exact: true,
+      const workspace = page.getByRole('region', {
+        name: 'Projects',
+        exact: true,
+      });
+      const tasks = projectTasks(page);
+      const detail = taskDetail(tasks);
+      const myTasks = page.getByRole('region', {
+        name: 'My Tasks',
+        exact: true,
+      });
+      const projectRow = (client: { displayName: string }) =>
+        workspace.getByRole('button', {
+          name: `${sharedTitle} Client: ${client.displayName}`,
+          exact: true,
+        });
+
+      // A draft in Atelier's Task, chosen by hand.
+      const draft = 'Colectare chestionar semnat';
+      await projectRow(atelier).click();
+      await openProjectTask(tasks, appInterface, taskTitle);
+      const atelierDueDate = detail.locator(
+        `dd time[datetime="${atelierTask.dueDate}"]`,
+      );
+      await expect(atelierDueDate).toBeVisible();
+      await expect(atelierDueDate).toHaveText('Sep 30, 2026');
+      await (await taskTitleInput(detail)).fill(draft);
+
+      await closeTaskPanel(detail, appInterface);
+      await navigateTaskApp(page, appInterface, narrowLayout, 'My Tasks');
+      const rows = myTasks.getByRole('listitem');
+      await expect(rows).toHaveCount(3);
+      const openBeta = rows
+        .filter({ has: page.locator(`time[datetime="${betaTask.dueDate}"]`) })
+        .getByRole('button', { name: openName(betaProject), exact: true });
+      await expect(openBeta).toHaveText('Open');
+      await capture(page, testInfo, 'my-task-open-rows.png');
+      // Only Refresh re-reads My Tasks; opening its rows never does.
+      const listReads = server.assignedReads;
+
+      // Keyboard activation moves focus to the Projects section.
+      await openBeta.focus();
+      await page.keyboard.press('Enter');
+      await expect(workspace).toBeFocused();
+      await expect(page).toHaveURL(/#projects$/u);
+      const opened = workspace.getByRole('article', { name: sharedTitle });
+      await expect(
+        opened.getByText(`Client: ${beta.displayName}`, { exact: true }),
+      ).toBeVisible();
+      await expect(
+        tasks.getByRole('heading', { name: taskTitle, exact: true }),
+      ).toBeVisible();
+      const betaDueDate = tasks
+        .locator('.task-panel')
+        .locator(`dd time[datetime="${betaTask.dueDate}"]`);
+      await expect(betaDueDate).toBeVisible();
+      await expect(betaDueDate).toHaveText('Oct 5, 2026');
+      await expectValue(tasks.getByLabel('Task title'), taskTitle);
+      await expect(
+        tasks.getByRole('region', { name: 'Task history' }),
+      ).toBeVisible();
+      await expect(
+        workspace.getByRole('tab', { name: 'Tasks', exact: true }),
+      ).toHaveAttribute('aria-selected', 'true');
+      await expect(workspace).toBeFocused();
+      expect(server.projectReads).toEqual([atelierProject.id, betaProject.id]);
+      expect(server.taskReads).toEqual([atelierTask.id, betaTask.id]);
+      for (const id of [betaProject.id, betaTask.id]) {
+        expect(page.url()).not.toContain(id);
+        expect(
+          JSON.stringify(await page.evaluate(() => history.state)),
+        ).not.toContain(id);
+        await expect(page.locator('body')).not.toContainText(id);
+      }
+      await capture(page, testInfo, 'my-task-open-opened.png');
+
+      // A Task under a superseded original Client opens read-only.
+      await navigateTaskApp(page, appInterface, narrowLayout, 'My Tasks');
+      await myTasks
+        .getByRole('button', { name: openName(archivedProject), exact: true })
+        .click();
+      await expect(workspace).toBeFocused();
+      await expect(
+        workspace
+          .getByRole('article', { name: archivedProject.title })
+          .getByText(`Client: ${gamma.displayName}`, { exact: true }),
+      ).toBeVisible();
+      await expect(tasks.getByText(readOnlyNotice)).toBeVisible();
+      const archivedDueDate = tasks
+        .locator('.task-panel')
+        .locator(`dd time[datetime="${archivedTask.dueDate}"]`);
+      await expect(archivedDueDate).toBeVisible();
+      await expect(archivedDueDate).toHaveText('Oct 12, 2026');
+      await expect(
+        tasks.getByRole('region', { name: 'Task history' }),
+      ).toBeVisible();
+      await expect(tasks.getByLabel('Task title')).toHaveCount(0);
+      await expect(
+        tasks.getByRole('button', { name: /Save Task|Mark done/u }),
+      ).toHaveCount(0);
+      await capture(page, testInfo, 'my-task-open-read-only.png');
+
+      // Returning to Atelier's Project by hand finds its Task draft intact.
+      await workspace
+        .getByRole('button', { name: 'Back to Projects', exact: true })
+        .click();
+      await projectRow(atelier).click();
+      await openProjectTask(tasks, appInterface, taskTitle);
+      await expectValue(await taskTitleInput(detail), draft);
+      expect(server.taskReads).toEqual([
+        atelierTask.id,
+        betaTask.id,
+        archivedTask.id,
+        ...[atelierTask.id],
+      ]);
+      expect(server.assignedReads).toBe(listReads);
+      expect(server.commands).toEqual([]);
     });
-
-  // A draft in Atelier's Task, chosen by hand.
-  const draft = 'Colectare chestionar semnat';
-  await projectRow(atelier).click();
-  await projectTasks
-    .getByRole('button', { name: taskTitle, exact: true })
-    .click();
-  const atelierDueDate = projectTasks.locator(
-    `dd time[datetime="${atelierTask.dueDate}"]`,
-  );
-  await expect(atelierDueDate).toBeVisible();
-  await expect(atelierDueDate).toHaveText('Sep 30, 2026');
-  await projectTasks.getByLabel('Task title').fill(draft);
-
-  await navigate(page, testInfo, 'My Tasks');
-  const rows = myTasks.getByRole('listitem');
-  await expect(rows).toHaveCount(3);
-  const openBeta = rows
-    .filter({ has: page.locator(`time[datetime="${betaTask.dueDate}"]`) })
-    .getByRole('button', { name: openName(betaProject), exact: true });
-  await expect(openBeta).toHaveText('Open');
-  await capture(page, testInfo, 'my-task-open-rows.png');
-  // Only Refresh re-reads My Tasks; opening its rows never does.
-  const listReads = server.assignedReads;
-
-  // Keyboard activation moves focus to the Projects section.
-  await openBeta.focus();
-  await page.keyboard.press('Enter');
-  await expect(workspace).toBeFocused();
-  await expect(page).toHaveURL(/#projects$/u);
-  const opened = workspace.getByRole('article', { name: sharedTitle });
-  await expect(opened.getByText(`Client: ${beta.displayName}`)).toBeVisible();
-  await expect(
-    projectTasks.getByRole('heading', { name: taskTitle, exact: true }),
-  ).toBeVisible();
-  const betaDueDate = projectTasks.locator(
-    `dd time[datetime="${betaTask.dueDate}"]`,
-  );
-  await expect(betaDueDate).toBeVisible();
-  await expect(betaDueDate).toHaveText('Oct 5, 2026');
-  await expectValue(projectTasks.getByLabel('Task title'), taskTitle);
-  await expect(
-    projectTasks.getByRole('region', { name: 'Task history' }),
-  ).toBeVisible();
-  await expect(
-    workspace.getByRole('tab', { name: 'Tasks', exact: true }),
-  ).toHaveAttribute('aria-selected', 'true');
-  await expect(workspace).toBeFocused();
-  expect(server.projectReads).toEqual([atelierProject.id, betaProject.id]);
-  expect(server.taskReads).toEqual([atelierTask.id, betaTask.id]);
-  for (const id of [betaProject.id, betaTask.id]) {
-    expect(page.url()).not.toContain(id);
-    expect(
-      JSON.stringify(await page.evaluate(() => history.state)),
-    ).not.toContain(id);
-    await expect(page.locator('body')).not.toContainText(id);
-  }
-  await capture(page, testInfo, 'my-task-open-opened.png');
-
-  // A Task under a superseded original Client opens read-only.
-  await navigate(page, testInfo, 'My Tasks');
-  await myTasks
-    .getByRole('button', { name: openName(archivedProject), exact: true })
-    .click();
-  await expect(workspace).toBeFocused();
-  await expect(
-    workspace
-      .getByRole('article', { name: archivedProject.title })
-      .getByText(`Client: ${gamma.displayName}`),
-  ).toBeVisible();
-  await expect(projectTasks.getByText(readOnlyNotice)).toBeVisible();
-  const archivedDueDate = projectTasks.locator(
-    `dd time[datetime="${archivedTask.dueDate}"]`,
-  );
-  await expect(archivedDueDate).toBeVisible();
-  await expect(archivedDueDate).toHaveText('Oct 12, 2026');
-  await expect(
-    projectTasks.getByRole('region', { name: 'Task history' }),
-  ).toBeVisible();
-  await expect(projectTasks.getByLabel('Task title')).toHaveCount(0);
-  await expect(
-    projectTasks.getByRole('button', { name: /Save Task|Mark done/u }),
-  ).toHaveCount(0);
-  await capture(page, testInfo, 'my-task-open-read-only.png');
-
-  // Returning to Atelier's Project by hand finds its Task draft intact.
-  await projectRow(atelier).click();
-  await expectValue(projectTasks.getByLabel('Task title'), draft);
-  expect(server.taskReads).toEqual([
-    atelierTask.id,
-    betaTask.id,
-    archivedTask.id,
-  ]);
-  expect(server.assignedReads).toBe(listReads);
-  expect(server.commands).toEqual([]);
-});
+  });
+}

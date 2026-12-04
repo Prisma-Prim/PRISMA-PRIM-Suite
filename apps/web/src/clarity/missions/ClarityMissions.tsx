@@ -8,10 +8,10 @@ import {
 import {
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   type FormEvent,
-  type ReactNode,
 } from 'react';
 import { holds } from '../../access/company-grants';
 import { useInterfaceLocale } from '../../localization/interface-locale';
@@ -50,7 +50,8 @@ import {
 import { missionTabs, type MissionTabContext } from './mission-tabs';
 import './clarity-missions.css';
 
-type CreationPanel = 'preparatory' | 'template' | 'mission-plan' | null;
+type CreationSource = 'preparatory' | 'template' | 'mission-plan';
+type CreationPanel = 'sources' | CreationSource | null;
 type TemplatePlanSource = {
   key: string;
   read: CopiedTemplatePlanRead;
@@ -72,15 +73,12 @@ function readsTemplatePlan(actor: ProjectWorkspaceProps['actor']) {
  * every read, creation and command.
  */
 export function ClarityMissions({
-  configuration,
   onOpenLinkedContract,
   analysisWriteHeld,
   onAnalysisWriteHold,
   ...props
 }: ProjectWorkspaceProps &
   Readonly<{
-    /** Template and Mission Plan configuration, shown under the list. */
-    configuration?: ReactNode;
     onOpenLinkedContract?: MissionTabContext['onOpenLinkedContract'];
     analysisWriteHeld?: boolean;
     onAnalysisWriteHold?: (held: boolean) => void;
@@ -168,7 +166,6 @@ export function ClarityMissions({
         props={props}
         session={session}
         hidden={selected !== null && !listOver}
-        configuration={configuration}
         returnTo={
           listOver && selected
             ? {
@@ -273,13 +270,11 @@ function ProjectList({
   props,
   session,
   hidden,
-  configuration,
   returnTo,
 }: Readonly<{
   props: ProjectWorkspaceProps;
   session: ProjectWorkspaceSession;
   hidden: boolean;
-  configuration: ReactNode;
   /** The opened Project the list was shown over, and the way back to it. */
   returnTo?: Readonly<{ title: string; onReturn: () => void }>;
 }>) {
@@ -288,30 +283,71 @@ function ProjectList({
   const clarity = useClarityMissionsCopy();
   const { formatDateTime } = useInterfaceLocale();
   const [panel, setPanel] = useState<CreationPanel>(null);
+  const panelTitle = useRef<HTMLHeadingElement>(null);
+  const formId = useId();
+  const componentCopy = useClarityComponentCopy();
+  const templateCopy = useProjectTemplateCopy();
   const { load, pending, filter } = session;
   const selectedId = session.selected?.project.id;
   // A confirmed creation opens its Project's mission space and ends the panel.
   useEffect(() => {
     if (selectedId !== undefined) setPanel(null);
   }, [selectedId]);
+  useLayoutEffect(() => {
+    if (panel !== null && panel !== 'sources')
+      panelTitle.current?.focus({ preventScroll: true });
+  }, [panel]);
+  const canCreatePreparatory = session.canCreate && load.kind === 'ready';
   const canUseTemplates =
-    session.canCreate &&
+    canCreatePreparatory &&
     canInstantiateProjectTemplate(actor) &&
     !session.templateDenied;
   const canUseMissionPlans =
     load.kind !== 'denied' && missionPlanAuthority(actor, 'create') !== null;
+  const sources = [
+    ...(canCreatePreparatory
+      ? [
+          {
+            id: 'preparatory',
+            label: clarity.text('newPreparatory'),
+            icon: Plus,
+          } as const,
+        ]
+      : []),
+    ...(canUseTemplates
+      ? [
+          {
+            id: 'template',
+            label: clarity.text('fromTemplate'),
+            icon: LayoutTemplate,
+          } as const,
+        ]
+      : []),
+    ...(canUseMissionPlans
+      ? [
+          {
+            id: 'mission-plan',
+            label: clarity.text('fromMissionPlan'),
+            icon: ClipboardList,
+          } as const,
+        ]
+      : []),
+  ];
+  const registration =
+    canCreatePreparatory && (panel === 'preparatory' || panel === 'template')
+      ? panel
+      : null;
+  const fromTemplate = registration === 'template';
+  const awaitsTemplate = fromTemplate && session.templateSelection === null;
+  const clients = load.kind === 'ready' ? load.clients : [];
+  const closeCreation = () => setPanel(null);
+
+  function chooseSource(source: CreationSource) {
+    if (source === 'preparatory') session.setTemplateSelection(null);
+    setPanel(source);
+  }
+
   const retryLabel = load.view === 'mine_open' ? copy.retryView : copy.retry;
-  const retry = (
-    <ClarityButton
-      variant="quiet"
-      size="small"
-      disabled={pending}
-      onClick={session.retryDirectory}
-    >
-      <RefreshCw aria-hidden="true" />
-      {retryLabel}
-    </ClarityButton>
-  );
   return (
     <div className="clarity-missions-list" hidden={hidden}>
       {/* The screen itself is the Projects region; the card only groups it. */}
@@ -327,6 +363,9 @@ function ProjectList({
           </ClarityButton>
         </div>
       )}
+      <p className="clarity-missions-intro">
+        {clarity.text('listIntroduction')}
+      </p>
       <div className="clarity-card clarity-missions-card">
         <h2 className="clarity-visually-hidden">{copy.title}</h2>
         <div className="clarity-card-head">
@@ -367,44 +406,19 @@ function ProjectList({
           ) : (
             <span />
           )}
-          <div className="clarity-card-actions">
-            {session.canCreate && load.kind === 'ready' && (
+          {sources.length > 0 && (
+            <div className="clarity-card-actions">
               <ClarityButton
                 size="small"
+                className="clarity-missions-accent"
                 aria-haspopup="dialog"
-                onClick={() => {
-                  // The preparatory form never carries a template choice.
-                  session.setTemplateSelection(null);
-                  setPanel('preparatory');
-                }}
+                onClick={() => setPanel('sources')}
               >
                 <Plus aria-hidden="true" />
-                {clarity.text('newPreparatory')}
+                {clarity.text('newProject')}
               </ClarityButton>
-            )}
-            {canUseTemplates && load.kind === 'ready' && (
-              <ClarityButton
-                size="small"
-                className="clarity-missions-accent"
-                aria-haspopup="dialog"
-                onClick={() => setPanel('template')}
-              >
-                <LayoutTemplate aria-hidden="true" />
-                {clarity.text('fromTemplate')}
-              </ClarityButton>
-            )}
-            {canUseMissionPlans && (
-              <ClarityButton
-                size="small"
-                className="clarity-missions-accent"
-                aria-haspopup="dialog"
-                onClick={() => setPanel('mission-plan')}
-              >
-                <ClipboardList aria-hidden="true" />
-                {clarity.text('fromMissionPlan')}
-              </ClarityButton>
-            )}
-          </div>
+            </div>
+          )}
         </div>
         <div className="clarity-missions-toolbar">
           {load.kind === 'ready' && session.directoryProjects.length > 0 && (
@@ -433,7 +447,18 @@ function ProjectList({
               </ClarityField>
             </div>
           )}
-          <div className="clarity-missions-retry">{retry}</div>
+          <ClarityButton
+            className="clarity-missions-retry"
+            variant="quiet"
+            size="small"
+            aria-label={retryLabel}
+            title={retryLabel}
+            disabled={pending}
+            onClick={session.retryDirectory}
+          >
+            <RefreshCw aria-hidden="true" />
+            <span>{retryLabel}</span>
+          </ClarityButton>
         </div>
         {session.feedback && panel === null && (
           <FeedbackAlert session={session} />
@@ -474,7 +499,7 @@ function ProjectList({
             )}
             {session.filteredProjects.length > 0 && (
               <div className="clarity-table-wrap">
-                <table className="clarity-table clarity-missions-table">
+                <table className="clarity-table clarity-missions-table clarity-table--phone-fields">
                   <caption className="clarity-visually-hidden">
                     {copy.title}
                   </caption>
@@ -525,38 +550,97 @@ function ProjectList({
           </>
         )}
       </div>
-      {load.kind === 'ready' &&
-        (panel === 'preparatory' || panel === 'template') && (
-          <RegistrationPanel
+      <ClaritySidePanel
+        open={
+          (panel === 'sources' && sources.length > 0) ||
+          registration !== null ||
+          (panel === 'mission-plan' && canUseMissionPlans)
+        }
+        titleRef={panelTitle}
+        title={clarity.text(
+          panel === 'mission-plan'
+            ? 'missionPlanPanelTitle'
+            : fromTemplate
+              ? 'templatePanelTitle'
+              : registration === 'preparatory'
+                ? 'preparatoryPanelTitle'
+                : 'newProject',
+        )}
+        description={clarity.text(
+          panel === 'mission-plan'
+            ? 'missionPlanPanelDescription'
+            : fromTemplate
+              ? 'templatePanelDescription'
+              : registration === 'preparatory'
+                ? 'preparatoryPanelDescription'
+                : 'chooseCreationSource',
+        )}
+        icon={
+          panel === 'mission-plan' ? (
+            <ClipboardList />
+          ) : fromTemplate ? (
+            <LayoutTemplate />
+          ) : (
+            <Plus />
+          )
+        }
+        dismissible={registration === null || !pending}
+        onClose={closeCreation}
+        footer={
+          registration && (
+            <>
+              <ClarityButton disabled={pending} onClick={closeCreation}>
+                {componentCopy.cancel}
+              </ClarityButton>
+              <ClarityButton
+                variant="primary"
+                type="submit"
+                form={formId}
+                disabled={pending || clients.length === 0 || awaitsTemplate}
+              >
+                {fromTemplate
+                  ? templateCopy('create')
+                  : clarity.text('createPreparatory')}
+              </ClarityButton>
+            </>
+          )
+        }
+      >
+        {panel === 'sources' && (
+          <div className="clarity-missions-sources">
+            {sources.map(({ id, label, icon: Icon }) => (
+              <ClarityButton key={id} onClick={() => chooseSource(id)}>
+                <Icon aria-hidden="true" />
+                {label}
+              </ClarityButton>
+            ))}
+          </div>
+        )}
+        {registration && (
+          <RegistrationForm
             props={props}
             session={session}
-            kind={panel}
-            onClose={() => setPanel(null)}
+            kind={registration}
+            formId={formId}
           />
         )}
-      {canUseMissionPlans && (
-        <ClaritySidePanel
-          open={panel === 'mission-plan'}
-          title={clarity.text('missionPlanPanelTitle')}
-          description={clarity.text('missionPlanPanelDescription')}
-          icon={<ClipboardList />}
-          onClose={() => setPanel(null)}
-        >
-          <div className="clarity-mission-owner-panel">
-            <MissionPlanProjectCreator
-              actor={actor}
-              identity={props.identity}
-              clients={load.kind === 'ready' ? load.clients : null}
-              onActivityRecorded={props.onActivityRecorded}
-              onActorRevalidated={props.onActorRevalidated}
-              onCompanyContextRejected={props.onCompanyContextRejected}
-              onWorkspaceAccessRejected={props.onWorkspaceAccessRejected}
-              onCreated={session.acceptMissionPlanProject}
-            />
+        {canUseMissionPlans && (
+          <div hidden={panel !== 'mission-plan'}>
+            <div className="clarity-mission-owner-panel">
+              <MissionPlanProjectCreator
+                actor={actor}
+                identity={props.identity}
+                clients={load.kind === 'ready' ? load.clients : null}
+                onActivityRecorded={props.onActivityRecorded}
+                onActorRevalidated={props.onActorRevalidated}
+                onCompanyContextRejected={props.onCompanyContextRejected}
+                onWorkspaceAccessRejected={props.onWorkspaceAccessRejected}
+                onCreated={session.acceptMissionPlanProject}
+              />
+            </div>
           </div>
-        </ClaritySidePanel>
-      )}
-      {configuration}
+        )}
+      </ClaritySidePanel>
     </div>
   );
 }
@@ -576,123 +660,89 @@ function FeedbackAlert({ session }: { session: ProjectWorkspaceSession }) {
 }
 
 /** A preparatory Project, or one created from a chosen Project Template. */
-function RegistrationPanel({
+function RegistrationForm({
   props,
   session,
   kind,
-  onClose,
+  formId,
 }: Readonly<{
   props: ProjectWorkspaceProps;
   session: ProjectWorkspaceSession;
   kind: 'preparatory' | 'template';
-  onClose: () => void;
+  formId: string;
 }>) {
   const copy = useProjectCopy();
   const clarity = useClarityMissionsCopy();
-  const componentCopy = useClarityComponentCopy();
-  const templateCopy = useProjectTemplateCopy();
-  const formId = useId();
   const { load, pending } = session;
   const clients = load.kind === 'ready' ? load.clients : [];
   const fromTemplate = kind === 'template';
   const awaitsTemplate = fromTemplate && session.templateSelection === null;
   return (
-    <ClaritySidePanel
-      title={clarity.text(
-        fromTemplate ? 'templatePanelTitle' : 'preparatoryPanelTitle',
-      )}
-      description={clarity.text(
-        fromTemplate
-          ? 'templatePanelDescription'
-          : 'preparatoryPanelDescription',
-      )}
-      icon={fromTemplate ? <LayoutTemplate /> : <Plus />}
-      dismissible={!pending}
-      onClose={onClose}
-      footer={
-        <>
-          <ClarityButton disabled={pending} onClick={onClose}>
-            {componentCopy.cancel}
-          </ClarityButton>
-          <ClarityButton
-            variant="primary"
-            type="submit"
-            form={formId}
-            disabled={pending || clients.length === 0 || awaitsTemplate}
-          >
-            {fromTemplate
-              ? templateCopy('create')
-              : clarity.text('createPreparatory')}
-          </ClarityButton>
-        </>
-      }
+    <form
+      id={formId}
+      className="clarity-missions-form"
+      onSubmit={(event: FormEvent) => {
+        if (awaitsTemplate) {
+          event.preventDefault();
+          return;
+        }
+        session.submit(event);
+      }}
     >
-      <form
-        id={formId}
-        className="clarity-missions-form"
-        onSubmit={(event: FormEvent) => {
-          if (awaitsTemplate) {
-            event.preventDefault();
-            return;
-          }
-          session.submit(event);
-        }}
-      >
-        {fromTemplate && !session.templateDenied && (
-          <div className="clarity-mission-owner-panel">
-            <ProjectTemplateSelector
-              key={session.templateAuthority}
-              actor={props.actor}
-              identity={props.identity}
-              catalogueRevision={props.catalogueRevision}
-              selection={session.templateSelection}
-              onSelection={session.setTemplateSelection}
-              disabled={pending}
-            />
-          </div>
+      {fromTemplate && !session.templateDenied && (
+        <div className="clarity-mission-owner-panel">
+          <ProjectTemplateSelector
+            key={session.templateAuthority}
+            actor={props.actor}
+            identity={props.identity}
+            catalogueRevision={props.catalogueRevision}
+            selection={session.templateSelection}
+            onSelection={session.setTemplateSelection}
+            disabled={pending}
+          />
+        </div>
+      )}
+      {awaitsTemplate && !session.templateDenied && (
+        <p className="clarity-field-hint">
+          {clarity.text('chooseTemplateFirst')}
+        </p>
+      )}
+      <ClarityField label={copy.projectTitle}>
+        {(control) => (
+          <input
+            {...control}
+            className="clarity-input"
+            value={session.title}
+            maxLength={200}
+            disabled={pending}
+            onChange={(event) => session.setTitle(event.target.value)}
+          />
         )}
-        {awaitsTemplate && !session.templateDenied && (
-          <p className="clarity-field-hint">
-            {clarity.text('chooseTemplateFirst')}
-          </p>
+      </ClarityField>
+      <ClarityField label={copy.client}>
+        {(control) => (
+          <Select
+            id={control.id}
+            describedBy={control['aria-describedby']}
+            invalid={control['aria-invalid']}
+            value={session.clientAccountId}
+            disabled={pending}
+            placeholder={copy.selectClient}
+            options={clients.map((client) => ({
+              value: client.id,
+              label: client.displayName,
+            }))}
+            onValueChange={session.setClientAccountId}
+          />
         )}
-        <ClarityField label={copy.projectTitle}>
-          {(control) => (
-            <input
-              {...control}
-              className="clarity-input"
-              value={session.title}
-              maxLength={200}
-              disabled={pending}
-              onChange={(event) => session.setTitle(event.target.value)}
-            />
-          )}
-        </ClarityField>
-        <ClarityField label={copy.client}>
-          {(control) => (
-            <Select
-              id={control.id}
-              describedBy={control['aria-describedby']}
-              invalid={control['aria-invalid']}
-              value={session.clientAccountId}
-              disabled={pending}
-              placeholder={copy.selectClient}
-              options={clients.map((client) => ({
-                value: client.id,
-                label: client.displayName,
-              }))}
-              onValueChange={session.setClientAccountId}
-            />
-          )}
-        </ClarityField>
-        {clients.length === 0 && (
-          <p className="clarity-field-hint">{copy.noClients}</p>
-        )}
-        {!fromTemplate && (
-          <p className="clarity-mission-notice">{copy.warning}</p>
-        )}
-        <FeedbackAlert session={session} />
-      </form>
-    </ClaritySidePanel>
+      </ClarityField>
+      {clients.length === 0 && (
+        <p className="clarity-field-hint">{copy.noClients}</p>
+      )}
+      {!fromTemplate && (
+        <p className="clarity-mission-notice">{copy.warning}</p>
+      )}
+      <FeedbackAlert session={session} />
+    </form>
   );
 }

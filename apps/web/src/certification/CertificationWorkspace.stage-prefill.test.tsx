@@ -1,12 +1,20 @@
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   act,
   fireEvent,
-  render,
   screen,
   within,
 } from '../test/render-with-interface-locale';
 import { selectOption } from '../test/select-option';
+import {
+  appInterfaces,
+  renderInInterface,
+  type AppInterface,
+} from '../test/app-interface';
+import {
+  caseHeading,
+  caseStage,
+} from './certification-navigation.test-fixture';
 import { CertificationWorkspace } from './CertificationWorkspace';
 import {
   FakeCertificationServer,
@@ -16,6 +24,8 @@ import {
   stagePlan,
   stage1Report,
 } from './certification.test-fixture';
+
+let appInterface: AppInterface;
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -148,7 +158,8 @@ async function prepared(
       },
     });
   server.install();
-  const view = render(
+  const view = renderInInterface(
+    appInterface,
     <CertificationWorkspace
       actor={actor}
       identity={certificationIdentity}
@@ -158,9 +169,14 @@ async function prepared(
   fireEvent.click(
     await screen.findByRole('button', { name: 'CERT-STAGE-REUSE' }),
   );
-  const stage = await screen.findByRole('region', {
-    name: mode === 'report' ? 'Stage 2 audit' : 'Stage 1 audit',
-  });
+  await screen.findByRole(
+    'heading',
+    caseHeading(appInterface, 'CERT-STAGE-REUSE'),
+  );
+  const stage = caseStage(
+    appInterface,
+    mode === 'report' ? 'Stage 2 audit' : 'Stage 1 audit',
+  );
   const preparation = within(stage);
   const form = preparation.getByRole('form', {
     name:
@@ -195,258 +211,267 @@ function insert(preparation: ReturnType<typeof within>) {
   );
 }
 
-it('revalidates a deliberately chosen reviewed scope into only the native Stage1 plan draft', async () => {
-  const { server, form, preparation } = await prepared();
-  fireEvent.change(within(form).getByLabelText('Objectives'), {
-    target: { value: 'Human objectives' },
+describe.each(appInterfaces)('Stage draft preparation (%s)', (mode) => {
+  beforeEach(() => {
+    appInterface = mode;
   });
-  insert(preparation);
-  await preparation.findByText(
-    'Selected values inserted. Check and edit the draft before saving.',
-  );
-  expect(within(form).getByLabelText('Audit scope')).toHaveValue(literal);
-  expect(within(form).getByLabelText('Objectives')).toHaveValue(
-    'Human objectives',
-  );
-  expect(server.mutations()).toEqual([]);
-});
-it('appends attributed source context while retaining the human report summary and all ordinary Save requirements', async () => {
-  const { server, form, preparation } = await prepared('report');
-  const summary = within(form).getByLabelText('Summary of the Stage 2 audit');
-  fireEvent.change(summary, { target: { value: 'Ручной текст аудитора.' } });
-  insert(preparation);
-  await preparation.findByText(
-    'Selected values inserted. Check and edit the draft before saving.',
-  );
-  if (!(summary instanceof HTMLTextAreaElement))
-    throw new Error('Expected native summary textarea');
-  expect(summary.value).toContain(
-    'Ручной текст аудитора.\n\nQuoted source context',
-  );
-  expect(summary.value).toContain('Scope: «Producție de lactate — verificat»');
-  expect(summary.value).toContain(
-    'domeniu.docx · v1 · 14670000-0000-4000-8000-000000000004 · word/document.xml:p:3',
-  );
-  expect(summary.value).toContain(
-    'Fictional reviewer · 2026-11-18T08:00:00Z · r2',
-  );
-  expect(server.mutations()).toEqual([]);
-});
-it('shows Stage1 references separately without inserting source facts into the professional conclusion', async () => {
-  const { server, form, preparation } = await prepared('reference');
-  fireEvent.change(within(form).getByLabelText('Basis of the conclusion'), {
-    target: { value: 'Professional judgment' },
-  });
-  expect(
-    preparation.queryByRole('checkbox', { name: `Use Scope: ${literal}` }),
-  ).toBeNull();
-  expect(
-    preparation.queryByRole('button', {
-      name: 'Insert selected values into draft',
-    }),
-  ).toBeNull();
-  expect(within(form).getByLabelText('Basis of the conclusion')).toHaveValue(
-    'Professional judgment',
-  );
-  expect(server.mutations()).toEqual([]);
-});
-it('refuses context exceeding the native report limit and keeps all manual text', async () => {
-  const { form, preparation, server } = await prepared('report');
-  fireEvent.change(
-    within(form).getByLabelText('Summary of the Stage 2 audit'),
-    {
-      target: { value: 'Я'.repeat(3900) },
-    },
-  );
-  insert(preparation);
-  await preparation.findByText(
-    'The selected context and your text exceed the native limit. Select fewer values or shorten your own draft; nothing was inserted.',
-  );
-  expect(
-    within(form).getByLabelText('Summary of the Stage 2 audit'),
-  ).toHaveValue('Я'.repeat(3900));
-  expect(server.mutations()).toEqual([]);
-});
-it('retains edits typed while the final current-source read is held', async () => {
-  let release: ((response: Response) => void) | undefined;
-  const pending = new Promise<Response>((resolve) => {
-    release = resolve;
-  });
-  let value: unknown;
-  const { form, preparation, server } = await prepared('report', (v, i) => {
-    value = v;
-    return i === 0 ? Response.json(v) : pending;
-  });
-  insert(preparation);
-  fireEvent.change(
-    within(form).getByLabelText('Summary of the Stage 2 audit'),
-    {
-      target: { value: 'Typed while checking' },
-    },
-  );
-  if (!release) throw new Error('Expected held public response');
-  await act(async () => {
-    release?.(Response.json(value));
-  });
-  await preparation.findByText(
-    'Your draft changed while the values were checked. Nothing was inserted; review the changes and try again.',
-  );
-  expect(
-    within(form).getByLabelText('Summary of the Stage 2 audit'),
-  ).toHaveValue('Typed while checking');
-  expect(server.mutations()).toEqual([]);
-});
-it('retires a late report preparation when the auditor authority is replaced', async () => {
-  let release: ((response: Response) => void) | undefined;
-  const pending = new Promise<Response>((resolve) => {
-    release = resolve;
-  });
-  let value: unknown;
-  const { preparation, view, server } = await prepared('report', (v, i) => {
-    value = v;
-    return i === 0 ? Response.json(v) : pending;
-  });
-  insert(preparation);
-  view.rerender(
-    <CertificationWorkspace
-      actor={certificationActor({
-        manager: false,
-        auditor: false,
-        documents: true,
-      })}
-      identity={certificationIdentity}
-      projectId={certificationIds.project}
-    />,
-  );
-  if (!release) throw new Error('Expected held public response');
-  await act(async () => {
-    release?.(Response.json(value));
-  });
-  expect(
-    screen.queryByText(
-      'Selected values inserted. Check and edit the draft before saving.',
-    ),
-  ).toBeNull();
-  expect(server.mutations()).toEqual([]);
-});
-it('refuses a changed review on final confirmation without inserting the previous proposal', async () => {
-  const { preparation, form, server } = await prepared('plan', (value, i) => {
-    if (i === 0) return Response.json(value);
-    const current = object(value);
-    const candidates = current.candidates;
-    if (!Array.isArray(candidates) || !candidates[0])
-      throw new Error('Expected candidate');
-    return Response.json({
-      ...current,
-      candidates: [
-        {
-          ...object(candidates[0]),
-          reviewRevision: 3,
-          value: 'Changed reviewed scope',
-        },
-      ],
-    });
-  });
-  insert(preparation);
-  await preparation.findByText(
-    'Sources, reviews or the Case changed. Read a fresh preview before choosing again.',
-  );
-  expect(within(form).getByLabelText('Audit scope')).toHaveValue('');
-  expect(server.mutations()).toEqual([]);
-});
-function object(value: unknown): Record<string, unknown> {
-  if (!value || typeof value !== 'object' || Array.isArray(value))
-    throw new Error('Expected object');
-  return Object.fromEntries(Object.entries(value));
-}
-it.each([403, 404])(
-  'retires private prepared values after current-source access is denied (%s), preserving the editable plan',
-  async (status) => {
-    const { preparation, form, server } = await prepared('plan', (value, i) =>
-      i === 0
-        ? Response.json(value)
-        : Response.json({ message: 'Unavailable' }, { status }),
-    );
-    fireEvent.change(within(form).getByLabelText('Audit scope'), {
-      target: { value: 'Keep this literal plan' },
+  it('revalidates a deliberately chosen reviewed scope into only the native Stage1 plan draft', async () => {
+    const { server, form, preparation } = await prepared();
+    fireEvent.change(within(form).getByLabelText('Objectives'), {
+      target: { value: 'Human objectives' },
     });
     insert(preparation);
     await preparation.findByText(
-      'Preparation could not be read. Your draft is unchanged. Try again.',
+      'Selected values inserted. Check and edit the draft before saving.',
     );
-    expect(
-      preparation.queryByRole('checkbox', { name: `Use Scope: ${literal}` }),
-    ).toBeNull();
-    expect(within(form).getByLabelText('Audit scope')).toHaveValue(
-      'Keep this literal plan',
+    expect(within(form).getByLabelText('Audit scope')).toHaveValue(literal);
+    expect(within(form).getByLabelText('Objectives')).toHaveValue(
+      'Human objectives',
     );
     expect(server.mutations()).toEqual([]);
-  },
-);
-it.each([403, 404])(
-  'withholds the visible preview after history continuation is denied (%s)',
-  async (status) => {
-    const { server, form, preparation } = await prepared(
-      'plan',
-      undefined,
-      'next-history-page',
-    );
-    expect(preparation.getByText('word/document.xml:p:3')).toBeVisible();
-    fireEvent.change(within(form).getByLabelText('Audit scope'), {
-      target: { value: 'Protected literal scope' },
-    });
-    server.interceptions.push({
-      match: (request) => request.path.endsWith('/dossier-analysis/runs'),
-      respond: () => new Response(null, { status }),
-    });
-    fireEvent.click(
-      preparation.getByRole('button', { name: 'Load more analyses' }),
-    );
-    await preparation.findByText(
-      'Preparation could not be read. Your draft is unchanged. Try again.',
-    );
-    expect(preparation.queryByText('word/document.xml:p:3')).toBeNull();
-    expect(preparation.queryByText(/domeniu.docx/u)).toBeNull();
-    expect(
-      preparation.queryByRole('checkbox', { name: `Use Scope: ${literal}` }),
-    ).toBeNull();
-    expect(
-      preparation.getByRole('button', { name: 'Preview reviewed values' }),
-    ).toBeDisabled();
-    expect(within(form).getByLabelText('Audit scope')).toHaveValue(
-      'Protected literal scope',
-    );
-    expect(server.mutations()).toEqual([]);
-  },
-);
-
-it('offers a corrected eligible scope while preserving its multiline original proposal verbatim', async () => {
-  const { preparation, form, server } = await prepared('plan', (value) => {
-    const current = object(value),
-      candidates = current.candidates;
-    if (!Array.isArray(candidates) || !candidates[0])
-      throw new Error('Expected corrected candidate');
-    return Response.json({
-      ...current,
-      candidates: [
-        {
-          ...object(candidates[0]),
-          proposalValue: '  Domeniu anterior\ncu detalii  ',
-        },
-      ],
-    });
   });
-  const original = preparation.getByText(
-    'Original proposal: Domeniu anterior cu detalii',
+  it('appends attributed source context while retaining the human report summary and all ordinary Save requirements', async () => {
+    const { server, form, preparation } = await prepared('report');
+    const summary = within(form).getByLabelText('Summary of the Stage 2 audit');
+    fireEvent.change(summary, { target: { value: 'Ручной текст аудитора.' } });
+    insert(preparation);
+    await preparation.findByText(
+      'Selected values inserted. Check and edit the draft before saving.',
+    );
+    if (!(summary instanceof HTMLTextAreaElement))
+      throw new Error('Expected native summary textarea');
+    expect(summary.value).toContain(
+      'Ручной текст аудитора.\n\nQuoted source context',
+    );
+    expect(summary.value).toContain(
+      'Scope: «Producție de lactate — verificat»',
+    );
+    expect(summary.value).toContain(
+      'domeniu.docx · v1 · 14670000-0000-4000-8000-000000000004 · word/document.xml:p:3',
+    );
+    expect(summary.value).toContain(
+      'Fictional reviewer · 2026-11-18T08:00:00Z · r2',
+    );
+    expect(server.mutations()).toEqual([]);
+  });
+  it('shows Stage1 references separately without inserting source facts into the professional conclusion', async () => {
+    const { server, form, preparation } = await prepared('reference');
+    fireEvent.change(within(form).getByLabelText('Basis of the conclusion'), {
+      target: { value: 'Professional judgment' },
+    });
+    expect(
+      preparation.queryByRole('checkbox', { name: `Use Scope: ${literal}` }),
+    ).toBeNull();
+    expect(
+      preparation.queryByRole('button', {
+        name: 'Insert selected values into draft',
+      }),
+    ).toBeNull();
+    expect(within(form).getByLabelText('Basis of the conclusion')).toHaveValue(
+      'Professional judgment',
+    );
+    expect(server.mutations()).toEqual([]);
+  });
+  it('refuses context exceeding the native report limit and keeps all manual text', async () => {
+    const { form, preparation, server } = await prepared('report');
+    fireEvent.change(
+      within(form).getByLabelText('Summary of the Stage 2 audit'),
+      {
+        target: { value: 'Я'.repeat(3900) },
+      },
+    );
+    insert(preparation);
+    await preparation.findByText(
+      'The selected context and your text exceed the native limit. Select fewer values or shorten your own draft; nothing was inserted.',
+    );
+    expect(
+      within(form).getByLabelText('Summary of the Stage 2 audit'),
+    ).toHaveValue('Я'.repeat(3900));
+    expect(server.mutations()).toEqual([]);
+  });
+  it('retains edits typed while the final current-source read is held', async () => {
+    let release: ((response: Response) => void) | undefined;
+    const pending = new Promise<Response>((resolve) => {
+      release = resolve;
+    });
+    let value: unknown;
+    const { form, preparation, server } = await prepared('report', (v, i) => {
+      value = v;
+      return i === 0 ? Response.json(v) : pending;
+    });
+    insert(preparation);
+    fireEvent.change(
+      within(form).getByLabelText('Summary of the Stage 2 audit'),
+      {
+        target: { value: 'Typed while checking' },
+      },
+    );
+    if (!release) throw new Error('Expected held public response');
+    await act(async () => {
+      release?.(Response.json(value));
+    });
+    await preparation.findByText(
+      'Your draft changed while the values were checked. Nothing was inserted; review the changes and try again.',
+    );
+    expect(
+      within(form).getByLabelText('Summary of the Stage 2 audit'),
+    ).toHaveValue('Typed while checking');
+    expect(server.mutations()).toEqual([]);
+  });
+  it('retires a late report preparation when the auditor authority is replaced', async () => {
+    let release: ((response: Response) => void) | undefined;
+    const pending = new Promise<Response>((resolve) => {
+      release = resolve;
+    });
+    let value: unknown;
+    const { preparation, view, server } = await prepared('report', (v, i) => {
+      value = v;
+      return i === 0 ? Response.json(v) : pending;
+    });
+    insert(preparation);
+    view.rerender(
+      <CertificationWorkspace
+        actor={certificationActor({
+          manager: false,
+          auditor: false,
+          documents: true,
+        })}
+        identity={certificationIdentity}
+        projectId={certificationIds.project}
+      />,
+    );
+    if (!release) throw new Error('Expected held public response');
+    await act(async () => {
+      release?.(Response.json(value));
+    });
+    expect(
+      screen.queryByText(
+        'Selected values inserted. Check and edit the draft before saving.',
+      ),
+    ).toBeNull();
+    expect(server.mutations()).toEqual([]);
+  });
+  it('refuses a changed review on final confirmation without inserting the previous proposal', async () => {
+    const { preparation, form, server } = await prepared('plan', (value, i) => {
+      if (i === 0) return Response.json(value);
+      const current = object(value);
+      const candidates = current.candidates;
+      if (!Array.isArray(candidates) || !candidates[0])
+        throw new Error('Expected candidate');
+      return Response.json({
+        ...current,
+        candidates: [
+          {
+            ...object(candidates[0]),
+            reviewRevision: 3,
+            value: 'Changed reviewed scope',
+          },
+        ],
+      });
+    });
+    insert(preparation);
+    await preparation.findByText(
+      'Sources, reviews or the Case changed. Read a fresh preview before choosing again.',
+    );
+    expect(within(form).getByLabelText('Audit scope')).toHaveValue('');
+    expect(server.mutations()).toEqual([]);
+  });
+  function object(value: unknown): Record<string, unknown> {
+    if (!value || typeof value !== 'object' || Array.isArray(value))
+      throw new Error('Expected object');
+    return Object.fromEntries(Object.entries(value));
+  }
+  it.each([403, 404])(
+    'retires private prepared values after current-source access is denied (%s), preserving the editable plan',
+    async (status) => {
+      const { preparation, form, server } = await prepared(
+        'plan',
+        (value, i) =>
+          i === 0
+            ? Response.json(value)
+            : Response.json({ message: 'Unavailable' }, { status }),
+      );
+      fireEvent.change(within(form).getByLabelText('Audit scope'), {
+        target: { value: 'Keep this literal plan' },
+      });
+      insert(preparation);
+      await preparation.findByText(
+        'Preparation could not be read. Your draft is unchanged. Try again.',
+      );
+      expect(
+        preparation.queryByRole('checkbox', { name: `Use Scope: ${literal}` }),
+      ).toBeNull();
+      expect(within(form).getByLabelText('Audit scope')).toHaveValue(
+        'Keep this literal plan',
+      );
+      expect(server.mutations()).toEqual([]);
+    },
   );
-  expect(original).toBeVisible();
-  expect(original.textContent).toBe(
-    'Original proposal:   Domeniu anterior\ncu detalii  ',
+  it.each([403, 404])(
+    'withholds the visible preview after history continuation is denied (%s)',
+    async (status) => {
+      const { server, form, preparation } = await prepared(
+        'plan',
+        undefined,
+        'next-history-page',
+      );
+      expect(preparation.getByText('word/document.xml:p:3')).toBeVisible();
+      fireEvent.change(within(form).getByLabelText('Audit scope'), {
+        target: { value: 'Protected literal scope' },
+      });
+      server.interceptions.push({
+        match: (request) => request.path.endsWith('/dossier-analysis/runs'),
+        respond: () => new Response(null, { status }),
+      });
+      fireEvent.click(
+        preparation.getByRole('button', { name: 'Load more analyses' }),
+      );
+      await preparation.findByText(
+        'Preparation could not be read. Your draft is unchanged. Try again.',
+      );
+      expect(preparation.queryByText('word/document.xml:p:3')).toBeNull();
+      expect(preparation.queryByText(/domeniu.docx/u)).toBeNull();
+      expect(
+        preparation.queryByRole('checkbox', { name: `Use Scope: ${literal}` }),
+      ).toBeNull();
+      expect(
+        preparation.getByRole('button', { name: 'Preview reviewed values' }),
+      ).toBeDisabled();
+      expect(within(form).getByLabelText('Audit scope')).toHaveValue(
+        'Protected literal scope',
+      );
+      expect(server.mutations()).toEqual([]);
+    },
   );
-  insert(preparation);
-  await preparation.findByText(
-    'Selected values inserted. Check and edit the draft before saving.',
-  );
-  expect(within(form).getByLabelText('Audit scope')).toHaveValue(literal);
-  expect(server.mutations()).toEqual([]);
+
+  it('offers a corrected eligible scope while preserving its multiline original proposal verbatim', async () => {
+    const { preparation, form, server } = await prepared('plan', (value) => {
+      const current = object(value),
+        candidates = current.candidates;
+      if (!Array.isArray(candidates) || !candidates[0])
+        throw new Error('Expected corrected candidate');
+      return Response.json({
+        ...current,
+        candidates: [
+          {
+            ...object(candidates[0]),
+            proposalValue: '  Domeniu anterior\ncu detalii  ',
+          },
+        ],
+      });
+    });
+    const original = preparation.getByText(
+      'Original proposal: Domeniu anterior cu detalii',
+    );
+    expect(original).toBeVisible();
+    expect(original.textContent).toBe(
+      'Original proposal:   Domeniu anterior\ncu detalii  ',
+    );
+    insert(preparation);
+    await preparation.findByText(
+      'Selected values inserted. Check and edit the draft before saving.',
+    );
+    expect(within(form).getByLabelText('Audit scope')).toHaveValue(literal);
+    expect(server.mutations()).toEqual([]);
+  });
 });

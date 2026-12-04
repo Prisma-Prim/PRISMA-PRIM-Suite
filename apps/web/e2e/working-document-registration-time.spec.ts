@@ -1,6 +1,5 @@
 import { grantOf } from '../src/access/company-grants';
 import { withCompanyGrants } from '../src/access/company-grants.test-fixture';
-import { selectOption } from './select-option';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import type { WorkingDocument } from '../src/documents/document-response';
@@ -13,6 +12,10 @@ import {
   draftVersionsOf,
 } from './document-versions.fixture';
 import { documentGrants } from '../src/documents/document-grants.test-fixture';
+import {
+  documentBrowser,
+  documentInterfaces,
+} from './document-browser.fixture';
 
 const company = {
   id: 'registration-time-company',
@@ -60,107 +63,110 @@ const secondDocument = {
   },
 } satisfies WorkingDocument;
 
-test('shows the registration time of listed and opened Working Documents', async ({
-  page,
-}, testInfo) => {
-  const mutationRequests: string[] = [];
-  await interceptApplication(page, mutationRequests);
-  const applicationDateTime = (value: string) =>
-    page.evaluate(
-      (persisted) =>
-        new Intl.DateTimeFormat(
-          document.documentElement.lang || navigator.language,
-          { dateStyle: 'medium', timeStyle: 'short' },
-        ).format(new Date(persisted)),
-      value,
+for (const browserInterface of documentInterfaces) {
+  test(`[${browserInterface}] shows the registration time of listed and opened Working Documents`, async ({
+    page,
+  }, testInfo) => {
+    const mutationRequests: string[] = [];
+    await interceptApplication(page, mutationRequests);
+    const applicationDateTime = (value: string) =>
+      page.evaluate(
+        (persisted) =>
+          new Intl.DateTimeFormat(
+            document.documentElement.lang || navigator.language,
+            { dateStyle: 'medium', timeStyle: 'short' },
+          ).format(new Date(persisted)),
+        value,
+      );
+
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const browser = documentBrowser(page);
+    await browser.start('/#documents');
+    await browser.selectCompany(company.id);
+
+    const workspace = page.getByRole('region', { name: 'Working Documents' });
+    await expect(
+      workspace.getByRole('button', { name: firstDocument.title }),
+    ).toBeVisible();
+    const listTimes = workspace.locator('li time');
+    await expect(listTimes).toHaveCount(2);
+    await expect(listTimes.nth(0)).toHaveAttribute(
+      'title',
+      await applicationDateTime(firstDocument.createdAt),
     );
-
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.goto('/#documents');
-  if (testInfo.project.name === 'narrow')
-    await page.getByRole('button', { name: 'Open navigation' }).click();
-  await selectOption(
-    page.getByLabel('Active Company', { exact: true }),
-    company.id,
-  );
-  if (testInfo.project.name === 'narrow')
-    await page.getByRole('button', { name: 'Close navigation' }).click();
-
-  const workspace = page.getByRole('region', { name: 'Working Documents' });
-  await expect(
-    workspace.getByRole('button', { name: firstDocument.title }),
-  ).toBeVisible();
-  await expect(workspace.getByRole('term')).toHaveText([
-    'Registration time',
-    'Registration time',
-  ]);
-  await expect(workspace.getByRole('definition')).toHaveText([
-    await applicationDateTime(firstDocument.createdAt),
-    await applicationDateTime(secondDocument.createdAt),
-  ]);
-  expect(
-    await workspace
-      .locator('li time')
-      .evaluateAll((elements) =>
+    await expect(listTimes.nth(1)).toHaveAttribute(
+      'title',
+      await applicationDateTime(secondDocument.createdAt),
+    );
+    await expect(listTimes.last()).toBeVisible();
+    expect(
+      await listTimes
+        .last()
+        .evaluate(
+          (element) =>
+            element.getBoundingClientRect().right <= window.innerWidth,
+        ),
+    ).toBe(true);
+    expect(
+      await listTimes.evaluateAll((elements) =>
         elements.map((element) => element.getAttribute('datetime')),
       ),
-  ).toEqual([firstDocument.createdAt, secondDocument.createdAt]);
-  expect(
-    await workspace
-      .getByRole('definition')
-      .last()
-      .evaluate(
+    ).toEqual([firstDocument.createdAt, secondDocument.createdAt]);
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+    ).toBe(true);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.screenshot({
+      path: testInfo.outputPath(
+        `working-document-registration-time-list-${browserInterface}-${testInfo.project.name}.png`,
+      ),
+      fullPage: true,
+    });
+
+    await workspace.getByRole('button', { name: secondDocument.title }).click();
+    const detail = browser.detail;
+    await expect(
+      detail.getByRole('heading', { name: secondDocument.title }),
+    ).toBeVisible();
+    const term = detail
+      .getByRole('term')
+      .filter({ hasText: /^Registration time$/u });
+    const definition = detail.getByRole('definition').filter({
+      has: page.locator('time').filter({
+        hasText: await applicationDateTime(secondDocument.createdAt),
+      }),
+    });
+    await expect(term).toHaveText('Registration time');
+    await expect(definition).toHaveText(
+      await applicationDateTime(secondDocument.createdAt),
+    );
+    await expect(definition.locator('time')).toHaveAttribute(
+      'datetime',
+      secondDocument.createdAt,
+    );
+    expect(
+      await definition.evaluate(
         (element) => element.getBoundingClientRect().right <= window.innerWidth,
       ),
-  ).toBe(true);
-  expect(
-    await page.evaluate(
-      () => document.documentElement.scrollWidth <= window.innerWidth,
-    ),
-  ).toBe(true);
-  await page.evaluate(() => window.scrollTo(0, 0));
-  await page.screenshot({
-    path: testInfo.outputPath(
-      `working-document-registration-time-list-prisme-${testInfo.project.name}.png`,
-    ),
-    fullPage: true,
-  });
-
-  await workspace.getByRole('button', { name: secondDocument.title }).click();
-  const detail = workspace.locator('article');
-  await expect(
-    detail.getByRole('heading', { name: secondDocument.title }),
-  ).toBeVisible();
-  await expect(detail.getByRole('term')).toHaveText('Registration time');
-  await expect(detail.getByRole('definition')).toHaveText(
-    await applicationDateTime(secondDocument.createdAt),
-  );
-  await expect(detail.getByRole('definition').locator('time')).toHaveAttribute(
-    'datetime',
-    secondDocument.createdAt,
-  );
-  expect(
-    await detail
-      .getByRole('definition')
-      .evaluate(
-        (element) => element.getBoundingClientRect().right <= window.innerWidth,
+    ).toBe(true);
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
       ),
-  ).toBe(true);
-  expect(
-    await page.evaluate(
-      () => document.documentElement.scrollWidth <= window.innerWidth,
-    ),
-  ).toBe(true);
-  await page.evaluate(() => window.scrollTo(0, 0));
-  await page.screenshot({
-    path: testInfo.outputPath(
-      `working-document-registration-time-detail-prisme-${testInfo.project.name}.png`,
-    ),
-    fullPage: true,
-  });
+    ).toBe(true);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.screenshot({
+      path: testInfo.outputPath(
+        `working-document-registration-time-detail-${browserInterface}-${testInfo.project.name}.png`,
+      ),
+      fullPage: true,
+    });
 
-  expect(mutationRequests).toEqual([]);
-});
+    expect(mutationRequests).toEqual([]);
+  });
+}
 
 async function interceptApplication(page: Page, mutationRequests: string[]) {
   await page.route('**/api/**', (route) => {

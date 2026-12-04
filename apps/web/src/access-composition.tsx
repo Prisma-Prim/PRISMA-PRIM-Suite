@@ -7,9 +7,7 @@ import {
 import { useMemo, type ReactNode } from 'react';
 import { clearWorkspaceSelection } from './access/workspace-selection';
 import { clerkAuthenticationLocalization } from './access/clerk-authentication-localization';
-import { useAppCopy } from './app.copy';
 import { useInterfaceLocale } from './localization/interface-locale';
-import { useInterfacePreference } from './clarity/InterfacePreferenceProvider';
 import { ClarityAccessState } from './clarity/entry/ClarityAccessState';
 
 export interface BrowserIdentity {
@@ -97,13 +95,5 @@ export function deterministicBrowserIdentity(
 }
 
 function DeterministicSignedOutView() {
-  const copy = useAppCopy();
-  const { preference } = useInterfacePreference();
-  if (preference === 'clarity')
-    return <ClarityAccessState state="signed-out" />;
-  return (
-    <main className="production-access-state">
-      <p role="alert">{copy.signInRequired}</p>
-    </main>
-  );
+  return <ClarityAccessState state="signed-out" />;
 }

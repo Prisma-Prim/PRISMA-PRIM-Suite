@@ -9,7 +9,7 @@ import type {
 } from './browser-sequences.fixture';
 import { expect, expectApiFailure } from './ui-chaos.fixture';
 import { preparePricingOwnerSource } from './pricing-owner-sequence-source.fixture';
-import { commercialOwnerBrowser } from './commercial-owner-browser.fixture';
+import { clarityPricingOwnerBrowser } from './pricing-owner-clarity.fixture';
 import {
   accessIdentities,
   accessObject,
@@ -17,36 +17,38 @@ import {
 } from './access-sequence-source.fixture';
 import { removeRoute } from './route-removal';
 import { resolveMessage } from '../src/localization/messages';
+import { formatDateTimeLocalValue } from '../src/pricing-configuration/datetime-local-test-helper';
 import { pricingConfigurationMessages } from '../src/pricing-configuration/pricing-configuration.copy';
 import { pricingSnapshotMessages } from '../src/pricing-configuration/pricing-snapshot.copy';
 
 type Values = { quantity: '1' | '3'; locale: 'ro' | 'ru' };
+type Adapter = BrowserSequenceAdapter<'empty', Values>;
+type OpenInput = Parameters<Adapter['open']>[0] & {
+  appInterface?: 'clarity';
+};
 type Sent = { body: string; key: string };
 type Stored = { id: string; quantity: Values['quantity']; rule: number };
 const amounts = {
   '1': { subtotal: '100.01', taxTotal: '20.00', total: '120.01' },
   '3': { subtotal: '300.03', taxTotal: '60.01', total: '360.04' },
 };
-export const pricingOwnerSequenceAdapter: BrowserSequenceAdapter<
-  'empty',
-  Values
-> = {
+export const pricingOwnerSequenceAdapter = {
   caseId: 'pricing-snapshot-owner',
   initial: fc.constant('empty'),
   values: fc.record({
     quantity: fc.constantFrom('1', '3'),
     locale: fc.constantFrom('ro', 'ru'),
   }),
-  async open({ page, info, trial }) {
+  async open({ page, info, trial }: OpenInput) {
     const source = await preparePricingOwnerSource(
       page,
       `${info.project.name}-${trial}-${randomUUID()}`,
     );
-    const browser = commercialOwnerBrowser(
+    const browser = clarityPricingOwnerBrowser(
       page,
-      info,
       source.companies,
       source.subject,
+      info.project.name.endsWith('narrow') ? 'ru' : 'ro',
     );
     const panel = page.locator('.pricing-snapshot-panel:visible');
     const copy = (key: (typeof pricingSnapshotMessages.keys)[number]) =>
@@ -54,6 +56,11 @@ export const pricingOwnerSequenceAdapter: BrowserSequenceAdapter<
     const ruleCopy = (
       key: (typeof pricingConfigurationMessages.keys)[number],
     ) => resolveMessage(pricingConfigurationMessages, browser.locale(), key);
+    const ruleConfiguration = () =>
+      page.getByRole('region', {
+        name: ruleCopy('versionsList'),
+        exact: true,
+      });
     const base = `/pricing/opportunities/${source.opportunityId}/snapshots`;
     const writes: Sent[] = [];
     const stored: Stored[] = [];
@@ -218,21 +225,25 @@ export const pricingOwnerSequenceAdapter: BrowserSequenceAdapter<
     async function stale() {
       await draft('3');
       await browser.navigate('#pricing');
-      const configuration = page.locator('.pricing-configuration:visible');
+      let configuration = ruleConfiguration();
+      const title = ruleCopy('publishTitle');
+      await configuration
+        .getByRole('button', { name: title, exact: true })
+        .click();
+      configuration = page.getByRole('dialog', { name: title, exact: true });
       const label = `Literal native Rule ${rule + 1} Ș Я`;
       await configuration
         .getByLabel(ruleCopy('label'), { exact: true })
         .fill(label);
       const instant = Date.now() + 4_000;
-      const local = await page.evaluate((epoch) => {
-        const date = new Date(epoch);
-        const pad = (value: number) => String(value).padStart(2, '0');
-        return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
-      }, instant);
+      const timezoneOffsetMinutes = await page.evaluate(
+        (epoch) => new Date(epoch).getTimezoneOffset(),
+        instant,
+      );
       await configuration
         .locator('input[type="datetime-local"]')
         .first()
-        .fill(local);
+        .fill(formatDateTimeLocalValue(instant, timezoneOffsetMinutes));
       const confirmation = page.waitForResponse(
         (reply) =>
           reply.request().method() === 'POST' &&
@@ -307,6 +318,11 @@ export const pricingOwnerSequenceAdapter: BrowserSequenceAdapter<
           exact: true,
           includeHidden: true,
         });
+      const mountedRules = page.getByRole('region', {
+        name: ruleCopy('versionsList'),
+        exact: true,
+        includeHidden: true,
+      });
       try {
         await replaceScopeBeforeFinancialReply({
           page,
@@ -315,10 +331,19 @@ export const pricingOwnerSequenceAdapter: BrowserSequenceAdapter<
           reply: { kind: 'authorized' },
           start: () => oldest.click(),
           replace: async () => {
+            await browser.navigate('#pricing');
+            const reload = ruleConfiguration().getByRole('button', {
+              name: ruleCopy('reload'),
+              exact: true,
+            });
+            // Reload is enabled only once Pricing's own load has ended. A grant
+            // revoked during that load is refused to its next read, whose
+            // recovery removes Pricing before any click (#1672).
+            await expect(reload).toBeVisible();
+            await expect(reload).toBeEnabled();
             revoked = true;
             await source.revoke('company-pricing-user', 'a');
             await source.revoke('company-pricing-configuration', 'a');
-            await browser.navigate('#pricing');
             await publishNativeGrantLoss({
               page,
               path: '/pricing-configuration/rule-scope',
@@ -328,23 +353,15 @@ export const pricingOwnerSequenceAdapter: BrowserSequenceAdapter<
                 'company_pricing_user',
                 'company_pricing_configuration',
               ],
-              start: async () => {
-                const reload = page
-                  .locator('.pricing-configuration')
-                  .getByRole('button', {
-                    name: ruleCopy('reload'),
-                    exact: true,
-                  });
-                await expect(reload).toBeVisible();
-                await expect(reload).toBeEnabled();
-                await reload.click();
-              },
+              start: () => reload.click(),
             });
+            await expect(mountedRules).toHaveCount(0);
             // Request source stays mounted behind the Pricing frame. Hidden controls
             // must be removed by revoked authority, not merely hidden by navigation.
             await expect(calculate).toHaveCount(0);
           },
         });
+        await expect(mountedRules).toHaveCount(0);
         await expect(calculate).toHaveCount(0);
       } finally {
         if (revoked) {
@@ -365,7 +382,6 @@ export const pricingOwnerSequenceAdapter: BrowserSequenceAdapter<
       mode = 'ready';
     }
     try {
-      await page.goto('/#requests');
       await browser.open();
       await expect(
         panel.getByRole('button', { name: copy('calculate'), exact: true }),
@@ -511,4 +527,4 @@ export const pricingOwnerSequenceAdapter: BrowserSequenceAdapter<
       }),
     };
   },
-};
+} satisfies Adapter;

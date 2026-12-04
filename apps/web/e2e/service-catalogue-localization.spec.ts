@@ -1,7 +1,15 @@
+import { appSectionMessages } from '../src/app-sections.copy';
+import { resolveMessage } from '../src/localization/messages';
+import {
+  commercialInterfaces,
+  openCommercialApp,
+  selectCommercialCompany,
+  openCommercialSection,
+  changeCommercialLocale,
+} from './commercial-browser.fixture';
 import { withoutCompanyGrants } from '../src/access/company-grants.test-fixture';
 import { expect, test, type Page } from '@playwright/test';
 import { actorContextFixture } from './actor-context.fixture';
-import { selectOption } from './select-option';
 import { companyGrants } from '../src/access/company-grants.test-fixture';
 const locales = [
   {
@@ -173,177 +181,186 @@ async function installRoutes(page: Page) {
   return { definitions, offerings, catalogueReads };
 }
 
-async function chooseLocale(page: Page, name: string) {
-  const control = page.getByRole('combobox', {
-    name: /^(Limba interfeței|Язык интерфейса|Langue de l’interface|Interface language)$/u,
-  });
-  const optionIndex = Object.values(languageNames).indexOf(name);
-  if (optionIndex < 0) throw new Error(`Unsupported test language: ${name}`);
-  await control.press('Home');
-  for (let index = 0; index < optionIndex; index += 1)
-    await control.press('ArrowDown');
-  await control.press('Enter');
-  await expect(control).toHaveAttribute('title', name);
-}
-const languageNames = {
-  ro: 'Română',
-  ru: 'Русский',
-  fr: 'Français',
-  en: 'English',
-};
+for (const mode of commercialInterfaces) {
+  test.describe(mode, () => {
+    for (const locale of locales) {
+      test(`defines and reopens original Service Catalogue records in ${locale.code} with exact retries`, async ({
+        page,
+      }, testInfo) => {
+        test.setTimeout(90_000);
+        const calls = await installRoutes(page);
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        await openCommercialApp(page, mode);
+        await selectCommercialCompany(page, mode, company.displayName);
+        await openCommercialSection(
+          page,
+          mode,
+          'Service Catalogue',
+          'catalogue',
+        );
+        await changeCommercialLocale(page, mode, 'en', locale.code);
+        const catalogue = page.locator('#catalogue');
+        await expect(
+          catalogue.getByRole('heading', {
+            name: resolveMessage(
+              appSectionMessages,
+              locale.code,
+              'catalogueLabel',
+            ),
+            exact: true,
+          }),
+        ).toBeVisible();
+        await expect.poll(() => calls.catalogueReads.length).toBe(2);
+        await expect(catalogue.locator('.clarity-config-notice')).toContainText(
+          {
+            ro: 'Catalog ilustrativ: înregistrări provizorii',
+            ru: 'Иллюстративный каталог: предварительные записи',
+            fr: 'Catalogue illustratif : enregistrements provisoires',
+            en: 'Illustrative catalogue: provisional records',
+          }[locale.code],
+        );
+        await expect(page.getByRole('banner')).toContainText(
+          company.displayName,
+        );
+        await catalogue
+          .getByRole('button', { name: locale.define, exact: true })
+          .click();
+        const serviceForm = catalogue.getByRole('dialog');
+        await serviceForm
+          .getByLabel(locale.codeLabel, { exact: true })
+          .fill(definition.code);
+        await serviceForm
+          .getByLabel(locale.name, { exact: true })
+          .fill(definition.name);
+        await serviceForm
+          .getByLabel(locale.description, { exact: true })
+          .fill(definition.description);
+        const alternate = locale;
 
-for (const locale of locales) {
-  test(`defines and reopens original Service Catalogue records in ${locale.code} with exact retries`, async ({
-    page,
-  }, testInfo) => {
-    test.setTimeout(90_000);
-    const calls = await installRoutes(page);
-    await page.emulateMedia({ reducedMotion: 'reduce' });
-    await page.goto('/');
-    if (testInfo.project.name === 'narrow')
-      await page.getByRole('button', { name: 'Open navigation' }).click();
-    await selectOption(page.getByLabel('Active Company', { exact: true }), {
-      label: company.displayName,
-    });
-    await page
-      .getByRole('navigation', { name: 'Primary navigation' })
-      .getByRole('link', { name: 'Service Catalogue', exact: true })
-      .click();
-    await chooseLocale(page, languageNames[locale.code]);
-    const catalogue = page.locator('.service-catalogue');
-    await expect(
-      catalogue.getByRole('heading', { name: locale.title, exact: true }),
-    ).toBeVisible();
-    await expect.poll(() => calls.catalogueReads.length).toBe(2);
-    await expect(catalogue.locator('.service-catalogue-notice')).toContainText(
-      {
-        ro: 'Catalog ilustrativ: înregistrări provizorii',
-        ru: 'Иллюстративный каталог: предварительные записи',
-        fr: 'Catalogue illustratif : enregistrements provisoires',
-        en: 'Illustrative catalogue: provisional records',
-      }[locale.code],
-    );
-    await expect(catalogue.locator('header')).toContainText(
-      company.displayName,
-    );
-    await catalogue
-      .getByLabel(locale.codeLabel, { exact: true })
-      .fill(definition.code);
-    await catalogue
-      .getByLabel(locale.name, { exact: true })
-      .fill(definition.name);
-    await catalogue
-      .getByLabel(locale.description, { exact: true })
-      .fill(definition.description);
-    const alternate = locale.code === 'en' ? locales[0] : locales[3];
-    await chooseLocale(page, languageNames[alternate.code]);
-    await expect(
-      catalogue.getByLabel(alternate.codeLabel, { exact: true }),
-    ).toHaveValue(definition.code);
-    await expect(
-      catalogue.getByLabel(alternate.name, { exact: true }),
-    ).toHaveValue(definition.name);
-    await expect(
-      catalogue.getByLabel(alternate.description, { exact: true }),
-    ).toHaveValue(definition.description);
-    expect(calls.catalogueReads).toHaveLength(2);
-    expect(calls.definitions).toHaveLength(0);
-    await catalogue
-      .getByRole('button', { name: alternate.define, exact: true })
-      .click();
-    await expect(catalogue.getByRole('alert')).toHaveText(alternate.error);
-    await chooseLocale(page, languageNames[locale.code]);
-    await expect(catalogue.getByRole('alert')).toHaveText(locale.error);
-    expect(calls.definitions).toHaveLength(1);
-    await catalogue
-      .getByRole('button', { name: locale.define, exact: true })
-      .click();
-    await expect(
-      catalogue.getByText(locale.created, { exact: true }),
-    ).toBeVisible();
-    expect(calls.definitions).toHaveLength(2);
-    expect(calls.definitions[1]).toEqual(calls.definitions[0]);
-    expect(calls.definitions[0]).toEqual({
-      body: JSON.stringify({
-        code: definition.code,
-        name: definition.name,
-        description: definition.description,
-      }),
-      key: expect.any(String),
-      companyId: company.id,
-    });
-    expect(calls.definitions[0]?.key).toBeTruthy();
-    await expect(
-      catalogue.getByLabel(locale.selected, { exact: true }),
-    ).toContainText(definition.name);
-    await catalogue
-      .getByLabel(locale.label, { exact: true })
-      .fill(offering.commercialLabel);
-    const readCount = calls.catalogueReads.length;
-    await chooseLocale(page, languageNames[alternate.code]);
-    await expect(
-      catalogue.getByText(alternate.created, { exact: true }),
-    ).toBeVisible();
-    await expect(
-      catalogue.getByLabel(alternate.selected, { exact: true }),
-    ).toContainText(definition.name);
-    await expect(
-      catalogue.getByLabel(alternate.label, { exact: true }),
-    ).toHaveValue(offering.commercialLabel);
-    expect(calls.catalogueReads).toHaveLength(readCount);
-    expect(calls.offerings).toHaveLength(0);
-    await catalogue
-      .getByRole('button', { name: alternate.offer, exact: true })
-      .click();
-    await expect(catalogue.getByRole('alert')).toHaveText(alternate.error);
-    await chooseLocale(page, languageNames[locale.code]);
-    await expect(catalogue.getByRole('alert')).toHaveText(locale.error);
-    expect(calls.offerings).toHaveLength(1);
-    await catalogue
-      .getByRole('button', { name: locale.offer, exact: true })
-      .click();
-    await expect(
-      catalogue.getByText(locale.offered, { exact: true }),
-    ).toBeVisible();
-    expect(calls.offerings).toHaveLength(2);
-    expect(calls.offerings[1]).toEqual(calls.offerings[0]);
-    expect(calls.offerings[0]).toEqual({
-      body: JSON.stringify({
-        serviceDefinitionId: definition.id,
-        commercialLabel: offering.commercialLabel,
-      }),
-      key: expect.any(String),
-      companyId: company.id,
-    });
-    expect(calls.offerings[0]?.key).toBeTruthy();
-    expect(calls.offerings[0]?.key).not.toBe(calls.definitions[0]?.key);
-    await expect(
-      catalogue.getByText(offering.commercialLabel, { exact: true }),
-    ).toBeVisible();
-    await page.reload();
-    await expect(
-      catalogue.getByRole('heading', { name: locale.title, exact: true }),
-    ).toBeVisible();
-    await expect(
-      catalogue.getByText(offering.commercialLabel, { exact: true }),
-    ).toBeVisible();
-    await expect(
-      catalogue.getByText(definition.description, { exact: true }),
-    ).toBeVisible();
-    await expect(
-      catalogue.getByText(definition.name, { exact: true }),
-    ).toHaveCount(2);
-    expect(calls.definitions).toHaveLength(2);
-    expect(calls.offerings).toHaveLength(2);
-    const overflow = await page.evaluate(
-      () => document.documentElement.scrollWidth > innerWidth,
-    );
-    expect(overflow).toBe(false);
-    await page.screenshot({
-      path: testInfo.outputPath(
-        `catalogue-${locale.code}-${testInfo.project.name}.png`,
-      ),
-      fullPage: true,
-    });
+        await expect(
+          serviceForm.getByLabel(alternate.codeLabel, { exact: true }),
+        ).toHaveValue(definition.code);
+        await expect(
+          serviceForm.getByLabel(alternate.name, { exact: true }),
+        ).toHaveValue(definition.name);
+        await expect(
+          serviceForm.getByLabel(alternate.description, { exact: true }),
+        ).toHaveValue(definition.description);
+        expect(calls.catalogueReads).toHaveLength(2);
+        expect(calls.definitions).toHaveLength(0);
+        await serviceForm
+          .getByRole('button', { name: alternate.define, exact: true })
+          .click();
+        await expect(serviceForm.getByRole('alert')).toHaveText(
+          alternate.error,
+        );
+
+        await expect(serviceForm.getByRole('alert')).toHaveText(locale.error);
+        expect(calls.definitions).toHaveLength(1);
+        await serviceForm
+          .getByRole('button', { name: locale.define, exact: true })
+          .click();
+        await expect(
+          catalogue.getByText(locale.created, { exact: true }),
+        ).toBeVisible();
+        expect(calls.definitions).toHaveLength(2);
+        expect(calls.definitions[1]).toEqual(calls.definitions[0]);
+        expect(calls.definitions[0]).toEqual({
+          body: JSON.stringify({
+            code: definition.code,
+            name: definition.name,
+            description: definition.description,
+          }),
+          key: expect.any(String),
+          companyId: company.id,
+        });
+        expect(calls.definitions[0]?.key).toBeTruthy();
+        await catalogue
+          .getByRole('button', { name: locale.offer, exact: true })
+          .click();
+        const offeringForm = catalogue.getByRole('dialog');
+        await expect(
+          offeringForm.getByLabel(locale.selected, { exact: true }),
+        ).toContainText(definition.name);
+        await offeringForm
+          .getByLabel(locale.label, { exact: true })
+          .fill(offering.commercialLabel);
+        const readCount = calls.catalogueReads.length;
+
+        await expect(
+          catalogue.getByText(alternate.created, { exact: true }),
+        ).toBeVisible();
+        await expect(
+          offeringForm.getByLabel(alternate.selected, { exact: true }),
+        ).toContainText(definition.name);
+        await expect(
+          offeringForm.getByLabel(alternate.label, { exact: true }),
+        ).toHaveValue(offering.commercialLabel);
+        expect(calls.catalogueReads).toHaveLength(readCount);
+        expect(calls.offerings).toHaveLength(0);
+        await offeringForm
+          .getByRole('button', { name: alternate.offer, exact: true })
+          .click();
+        await expect(offeringForm.getByRole('alert')).toHaveText(
+          alternate.error,
+        );
+
+        await expect(offeringForm.getByRole('alert')).toHaveText(locale.error);
+        expect(calls.offerings).toHaveLength(1);
+        await offeringForm
+          .getByRole('button', { name: locale.offer, exact: true })
+          .click();
+        await expect(
+          catalogue.getByText(locale.offered, { exact: true }),
+        ).toBeVisible();
+        expect(calls.offerings).toHaveLength(2);
+        expect(calls.offerings[1]).toEqual(calls.offerings[0]);
+        expect(calls.offerings[0]).toEqual({
+          body: JSON.stringify({
+            serviceDefinitionId: definition.id,
+            commercialLabel: offering.commercialLabel,
+          }),
+          key: expect.any(String),
+          companyId: company.id,
+        });
+        expect(calls.offerings[0]?.key).toBeTruthy();
+        expect(calls.offerings[0]?.key).not.toBe(calls.definitions[0]?.key);
+        await expect(
+          catalogue.getByText(offering.commercialLabel, { exact: true }),
+        ).toBeVisible();
+        await page.reload();
+        await expect(
+          catalogue.getByRole('heading', {
+            name: resolveMessage(
+              appSectionMessages,
+              locale.code,
+              'catalogueLabel',
+            ),
+            exact: true,
+          }),
+        ).toBeVisible();
+        await expect(
+          catalogue.getByText(offering.commercialLabel, { exact: true }),
+        ).toBeVisible();
+        await expect(
+          catalogue.getByText(definition.description, { exact: true }),
+        ).toBeVisible();
+        await expect(
+          catalogue.getByText(definition.name, { exact: true }),
+        ).toHaveCount(2);
+        expect(calls.definitions).toHaveLength(2);
+        expect(calls.offerings).toHaveLength(2);
+        const overflow = await page.evaluate(
+          () => document.documentElement.scrollWidth > innerWidth,
+        );
+        expect(overflow).toBe(false);
+        await page.screenshot({
+          path: testInfo.outputPath(
+            `catalogue-${locale.code}-${testInfo.project.name}.png`,
+          ),
+          fullPage: true,
+        });
+      });
+    }
   });
 }

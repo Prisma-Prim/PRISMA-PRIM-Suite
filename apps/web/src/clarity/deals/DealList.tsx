@@ -1,10 +1,14 @@
 import {
   ArrowDown,
+  ArrowRight,
   ArrowUp,
   ArrowUpDown,
+  ChevronDown,
+  Clock,
   Columns3,
   List,
   Search,
+  X,
 } from 'lucide-react';
 import {
   useCallback,
@@ -14,13 +18,19 @@ import {
   useRef,
   useState,
 } from 'react';
+import { opportunityFollowUpAuthority } from '../../access/opportunity-follow-up-authority';
 import { useActorRequests } from '../../api/use-actor-requests';
 import { useCommercialRequestCopy } from '../../commercial-intake/commercial-request.copy';
+import { useSalesStageCopy } from '../../commercial-intake/sales-stage.copy';
 import { useInterfaceLocale } from '../../localization/interface-locale';
 import { formatMessage } from '../../localization/messages';
 import { OpportunityFollowUpDiscovery } from '../../opportunity-follow-up/OpportunityFollowUpDiscovery';
 import { ClarityBadge } from '../components/ClarityBadge';
 import { ClarityButton } from '../components/ClarityButton';
+import {
+  ClarityPageActions,
+  ClarityPageIntroduction,
+} from '../components/ClarityPageActions';
 import {
   ClarityEmptyState,
   ClarityErrorState,
@@ -49,16 +59,17 @@ type ListState =
       /** The Client projection the rows' Client names belong to. */
       projection: string;
     };
-const sortColumns = [
+const tableColumns = [
   'client',
   'deal',
   'stage',
+  'salesStage',
   'owner',
   'nextAction',
   'followUp',
   'lastChange',
 ] as const;
-type SortColumn = (typeof sortColumns)[number];
+type SortColumn = Exclude<(typeof tableColumns)[number], 'salesStage'>;
 type Sort = { column: SortColumn; direction: 'ascending' | 'descending' };
 
 const columnLabels = {
@@ -87,6 +98,7 @@ export type ClientRestriction = {
  * groups the same loaded rows by current stage.
  */
 export function DealList({
+  showPageActions,
   companyId,
   context,
   readAuthority,
@@ -96,6 +108,7 @@ export function DealList({
   onOpen,
   onOpenRequest,
 }: Readonly<{
+  showPageActions: boolean;
   companyId: string;
   context: Pick<
     DealStagePanelContext,
@@ -137,6 +150,7 @@ export function DealList({
   const [view, setView] = useState<ListView>('all');
   const [layout, setLayout] = useState<Layout>('list');
   const [filter, setFilter] = useState('');
+  const filterField = useRef<HTMLInputElement>(null);
   const [sort, setSort] = useState<Sort>();
   const [state, setState] = useState<ListState>({ kind: 'loading' });
   const sequence = useRef(0);
@@ -242,6 +256,10 @@ export function DealList({
       ? { kind: 'loading' }
       : state;
   const normalized = filter.trim().toLowerCase();
+  const showFollowUps =
+    context.identity.loaded &&
+    context.identity.signedIn &&
+    opportunityFollowUpAuthority(context.actor) !== undefined;
   const rows =
     visible.kind === 'ready'
       ? sortRows(
@@ -255,9 +273,18 @@ export function DealList({
         )
       : [];
 
+  // Shown under the frame title, so a phone reads it before the actions.
+  const introduction = (
+    <p className="clarity-deals-intro">{copy('listIntro')}</p>
+  );
+
   return (
     <div className="clarity-deals-list">
-      <p className="clarity-deals-intro">{copy('listIntro')}</p>
+      {showPageActions ? (
+        <ClarityPageIntroduction>{introduction}</ClarityPageIntroduction>
+      ) : (
+        introduction
+      )}
       <div className="clarity-deals-toolbar">
         <div
           className="clarity-segmented"
@@ -275,39 +302,59 @@ export function DealList({
             </button>
           ))}
         </div>
-        <div
-          className="clarity-segmented"
-          role="group"
-          aria-label={copy('layoutLabel')}
-        >
-          <button
-            type="button"
-            aria-pressed={layout === 'list'}
-            onClick={() => setLayout('list')}
-          >
-            <List aria-hidden="true" />
-            {copy('layoutList')}
-          </button>
-          <button
-            type="button"
-            aria-pressed={layout === 'board'}
-            onClick={() => setLayout('board')}
-          >
-            <Columns3 aria-hidden="true" />
-            {copy('layoutBoard')}
-          </button>
-        </div>
-        <label className="clarity-deals-filter">
+        {showPageActions && (
+          <ClarityPageActions>
+            <div
+              className="clarity-segmented"
+              role="group"
+              aria-label={copy('layoutLabel')}
+            >
+              <button
+                type="button"
+                aria-pressed={layout === 'list'}
+                onClick={() => setLayout('list')}
+              >
+                <List aria-hidden="true" />
+                {copy('layoutList')}
+              </button>
+              <button
+                type="button"
+                aria-pressed={layout === 'board'}
+                onClick={() => setLayout('board')}
+              >
+                <Columns3 aria-hidden="true" />
+                {copy('layoutBoard')}
+              </button>
+            </div>
+          </ClarityPageActions>
+        )}
+        <div className="clarity-deals-filter">
           <Search aria-hidden="true" />
-          <span className="clarity-visually-hidden">{copy('filterLabel')}</span>
           <input
+            ref={filterField}
             className="clarity-input"
             type="search"
+            aria-label={copy('filterLabel')}
             placeholder={copy('filterHint')}
             value={filter}
             onChange={(event) => setFilter(event.target.value)}
           />
-        </label>
+          {filter && (
+            <ClarityButton
+              className="clarity-deals-filter-clear"
+              size="small"
+              variant="quiet"
+              aria-label={copy('clearFilter')}
+              title={copy('clearFilter')}
+              onClick={() => {
+                setFilter('');
+                filterField.current?.focus();
+              }}
+            >
+              <X aria-hidden="true" />
+            </ClarityButton>
+          )}
+        </div>
       </div>
       {restriction ? (
         <p className="clarity-deals-restriction">
@@ -319,24 +366,34 @@ export function DealList({
           <ClarityButton
             size="small"
             variant="quiet"
-            onClick={onClearRestriction}
+            onClick={() => {
+              onClearRestriction();
+              filterField.current?.focus();
+            }}
           >
             {copy('clearRestriction')}
           </ClarityButton>
         </p>
       ) : null}
-      <div className="clarity-deals-follow-ups">
-        <OpportunityFollowUpDiscovery
-          actor={context.actor}
-          identity={context.identity}
-          clientProjectionAuthority={readAuthority}
-          disabled={false}
-          onCompanyContextRejected={context.onCompanyContextRejected}
-          onActorRevalidated={context.onActorRevalidated}
-          onWorkspaceAccessRejected={context.onWorkspaceAccessRejected}
-          onOpenRequest={onOpenRequest}
-        />
-      </div>
+      {showFollowUps && (
+        <details className="clarity-deals-follow-ups">
+          <summary>
+            <Clock aria-hidden="true" />
+            {copy('followUpBanner')}
+            <ChevronDown aria-hidden="true" />
+          </summary>
+          <OpportunityFollowUpDiscovery
+            actor={context.actor}
+            identity={context.identity}
+            clientProjectionAuthority={readAuthority}
+            disabled={false}
+            onCompanyContextRejected={context.onCompanyContextRejected}
+            onActorRevalidated={context.onActorRevalidated}
+            onWorkspaceAccessRejected={context.onWorkspaceAccessRejected}
+            onOpenRequest={onOpenRequest}
+          />
+        </details>
+      )}
       {visible.kind === 'loading' ? (
         <ClarityLoadingState label={copy('loadingList')} />
       ) : visible.kind === 'denied' ? (
@@ -403,6 +460,7 @@ function DealTable({
   onOpen: (deal: DealSummary) => void;
 }>) {
   const copy = useDealCopy();
+  const stageCopy = useSalesStageCopy();
   const { formatDate, formatDateTime } = useInterfaceLocale();
   return (
     <div className="clarity-table-wrap">
@@ -412,7 +470,17 @@ function DealTable({
         </caption>
         <thead>
           <tr>
-            {sortColumns.map((column) => {
+            {tableColumns.map((column) => {
+              if (column === 'salesStage')
+                return (
+                  <th
+                    key={column}
+                    scope="col"
+                    className="clarity-deal-sales-stage-heading"
+                  >
+                    {stageCopy('salesStage')}
+                  </th>
+                );
               const active =
                 sort?.column === column ? sort.direction : undefined;
               const Icon =
@@ -436,14 +504,17 @@ function DealTable({
           {rows.map((row) => (
             <tr key={row.opportunityId}>
               <td
-                className="clarity-cell-lead"
+                className="clarity-deal-client-cell"
                 data-label={copy('columnClient')}
               >
                 {row.client?.displayName ?? (
                   <span className="clarity-muted">{copy('noClient')}</span>
                 )}
               </td>
-              <td className="clarity-cell-lead" data-label={copy('columnDeal')}>
+              <td
+                className="clarity-deal-title-cell"
+                data-label={copy('columnDeal')}
+              >
                 <button
                   type="button"
                   id={rowTarget(row.opportunityId)}
@@ -454,12 +525,38 @@ function DealTable({
                 </button>
                 {row.subject ? <small>{row.subject}</small> : null}
               </td>
-              <td data-label={copy('columnStage')}>
+              <td
+                className="clarity-deal-stage-cell"
+                data-label={copy('columnStage')}
+              >
                 <ThreadChip deal={row} />
               </td>
-              <td data-label={copy('columnOwner')}>{row.owner.displayName}</td>
-              <td data-label={copy('columnNextAction')}>{row.nextAction}</td>
-              <td data-label={copy('columnFollowUp')}>
+              <td
+                className="clarity-deal-sales-stage-cell"
+                data-label={stageCopy('salesStage')}
+              >
+                {row.salesStage?.label ?? (
+                  <span className="clarity-muted">
+                    {stageCopy('stageNone')}
+                  </span>
+                )}
+              </td>
+              <td
+                className="clarity-deal-owner-cell"
+                data-label={copy('columnOwner')}
+              >
+                <DealOwner name={row.owner.displayName} />
+              </td>
+              <td
+                className="clarity-deal-action-cell"
+                data-label={copy('columnNextAction')}
+              >
+                {row.nextAction}
+              </td>
+              <td
+                className="clarity-deal-follow-up-cell"
+                data-label={copy('columnFollowUp')}
+              >
                 {!row.followUpOn.readable ? (
                   <span className="clarity-muted">{copy('notAvailable')}</span>
                 ) : row.followUpOn.value ? (
@@ -468,7 +565,10 @@ function DealTable({
                   <span className="clarity-muted">{copy('noFollowUp')}</span>
                 )}
               </td>
-              <td data-label={copy('columnLastChange')}>
+              <td
+                className="clarity-deal-change-cell"
+                data-label={copy('columnLastChange')}
+              >
                 <time dateTime={row.lastChangedAt}>
                   {formatDateTime(row.lastChangedAt)}
                 </time>
@@ -532,9 +632,12 @@ function DealBoard({
                           {row.client?.displayName ?? copy('noClient')}
                         </strong>
                         <span>{row.title}</span>
-                        <small>{row.nextAction}</small>
+                        <span className="clarity-board-action">
+                          <ArrowRight aria-hidden="true" />
+                          {row.nextAction}
+                        </span>
                         <span className="clarity-board-foot">
-                          <span>{row.owner.displayName}</span>
+                          <DealOwner name={row.owner.displayName} />
                           {row.followUpOn.readable && row.followUpOn.value ? (
                             <ClarityBadge tone="warning">
                               {formatDate(row.followUpOn.value)}
@@ -553,6 +656,24 @@ function DealBoard({
         })}
       </div>
     </>
+  );
+}
+
+function DealOwner({ name }: Readonly<{ name: string }>) {
+  const initials = name
+    .trim()
+    .split(/\s+/u)
+    .slice(0, 2)
+    .map((part) => Array.from(part)[0] ?? '')
+    .join('')
+    .toLocaleUpperCase();
+  return (
+    <span className="clarity-deal-owner">
+      <span className="clarity-deal-owner-avatar" aria-hidden="true">
+        {initials}
+      </span>
+      <span>{name}</span>
+    </span>
   );
 }
 

@@ -1,6 +1,26 @@
 import { parseChaosSeed } from './ui-chaos.mjs';
 import { pathToFileURL } from 'node:url';
 
+/**
+ * Cases whose test the switch-over (#1548) removed with the previous
+ * interface: the current-interface variant of a journey that now runs only in
+ * Clarity. They stay registered so earlier weekly inspection comments and
+ * evidence remain readable.
+ */
+export const RETIRED_BROWSER_SEQUENCE_CASES = new Set([
+  'certification-recommendation',
+  'working-evidence',
+  'operational-risk',
+  'project-task',
+  'workspace-access',
+  'company-context',
+  'document-version',
+  'document-pdf',
+  'payment-evidence',
+  'contract-signing',
+  'mission-task-result',
+]);
+
 export const BROWSER_SEQUENCE_CASES = [
   {
     id: 'certification-recommendation',
@@ -11,11 +31,27 @@ export const BROWSER_SEQUENCE_CASES = [
       'explores generated native Certification recommendation action sequences',
   },
   {
+    id: 'certification-recommendation-clarity',
+    journey: 'certification-action-sequences',
+    fixture: 'certification-browser-sequences.fixture',
+    adapter: 'alternateCertificationSequenceAdapter',
+    title:
+      'explores generated native Certification recommendation action sequences [Clarity]',
+  },
+  {
     id: 'working-evidence',
     journey: 'working-evidence-action-sequences',
     fixture: 'working-evidence-browser-sequences.fixture',
     adapter: 'workingEvidenceSequenceAdapter',
     title: 'explores generated native Working Evidence action sequences',
+  },
+  {
+    id: 'working-evidence-clarity',
+    journey: 'working-evidence-action-sequences',
+    fixture: 'working-evidence-browser-sequences.fixture',
+    adapter: 'clarityWorkingEvidenceSequenceAdapter',
+    title:
+      'explores generated native Working Evidence action sequences [Clarity]',
   },
   {
     id: 'operational-risk',
@@ -38,6 +74,14 @@ export const BROWSER_SEQUENCE_CASES = [
     fixture: 'project-task-browser-sequences.fixture',
     adapter: 'projectTaskSequenceAdapter',
     title: 'explores generated native Project and Task action sequences',
+  },
+  {
+    id: 'project-task-clarity',
+    journey: 'project-task-action-sequences',
+    fixture: 'project-task-browser-sequences.fixture',
+    adapter: 'clarityProjectTaskSequenceAdapter',
+    title:
+      'explores generated native Project and Task action sequences [Clarity]',
   },
   {
     id: 'payment-observation',
@@ -67,6 +111,22 @@ export const BROWSER_SEQUENCE_CASES = [
     adapter: 'companyContextSequenceAdapter',
     title: 'explores generated native Company context action sequences',
   },
+
+  {
+    id: 'workspace-access-clarity',
+    journey: 'access-action-sequences',
+    fixture: 'access-browser-sequences.fixture',
+    adapter: 'clarityAccessSequenceAdapter',
+    title:
+      'explores generated native Clarity Workspace Access action sequences',
+  },
+  {
+    id: 'company-context-clarity',
+    journey: 'access-action-sequences',
+    fixture: 'access-browser-sequences.fixture',
+    adapter: 'clarityCompanyContextSequenceAdapter',
+    title: 'explores generated native Clarity Company context action sequences',
+  },
   {
     id: 'document-version',
     journey: 'document-action-sequences',
@@ -89,6 +149,29 @@ export const BROWSER_SEQUENCE_CASES = [
     title: 'explores generated native PaymentEvidence source action sequences',
   },
   {
+    id: 'document-version-clarity',
+    journey: 'document-action-sequences',
+    fixture: 'document-browser-sequences.fixture',
+    adapter: 'clarityDocumentVersionSequenceAdapter',
+    title:
+      'explores generated native Document Version action sequences in Clarity',
+  },
+  {
+    id: 'document-pdf-clarity',
+    journey: 'document-action-sequences',
+    fixture: 'document-browser-sequences.fixture',
+    adapter: 'clarityDocumentPdfSequenceAdapter',
+    title: 'explores generated native Document PDF action sequences in Clarity',
+  },
+  {
+    id: 'payment-evidence-clarity',
+    journey: 'document-action-sequences',
+    fixture: 'payment-evidence-browser-sequences.fixture',
+    adapter: 'clarityPaymentEvidenceSequenceAdapter',
+    title:
+      'explores generated native PaymentEvidence source action sequences in Clarity',
+  },
+  {
     id: 'contract-signing',
     journey: 'contract-action-sequences',
     fixture: 'contract-browser-sequences.fixture',
@@ -96,11 +179,27 @@ export const BROWSER_SEQUENCE_CASES = [
     title: 'explores generated native Contract signing action sequences',
   },
   {
+    id: 'contract-signing-clarity',
+    journey: 'contract-action-sequences',
+    fixture: 'contract-browser-sequences.fixture',
+    adapter: 'clarityContractSigningSequenceAdapter',
+    title:
+      'explores generated native Contract signing action sequences [Clarity]',
+  },
+  {
     id: 'mission-task-result',
     journey: 'mission-result-action-sequences',
     fixture: 'mission-result-browser-sequences.fixture',
     adapter: 'missionResultSequenceAdapter',
     title: 'explores generated native mission Task-result action sequences',
+  },
+  {
+    id: 'mission-task-result-clarity',
+    journey: 'mission-result-action-sequences',
+    fixture: 'mission-result-browser-sequences.fixture',
+    adapter: 'clarityMissionResultSequenceAdapter',
+    title:
+      'explores generated native mission Task-result action sequences [Clarity]',
   },
   {
     id: 'offer-version-owner',

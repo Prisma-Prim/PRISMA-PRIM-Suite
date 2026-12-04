@@ -46,17 +46,6 @@
 .working-evidence-artifacts li {
   margin-block: 0.75rem;
 }
-.prisme-shell .working-evidence button {
-  border: 1px solid #d9d4f2;
-  background: #fff;
-  color: #5743af;
-  border-radius: 0.4rem;
-  padding: 0.55rem 0.8rem;
-}
-.prisme-shell .working-evidence button[type='submit'] {
-  color: #fff;
-  background: #6750c5;
-}
 .working-evidence button:focus-visible {
   outline: 3px solid #8270cf;
   outline-offset: 2px;

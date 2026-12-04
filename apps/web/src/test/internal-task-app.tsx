@@ -1,18 +1,14 @@
+import type { AssignmentBundle } from '../access/assignment-bundles';
+import { changeCompanyRight, navigateIn } from './task-views-interface';
+import { renderInInterface, type AppInterface } from './app-interface';
 import { StrictMode } from 'react';
 import { App } from '../App';
 import {
   deterministicBrowserIdentity,
   type BrowserIdentity,
 } from '../access-composition';
-import { InterfaceLocaleSelect } from '../localization/InterfaceLocaleSelect';
-import {
-  render,
-  screen,
-  fireEvent,
-  within,
-  waitFor,
-} from './render-with-interface-locale';
-import { changeValue } from './select-option';
+import { ClarityLocaleSelect } from '../clarity/entry/ClarityLocaleSelect';
+import { screen, fireEvent, within } from './render-with-interface-locale';
 import {
   installParentServer,
   companyId,
@@ -226,64 +222,66 @@ export function installInternalTaskApp(
   };
 }
 export async function openInternalTaskApp(
+  appInterface: AppInterface,
   identity: BrowserIdentity = deterministicBrowserIdentity(),
 ) {
-  const view = render(
+  const view = renderInInterface(
+    appInterface,
     <StrictMode>
-      <InterfaceLocaleSelect />
+      <ClarityLocaleSelect />
       <App identity={identity} />
     </StrictMode>,
   );
-  const navigation = await screen.findByRole('navigation', {
-    name: 'Primary navigation',
-  });
-  fireEvent.click(
-    within(navigation).getByRole('link', { name: 'Internal Tasks' }),
-  );
+  await screen.findByRole('navigation', { name: 'Primary navigation' });
+  navigateIn(appInterface, 'Internal Tasks');
   const panel = await screen.findByRole('region', { name: 'Internal Tasks' });
+  return { view, panel };
+}
+
+export async function openInternalTaskCreation(
+  appInterface: AppInterface,
+  view: HTMLElement,
+) {
+  const name = 'Create internal Task';
+  if (!within(view).queryByRole('dialog', { name }))
+    fireEvent.click(await within(view).findByRole('button', { name }));
+  const panel = await within(view).findByRole('dialog', { name });
   await within(panel).findByText(
     'No eligible member. Unassigned work remains available.',
   );
   const create = within(panel).getByRole('form', {
-      name: 'Create internal Task',
-    }),
-    title = within(create).getByRole('textbox', { name: 'Task title' });
-  return { view, panel, create, title, identity };
+    name: 'Create internal Task',
+  });
+  const title = within(create).getByRole('textbox', { name: 'Task title' });
+  return { panel, create, title };
 }
-export async function publishInternalActor(
-  operation: 'grant' | 'revoke' = 'grant',
-  bundle = 'internal-task-manager',
+
+/** Selects the row and returns its detail scope, including while its read is pending. */
+export async function openInternalTaskDetail(
+  appInterface: AppInterface,
+  view: HTMLElement,
+  title: string,
 ) {
-  fireEvent.click(
-    within(
-      screen.getByRole('navigation', { name: 'Primary navigation' }),
-    ).getByRole('link', { name: /Access/i }),
-  );
-  const panel = await screen.findByRole('region', { name: 'Company access' });
-  changeValue(
-    await within(panel).findByRole('combobox', { name: 'Workspace member' }),
-    internalTaskActor.workspaceMembershipId,
-  );
-  changeValue(
-    within(panel).getByRole('combobox', { name: 'Company' }),
-    companyId,
-  );
-  changeValue(
-    within(panel).getByRole('combobox', { name: 'Access bundle' }),
+  fireEvent.click(await within(view).findByRole('button', { name: title }));
+  return within(view).findByRole('dialog', { name: title });
+}
+
+export function publishInternalActor(
+  operation: 'grant' | 'revoke' = 'grant',
+  bundle: AssignmentBundle = 'internal-task-manager',
+) {
+  return publishInternalActorIn('clarity', operation, bundle);
+}
+
+export async function publishInternalActorIn(
+  appInterface: AppInterface,
+  operation: 'grant' | 'revoke' = 'grant',
+  bundle: AssignmentBundle = 'internal-task-manager',
+) {
+  return changeCompanyRight({
+    member: internalTaskActor.displayName,
+    company: 'Company DEMO',
     bundle,
-  );
-  const button = within(panel).getByRole('button', {
-    name: operation === 'grant' ? 'Grant access' : 'Revoke access',
+    operation,
   });
-  await waitFor(() => {
-    if (button.hasAttribute('disabled'))
-      throw new Error('Waiting for native administration.');
-  });
-  fireEvent.click(button);
-  await within(panel).findByText(
-    operation === 'grant'
-      ? 'Access granted. Server state refreshed.'
-      : 'Access revoked. Server state refreshed.',
-  );
-  return panel;
 }

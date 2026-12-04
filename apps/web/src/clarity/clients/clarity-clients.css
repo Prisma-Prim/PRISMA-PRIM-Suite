@@ -71,6 +71,7 @@
   margin: 0;
   color: var(--clarity-ink-soft);
   font-family: var(--clarity-font-heading);
+  word-spacing: var(--clarity-heading-word-spacing);
   font-size: 16px;
   font-weight: 700;
 }
@@ -178,6 +179,7 @@
   margin: 0;
   overflow-wrap: anywhere;
   font-family: var(--clarity-font-heading);
+  word-spacing: var(--clarity-heading-word-spacing);
   font-size: 15.5px;
   font-weight: 700;
 }
@@ -228,6 +230,7 @@
      sequence, which stays reserved for the deal stages. */
   background: linear-gradient(135deg, var(--clarity-accent), #c44fc8);
   font-family: var(--clarity-font-heading);
+  word-spacing: var(--clarity-heading-word-spacing);
   font-weight: 800;
   letter-spacing: 0.02em;
 }
@@ -263,6 +266,7 @@
 .clarity-frame .clarity-client-part h4 {
   margin: 0 0 8px;
   font-family: var(--clarity-font-heading);
+  word-spacing: var(--clarity-heading-word-spacing);
   font-size: 16px;
   font-weight: 700;
 }
@@ -380,6 +384,7 @@
   margin: 0;
   overflow-wrap: anywhere;
   font-family: var(--clarity-font-heading);
+  word-spacing: var(--clarity-heading-word-spacing);
   font-size: 28px;
   font-weight: 800;
   line-height: 1.15;
@@ -412,6 +417,11 @@
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+}
+
+.clarity-frame .clarity-client-badges .clarity-badge {
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .clarity-frame .clarity-client-head-actions {

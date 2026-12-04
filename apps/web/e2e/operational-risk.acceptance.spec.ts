@@ -1,13 +1,10 @@
 import { removeRoute } from './route-removal';
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
-import { selectOption } from './select-option';
 import { openClarityEntry } from './clarity.fixture';
 import {
   changeImprovementLocale,
-  improvementInterfaces,
   improvementView,
-  type ImprovementInterface,
 } from './improvement-browser.fixture';
 
 import {
@@ -15,7 +12,6 @@ import {
   apiOrigin,
   createCompany,
   grant,
-  navigate,
   object,
   owner,
   required,
@@ -24,31 +20,20 @@ import {
 
 // Every identity, fact, Company and observation is synthetic. Commands reach
 // the real API/PostgreSQL; interception loses only one committed response.
-for (const browserInterface of improvementInterfaces) {
-  test(`[${browserInterface}] explicitly records, replays, follows and corrects a confidential Company Risk while preserving independent access`, async ({
-    page,
-  }, testInfo) => {
-    test.setTimeout(120_000);
-    await riskJourney(page, testInfo, browserInterface);
-  });
-}
+test('explicitly records, replays, follows and corrects a confidential Company Risk while preserving independent access', async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(120_000);
+  await riskJourney(page, testInfo);
+});
 
-async function riskJourney(
-  page: Page,
-  testInfo: TestInfo,
-  browserInterface: ImprovementInterface,
-) {
+async function riskJourney(page: Page, testInfo: TestInfo) {
   const narrow = testInfo.project.name.endsWith('narrow');
-  const redesign = browserInterface === 'clarity';
-  const view = improvementView(page, {
-    interface: browserInterface,
-    view: 'operational-risks',
-    narrow,
-  });
+  const view = improvementView(page, { view: 'operational-risks' });
   const risks = view.workspace;
   const company = await createCompany(
     page.request,
-    `Synthetic Risk ${browserInterface} ${narrow ? '390' : '1440'}`,
+    `Synthetic Risk ${narrow ? '390' : '1440'}`,
   );
   const membershipId = required('ACCEPTANCE_PRIMARY_MEMBERSHIP_ID');
   for (const path of [
@@ -82,14 +67,10 @@ async function riskJourney(
   );
   expect(rejectedWrite.status()).toBe(403);
   await view.start();
-  if (!redesign)
-    await expect(
-      page.getByRole('heading', { name: 'Hello, Ada Ionescu.' }),
-    ).toBeVisible();
   await view.selectCompany(company.id);
   await view.open();
   await expect(risks.getByText('No risks recorded.')).toBeVisible();
-  await expect(view.recordButton).toHaveCount(0);
+  await expect(view.everyRecordButton).toHaveCount(0);
   await grant({
     request: page.request,
     path: 'company-operational-risk-recorder-assignments',
@@ -146,7 +127,7 @@ async function riskJourney(
     ['ro', /^Proces \/ activitate/u, 'Reîncercați aceeași înregistrare'],
     ['en', /^Process \/ activity/u, 'Retry the same record'],
   ] as const) {
-    await changeImprovementLocale(page, browserInterface, locale);
+    await changeImprovementLocale(page, locale);
     await expect(panel.getByLabel(process)).toHaveValue(literal);
     await expect(panel.getByLabel(process)).toBeDisabled();
     await expect(
@@ -181,20 +162,9 @@ async function riskJourney(
     ['reassessment', 'Narrative reassessment'],
   ]) {
     await panel
-      .getByRole('button', {
-        name: redesign
-          ? 'Add a log note'
-          : 'Observation / Narrative reassessment',
-        exact: true,
-      })
+      .getByRole('button', { name: 'Add a log note', exact: true })
       .click();
-    if (redesign)
-      await panel.getByRole('radio', { name: label, exact: true }).check();
-    else
-      await selectOption(
-        panel.getByRole('combobox', { name: 'Note type', exact: true }),
-        kind,
-      );
+    await panel.getByRole('radio', { name: label, exact: true }).check();
     await risks
       .getByLabel('Note', { exact: true })
       .fill(` Synthetic ${kind}\n<literal note> `);
@@ -233,18 +203,18 @@ async function riskJourney(
   await risks.getByRole('button', { name: 'Record', exact: true }).click();
   expect((await corrected).status()).toBe(201);
   await expect(risks.getByText('Recorded.', { exact: true })).toBeVisible();
-  if (redesign) await expect(panel.getByText(/^Revision 4 ·/u)).toBeVisible();
+  await expect(panel.getByText(/^Revision 4 ·/u)).toBeVisible();
   await page.reload();
   await view.openRecord(/Synthetic literal risk/u);
-  const history = redesign
-    ? panel.getByRole('region', { name: 'Immutable history', exact: true })
-    : panel.locator('.risk-history');
+  const history = panel.getByRole('region', {
+    name: 'Immutable history',
+    exact: true,
+  });
   await expect(
     panel.getByRole('heading', { name: 'Immutable history' }),
   ).toBeVisible();
   await expect(history.getByRole('listitem')).toHaveCount(4);
-  if (redesign) await expect(panel.getByText(/^Revision 4 ·/u)).toBeVisible();
-  else await expect(panel.locator('.risk-revision')).toHaveText('Revision 4');
+  await expect(panel.getByText(/^Revision 4 ·/u)).toBeVisible();
   await panel.locator('summary').click();
   await expect(panel.locator('details')).toContainText('Synthetic cause');
   await expect(panel.locator('details')).not.toContainText(
@@ -270,12 +240,11 @@ async function riskJourney(
     membershipId,
     narrow,
     testInfo,
-    browserInterface,
   });
 
   const foreign = await createCompany(
     page.request,
-    `Synthetic separate Risk Company ${browserInterface} ${narrow ? '390' : '1440'}`,
+    `Synthetic separate Risk Company ${narrow ? '390' : '1440'}`,
   );
   for (const path of [
     'company-context-assignments',
@@ -309,27 +278,24 @@ async function riskJourney(
   // Feature-only revocation must not discard independently valid Company,
   // Project, Client and Task authority. The same Company survives revalidation.
   await view.closePanel();
-  const openProjects = () =>
-    redesign
-      ? openClarityEntry(page, 'Missions and audits')
-      : navigate(page, 'Projects', narrow);
-  const projects = redesign
-    ? page.getByRole('region', { name: 'Projects', exact: true })
-    : page.locator('.project-workspace');
-  const registration = redesign
-    ? projects.getByRole('dialog', { name: 'New preparatory Project' })
-    : projects;
+  const openProjects = () => openClarityEntry(page, 'Missions and audits');
+  const projects = page.getByRole('region', { name: 'Projects', exact: true });
+  const registration = projects.getByRole('dialog', {
+    name: 'New preparatory Project',
+  });
   const openProjectDraft = async () => {
-    if (redesign)
-      await projects
-        .getByRole('button', { name: 'Preparatory Project', exact: true })
-        .click();
+    await projects
+      .getByRole('button', { name: 'New Project', exact: true })
+      .click();
+    await projects
+      .getByRole('dialog', { name: 'New Project', exact: true })
+      .getByRole('button', { name: 'Preparatory Project', exact: true })
+      .click();
   };
   const closeProjectDraft = async () => {
-    if (redesign)
-      await registration
-        .getByRole('button', { name: 'Close', exact: true })
-        .click();
+    await registration
+      .getByRole('button', { name: 'Close', exact: true })
+      .click();
   };
   await openProjects();
   await openProjectDraft();
@@ -354,19 +320,12 @@ async function riskJourney(
   await openProjectDraft();
   await expect(projectTitle).toHaveValue('Synthetic independent Project draft');
   await closeProjectDraft();
-  if (redesign) {
-    await openClarityEntry(page, 'Tasks');
-    await expect(
-      page.getByRole('region', { name: 'My Tasks', exact: true }),
-    ).toBeVisible();
-    await openClarityEntry(page, 'Clients');
-    await expect(page.locator('.clarity-clients-directory')).toBeVisible();
-  } else {
-    await navigate(page, 'My Tasks', narrow);
-    await expect(page.locator('.my-tasks')).toBeVisible();
-    await navigate(page, 'Clients', narrow);
-    await expect(page.locator('.client-workspace')).toBeVisible();
-  }
+  await openClarityEntry(page, 'Tasks');
+  await expect(
+    page.getByRole('region', { name: 'My Tasks', exact: true }),
+  ).toBeVisible();
+  await openClarityEntry(page, 'Clients');
+  await expect(page.locator('.clarity-clients-directory')).toBeVisible();
 }
 
 async function journalCorrectionJourney({
@@ -378,7 +337,6 @@ async function journalCorrectionJourney({
   membershipId,
   narrow,
   testInfo,
-  browserInterface,
 }: {
   page: Page;
   view: ReturnType<typeof improvementView>;
@@ -388,14 +346,12 @@ async function journalCorrectionJourney({
   membershipId: string;
   narrow: boolean;
   testInfo: TestInfo;
-  browserInterface: ImprovementInterface;
 }): Promise<string> {
-  const redesign = browserInterface === 'clarity';
   const risks = view.panel;
   const historyRows = history.getByRole('listitem');
-  // The Clarity panel header reloads the Risk read; the journal statement
-  // region repeats a Reload button after it in the same dialog.
-  const reload = (redesign ? risks : view.register)
+  // The panel header reloads the Risk read; the journal statement region
+  // repeats a Reload button after it in the same dialog.
+  const reload = risks
     .getByRole('button', { name: 'Reload', exact: true })
     .first();
   const headers = { ...ada, 'x-company-context-id': companyId };
@@ -437,9 +393,7 @@ async function journalCorrectionJourney({
         exact: true,
       }),
     ).toBeVisible();
-    await expect(statement).toContainText(
-      redesign ? 'Original author' : 'Original author:',
-    );
+    await expect(statement).toContainText('Original author');
     await expect(statement).toContainText(
       'This statement has not been corrected.',
     );
@@ -522,7 +476,7 @@ async function journalCorrectionJourney({
           ['ro', 'Notă', 'Reîncercați aceeași corectare'],
           ['en', 'Note', 'Retry the same correction'],
         ] as const) {
-          await changeImprovementLocale(page, browserInterface, locale);
+          await changeImprovementLocale(page, locale);
           await expect(risks.getByLabel(label, { exact: true })).toHaveValue(
             narrative,
           );
@@ -536,11 +490,9 @@ async function journalCorrectionJourney({
               () => document.documentElement.scrollWidth <= window.innerWidth,
             ),
           ).toBe(true);
-          const editor = redesign
-            ? risks
-                .getByRole('form')
-                .filter({ has: page.getByLabel(label, { exact: true }) })
-            : risks.locator('.risk-editor');
+          const editor = risks
+            .getByRole('form')
+            .filter({ has: page.getByLabel(label, { exact: true }) });
           await editor.screenshot({
             path: testInfo.outputPath(`risk-journal-uncertain-${locale}.png`),
           });
@@ -582,12 +534,8 @@ async function journalCorrectionJourney({
           risks.getByText('Recorded.', { exact: true }),
         ).toBeVisible();
       await expect(statement).toContainText(narrative);
-      await expect(statement).toContainText(
-        redesign ? 'Correction author' : 'Correction author:',
-      );
-      await expect(statement).toContainText(
-        redesign ? 'Original author' : 'Original author:',
-      );
+      await expect(statement).toContainText('Correction author');
+      await expect(statement).toContainText('Original author');
       await expect(risks.getByText('Assessment: not assessed')).toBeVisible();
       // The corrected statement is the refresh's last read: no read is in
       // flight when this unroute turns request interception off (#1082).
@@ -647,7 +595,7 @@ async function journalCorrectionJourney({
     ['ro', 'Declarația actuală din jurnal'],
     ['en', 'Current journal statement'],
   ] as const) {
-    await changeImprovementLocale(page, browserInterface, locale);
+    await changeImprovementLocale(page, locale);
     await expect(
       risks.getByRole('region', { name: label, exact: true }),
     ).toContainText(string(observation.narrative));
@@ -695,7 +643,7 @@ async function journalCorrectionJourney({
       exact: true,
     }),
   ).toHaveCount(0);
-  await expect(view.recordButton).toHaveCount(0);
+  await expect(view.everyRecordButton).toHaveCount(0);
   const denied = await page.request.post(
     `${apiOrigin}/api/operational-risks/${riskId}/journal/${observationId}/corrections`,
     {

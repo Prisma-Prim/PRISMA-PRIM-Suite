@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "runId": "9365ae03-c6be-4bc4-9c83-0fcb9ee33156:a61065f6fad3042d9",
+  "date": "2026-11-28",
+  "runType": "pull-request-proof",
+  "issue": 1573,
+  "pullRequest": 1610,
+  "harness": "claude-code-local",
+  "figuresSource": "claude-code-transcript",
+  "time": {
+    "start": "2026-11-28T19:56:50.110Z",
+    "end": "2026-11-28T20:37:22.305Z",
+    "durationSeconds": 2432
+  },
+  "tokens": {
+    "input": 136,
+    "output": 18604,
+    "cacheCreation": 96922,
+    "cacheRead": 7232413
+  },
+  "models": [
+    {
+      "model": "claude-sonnet-5-5",
+      "tokens": {
+        "input": 136,
+        "output": 18604,
+        "cacheCreation": 96922,
+        "cacheRead": 7232413
+      },
+      "estimatedPriceUsd": 1.151858
+    }
+  ],
+  "price": {
+    "estimatedUsd": 1.151858,
+    "priceTable": "2026-11-11"
+  },
+  "outcome": {
+    "result": "pass",
+    "findings": {
+      "P0": 0,
+      "P1": 0,
+      "P2": 0,
+      "P3": 0
+    },
+    "notes": "Shepherd of a local Codex change; fixed encoding typos in two comments, added journey-map row."
+  }
+}

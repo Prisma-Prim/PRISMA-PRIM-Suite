@@ -54,11 +54,13 @@ export interface PricingSnapshotFact {
 }
 
 export interface ProfitabilityEstimateFact {
+  readonly versionId: string;
   readonly versionNumber: number;
   readonly decision: 'APPROVE' | 'MODIFY' | 'REJECT' | null;
 }
 
 export interface OfferFact {
+  readonly versionId: string;
   readonly versionNumber: number;
   readonly decisionState: 'PENDING' | 'APPROVED' | 'REJECTED';
   readonly transmissionState: 'NOT_TRANSMITTED' | 'TRANSMITTED';

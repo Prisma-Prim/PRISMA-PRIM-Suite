@@ -543,6 +543,9 @@ test('every test family records its results for the acceptance-proof check on pu
     assert.match(body, /overwrite: true/u);
     assert.doesNotMatch(body, /github\.run_attempt/u);
     assert.match(body, /retention-days: 14/u);
+    // The proof check accepts a family once one file exists, so an acceptance
+    // shard without its result file must fail its own job (#1636).
+    if (job === 'acceptance') assert.match(body, /if-no-files-found: error\n/u);
   }
 });
 

@@ -1,3 +1,8 @@
+import {
+  chooseBrowserLocale,
+  openClarityMember,
+} from './access-interface.fixture';
+import { type BrowserInterface } from './clarity.fixture';
 import * as fc from 'fast-check';
 import { randomUUID } from 'node:crypto';
 import type { Request, Route } from '@playwright/test';
@@ -5,13 +10,13 @@ import type { InterfaceLocale } from '../src/localization/interface-locale';
 import { resolveMessage } from '../src/localization/messages';
 import { companyAssignmentMessages } from '../src/access/company-assignment-localization.copy';
 import { companyContextMessages } from '../src/company/company-context.copy';
-import { prismeMessages } from '../src/production-shell/prisme/prisme-localized.copy';
 import type {
   BrowserAction,
   BrowserSequenceAdapter,
 } from './browser-sequences.fixture';
 import { expect, expectApiFailure } from './ui-chaos.fixture';
 import { removeRoute } from './route-removal';
+import { expectClarityActiveCompany } from './active-company.fixture';
 import { expectValue, selectOption } from './select-option';
 import { replaceCompanyBeforeActivityReply } from './access-held-activity.fixture';
 import {
@@ -60,9 +65,12 @@ const bundles: Record<
 
 function createAccessSequenceAdapter(
   role: keyof typeof accessIdentities,
+  appInterface: BrowserInterface = 'clarity',
 ): BrowserSequenceAdapter<Company, Values> {
+  const caseId =
+    role === 'administrator' ? 'workspace-access' : 'company-context';
   return {
-    caseId: role === 'administrator' ? 'workspace-access' : 'company-context',
+    caseId: `${caseId}-clarity`,
     initial: fc.constantFrom<Company>('a', 'b'),
     values: fc.record({
       locale: fc.constantFrom<InterfaceLocale>('en', 'ro', 'ru', 'fr'),
@@ -113,28 +121,43 @@ function createAccessSequenceAdapter(
               ).id,
             )
           : null;
-      const administration = page.locator('.company-access');
+      const administration = page.locator('#access');
+      const memberName = accessIdentities.member['x-test-display-name'];
+      const panel = page.getByRole('dialog', { name: memberName, exact: true });
+      const rights = () =>
+        panel.getByRole('switch', {
+          name: word(bundles[bundle].copy),
+          exact: true,
+        });
+      const companyButton = (company: Company) =>
+        panel.getByRole('button', {
+          name: ready.companies[company].name,
+          exact: true,
+        });
+      const command = (action: 'grant' | 'revoke', retry = false) =>
+        retry
+          ? panel.getByRole('button', { name: new RegExp(word(action), 'u') })
+          : rights();
+      async function openMember() {
+        if (
+          role === 'administrator' &&
+          section === 'access' &&
+          !(await panel.isVisible())
+        )
+          await openClarityMember(page, memberName);
+      }
+      async function closeMember() {
+        if (await panel.isVisible()) await page.keyboard.press('Escape');
+      }
       const word = (key: (typeof companyAssignmentMessages)['keys'][number]) =>
         resolveMessage(companyAssignmentMessages, locale, key);
-      const memberControl = () =>
-        administration.getByLabel(word('workspaceMemberLabel'));
-      const companyControl = () =>
-        administration.getByLabel(word('companyLabel'), { exact: true });
-      const bundleControl = () =>
-        administration.getByLabel(word('bundleLabel'));
       const identify = (route: Route) =>
         route.fallback({
           headers: { ...route.request().headers(), ...accessIdentities[role] },
         });
       await page.route('**/api/**', identify);
       async function chooseCompany(company: Company) {
-        if (info.project.name.endsWith('narrow'))
-          await page
-            .getByRole('button', {
-              name: resolveMessage(prismeMessages, locale, 'openNavigation'),
-              exact: true,
-            })
-            .click();
+        await closeMember();
         const control = page.getByLabel(
           resolveMessage(companyContextMessages, locale, 'activeCompany'),
           { exact: true },
@@ -143,23 +166,16 @@ function createAccessSequenceAdapter(
         await expect(control).toBeEnabled();
         await expectValue(control, ready.companies[company].id);
         activeCompany = company;
-        if (info.project.name.endsWith('narrow'))
-          await page
-            .getByRole('button', {
-              name: resolveMessage(prismeMessages, locale, 'closeNavigation'),
-              exact: true,
-            })
-            .click();
       }
       try {
         await page.goto(role === 'administrator' ? '/#access' : '/#activity');
         await chooseCompany(initial);
         if (role === 'administrator') {
-          await selectOption(memberControl(), { value: ready.membershipId });
-          await selectOption(companyControl(), {
-            value: ready.companies[initial].id,
-          });
-          await selectOption(bundleControl(), { value: bundles[bundle].value });
+          await openMember();
+          await expect(companyButton(initial)).toHaveAttribute(
+            'aria-pressed',
+            'true',
+          );
         }
       } catch (error) {
         if (!page.isClosed()) await removeRoute(page, '**/api/**', identify);
@@ -222,10 +238,8 @@ function createAccessSequenceAdapter(
         );
         await page.route(pattern, drop);
         try {
-          await administration
-            .getByRole('button', { name: word(action), exact: true })
-            .click();
-          await expect(administration.getByRole('alert')).toHaveText(
+          await command(action).click();
+          await expect(administration.getByRole('alert')).toContainText(
             word('error'),
           );
           expect((await canonicalRefresh).status()).toBe(200);
@@ -277,14 +291,13 @@ function createAccessSequenceAdapter(
             reply.request().method() === retained.original.method &&
             new URL(reply.url()).pathname === retained.original.path,
         );
-        await administration
-          .getByRole('button', { name: word(retained.action), exact: true })
-          .evaluate((button) => {
-            if (!(button instanceof HTMLButtonElement))
-              throw new Error('Expected a native Access retry button.');
-            button.click();
-            button.click();
-          });
+        await expect(command(retained.action, true)).toBeEnabled();
+        await command(retained.action, true).evaluate((button) => {
+          if (!(button instanceof HTMLButtonElement))
+            throw new Error('Expected a native Access retry button.');
+          button.click();
+          button.click();
+        });
         expect(await (await response).json()).toEqual(retained.receipt);
         await expect(
           administration.getByText(
@@ -336,9 +349,7 @@ function createAccessSequenceAdapter(
         );
         await page.route(pattern, refuse);
         try {
-          await administration
-            .getByRole('button', { name: word(action), exact: true })
-            .click();
+          await command(action).click();
           const committed = await write;
           expect(committed.status()).toBe(previous ? 200 : 201);
           const receipt = accessObject(await committed.json());
@@ -354,7 +365,7 @@ function createAccessSequenceAdapter(
             id: accessText(receipt.id),
           };
           expect((await read).status()).toBe(503);
-          await expect(administration.getByRole('alert')).toHaveText(
+          await expect(administration.getByRole('alert')).toContainText(
             word('error'),
           );
           expect(sent).toHaveLength(count + 1);
@@ -407,13 +418,13 @@ function createAccessSequenceAdapter(
         const retainedBundles = (
           ['company-context', 'company-director-client'] satisfies Bundle[]
         ).filter((candidate) => grants[company][candidate].active);
-        const activity = page.locator('.activity-log');
+        const activity = page.locator('.clarity-settings-section#activity');
         let freshCount = 0;
         let freshTimes: string[] = [];
         async function expectFreshActivity() {
-          await expect(activity.locator('.activity-log-list > li')).toHaveCount(
-            freshCount,
-          );
+          await expect(
+            activity.locator('.clarity-activity-list > li'),
+          ).toHaveCount(freshCount);
           await expect
             .poll(() =>
               activity
@@ -498,9 +509,8 @@ function createAccessSequenceAdapter(
             {
               label: `locale:${value.locale}`,
               async run() {
-                await selectOption(page.locator('#interface-locale'), {
-                  value: value.locale,
-                });
+                await closeMember();
+                await chooseBrowserLocale(page, appInterface, value.locale);
                 locale = value.locale;
               },
             },
@@ -565,12 +575,7 @@ function createAccessSequenceAdapter(
               actions.push({
                 label: 'target:select',
                 async run() {
-                  await selectOption(companyControl(), {
-                    value: ready.companies[value.company].id,
-                  });
-                  await selectOption(bundleControl(), {
-                    value: bundles[value.bundle].value,
-                  });
+                  await companyButton(value.company).click();
                   target = value.company;
                   bundle = value.bundle;
                 },
@@ -617,9 +622,10 @@ function createAccessSequenceAdapter(
                 });
             }
           if (role === 'administrator') {
+            if (intent?.kind !== 'confirmed-read') await openMember();
             if (intent?.kind === 'confirmed-read') {
               if (role === 'administrator' && section === 'access') {
-                await expect(administration.getByRole('alert')).toHaveText(
+                await expect(administration.getByRole('alert')).toContainText(
                   word('error'),
                 );
                 await expect(
@@ -632,24 +638,30 @@ function createAccessSequenceAdapter(
                 await expect(administration).toBeHidden();
               }
             } else {
-              await expectValue(memberControl(), ready.membershipId);
-              await expectValue(companyControl(), ready.companies[target].id);
-              await expectValue(bundleControl(), bundles[bundle].value);
-              const displayed = grants[target][bundle].active;
-              const version = bundles[bundle].version;
-              const expected = !displayed
-                ? word('currentStateNotGranted')
-                : version === null
-                  ? word('currentStateGranted')
-                  : word('currentStateGrantedVersion').replace(
+              if (section === 'access') {
+                await expect(panel).toBeVisible();
+                await expect(companyButton(target)).toHaveAttribute(
+                  'aria-pressed',
+                  'true',
+                );
+                const grant = grants[target][bundle];
+                const version = bundles[bundle].version;
+                await expect(rights()).toHaveAttribute(
+                  'aria-checked',
+                  String(grant.active),
+                );
+                if (grant.active && version !== null)
+                  await expect(rights()).toHaveAccessibleDescription(
+                    word('currentStateGrantedVersion').replace(
                       '{version}',
                       version,
-                    );
-              await expect(
-                administration
-                  .locator('p[role="status"]')
-                  .filter({ hasText: word('currentStateLabel') }),
-              ).toHaveText(word('currentStateLabel') + ': ' + expected);
+                    ),
+                  );
+                else
+                  await expect(rights()).not.toHaveAttribute(
+                    'aria-describedby',
+                  );
+              } else await expect(administration).toBeHidden();
             }
           } else {
             await expect(administration).toHaveCount(0);
@@ -679,9 +691,10 @@ function createAccessSequenceAdapter(
           expect(accessObject(actor.activeCompany).id).toBe(
             ready.companies[activeCompany].id,
           );
-          await expect(page.locator('.prisme-breadcrumb strong')).toHaveText(
-            ready.companies[activeCompany].name,
-          );
+          await expectClarityActiveCompany(page, {
+            locale,
+            company: ready.companies[activeCompany],
+          });
         },
         async settle() {
           await page.waitForLoadState('networkidle');
@@ -719,7 +732,11 @@ function createAccessSequenceAdapter(
   };
 }
 
-export const accessSequenceAdapter =
-  createAccessSequenceAdapter('administrator');
-export const companyContextSequenceAdapter =
-  createAccessSequenceAdapter('member');
+export const clarityAccessSequenceAdapter = createAccessSequenceAdapter(
+  'administrator',
+  'clarity',
+);
+export const clarityCompanyContextSequenceAdapter = createAccessSequenceAdapter(
+  'member',
+  'clarity',
+);
