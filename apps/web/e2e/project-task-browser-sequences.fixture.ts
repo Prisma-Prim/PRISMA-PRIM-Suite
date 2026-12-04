@@ -645,6 +645,8 @@ function sequenceAdapter(
           await finished;
           await removeRoute(page, pattern, hold);
         }
+        // Saving opened the Clarity Task panel over the next action.
+        await showNext();
         await expect(
           nextPanel().getByRole('textbox', {
             name: nextWord('label'),
