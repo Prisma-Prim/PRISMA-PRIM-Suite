@@ -11,6 +11,7 @@ import {
   prepareDesktopDatabase,
   startDesktopPostgres,
 } from './postgres.mjs';
+import { provisionScanner } from './scanner.mjs';
 
 const execute = promisify(execFile);
 const secret = /^[a-f0-9]{64}$/;
@@ -27,16 +28,26 @@ function profileDirectory() {
   throw new Error('This package requires macOS or Windows.');
 }
 
-async function localOwner(profile) {
+async function localOwner(profile, existingDatabase) {
   const file = join(profile, 'installation-id');
-  // An existing installation keeps the same Workspace and Internal User
-  // even when a new copy of the application replaces the executable files.
+  let id;
   try {
-    await writeFile(file, `${randomUUID()}\n`, { flag: 'wx', mode: 0o600 });
+    id = (await readFile(file, 'utf8')).trim();
   } catch (error) {
-    if (error.code !== 'EEXIST') throw error;
+    if (error.code !== 'ENOENT') throw error;
+    if (existingDatabase) {
+      throw new Error(
+        'The identity of the existing PRISMA installation is missing.',
+        { cause: error },
+      );
+    }
+    try {
+      await writeFile(file, `${randomUUID()}\n`, { flag: 'wx', mode: 0o600 });
+    } catch (creationError) {
+      if (creationError.code !== 'EEXIST') throw creationError;
+    }
+    id = (await readFile(file, 'utf8')).trim();
   }
-  const id = (await readFile(file, 'utf8')).trim();
   if (!uuid.test(id))
     throw new Error('The PRISMA installation identity is invalid.');
   return id;
@@ -102,21 +113,34 @@ async function openRunningApplication(statusFile, open) {
 }
 
 export async function launchDesktop({ root, profile, open = openBrowser }) {
-  await prepareDesktopDatabase(profile);
+  const credentials = await prepareDesktopDatabase(profile);
   const statusFile = join(profile, 'running.json');
   if (await openRunningApplication(statusFile, open)) return;
 
-  const database = await startDesktopPostgres(
-    profile,
-    join(root, 'postgres', 'bin'),
+  const stopSignal = new AbortController();
+  const stop = () => stopSignal.abort();
+  const requestedStop = new Promise((resolveStop) =>
+    stopSignal.signal.addEventListener('abort', resolveStop, { once: true }),
   );
+  process.on('SIGINT', stop);
+  process.on('SIGTERM', stop);
   const apiRoot = join(root, 'api');
+  let database;
+  let scanner;
   try {
-    const installationId = await localOwner(profile);
+    const installationId = await localOwner(profile, credentials.existing);
+    if (stopSignal.signal.aborted) return;
+    database = await startDesktopPostgres(
+      profile,
+      join(root, 'postgres', 'bin'),
+    );
+    if (stopSignal.signal.aborted) return;
+    scanner = await provisionScanner(root, profile);
     const launchKey = randomBytes(32).toString('hex');
     const controlKey = randomBytes(32).toString('hex');
     const env = {
       ...postgresEnvironment(),
+      ...scanner.environment,
       NODE_ENV: 'production',
       DATABASE_URL: database.url,
       ACCESS_BOOTSTRAP_EXTERNAL_PROVIDER: 'desktop',
@@ -132,7 +156,13 @@ export async function launchDesktop({ root, profile, open = openBrowser }) {
     await execute(
       process.execPath,
       [join(apiRoot, 'dist', 'desktop', 'desktop-migrate.main.js')],
-      { cwd: apiRoot, env, windowsHide: true, timeout: 120_000 },
+      {
+        cwd: apiRoot,
+        env,
+        windowsHide: true,
+        timeout: 120_000,
+        signal: stopSignal.signal,
+      },
     );
     const api = fork(join(apiRoot, 'dist', 'desktop', 'desktop.main.js'), [], {
       cwd: apiRoot,
@@ -144,18 +174,12 @@ export async function launchDesktop({ root, profile, open = openBrowser }) {
       api.once('exit', resolveExit);
       api.once('error', () => resolveExit(-1));
     });
-    let stop;
-    const requestedStop = new Promise((resolveStop) => {
-      stop = resolveStop;
-    });
     const ready = new Promise((resolveOrigin) => {
       api.on('message', (message) => {
         if (localOrigin(message?.origin)) resolveOrigin(message.origin);
         if (message?.event === 'stop') stop();
       });
     });
-    process.on('SIGINT', stop);
-    process.on('SIGTERM', stop);
     let ownsStatus = false;
     try {
       const origin = await Promise.race([
@@ -164,6 +188,7 @@ export async function launchDesktop({ root, profile, open = openBrowser }) {
         requestedStop,
         delay(60_000, undefined, { ref: false }),
       ]);
+      if (stopSignal.signal.aborted) return;
       if (!localOrigin(origin))
         throw new Error('PRISMA could not start the local server.');
       await writeFile(statusFile, JSON.stringify({ origin, controlKey }), {
@@ -175,8 +200,6 @@ export async function launchDesktop({ root, profile, open = openBrowser }) {
       if (typeof exitCode === 'number' && exitCode !== 0)
         throw new Error('The PRISMA local server stopped unexpectedly.');
     } finally {
-      process.removeListener('SIGINT', stop);
-      process.removeListener('SIGTERM', stop);
       if (api.connected) api.disconnect();
       if (
         await Promise.race([
@@ -189,8 +212,12 @@ export async function launchDesktop({ root, profile, open = openBrowser }) {
       }
       if (ownsStatus) await rm(statusFile);
     }
+  } catch (error) {
+    if (!stopSignal.signal.aborted || error.name !== 'AbortError') throw error;
   } finally {
-    await database.stop();
+    process.removeListener('SIGINT', stop);
+    process.removeListener('SIGTERM', stop);
+    await Promise.all([database?.stop(), scanner?.stop()]);
   }
 }
 

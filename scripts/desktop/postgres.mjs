@@ -112,7 +112,12 @@ export async function prepareDesktopDatabase(profileDirectory) {
   if (!/^[a-f0-9]{64}\n$/.test(password)) {
     throw new Error('Invalid database password in the PRISMA profile.');
   }
-  return { dataDirectory, passwordFile, password: password.slice(0, -1) };
+  return {
+    dataDirectory,
+    existing: database !== undefined,
+    passwordFile,
+    password: password.slice(0, -1),
+  };
 }
 
 function executable(bin, name) {

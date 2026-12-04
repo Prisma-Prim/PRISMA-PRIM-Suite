@@ -18,6 +18,8 @@ import { IDENTITY_SESSION_REVOKER } from '../access/identity-session-revoker.js'
 import { AppController } from '../app.controller.js';
 import { AppService } from '../app.service.js';
 import { ApplicationCompositionModule } from '../application-composition.module.js';
+import { PRIVATE_DOCUMENT_SCANNER } from '../documents/document-malware-scanner.js';
+import { DesktopDocumentScanner } from './desktop-document-scanner.js';
 import { DesktopIdentity } from './desktop-identity.js';
 
 @Controller('desktop-session')
@@ -84,8 +86,22 @@ class DesktopIdentityModule {
         { provide: DesktopIdentity, useValue: identity },
         { provide: EXTERNAL_IDENTITY_VERIFIER, useExisting: DesktopIdentity },
         { provide: IDENTITY_SESSION_REVOKER, useExisting: DesktopIdentity },
+        {
+          provide: PRIVATE_DOCUMENT_SCANNER,
+          useFactory: () => {
+            const executable = process.env.PRISMA_DESKTOP_CLAMSCAN;
+            const signatures = process.env.PRISMA_DESKTOP_CLAM_SIGNATURES;
+            return new DesktopDocumentScanner(
+              executable && signatures ? { executable, signatures } : undefined,
+            );
+          },
+        },
       ],
-      exports: [EXTERNAL_IDENTITY_VERIFIER, IDENTITY_SESSION_REVOKER],
+      exports: [
+        EXTERNAL_IDENTITY_VERIFIER,
+        IDENTITY_SESSION_REVOKER,
+        PRIVATE_DOCUMENT_SCANNER,
+      ],
       controllers: [DesktopSessionController],
     };
   }

@@ -1,23 +1,26 @@
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { createWriteStream } from 'node:fs';
-import { cp, mkdir, readdir, stat, writeFile } from 'node:fs/promises';
-import { basename, join, resolve } from 'node:path';
+import { cp, mkdir, readdir, stat } from 'node:fs/promises';
+import { basename, dirname, join, resolve } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { runtimeSources, verifyArchive } from './runtime.mjs';
+import { runtimeSources, scannerSource, verifyArchive } from './runtime.mjs';
 
 const execute = promisify(execFile);
 const project = fileURLToPath(new URL('../..', import.meta.url));
 const windows = process.platform === 'win32';
 
-async function run(command, args) {
-  const { stdout, stderr } = await execute(command, args, {
-    maxBuffer: 32 * 1024 * 1024,
+function run(command, args) {
+  return new Promise((complete, fail) => {
+    const child = spawn(command, args, { stdio: 'inherit' });
+    child.once('error', fail);
+    child.once('close', (code, signal) => {
+      if (code === 0) complete();
+      else fail(new Error(`${basename(command)} failed (${code ?? signal}).`));
+    });
   });
-  if (stdout) process.stdout.write(stdout);
-  if (stderr) process.stderr.write(stderr);
 }
 
 async function download(source, destination) {
@@ -31,6 +34,52 @@ async function download(source, destination) {
     createWriteStream(destination, { flags: 'wx' }),
   );
   await verifyArchive(destination, source.sha256);
+}
+
+async function findScanner(directory) {
+  for (const entry of await readdir(directory, { withFileTypes: true })) {
+    const path = join(directory, entry.name);
+    if (
+      entry.isFile() &&
+      entry.name === (windows ? 'clamscan.exe' : 'clamscan')
+    )
+      return path;
+    if (entry.isDirectory()) {
+      const nested = await findScanner(path);
+      if (nested) return nested;
+    }
+  }
+  return undefined;
+}
+
+async function assembleScanner(work, scratch, payload, source) {
+  const archive = join(scratch, basename(source.url));
+  const unpacked = join(scratch, 'scanner-unpacked');
+  await Promise.all([
+    download(source, archive),
+    download(scannerSource, join(work, basename(scannerSource.url))),
+  ]);
+  if (windows) {
+    await mkdir(unpacked);
+    await run('tar', ['-xf', archive, '-C', unpacked]);
+  } else {
+    await run('/usr/sbin/pkgutil', ['--expand-full', archive, unpacked]);
+  }
+  const binary = await findScanner(unpacked);
+  if (!binary)
+    throw new Error(
+      'The ClamAV package does not contain its scanner executable.',
+    );
+  const engineRoot = windows ? dirname(binary) : dirname(dirname(binary));
+  const destination = join(payload, 'scanner');
+  await cp(engineRoot, destination, {
+    recursive: true,
+    verbatimSymlinks: true,
+  });
+  const test = windows
+    ? join(destination, 'clamscan.exe')
+    : join(destination, 'bin', 'clamscan');
+  await run(test, ['--help']);
 }
 
 async function assembleRuntime(scratch, payload) {
@@ -195,20 +244,21 @@ await cp(join(project, 'apps', 'web', 'dist'), join(payload, 'web'), {
   recursive: true,
 });
 await mkdir(join(payload, 'desktop'));
-for (const name of ['launch.mjs', 'postgres.mjs'])
+for (const name of ['launch.mjs', 'postgres.mjs', 'scanner.mjs'])
   await cp(
     join(project, 'scripts', 'desktop', name),
     join(payload, 'desktop', name),
   );
 await assembleRuntime(scratch, payload);
+await assembleScanner(
+  work,
+  scratch,
+  payload,
+  runtimeSources(process.platform, process.arch).scanner,
+);
 const filename = windows
   ? 'PRISMA-Windows-x64.exe'
   : `PRISMA-macOS-${process.arch}.dmg`;
 const output = join(work, filename);
 if (windows) await packageWindows(payload, output);
 else await packageMac(staging, payload, output);
-
-await writeFile(
-  join(work, 'postgres-bin.txt'),
-  join(payload, 'postgres', 'bin'),
-);

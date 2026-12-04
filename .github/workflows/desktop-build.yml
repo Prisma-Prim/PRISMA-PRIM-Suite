@@ -121,4 +121,6 @@ jobs:
         with:
           name: PRISMA-candidate-${{ matrix.target }}
           if-no-files-found: error
-          path: ${{ runner.temp }}/desktop-build/PRISMA-*
+          path: |
+            ${{ runner.temp }}/desktop-build/PRISMA-*
+            ${{ runner.temp }}/desktop-build/clamav-*.tar.gz

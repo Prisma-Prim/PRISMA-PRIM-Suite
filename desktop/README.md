@@ -1,0 +1,26 @@
+# PRISMA for one computer
+
+The desktop package uses the current Clarity browser application, a bundled API and its own PostgreSQL 17 cluster. It opens a private session for the person who launched it from their OS account. Installation and daily use use normal graphical controls. There is no remote or shared access mode.
+
+## Install and reopen
+
+- **Mac, macOS 13 or later.** Choose the Apple Silicon or Intel disk image. Open it and copy **PRISMA** to a folder your account owns. Open the copy. If macOS cannot verify the developer, select **Open Anyway** under **System Settings → Privacy & Security** after checking you received the expected file. [Apple's instructions](https://support.apple.com/102445)
+- **Windows x64.** Open `PRISMA-Windows-x64.exe` from the agreed private delivery channel, finish setup, then use the PRISMA desktop or Start menu shortcut.
+
+Close PRISMA through its sign-out action to shut down the private server and database. Closing the browser alone keeps PRISMA running. The icon reopens the browser when the app is already running. A Windows or macOS policy set by the computer's administrator can restrict private software installation.
+
+Document scanning runs on the computer. The first import needs current ClamAV signatures, which PRISMA downloads in the background. Core records can open while signatures are downloading. Imported content stays on the computer. PRISMA waits for a successful scan before it preserves an import. [ClamAV signature updates](https://docs.clamav.net/manual/Usage/SignatureManagement.html)
+
+## Data and cold recovery
+
+The application files and the data folder have separate locations. The data folder is `~/Library/Application Support/PRISMA` on macOS and `%LOCALAPPDATA%\PRISMA` on Windows. The desktop install and uninstall only manage the application payload and shortcuts.
+
+For a cold copy, sign out of PRISMA and wait for it to close. Copy the `postgres` folder, `postgres-password` and `installation-id` from the data folder into a protected backup location. Keep a second copy away from the computer. Treat these items as confidential data and retain them together.
+
+For recovery, use a compatible package on the same platform. Before launching it, copy the three items into an empty PRISMA data folder. Preserve any previous data folder under another name. Reopen PRISMA and check the recovered records. A backup from a running database or a merge of two data folders is outside this procedure.
+
+## Qualification and distribution
+
+The desktop workflow builds native private-pilot candidates. It installs or copies the produced package into a clean location on each runner, uses the bundled binary and database, creates a synthetic Company, then checks the same Company and owner after restart and cold recovery. The artifact includes a SHA-256 checksum and the corresponding upstream ClamAV source archive.
+
+Test the downloaded disk image and the **Open Anyway** path on the intended Mac before delivering it. Hosted builds verify the signature structure and the installed runtime, while the actual approval prompt depends on the target macOS and download method. Check the first real workflow with a fictional document and a maintained scanner before entering confidential data.

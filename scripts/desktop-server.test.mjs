@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { fork } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 
@@ -13,6 +14,7 @@ test(
   async (t) => {
     const identity = randomUUID();
     const key = randomBytes(32).toString('hex');
+    const controlKey = randomBytes(32).toString('hex');
     const api = fork(
       fileURLToPath(
         new URL('../apps/api/dist/desktop/desktop.main.js', import.meta.url),
@@ -29,6 +31,7 @@ test(
           ACCESS_BOOTSTRAP_WORKSPACE_NAME: 'Desktop test',
           PRISMA_DESKTOP_ACCOUNT: 'Local test owner',
           PRISMA_DESKTOP_LAUNCH_KEY: key,
+          PRISMA_DESKTOP_CONTROL_KEY: controlKey,
           PRISMA_DESKTOP_WEB_ROOT: fileURLToPath(
             new URL('../apps/web/dist', import.meta.url),
           ),
@@ -77,5 +80,36 @@ test(
     });
     assert.equal(actor.status, 200);
     assert.equal((await actor.json()).displayName, 'Local test owner');
+
+    const reopened = await fetch(`${handoff}/launcher`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${controlKey}` },
+    });
+    assert.equal(reopened.status, 200);
+    const browserKey = (await reopened.json()).key;
+    const require = createRequire(
+      new URL('../apps/web/package.json', import.meta.url),
+    );
+    const { chromium } = require('@playwright/test');
+    const browser = await chromium.launch();
+    try {
+      const page = await browser.newPage();
+      const nonLocalRequests = [];
+      page.on('request', (request) => {
+        if (!request.url().startsWith(`${origin}/`))
+          nonLocalRequests.push(request.url());
+      });
+      const recognized = page.waitForResponse(
+        (response) => response.url() === lookup,
+      );
+      await page.goto(`${origin}/#open=${browserKey}`);
+      const browserActor = await recognized;
+      assert.equal(browserActor.status(), 200);
+      assert.equal((await browserActor.json()).displayName, 'Local test owner');
+      assert.equal(new URL(page.url()).hash, '');
+      assert.deepEqual(nonLocalRequests, []);
+    } finally {
+      await browser.close();
+    }
   },
 );

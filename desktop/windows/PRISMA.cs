@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Threading;
 using System.Windows.Forms;
 
 internal static class PrismaLauncher
@@ -23,6 +24,7 @@ internal static class PrismaLauncher
 
         try
         {
+            using (new Mutex(false, @"Local\PRISMA-Desktop-Active"))
             using (Process launcher = Process.Start(startInfo))
             {
                 launcher.WaitForExit();

@@ -25,6 +25,14 @@ const postgres = {
   sha256: '9cf136a703d8ee2f83465c43be4e9e8e7930c82b0bfba13be7e2537be769ac55',
 };
 
+const clamVersion = '1.5.5';
+const clamRoot = `https://github.com/Cisco-Talos/clamav/releases/download/clamav-${clamVersion}/clamav-${clamVersion}`;
+
+export const scannerSource = {
+  url: `${clamRoot}.tar.gz`,
+  sha256: '90284644e5568732c15fc4f4312fd0f09ac14c14e5b29fba3909d4da4e281b1e',
+};
+
 export function runtimeSources(platform, arch) {
   const key = `${platform === 'win32' ? 'win' : platform}-${arch}`;
   const archive = nodeArchives[key];
@@ -38,6 +46,18 @@ export function runtimeSources(platform, arch) {
       sha256: archive.sha256,
     },
     postgres: { ...postgres },
+    scanner:
+      platform === 'win32'
+        ? {
+            url: `${clamRoot}.win.x64.zip`,
+            sha256:
+              '90169f5e551010bfbd0208b50d9b2fa8988ef396cccbd46b0cc8cae03e22a4a4',
+          }
+        : {
+            url: `${clamRoot}.macos.universal.pkg`,
+            sha256:
+              'b69eecbfc4eba394d7ee44b07abe9d0215801c14819465876b6e5c739205fb51',
+          },
   };
 }
 

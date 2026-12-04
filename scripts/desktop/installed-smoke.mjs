@@ -1,17 +1,53 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readdir, rename, rm } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 
 const root = resolve(process.argv[2]);
 const { launchDesktop } = await import(
   pathToFileURL(join(root, 'desktop', 'launch.mjs'))
 );
-const profile = await mkdtemp(join(tmpdir(), 'PRISMA installation smoke '));
+const temporary = await mkdtemp(join(tmpdir(), 'PRISMA installation smoke '));
+const profile = join(temporary, 'original');
 
-async function inApp(useApplication) {
+async function verifyScanner() {
+  const signatures = join(profile, 'scanner-signatures');
+  const deadline = Date.now() + 240_000;
+  while (Date.now() < deadline) {
+    const files = await readdir(signatures);
+    if (files.some((file) => /^daily\.c[lv]d$/.test(file))) break;
+    await delay(1_000);
+  }
+  const require = createRequire(join(root, 'api', 'package.json'));
+  const { PDFDocument } = require('pdf-lib');
+  const pdf = await PDFDocument.create();
+  pdf.addPage();
+  const { DesktopDocumentScanner } = await import(
+    pathToFileURL(
+      join(root, 'api', 'dist', 'desktop', 'desktop-document-scanner.js'),
+    )
+  );
+  const executable = join(
+    root,
+    'scanner',
+    process.platform === 'win32' ? 'clamscan.exe' : join('bin', 'clamscan'),
+  );
+  const valid = await new DesktopDocumentScanner({
+    executable,
+    signatures,
+  }).scan(Buffer.from(await pdf.save()));
+  assert.equal(
+    valid?.outcome,
+    'clean',
+    'The bundled ClamAV must scan with current official definitions.',
+  );
+}
+
+async function inApp(profile, useApplication) {
   await launchDesktop({
     root,
     profile,
@@ -47,7 +83,7 @@ async function inApp(useApplication) {
 let companyId;
 let ownerId;
 try {
-  await inApp(async (request, headers, actor) => {
+  await inApp(profile, async (request, headers, actor) => {
     ownerId = actor.internalUserId;
     assert.ok(ownerId);
     const created = await request('/api/companies', {
@@ -62,16 +98,40 @@ try {
     assert.equal(created.status, 201);
     companyId = (await created.json()).id;
     assert.ok(companyId);
+    await verifyScanner();
   });
-  await inApp(async (request, headers, actor) => {
+  async function checkCompany(request, headers, actor) {
     assert.equal(actor.internalUserId, ownerId);
     const reopened = await request(`/api/companies/${companyId}`, { headers });
     assert.equal(reopened.status, 200);
     assert.equal((await reopened.json()).displayName, 'First local Company');
-  });
+  }
+  await inApp(profile, checkCompany);
+
+  const backup = join(temporary, 'cold-copy');
+  const restored = join(temporary, 'restored');
+  await mkdir(backup, { mode: 0o700 });
+  await mkdir(restored, { mode: 0o700 });
+  const durable = ['installation-id', 'postgres-password', 'postgres'];
+  for (const name of durable) {
+    await cp(join(profile, name), join(backup, name), {
+      recursive: true,
+      errorOnExist: true,
+      force: false,
+    });
+  }
+  await rename(profile, join(temporary, 'original-unavailable'));
+  for (const name of durable) {
+    await cp(join(backup, name), join(restored, name), {
+      recursive: true,
+      errorOnExist: true,
+      force: false,
+    });
+  }
+  await inApp(restored, checkCompany);
   console.log(
-    'The installed runtime admits the local owner and preserves a real Company across restart.',
+    'The installed runtime admits the local owner and preserves a real Company across restart and cold restore.',
   );
 } finally {
-  await rm(profile, { recursive: true, force: true });
+  await rm(temporary, { recursive: true, force: true });
 }
