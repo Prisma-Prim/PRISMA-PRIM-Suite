@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "runId": "9365ae03-c6be-4bc4-9c83-0fcb9ee33156:a49a33813c5bc21be",
+  "date": "2026-12-04",
+  "runType": "pull-request-proof",
+  "issue": 1697,
+  "pullRequest": 1700,
+  "harness": "claude-code-local",
+  "figuresSource": "claude-code-transcript",
+  "time": {
+    "start": "2026-12-04T03:14:57.176Z",
+    "end": "2026-12-04T03:51:34.619Z",
+    "durationSeconds": 2197
+  },
+  "tokens": {
+    "input": 312,
+    "output": 113515,
+    "cacheCreation": 443607,
+    "cacheRead": 34233423
+  },
+  "models": [
+    {
+      "model": "claude-opus-5-5",
+      "tokens": {
+        "input": 312,
+        "output": 113515,
+        "cacheCreation": 443607,
+        "cacheRead": 34233423
+      },
+      "estimatedPriceUsd": 11.336268
+    }
+  ],
+  "price": {
+    "estimatedUsd": 11.336268,
+    "priceTable": "2026-11-11"
+  },
+  "outcome": {
+    "result": "pass",
+    "findings": {
+      "P0": 0,
+      "P1": 0,
+      "P2": 0,
+      "P3": 0
+    },
+    "notes": ""
+  }
+}

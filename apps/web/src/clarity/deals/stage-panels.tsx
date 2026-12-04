@@ -20,6 +20,19 @@ import { useDealCopy, type DealMessageKey } from './deals.copy';
 import { CostingStagePanel } from './CostingStage';
 import { OfferStagePanel } from './OfferStage';
 import { AgreementStagePanel } from './AgreementStage';
+import type { OfferPanelWork } from '../../offer/OfferPanel';
+import type { VersionOpening } from '../../presentation/version-opening';
+
+/** How the Next step card opens the exact version it names in its stage. */
+export type DealDecisionNavigation = Readonly<{
+  offerOpening: VersionOpening | undefined;
+  estimateOpening: VersionOpening | undefined;
+  /** A Next step request replaced the Activity Log's Offer pin. */
+  offerPinReplaced: boolean;
+  /** A write is pending or uncertain: no other version opens. */
+  onBlockedChange: (blocked: boolean) => void;
+  onOfferWorkChange: (work: OfferPanelWork) => void;
+}>;
 
 /**
  * What App composed for the deal page, handed to every stage panel with
@@ -47,6 +60,7 @@ export type DealStagePanelContext = {
   openingHeld?: boolean;
   /** The exact version this page was opened for, if any. */
   requestedVersion?: DealRequestedVersion;
+  decisions?: DealDecisionNavigation;
   requestedAgreement?: LinkedContractTarget;
   /** Protects the shared Contract and Delivery command owner. */
   onAgreementProtectedChange?: (active: boolean) => void;

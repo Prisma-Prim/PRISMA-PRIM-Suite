@@ -374,6 +374,52 @@ describe.each(appInterfaces)(
       expect(api.unexpected).toEqual([]);
     });
 
+    it('keeps the Request, its draft and a withheld Client when the Client reread after an access change fails, until the Request is opened again', async () => {
+      const api = transport();
+      api.loadAssociated();
+      const request = await openRequest();
+      expect(within(request).getByText(client.displayName)).toBeVisible();
+      fireEvent.click(
+        screen.getByRole('button', { name: copy.editNextAction }),
+      );
+      changeValue(screen.getByLabelText(copy.nextAction), 'Preserved draft');
+      let failedReads = 0;
+      api.detailWith(() => {
+        failedReads += 1;
+        api.detailWith(() =>
+          Promise.resolve(Response.json(associated.request)),
+        );
+        return Promise.resolve(Response.json({}, { status: 500 }));
+      });
+      api.replaceAssignment();
+      await revalidate();
+      await waitFor(() => expect(failedReads).toBe(1));
+      const shown = screen.getByRole('article', { name: detail.subject });
+      expect(
+        within(shown).queryByText(client.displayName),
+      ).not.toBeInTheDocument();
+      expect(
+        within(shown).getByText(copy.clientAssociationHidden),
+      ).toBeVisible();
+      expect(within(shown).getByText(detail.originalText)).toBeVisible();
+      expect(screen.getByLabelText(copy.nextAction)).toHaveValue(
+        'Preserved draft',
+      );
+      fireEvent.click(
+        screen.getByRole('button', { name: copy.cancelNextAction }),
+      );
+      leaveRequestInInterface(shownInterface);
+      const reopened = await openRequestInInterface(shownInterface, {
+        subject: detail.subject,
+        title: detail.initialOpportunity.title,
+      });
+      expect(
+        await within(reopened).findByText(client.displayName),
+      ).toBeVisible();
+      expect(failedReads).toBe(1);
+      expect(api.unexpected).toEqual([]);
+    });
+
     it('withdraws loaded Client projections through the App authority signal until a fresh read settles', async () => {
       const api = transport();
       api.loadAssociated();

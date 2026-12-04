@@ -8,6 +8,13 @@ import {
 } from './actor-context.fixture';
 import type { TaskEvent, TaskView } from '../src/project/task-response';
 import { companyGrants } from '../src/access/company-grants.test-fixture';
+import {
+  changeTaskLanguage,
+  navigateTaskApp,
+  openTaskApp,
+  taskInterfaces,
+  type TaskInterface,
+} from './task-interface';
 
 const languages = [
   {
@@ -172,338 +179,385 @@ const languages = [
   },
 ] as const;
 
-for (const language of languages) {
-  test(`manages the complete Project Task journey in ${language.code} with literal drafts, exact retry and current-language late feedback`, async ({
-    page,
-  }, testInfo) => {
-    const narrow = testInfo.project.name === 'narrow';
-    const fixture = await installTasks(page);
-    await page.goto('/#projects');
-    if (narrow)
-      await page.getByRole('button', { name: 'Open navigation' }).click();
-    await selectOption(
-      page.getByRole('combobox', { name: 'Active Company', exact: true }),
-      'task-company',
-    );
-    if (narrow)
-      await page.getByRole('button', { name: 'Close navigation' }).click();
-    if (narrow)
-      await page.getByRole('button', { name: 'Open navigation' }).click();
-    await page.getByRole('link', { name: 'Projects', exact: true }).click();
-    await page
-      .getByRole('button', {
-        name: 'Pregătire {literal} — Projet Client: Client {original} — Клиент',
+for (const appInterface of taskInterfaces)
+  for (const language of languages) {
+    test(`manages the complete Project Task journey in ${language.code} with literal drafts, exact retry and current-language late feedback${appInterface === 'clarity' ? ' [Clarity]' : ''}`, async ({
+      page,
+    }, testInfo) => {
+      const narrow = testInfo.project.name === 'narrow';
+      const clarity = appInterface === 'clarity';
+      const switchLanguage = (page: Page, code: LanguageCode) =>
+        switchInterfaceLanguage(page, appInterface, narrow, code);
+      const fixture = await installTasks(page);
+      await openTaskApp(page, appInterface, '/#projects');
+      if (narrow && !clarity)
+        await page.getByRole('button', { name: 'Open navigation' }).click();
+      await selectOption(
+        page.getByRole('combobox', { name: 'Active Company', exact: true }),
+        'task-company',
+      );
+      if (narrow && !clarity)
+        await page.getByRole('button', { name: 'Close navigation' }).click();
+      if (clarity)
+        await navigateTaskApp(page, appInterface, narrow, 'Projects');
+      else {
+        if (narrow)
+          await page.getByRole('button', { name: 'Open navigation' }).click();
+        await page.getByRole('link', { name: 'Projects', exact: true }).click();
+      }
+      await page
+        .getByRole('button', {
+          name: 'Pregătire {literal} — Projet Client: Client {original} — Клиент',
+          exact: true,
+        })
+        .click();
+      const tasks = page.locator('.project-tasks').filter({ visible: true });
+      await expect(
+        tasks.getByRole('button', { name: 'Create Task', exact: true }),
+      ).toBeEnabled();
+      const count = fixture.requests.length;
+      await switchLanguage(page, language.code);
+      expect(fixture.requests).toHaveLength(count);
+      await expect(
+        page.getByRole('tab', { name: language.title, exact: true }),
+      ).toHaveAttribute('aria-selected', 'true');
+      await expect(tasks.getByText(language.warning)).toBeVisible();
+      // Find and filter the real list before creating an optional unassigned, undated Task.
+      await tasks
+        .getByRole('searchbox', { name: language.search, exact: true })
+        .fill('absent {literal}');
+      await expect(tasks.getByText(language.noMatch)).toBeVisible();
+      await tasks
+        .getByRole('searchbox', { name: language.search, exact: true })
+        .fill('');
+      await tasks
+        .getByRole('textbox', { name: language.titleLabel, exact: true })
+        .fill(fixture.originalTitle);
+      const create = tasks.getByRole('button', {
+        name: language.create,
         exact: true,
-      })
-      .click();
-    const tasks = page.locator('.project-tasks').filter({ visible: true });
-    await expect(
-      tasks.getByRole('button', { name: 'Create Task', exact: true }),
-    ).toBeEnabled();
-    const count = fixture.requests.length;
-    await switchLanguage(page, language.code);
-    expect(fixture.requests).toHaveLength(count);
-    await expect(
-      page.getByRole('tab', { name: language.title, exact: true }),
-    ).toHaveAttribute('aria-selected', 'true');
-    await expect(tasks.getByText(language.warning)).toBeVisible();
-    // Find and filter the real list before creating an optional unassigned, undated Task.
-    await tasks
-      .getByRole('searchbox', { name: language.search, exact: true })
-      .fill('absent {literal}');
-    await expect(tasks.getByText(language.noMatch)).toBeVisible();
-    await tasks
-      .getByRole('searchbox', { name: language.search, exact: true })
-      .fill('');
-    await tasks
-      .getByRole('textbox', { name: language.titleLabel, exact: true })
-      .fill(fixture.originalTitle);
-    const create = tasks.getByRole('button', {
-      name: language.create,
-      exact: true,
+      });
+      await create.focus();
+      await page.keyboard.press('Shift+Tab');
+      await page.keyboard.press('Tab');
+      await expect(create).toBeFocused();
+      await expectVisibleFocus(create);
+      await page.keyboard.press('Enter');
+      await expect(
+        tasks.getByRole('heading', {
+          name: fixture.originalTitle,
+          exact: true,
+        }),
+      ).toBeVisible();
+      await expect(
+        tasks
+          .locator('.task-facts > div')
+          .filter({ has: page.getByText(language.assignee, { exact: true }) })
+          .getByRole('definition'),
+      ).toHaveText(language.unassigned);
+      await expect(
+        tasks
+          .locator('.task-facts > div')
+          .filter({ has: page.getByText(language.due, { exact: true }) })
+          .getByRole('definition'),
+      ).toHaveText(language.noDate);
+      await tasks
+        .getByRole('textbox', { name: language.titleLabel, exact: true })
+        .fill(fixture.editedTitle);
+      await selectOption(
+        tasks
+          .locator('form')
+          .getByRole('combobox', { name: language.assignee, exact: true }),
+        fixture.member.workspaceMembershipId,
+      );
+      await tasks.getByLabel(language.due, { exact: true }).fill('0099-12-31');
+      await selectOption(
+        tasks
+          .locator('form')
+          .getByRole('combobox', { name: language.priority, exact: true }),
+        'critical',
+      );
+      await tasks
+        .getByRole('searchbox', { name: language.search, exact: true })
+        .fill('Chestionar');
+      await selectOption(
+        tasks.getByRole('combobox', { name: language.status, exact: true }),
+        'todo',
+      );
+      await selectOption(
+        tasks.getByRole('combobox', { name: language.dateFilter, exact: true }),
+        'range',
+      );
+      await tasks.getByLabel(language.from, { exact: true }).fill('0001-01-01');
+      await tasks
+        .getByLabel(language.through, { exact: true })
+        .fill('9999-12-31');
+      const beforeDraftSwitch = fixture.requests.length;
+      const alternate = language.code === 'fr' ? languages[1] : languages[2];
+      await switchLanguage(page, alternate.code);
+      await expect(
+        tasks.getByRole('textbox', { name: alternate.titleLabel, exact: true }),
+      ).toHaveValue(fixture.editedTitle);
+      await expect(
+        tasks.getByLabel(alternate.due, { exact: true }),
+      ).toHaveValue('0099-12-31');
+      await expectValue(
+        tasks
+          .locator('form')
+          .getByRole('combobox', { name: alternate.assignee, exact: true }),
+        fixture.member.workspaceMembershipId,
+      );
+      await expectValue(
+        tasks
+          .locator('form')
+          .getByRole('combobox', { name: alternate.priority, exact: true }),
+        'critical',
+      );
+      await expect(
+        tasks.getByRole('searchbox', { name: alternate.search, exact: true }),
+      ).toHaveValue('Chestionar');
+      await expect(
+        tasks.getByLabel(alternate.from, { exact: true }),
+      ).toHaveValue('0001-01-01');
+      await expect(
+        tasks.getByLabel(alternate.through, { exact: true }),
+      ).toHaveValue('9999-12-31');
+      expect(fixture.requests).toHaveLength(beforeDraftSwitch);
+      await switchLanguage(page, language.code);
+      expect(fixture.requests).toHaveLength(beforeDraftSwitch);
+      await tasks
+        .getByRole('button', { name: language.save, exact: true })
+        .click();
+      await expect(
+        tasks.getByRole('heading', { name: fixture.editedTitle, exact: true }),
+      ).toBeVisible();
+      await expect(tasks.locator('.task-facts time')).toHaveAttribute(
+        'datetime',
+        '0099-12-31',
+      );
+      await expect(tasks.locator('.task-facts time')).toHaveText(language.date);
+      await expect(tasks.locator('.task-facts')).toContainText(
+        fixture.member.displayLabel,
+      );
+      await expect(tasks.locator('.task-facts')).toContainText(
+        language.critical,
+      );
+      await tasks
+        .getByRole('button', { name: language.block, exact: true })
+        .click();
+      const saveReason = tasks.getByRole('button', {
+        name: language.saveReason,
+        exact: true,
+      });
+      await saveReason.focus();
+      await page.keyboard.press('Enter');
+      const reason = tasks.getByRole('textbox', {
+        name: language.reason,
+        exact: true,
+      });
+      await expect(reason).toHaveAttribute('aria-invalid', 'true');
+      await expect(reason).toHaveAccessibleDescription(language.reasonError);
+      const validationCount = fixture.requests.length;
+      await switchLanguage(page, alternate.code);
+      await expect(
+        tasks.getByRole('textbox', { name: alternate.reason, exact: true }),
+      ).toHaveAccessibleDescription(alternate.reasonError);
+      expect(fixture.requests).toHaveLength(validationCount);
+      await tasks
+        .getByRole('textbox', { name: alternate.reason, exact: true })
+        .fill(fixture.reason);
+      await switchLanguage(page, language.code);
+      await expect(
+        tasks.getByRole('textbox', { name: language.reason, exact: true }),
+      ).toHaveValue(fixture.reason);
+      expect(fixture.requests).toHaveLength(validationCount);
+      await tasks
+        .getByRole('button', { name: language.saveReason, exact: true })
+        .click();
+      await expect
+        .poll(
+          () =>
+            fixture.commands.filter((command) =>
+              command.path.endsWith('/status'),
+            ).length,
+        )
+        .toBe(1);
+      const pendingCount = fixture.requests.length;
+      await switchLanguage(page, alternate.code);
+      expect(fixture.requests).toHaveLength(pendingCount);
+      fixture.finishBlockedResponse();
+      await expect(tasks.getByText(alternate.uncertain)).toBeVisible();
+      await switchLanguage(page, language.code);
+      await expect(tasks.getByText(language.uncertain)).toBeVisible();
+      expect(fixture.requests).toHaveLength(pendingCount);
+      await tasks.scrollIntoViewIfNeeded();
+      await tasks.screenshot({
+        path: testInfo.outputPath(
+          `project-tasks-${language.code}-${testInfo.project.name}-uncertain.png`,
+        ),
+      });
+      await strictFit(page, tasks);
+      await tasks
+        .getByRole('button', { name: language.retry, exact: true })
+        .click();
+      await expect(tasks.locator('.task-facts--declaration')).toContainText(
+        fixture.reason,
+      );
+      await expect(
+        tasks.getByRole('button', { name: language.progress, exact: true }),
+      ).toBeEnabled();
+      const blockCommands = fixture.commands.filter((command) =>
+        command.path.endsWith('/status'),
+      );
+      expect(blockCommands).toHaveLength(2);
+      expect(blockCommands[1]).toEqual(blockCommands[0]);
+      expect(blockCommands[0]).toMatchObject({
+        method: 'POST',
+        company: 'task-company',
+        body: JSON.stringify({
+          expectedVersion: 2,
+          status: 'blocked',
+          reason: fixture.reason,
+        }),
+      });
+      await tasks
+        .getByRole('button', { name: language.progress, exact: true })
+        .click();
+      const resumedLabels = {
+        ro: 'În desfășurare',
+        ru: 'В работе',
+        fr: 'En cours',
+        en: 'In progress',
+      };
+      await expect(tasks.locator('.task-panel > .task-status')).toHaveText(
+        resumedLabels[language.code],
+      );
+      await expect(
+        tasks.getByRole('button', { name: language.complete, exact: true }),
+      ).toBeEnabled();
+      await tasks
+        .getByRole('button', { name: language.complete, exact: true })
+        .click();
+      await expect(
+        tasks.getByRole('button', { name: language.reopen, exact: true }),
+      ).toBeEnabled();
+      await expect(
+        tasks.getByRole('textbox', { name: language.titleLabel, exact: true }),
+      ).toHaveCount(0);
+      await tasks
+        .getByRole('button', { name: language.reopen, exact: true })
+        .click();
+      await expect(
+        tasks.getByRole('button', { name: language.save, exact: true }),
+      ).toBeEnabled();
+      const readsBeforeReload = fixture.requests.filter(
+        (request) => request === 'GET /api/tasks/localized-task',
+      ).length;
+      await tasks
+        .getByRole('button', { name: language.reload, exact: true })
+        .click();
+      await expect
+        .poll(
+          () =>
+            fixture.requests.filter(
+              (request) => request === 'GET /api/tasks/localized-task',
+            ).length,
+        )
+        .toBe(readsBeforeReload + 1);
+      await expect(
+        tasks.getByRole('button', { name: language.save, exact: true }),
+      ).toBeEnabled();
+      const history = tasks.getByRole('region', {
+        name: language.history,
+        exact: true,
+      });
+      for (const label of [
+        language.created,
+        language.edited,
+        language.completed,
+        language.reopened,
+      ])
+        await expect(history.getByText(label, { exact: true })).toBeVisible();
+      await expect(
+        history.getByText(language.statusChanged, { exact: true }),
+      ).toHaveCount(2);
+      await expect(history).toContainText(fixture.originalTitle);
+      await expect(history).toContainText(fixture.editedTitle);
+      await expect(history).toContainText(fixture.reason);
+      await expect(history).toContainText(fixture.member.displayLabel);
+      await expect(history).toContainText(actorContextFixture.displayName);
+      expect(fixture.events.map((event) => event.action)).toEqual([
+        'task.created',
+        'task.updated',
+        'task.status.changed',
+        'task.status.changed',
+        'task.completed',
+        'task.reopened',
+      ]);
+      expect(
+        fixture.events.filter(
+          (event) =>
+            event.action === 'task.status.changed' &&
+            event.metadata.after === 'blocked',
+        ),
+      ).toHaveLength(1);
+      expect(
+        fixture.requests.filter(
+          (request) =>
+            /^(POST|PATCH|PUT|DELETE) /u.test(request) &&
+            !request.includes('/tasks'),
+        ),
+      ).toEqual([]);
+      const preparatory =
+        language.code === 'ro'
+          ? 'În pregătire'
+          : language.code === 'ru'
+            ? 'Подготовительный'
+            : language.code === 'fr'
+              ? 'Préparatoire'
+              : 'Preparatory';
+      await expect(page.locator('.project-lifecycle')).toContainText(
+        preparatory,
+      );
+      // Clarity keeps the lifecycle in its closed panel and shows the status
+      // as the mission header's badge.
+      if (clarity)
+        await expect(
+          page
+            .locator('.clarity-mission-commands')
+            .getByText(preparatory, { exact: true }),
+        ).toBeVisible();
+      await tasks.scrollIntoViewIfNeeded();
+      await tasks.screenshot({
+        path: testInfo.outputPath(
+          `project-tasks-${language.code}-${testInfo.project.name}-history.png`,
+        ),
+      });
+      await strictFit(page, tasks);
     });
-    await create.focus();
-    await page.keyboard.press('Shift+Tab');
-    await page.keyboard.press('Tab');
-    await expect(create).toBeFocused();
-    await expectVisibleFocus(create);
-    await page.keyboard.press('Enter');
-    await expect(
-      tasks.getByRole('heading', { name: fixture.originalTitle, exact: true }),
-    ).toBeVisible();
-    await expect(
-      tasks
-        .locator('.task-facts > div')
-        .filter({ has: page.getByText(language.assignee, { exact: true }) })
-        .getByRole('definition'),
-    ).toHaveText(language.unassigned);
-    await expect(
-      tasks
-        .locator('.task-facts > div')
-        .filter({ has: page.getByText(language.due, { exact: true }) })
-        .getByRole('definition'),
-    ).toHaveText(language.noDate);
-    await tasks
-      .getByRole('textbox', { name: language.titleLabel, exact: true })
-      .fill(fixture.editedTitle);
-    await selectOption(
-      tasks
-        .locator('form')
-        .getByRole('combobox', { name: language.assignee, exact: true }),
-      fixture.member.workspaceMembershipId,
-    );
-    await tasks.getByLabel(language.due, { exact: true }).fill('0099-12-31');
-    await selectOption(
-      tasks
-        .locator('form')
-        .getByRole('combobox', { name: language.priority, exact: true }),
-      'critical',
-    );
-    await tasks
-      .getByRole('searchbox', { name: language.search, exact: true })
-      .fill('Chestionar');
-    await selectOption(
-      tasks.getByRole('combobox', { name: language.status, exact: true }),
-      'todo',
-    );
-    await selectOption(
-      tasks.getByRole('combobox', { name: language.dateFilter, exact: true }),
-      'range',
-    );
-    await tasks.getByLabel(language.from, { exact: true }).fill('0001-01-01');
-    await tasks
-      .getByLabel(language.through, { exact: true })
-      .fill('9999-12-31');
-    const beforeDraftSwitch = fixture.requests.length;
-    const alternate = language.code === 'fr' ? languages[1] : languages[2];
-    await switchLanguage(page, alternate.code);
-    await expect(
-      tasks.getByRole('textbox', { name: alternate.titleLabel, exact: true }),
-    ).toHaveValue(fixture.editedTitle);
-    await expect(tasks.getByLabel(alternate.due, { exact: true })).toHaveValue(
-      '0099-12-31',
-    );
-    await expectValue(
-      tasks
-        .locator('form')
-        .getByRole('combobox', { name: alternate.assignee, exact: true }),
-      fixture.member.workspaceMembershipId,
-    );
-    await expectValue(
-      tasks
-        .locator('form')
-        .getByRole('combobox', { name: alternate.priority, exact: true }),
-      'critical',
-    );
-    await expect(
-      tasks.getByRole('searchbox', { name: alternate.search, exact: true }),
-    ).toHaveValue('Chestionar');
-    await expect(tasks.getByLabel(alternate.from, { exact: true })).toHaveValue(
-      '0001-01-01',
-    );
-    await expect(
-      tasks.getByLabel(alternate.through, { exact: true }),
-    ).toHaveValue('9999-12-31');
-    expect(fixture.requests).toHaveLength(beforeDraftSwitch);
-    await switchLanguage(page, language.code);
-    expect(fixture.requests).toHaveLength(beforeDraftSwitch);
-    await tasks
-      .getByRole('button', { name: language.save, exact: true })
-      .click();
-    await expect(
-      tasks.getByRole('heading', { name: fixture.editedTitle, exact: true }),
-    ).toBeVisible();
-    await expect(tasks.locator('.task-facts time')).toHaveAttribute(
-      'datetime',
-      '0099-12-31',
-    );
-    await expect(tasks.locator('.task-facts time')).toHaveText(language.date);
-    await expect(tasks.locator('.task-facts')).toContainText(
-      fixture.member.displayLabel,
-    );
-    await expect(tasks.locator('.task-facts')).toContainText(language.critical);
-    await tasks
-      .getByRole('button', { name: language.block, exact: true })
-      .click();
-    const saveReason = tasks.getByRole('button', {
-      name: language.saveReason,
-      exact: true,
-    });
-    await saveReason.focus();
-    await page.keyboard.press('Enter');
-    const reason = tasks.getByRole('textbox', {
-      name: language.reason,
-      exact: true,
-    });
-    await expect(reason).toHaveAttribute('aria-invalid', 'true');
-    await expect(reason).toHaveAccessibleDescription(language.reasonError);
-    const validationCount = fixture.requests.length;
-    await switchLanguage(page, alternate.code);
-    await expect(
-      tasks.getByRole('textbox', { name: alternate.reason, exact: true }),
-    ).toHaveAccessibleDescription(alternate.reasonError);
-    expect(fixture.requests).toHaveLength(validationCount);
-    await tasks
-      .getByRole('textbox', { name: alternate.reason, exact: true })
-      .fill(fixture.reason);
-    await switchLanguage(page, language.code);
-    await expect(
-      tasks.getByRole('textbox', { name: language.reason, exact: true }),
-    ).toHaveValue(fixture.reason);
-    expect(fixture.requests).toHaveLength(validationCount);
-    await tasks
-      .getByRole('button', { name: language.saveReason, exact: true })
-      .click();
-    await expect
-      .poll(
-        () =>
-          fixture.commands.filter((command) => command.path.endsWith('/status'))
-            .length,
-      )
-      .toBe(1);
-    const pendingCount = fixture.requests.length;
-    await switchLanguage(page, alternate.code);
-    expect(fixture.requests).toHaveLength(pendingCount);
-    fixture.finishBlockedResponse();
-    await expect(tasks.getByText(alternate.uncertain)).toBeVisible();
-    await switchLanguage(page, language.code);
-    await expect(tasks.getByText(language.uncertain)).toBeVisible();
-    expect(fixture.requests).toHaveLength(pendingCount);
-    await tasks.scrollIntoViewIfNeeded();
-    await tasks.screenshot({
-      path: testInfo.outputPath(
-        `project-tasks-${language.code}-${testInfo.project.name}-uncertain.png`,
-      ),
-    });
-    await strictFit(page, tasks);
-    await tasks
-      .getByRole('button', { name: language.retry, exact: true })
-      .click();
-    await expect(tasks.locator('.task-facts--declaration')).toContainText(
-      fixture.reason,
-    );
-    await expect(
-      tasks.getByRole('button', { name: language.progress, exact: true }),
-    ).toBeEnabled();
-    const blockCommands = fixture.commands.filter((command) =>
-      command.path.endsWith('/status'),
-    );
-    expect(blockCommands).toHaveLength(2);
-    expect(blockCommands[1]).toEqual(blockCommands[0]);
-    expect(blockCommands[0]).toMatchObject({
-      method: 'POST',
-      company: 'task-company',
-      body: JSON.stringify({
-        expectedVersion: 2,
-        status: 'blocked',
-        reason: fixture.reason,
-      }),
-    });
-    await tasks
-      .getByRole('button', { name: language.progress, exact: true })
-      .click();
-    const resumedLabels = {
-      ro: 'În desfășurare',
-      ru: 'В работе',
-      fr: 'En cours',
-      en: 'In progress',
-    };
-    await expect(tasks.locator('.task-panel > .task-status')).toHaveText(
-      resumedLabels[language.code],
-    );
-    await expect(
-      tasks.getByRole('button', { name: language.complete, exact: true }),
-    ).toBeEnabled();
-    await tasks
-      .getByRole('button', { name: language.complete, exact: true })
-      .click();
-    await expect(
-      tasks.getByRole('button', { name: language.reopen, exact: true }),
-    ).toBeEnabled();
-    await expect(
-      tasks.getByRole('textbox', { name: language.titleLabel, exact: true }),
-    ).toHaveCount(0);
-    await tasks
-      .getByRole('button', { name: language.reopen, exact: true })
-      .click();
-    await expect(
-      tasks.getByRole('button', { name: language.save, exact: true }),
-    ).toBeEnabled();
-    const readsBeforeReload = fixture.requests.filter(
-      (request) => request === 'GET /api/tasks/localized-task',
-    ).length;
-    await tasks
-      .getByRole('button', { name: language.reload, exact: true })
-      .click();
-    await expect
-      .poll(
-        () =>
-          fixture.requests.filter(
-            (request) => request === 'GET /api/tasks/localized-task',
-          ).length,
-      )
-      .toBe(readsBeforeReload + 1);
-    await expect(
-      tasks.getByRole('button', { name: language.save, exact: true }),
-    ).toBeEnabled();
-    const history = tasks.getByRole('region', {
-      name: language.history,
-      exact: true,
-    });
-    for (const label of [
-      language.created,
-      language.edited,
-      language.completed,
-      language.reopened,
-    ])
-      await expect(history.getByText(label, { exact: true })).toBeVisible();
-    await expect(
-      history.getByText(language.statusChanged, { exact: true }),
-    ).toHaveCount(2);
-    await expect(history).toContainText(fixture.originalTitle);
-    await expect(history).toContainText(fixture.editedTitle);
-    await expect(history).toContainText(fixture.reason);
-    await expect(history).toContainText(fixture.member.displayLabel);
-    await expect(history).toContainText(actorContextFixture.displayName);
-    expect(fixture.events.map((event) => event.action)).toEqual([
-      'task.created',
-      'task.updated',
-      'task.status.changed',
-      'task.status.changed',
-      'task.completed',
-      'task.reopened',
-    ]);
-    expect(
-      fixture.events.filter(
-        (event) =>
-          event.action === 'task.status.changed' &&
-          event.metadata.after === 'blocked',
-      ),
-    ).toHaveLength(1);
-    expect(
-      fixture.requests.filter(
-        (request) =>
-          /^(POST|PATCH|PUT|DELETE) /u.test(request) &&
-          !request.includes('/tasks'),
-      ),
-    ).toEqual([]);
-    await expect(page.locator('.project-lifecycle')).toContainText(
-      language.code === 'ro'
-        ? 'În pregătire'
-        : language.code === 'ru'
-          ? 'Подготовительный'
-          : language.code === 'fr'
-            ? 'Préparatoire'
-            : 'Preparatory',
-    );
-    await tasks.scrollIntoViewIfNeeded();
-    await tasks.screenshot({
-      path: testInfo.outputPath(
-        `project-tasks-${language.code}-${testInfo.project.name}-history.png`,
-      ),
-    });
-    await strictFit(page, tasks);
-  });
+  }
+
+type LanguageCode = (typeof languages)[number]['code'];
+const languageNames = {
+  ro: 'Română',
+  ru: 'Русский',
+  fr: 'Français',
+  en: 'English',
+} as const satisfies Record<LanguageCode, string>;
+
+/** The menu picker now; the language radios of Clarity's user menu. */
+async function switchInterfaceLanguage(
+  page: Page,
+  appInterface: TaskInterface,
+  narrow: boolean,
+  code: LanguageCode,
+) {
+  if (appInterface === 'clarity') {
+    await changeTaskLanguage(page, appInterface, narrow, languageNames[code]);
+    await expect(page.locator('html')).toHaveAttribute('lang', code);
+    return;
+  }
+  await switchLanguage(page, code);
 }
 
 async function switchLanguage(page: Page, code: string) {
@@ -526,17 +580,24 @@ async function switchLanguage(page: Page, code: string) {
     .click();
   await expect(control).toHaveAttribute('data-value', code);
 }
+/**
+ * A keyboard focus ring: focus-visible with a drawn outline. Clarity's
+ * reduced-motion rule gives every property a 0.01 ms transition, so the
+ * outline is read once that transition has settled.
+ */
 async function expectVisibleFocus(control: Locator) {
-  expect(
-    await control.evaluate((element) => {
-      const style = getComputedStyle(element);
-      return (
-        element.matches(':focus-visible') &&
-        style.outlineStyle !== 'none' &&
-        parseFloat(style.outlineWidth) > 0
-      );
-    }),
-  ).toBe(true);
+  await expect
+    .poll(() =>
+      control.evaluate((element) => {
+        const style = getComputedStyle(element);
+        return (
+          element.matches(':focus-visible') &&
+          style.outlineStyle !== 'none' &&
+          parseFloat(style.outlineWidth) > 0
+        );
+      }),
+    )
+    .toBe(true);
 }
 async function strictFit(page: Page, tasks: Locator) {
   expect(
