@@ -2632,7 +2632,7 @@ async function expectRequestOpened(
   if (mode === 'clarity')
     await expect(
       page.getByRole('heading', {
-        level: 2,
+        level: 1,
         name: opportunityTitle,
         exact: true,
       }),

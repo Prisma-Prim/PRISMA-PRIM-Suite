@@ -210,7 +210,7 @@ export async function openMissionInterface(
 
 /**
  * The greeting of the opening screen: the current interface heads it, Clarity
- * shows it as the Today description.
+ * shows it once, in the Today card with a Company or in the frame without one.
  */
 export async function expectMissionGreeting(
   page: Page,

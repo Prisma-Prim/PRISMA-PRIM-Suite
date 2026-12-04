@@ -97,7 +97,7 @@ async function openDeal() {
   await act(async () => {
     fireEvent.click(row);
   });
-  await screen.findByRole('heading', { level: 2, name: dealTitle });
+  await screen.findByRole('heading', { level: 1, name: dealTitle });
 }
 
 async function openOffer() {
