@@ -49,6 +49,7 @@ import {
 } from './form-models.js';
 import { AuditAgentInteractions, InteractionTrace } from './interactions.js';
 import { AuditNativeRecords, type NativeValues } from './native-records.js';
+import { AuditDraftReviews } from './review.service.js';
 import { AuditRuleSet } from './rule-set.js';
 
 const DRAFT_LIST_LIMIT = 50;
@@ -119,6 +120,7 @@ export class AuditFormDrafts {
     private readonly certification: CertificationService,
     private readonly audit: CertificationAuditService,
     private readonly interactions: AuditAgentInteractions,
+    private readonly reviews: AuditDraftReviews,
     @Inject(SERVER_CLOCK) private readonly clock: ServerClock,
   ) {}
 
@@ -536,18 +538,31 @@ export class AuditFormDrafts {
           { lock: false, dossierWrite: false },
         );
         trace.caseId = scope.caseRow.id;
-        const drafts = await this.database.connection
-          .select()
-          .from(auditFormDrafts)
-          .where(
-            and(
-              eq(auditFormDrafts.workspaceId, actor.workspaceId),
-              eq(auditFormDrafts.companyId, scope.companyId),
-              eq(auditFormDrafts.caseId, scope.caseRow.id),
-            ),
-          )
-          .orderBy(desc(auditFormDrafts.createdAt), desc(auditFormDrafts.id))
-          .limit(DRAFT_LIST_LIMIT);
+        // As the human channel: only the families whose native authority the
+        // actor holds, filtered before the limit, so a hidden family's drafts
+        // and reviews are indistinguishable from absent ones.
+        const families = await this.reviews.authorizedFamiliesWithinTransaction(
+          actor,
+          false,
+        );
+        const drafts = families.length
+          ? await this.database.connection
+              .select()
+              .from(auditFormDrafts)
+              .where(
+                and(
+                  eq(auditFormDrafts.workspaceId, actor.workspaceId),
+                  eq(auditFormDrafts.companyId, scope.companyId),
+                  eq(auditFormDrafts.caseId, scope.caseRow.id),
+                  inArray(auditFormDrafts.family, families),
+                ),
+              )
+              .orderBy(
+                desc(auditFormDrafts.createdAt),
+                desc(auditFormDrafts.id),
+              )
+              .limit(DRAFT_LIST_LIMIT)
+          : [];
         const ids = drafts.map((draft) => draft.id);
         const fields = ids.length
           ? await this.database.connection

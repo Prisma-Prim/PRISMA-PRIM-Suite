@@ -49,6 +49,8 @@ All responses are JSON; every write needs `Idempotency-Key`. Errors: 400 invalid
 
 Families: `certification-application`, `stage-1-plan`, `stage-2-plan`, `stage-1-report`, `stage-2-report`, `certificate-data`.
 
+`GET /selections/:id/drafts` lists, like the human `GET /cases/:caseId/drafts`, only the drafts of families whose native authority the actor holds (PRD §5), filtered before the 50-draft limit; another family's drafts and reviews are omitted without any count, so a hidden family reads exactly as an absent one.
+
 Date grounding (`quotedDates` in `draft-validation.ts`, PRD §8): a proposed date is ISO; a quote grounds it when it writes that date as ISO, as a day-first numeric date (`.`, `/` or `-`, one or two digits for day and month, four for the year) or with a Romanian, Russian genitive, French or English month name after the day. Two-digit years and month-first readings are never used.
 
 ## Human channel (`/api/audit-assistance`)
