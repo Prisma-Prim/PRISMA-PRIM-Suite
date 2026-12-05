@@ -84,7 +84,9 @@ const ORIGIN = oneOf(['received', 'generated']);
 const APPROVAL = oneOf(['official', 'draft', 'superseded']);
 // Untrusted dossier text: bounded, carried verbatim, never interpreted.
 const DISPLAY_TEXT = text({ maxLength: 500 });
-const QUOTE = text({ maxLength: 4000 });
+// A returned finding quotes a value of up to 4096 UTF-8 bytes (the engine's
+// bound), so at most 4096 UTF-16 code units; a cited quote stays 4000.
+const FINDING_QUOTE = text({ maxLength: 4096 });
 const CANDIDATE_VALUE = text({ minLength: 0, maxLength: 10_000 });
 const PASSAGE_TEXT = text({ minLength: 0, maxLength: 2 * 1024 * 1024 });
 const ORDER_REFERENCE = text({ maxLength: 200 });
@@ -465,7 +467,7 @@ const CANDIDATE = record(
     pieceId: uuid,
     category: CATEGORY,
     locator: LOCATOR,
-    quote: QUOTE,
+    quote: FINDING_QUOTE,
     provenance: PROVENANCE,
     origin: ORIGIN,
     approval: APPROVAL,
@@ -476,7 +478,7 @@ const CANDIDATE = record(
     pieceId: row.required('pieceId', uuid),
     category: row.required('category', CATEGORY),
     locator: row.required('locator', LOCATOR),
-    quote: row.required('quote', QUOTE),
+    quote: row.required('quote', FINDING_QUOTE),
     provenance: row.required('provenance', PROVENANCE),
     origin: row.required('origin', ORIGIN),
     approval: row.required('approval', APPROVAL),

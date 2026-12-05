@@ -191,5 +191,19 @@ describe.skipIf(!databaseUrl)(
       expect(rows(legalName?.candidates).length).toBeGreaterThan(0);
       expect(rows(legalName?.comparisons).length).toBeGreaterThan(0);
     });
+
+    it('returns a finding whose quote is longer than 4000 characters', async () => {
+      const result = await agent.call('get_dossier_findings', {
+        selectionId: dossierSelection,
+        field: 'address',
+      });
+      expect(result.ok, JSON.stringify(result)).toBe(true);
+      if (!result.ok) return;
+      const [address] = rows(result.value.fields);
+      const long = rows(address?.candidates).find(
+        (candidate) => text(candidate.quote).length === 4050,
+      );
+      expect(long).toBeDefined();
+    });
   },
 );
