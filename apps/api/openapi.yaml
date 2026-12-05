@@ -10857,7 +10857,7 @@ paths:
       tags:
         - Agent Audit Assistance
       summary: The questions PRISMA asks about its suggestions, and every version of every rule lineage of the active Company
-      description: Human channel. Same authority as observations. Questions first, postponed ones last; then lineages by latest activity, newest version first.
+      description: Human channel. Same authority as observations. Questions first, postponed ones last; then lineages by latest activity, newest version first. At most 500 rules, keeping every suggestion still waiting for an answer, then the most recent activity; `total` and `truncated` state what was left out.
       parameters:
         - $ref: '#/components/parameters/RequiredCompanyContextId'
       responses:
@@ -24618,8 +24618,15 @@ components:
     AuditAssistanceRules:
       type: object
       additionalProperties: false
-      required: [questions, rules]
+      required: [questions, rules, total, truncated]
       properties:
+        total:
+          type: integer
+          minimum: 0
+          description: The rules of the reader's families stored for the Company.
+        truncated:
+          type: boolean
+          description: Whether rules were left out of `rules` by the 500-rule bound.
         questions:
           type: array
           description: One question per family and field with suggested rules, at most 20 rules each; postponed questions last. Clarity renders the sentence from these facts.
@@ -24659,6 +24666,7 @@ components:
               postponedAt: { type: [string, 'null'], format: date-time }
         rules:
           type: array
+          maxItems: 500
           items:
             type: object
             additionalProperties: false

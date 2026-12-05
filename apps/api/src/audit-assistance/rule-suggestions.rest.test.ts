@@ -874,7 +874,7 @@ describe.skipIf(!databaseUrl)(
           await human('/improvement/rules', { company: otherCompany }),
           200,
         ),
-      ).toEqual({ questions: [], rules: [] });
+      ).toEqual({ questions: [], rules: [], total: 0, truncated: false });
       const [rule] = (await improvement()).rules;
       expect(
         (

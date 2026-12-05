@@ -1070,7 +1070,7 @@ describe.skipIf(!databaseUrl)(
           await human('/improvement/rules', { company: otherCompany }),
           200,
         ),
-      ).toEqual({ questions: [], rules: [] });
+      ).toEqual({ questions: [], rules: [], total: 0, truncated: false });
       expect(
         await json(
           await human('/improvement/observations', { company: otherCompany }),

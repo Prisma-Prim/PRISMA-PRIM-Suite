@@ -5,7 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { and, asc, desc, eq, inArray, ne } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, ne, sql } from 'drizzle-orm';
 import type { ActorContext } from '../access/access.types.js';
 import { CompanyContextAuthorization } from '../access/company-context-authorization.js';
 import { SERVER_CLOCK, type ServerClock } from '../clock/server-clock.js';
@@ -207,18 +207,36 @@ export class AuditImprovement {
           actor,
           false,
         );
+        const scope = and(
+          eq(auditImprovementRules.workspaceId, actor.workspaceId),
+          eq(auditImprovementRules.companyId, companyId),
+          inArray(auditImprovementRules.family, families),
+        );
+        // The bound never hides a suggestion still waiting for an answer:
+        // those come first, then the others by latest activity.
+        const lastActivity = sql`greatest(${auditImprovementRules.proposedAt}, (
+          select max(${auditImprovementRuleDecisions.recordedAt})
+          from ${auditImprovementRuleDecisions}
+          where ${auditImprovementRuleDecisions.workspaceId} = ${auditImprovementRules.workspaceId}
+            and ${auditImprovementRuleDecisions.companyId} = ${auditImprovementRules.companyId}
+            and ${auditImprovementRuleDecisions.ruleId} = ${auditImprovementRules.id}
+        ))`;
         const rows = await this.database.connection
           .select()
           .from(auditImprovementRules)
-          .where(
-            and(
-              eq(auditImprovementRules.workspaceId, actor.workspaceId),
-              eq(auditImprovementRules.companyId, companyId),
-              inArray(auditImprovementRules.family, families),
-            ),
+          .where(scope)
+          .orderBy(
+            desc(sql`${auditImprovementRules.status} = 'suggested'`),
+            desc(lastActivity),
+            asc(auditImprovementRules.lineageId),
+            desc(auditImprovementRules.version),
           )
-          .orderBy(desc(auditImprovementRules.proposedAt))
           .limit(RULE_LIST_LIMIT);
+        const [stored] = await this.database.connection
+          .select({ total: sql<number>`count(*)::int` })
+          .from(auditImprovementRules)
+          .where(scope);
+        const total = stored?.total ?? rows.length;
         const ids = rows.map((row) => row.id);
         const decisions: DecisionRow[] = ids.length
           ? await this.database.connection
@@ -295,7 +313,12 @@ export class AuditImprovement {
             generatedInstruction: generatedInstructionOf(row, parsed),
           });
         }
-        return { questions: questionsOf(rules, history), rules };
+        return {
+          questions: questionsOf(rules, history),
+          rules,
+          total,
+          truncated: total > rows.length,
+        };
       },
       { isolationLevel: 'repeatable read' },
     );

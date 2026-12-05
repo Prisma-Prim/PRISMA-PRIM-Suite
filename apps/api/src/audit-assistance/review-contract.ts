@@ -362,7 +362,15 @@ export type RuleQuestion = Readonly<{
 
 export type ImprovementRules = Readonly<{
   questions: readonly RuleQuestion[];
+  /**
+   * At most RULE_LIST_LIMIT rules: every suggestion still waiting for an
+   * answer first, then the others by latest activity.
+   */
   rules: readonly RuleView[];
+  /** The rules of the reader's families stored for the Company. */
+  total: number;
+  /** Whether rules were left out of `rules` by the bound. */
+  truncated: boolean;
 }>;
 
 export type ProposedRule = Readonly<{
