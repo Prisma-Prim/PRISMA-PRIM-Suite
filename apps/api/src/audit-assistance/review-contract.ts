@@ -382,6 +382,14 @@ const UUID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 const FIELD_KEY = /^[a-zA-Z][a-zA-Z0-9]{0,63}$/u;
 const MAX_REVISION = 2147483646;
+// PostgreSQL stores neither NUL nor a lone UTF-16 surrogate, in text or jsonb.
+// eslint-disable-next-line no-control-regex -- NUL is the character refused
+const UNSTORABLE = /[\u0000\p{Cs}]/u;
+
+/** A string PostgreSQL stores exactly as sent: no NUL, no unpaired surrogate. */
+function storable(value: string): boolean {
+  return !UNSTORABLE.test(value);
+}
 
 function entries(
   value: unknown,
@@ -457,14 +465,17 @@ export function parseReviewCommand(body: unknown): ReviewCommand | null {
     (note !== undefined &&
       (typeof note !== 'string' ||
         note.trim().length === 0 ||
-        note.length > 2000))
+        note.length > 2000 ||
+        !storable(note)))
   )
     return null;
   const reasonCode = reason === undefined ? null : member(REASON_CODES, reason);
   if (reason !== undefined && reasonCode === null) return null;
   if (
     replacement !== undefined &&
-    (typeof replacement !== 'string' || replacement.length > 4000)
+    (typeof replacement !== 'string' ||
+      replacement.length > 4000 ||
+      !storable(replacement))
   )
     return null;
   const common = {
@@ -552,7 +563,8 @@ export function parseRuleProposal(body: unknown): RuleProposal | null {
     kind === 'agent_guidance'
       ? typeof instruction !== 'string' ||
         instruction.trim().length === 0 ||
-        instruction.trim().length > 600
+        instruction.trim().length > 600 ||
+        !storable(instruction)
       : instruction !== undefined
   )
     return null;
@@ -687,7 +699,8 @@ export function parseProvenanceCommand(
     note !== undefined &&
     (typeof note !== 'string' ||
       note.trim().length === 0 ||
-      note.trim().length > 500)
+      note.trim().length > 500 ||
+      !storable(note))
   )
     return null;
   if (kind === 'declared_technical_copy' && note === undefined) return null;
