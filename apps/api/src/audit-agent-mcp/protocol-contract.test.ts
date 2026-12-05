@@ -237,3 +237,49 @@ describe('item 10: identity, permission and size refusals', () => {
     },
   );
 });
+
+describe('item 11: a write whose outcome is unknown', () => {
+  const SAME_KEY = 'the same idempotencyKey';
+
+  it('tells the agent to retry a dropped draft submission with the same key', async () => {
+    await withBridge(
+      (response) => response.socket?.destroy(),
+      async (client) => {
+        const error = errorOf(
+          await client.callTool({
+            name: 'submit_form_draft',
+            arguments: draft(cited),
+          }),
+        );
+        expect(error).toMatchObject({ error: 'failed', retryable: true });
+        expect(String(error.next)).toContain(SAME_KEY);
+      },
+    );
+  });
+
+  it.each([
+    [
+      'a server failure',
+      (response: Parameters<typeof json>[0]) =>
+        json(response, { message: 'boom' }, 500),
+    ],
+    [
+      'an unreadable reply',
+      (response: Parameters<typeof json>[0]) =>
+        json(response, { draftId: 'not-a-uuid' }),
+    ],
+  ])(
+    'tells the agent to retry the same key after %s on a write',
+    async (_name, reply) => {
+      await withBridge(reply, async (client) => {
+        const error = errorOf(
+          await client.callTool({
+            name: 'submit_form_draft',
+            arguments: draft(cited),
+          }),
+        );
+        expect(String(error.next)).toContain(SAME_KEY);
+      });
+    },
+  );
+});
