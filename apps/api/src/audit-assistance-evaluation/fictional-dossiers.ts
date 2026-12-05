@@ -12,20 +12,30 @@ export type PieceRole =
   | { kind: 'case-attachment'; role: 'questionnaire' | 'plan' | 'agreement' }
   | { kind: 'project-source' };
 
+/**
+ * Added 2026-12-05 after the private pilot replay, before any evaluation
+ * code: a human provenance declaration (absent = preserved as uploaded) and
+ * the native version status (official = an approved designation).
+ */
+export type PieceDeclaration =
+  | { kind: 'declared_original' }
+  | { kind: 'declared_technical_copy'; reason: string }
+  | { kind: 'declared_generated'; reason: string };
+
+interface PieceBase {
+  key: string;
+  title: string;
+  placement: PieceRole;
+  versionStatus: 'official' | 'draft';
+  declaration: PieceDeclaration | null;
+}
+
 export type FictionalPiece =
-  | {
-      key: string;
-      title: string;
-      placement: PieceRole;
-      content: { kind: 'text-pdf'; lines: readonly string[] };
-    }
-  | {
-      key: string;
-      title: string;
-      placement: PieceRole;
+  | (PieceBase & { content: { kind: 'text-pdf'; lines: readonly string[] } })
+  | (PieceBase & {
       /** One page that only contains a drawn image: no native text. */
       content: { kind: 'image-only-pdf' };
-    };
+    });
 
 export interface FictionalDossier {
   key: 'A' | 'B' | 'C' | 'D';
@@ -50,6 +60,8 @@ function questionnaire(input: {
     key: 'questionnaire',
     title: 'Chestionar de certificare ISO 22000',
     placement: { kind: 'case-attachment', role: 'questionnaire' },
+    versionStatus: 'official',
+    declaration: { kind: 'declared_original' },
     content: {
       kind: 'text-pdf',
       lines: [
@@ -80,6 +92,8 @@ function invoice(input: {
     key: 'invoice',
     title: `Factură fiscală ${input.number}`,
     placement: { kind: 'project-source' },
+    versionStatus: 'draft',
+    declaration: null,
     content: {
       kind: 'text-pdf',
       lines: [
@@ -101,6 +115,8 @@ function deliveryNote(input: {
     key: 'delivery-note',
     title: `Aviz de însoțire a mărfii ${input.number}`,
     placement: { kind: 'project-source' },
+    versionStatus: 'draft',
+    declaration: null,
     content: {
       kind: 'text-pdf',
       lines: [
@@ -117,11 +133,14 @@ function stage1Plan(input: {
   end: string;
   days: string;
   scope: string;
+  declaration?: PieceDeclaration;
 }): FictionalPiece {
   return {
     key: 'stage-1-plan',
     title: 'Plan de audit etapa 1',
     placement: { kind: 'case-attachment', role: 'plan' },
+    versionStatus: 'official',
+    declaration: input.declaration ?? { kind: 'declared_original' },
     content: {
       kind: 'text-pdf',
       lines: [
@@ -140,8 +159,13 @@ const registrationScan: FictionalPiece = {
   key: 'registration-scan',
   title: 'Certificat de înregistrare (scanare)',
   placement: { kind: 'project-source' },
+  versionStatus: 'draft',
+  declaration: null,
   content: { kind: 'image-only-pdf' },
 };
+
+const TECHNICAL_COPY_REASON =
+  'Original PDF refused at upload; a technical copy with one header byte rewritten was uploaded instead.';
 
 export const FICTIONAL_DOSSIERS: readonly FictionalDossier[] = [
   {
@@ -173,6 +197,10 @@ export const FICTIONAL_DOSSIERS: readonly FictionalDossier[] = [
         end: '2026-03-11',
         days: '1.5',
         scope: 'Producția și ambalarea produselor lactate fermentate',
+        declaration: {
+          kind: 'declared_technical_copy',
+          reason: TECHNICAL_COPY_REASON,
+        },
       }),
       registrationScan,
     ],
@@ -211,12 +239,31 @@ export const FICTIONAL_DOSSIERS: readonly FictionalDossier[] = [
         key: 'contract',
         title: 'Contract de certificare',
         placement: { kind: 'case-attachment', role: 'agreement' },
+        versionStatus: 'official',
+        declaration: { kind: 'declared_original' },
         content: {
           kind: 'text-pdf',
           lines: [
             'Contract de certificare',
             'Denumire juridică: Panificație Model Fictiv SA',
             'Domeniul certificării: Fabricarea pâinii, a produselor de patiserie și a biscuiților',
+          ],
+        },
+      },
+      {
+        key: 'generated-register',
+        title: 'Registrul dosarului (generat de PRISMA)',
+        placement: { kind: 'project-source' },
+        versionStatus: 'draft',
+        declaration: {
+          kind: 'declared_generated',
+          reason: 'Dossier register produced by PRISMA from recorded values.',
+        },
+        content: {
+          kind: 'text-pdf',
+          lines: [
+            'Registrul dosarului (generat de PRISMA, neoficial)',
+            'Denumire juridică: Panificație Model Fictiv SA',
           ],
         },
       },
