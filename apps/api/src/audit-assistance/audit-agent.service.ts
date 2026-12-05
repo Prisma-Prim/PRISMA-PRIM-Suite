@@ -34,24 +34,20 @@ import {
   type DossierView,
 } from './dossier-pieces.js';
 import { dossierFindings, pieceFacts } from './findings.js';
+import {
+  AGENT_READ_LIMITS,
+  dossierCursor,
+  encodeCursor,
+  encodeReadingCursor,
+  findingsPage,
+  invalidCursor,
+  readingCursor,
+} from './audit-agent-pages.js';
 import { AuditAgentInteractions, InteractionTrace } from './interactions.js';
 
 const SELECTION_LIFETIME_MS = 24 * 60 * 60 * 1000;
-/**
- * A piece lists its first reading issues only; `issueCounts` counts them all
- * by code. A 200-page PDF can record three issues per page.
- */
-export const PIECE_ISSUE_LIMIT = 50;
-export const PIECE_ISSUE_CODE_LIMIT = 50;
-/**
- * A finding lists at most this many candidates and comparisons per field; the
- * engine keeps up to 500 candidates and 5000 comparisons. A truncated flag
- * says the list was cut here; analysisComplete says the engine itself stopped.
- */
-export const FINDING_CANDIDATE_LIMIT = 200;
-export const FINDING_COMPARISON_LIMIT = 500;
-const DOSSIER_LIST_LIMIT = 50;
-const CANDIDATE_CASE_LIMIT = 200;
+/** Cases read per query while a dossier page fills with visible ones. */
+const DOSSIER_SCAN_BATCH = 100;
 
 export function idempotencyConflict(): ConflictException {
   return new ConflictException({
@@ -98,26 +94,24 @@ export class AuditAgentService {
     });
   }
 
-  listDossiers(actor: ActorContext, labels: DeclaredAgentLabels) {
+  /**
+   * One page of the dossiers the member may prepare, by order reference: SQL
+   * pages the Company's Cases, the Project and the Case are each authorized,
+   * and a page's cursor is the last dossier it shows.
+   */
+  listDossiers(
+    actor: ActorContext,
+    labels: DeclaredAgentLabels,
+    query: unknown,
+  ) {
     const trace = new InteractionTrace(actor, 'list_dossiers', labels);
     return this.interactions.traced(trace, async () => {
-      const rows = await this.database.transaction(async () => {
-        const companyId = await this.scope.requireReader(actor, false);
-        return this.database.connection
-          .select({
-            id: certificationCases.id,
-            projectId: certificationCases.projectId,
-          })
-          .from(certificationCases)
-          .where(
-            and(
-              eq(certificationCases.workspaceId, actor.workspaceId),
-              eq(certificationCases.companyId, companyId),
-            ),
-          )
-          .orderBy(asc(certificationCases.orderReference))
-          .limit(CANDIDATE_CASE_LIMIT);
-      });
+      const parameters = queryObject(query, ['orderReference', 'cursor']);
+      const prefix = parameters.get('orderReference') ?? '';
+      if (typeof prefix !== 'string' || prefix.length > 200)
+        throw new BadRequestException('Invalid order reference.');
+      let after = dossierCursor(parameters.get('cursor'), prefix);
+      const projects = new Map<string, { title: string } | null>();
       const items: {
         caseId: string;
         orderReference: string;
@@ -126,36 +120,81 @@ export class AuditAgentService {
         projectName: string;
         step: CertificationCaseSummary['nextStep'];
       }[] = [];
-      for (const projectId of new Set(rows.map((row) => row.projectId))) {
-        let project: { title: string };
-        let cases: CertificationCaseSummary[];
-        try {
-          // Dossier Analysis read authority on the Project, then the
-          // certification read model's own Case list for it.
-          project = await this.database.transaction(() =>
-            this.sources.project(actor, projectId, false),
-          );
-          cases = (await this.certification.list({ actor, projectId })).cases;
-        } catch (error) {
-          if (isHidden(error)) continue;
-          throw error;
-        }
-        for (const entry of cases)
+      while (items.length <= AGENT_READ_LIMITS.dossiers) {
+        const position = after;
+        const rows = await this.database.transaction(async () => {
+          const companyId = await this.scope.requireReader(actor, false);
+          return this.database.connection
+            .select({
+              id: certificationCases.id,
+              projectId: certificationCases.projectId,
+              orderReference: certificationCases.orderReference,
+            })
+            .from(certificationCases)
+            .where(
+              and(
+                eq(certificationCases.workspaceId, actor.workspaceId),
+                eq(certificationCases.companyId, companyId),
+                prefix
+                  ? sql`starts_with(${certificationCases.orderReference}, ${prefix})`
+                  : undefined,
+                position
+                  ? sql`(${certificationCases.orderReference}, ${certificationCases.id}) > (${position.orderReference}, ${position.caseId}::uuid)`
+                  : undefined,
+              ),
+            )
+            .orderBy(
+              asc(certificationCases.orderReference),
+              asc(certificationCases.id),
+            )
+            .limit(DOSSIER_SCAN_BATCH);
+        });
+        for (const row of rows) {
+          after = { orderReference: row.orderReference, caseId: row.id };
+          let project = projects.get(row.projectId);
+          if (project === undefined) {
+            // Dossier Analysis read authority on the Project, once per page.
+            project = await this.database
+              .transaction(() =>
+                this.sources.project(actor, row.projectId, false),
+              )
+              .catch((error: unknown) => {
+                if (isHidden(error)) return null;
+                throw error;
+              });
+            projects.set(row.projectId, project);
+          }
+          if (project === null) continue;
+          let entry: CertificationCaseSummary;
+          try {
+            // The certification read model's own authority on the Case.
+            entry = await this.certification.detail({ actor, caseId: row.id });
+          } catch (error) {
+            if (isHidden(error)) continue;
+            throw error;
+          }
           items.push({
             caseId: entry.id,
             orderReference: entry.orderReference,
             clientName: entry.clientLegalEntity.legalName,
-            projectId,
+            projectId: row.projectId,
             projectName: project.title,
             step: entry.nextStep,
           });
+          if (items.length > AGENT_READ_LIMITS.dossiers) break;
+        }
+        if (rows.length < DOSSIER_SCAN_BATCH) break;
       }
-      items.sort(
-        (a, b) =>
-          a.orderReference.localeCompare(b.orderReference) ||
-          a.caseId.localeCompare(b.caseId),
-      );
-      return { items: items.slice(0, DOSSIER_LIST_LIMIT) };
+      const page = items.slice(0, AGENT_READ_LIMITS.dossiers);
+      const last = page.at(-1);
+      const truncated = items.length > page.length && last !== undefined;
+      return {
+        items: page,
+        truncated,
+        nextCursor: truncated
+          ? encodeCursor([prefix, last.orderReference, last.caseId])
+          : null,
+      };
     });
   }
 
@@ -309,36 +348,59 @@ export class AuditAgentService {
     actor: ActorContext,
     labels: DeclaredAgentLabels,
     selectionId: unknown,
+    query: unknown,
   ) {
     const trace = new InteractionTrace(actor, 'get_pieces', labels);
-    return this.interactions.traced(trace, () =>
-      this.dossier(trace, selectionId, (view) => ({
-        dossierState: view.dossierState,
-        counts: view.counts,
-        originalsEstablished: view.originalsEstablished,
-        provenanceCounts: view.provenanceCounts,
-        pieces: view.pieces.map((piece) => ({
-          pieceId: piece.pieceId,
-          documentTitle: piece.documentTitle,
-          category: piece.category,
-          versionNumber: piece.versionNumber,
-          kind: piece.source.kind === 'none' ? null : piece.source.kind,
-          state: piece.state,
-          unitsTotal: piece.reading?.unitsTotal ?? 0,
-          unitsReadable: piece.reading?.unitsReadable ?? 0,
-          ...issueSummary(piece.reading?.issues ?? []),
-          reason: pieceReason(piece),
-          ...pieceFacts(piece),
-        })),
-        blockers: view.pieces
-          .filter((piece) => piece.state !== 'readable')
-          .map((piece) => ({
+    return this.interactions.traced(trace, async () => {
+      const parameters = queryObject(query, ['cursor']);
+      return this.dossier(trace, selectionId, (view) => {
+        const [from = 0] =
+          readingCursor(
+            parameters.get('cursor'),
+            view.readingSnapshotHash,
+            'pieces',
+            1,
+          ) ?? [];
+        if (from > view.pieces.length) throw invalidCursor();
+        const listed = view.pieces.slice(from, from + AGENT_READ_LIMITS.pieces);
+        const next = from + listed.length;
+        const blocking = view.pieces.filter(
+          (piece) => piece.state !== 'readable',
+        );
+        return {
+          dossierState: view.dossierState,
+          counts: view.counts,
+          originalsEstablished: view.originalsEstablished,
+          provenanceCounts: view.provenanceCounts,
+          pieces: listed.map((piece) => ({
             pieceId: piece.pieceId,
+            documentTitle: piece.documentTitle,
+            category: piece.category,
+            versionNumber: piece.versionNumber,
+            kind: piece.source.kind === 'none' ? null : piece.source.kind,
             state: piece.state,
+            unitsTotal: piece.reading?.unitsTotal ?? 0,
+            unitsReadable: piece.reading?.unitsReadable ?? 0,
+            ...issueSummary(piece.reading?.issues ?? []),
             reason: pieceReason(piece),
+            ...pieceFacts(piece),
           })),
-      })),
-    );
+          blockers: blocking
+            .slice(0, AGENT_READ_LIMITS.blockers)
+            .map((piece) => ({
+              pieceId: piece.pieceId,
+              state: piece.state,
+              reason: pieceReason(piece),
+            })),
+          blockersTruncated: blocking.length > AGENT_READ_LIMITS.blockers,
+          truncated: next < view.pieces.length,
+          nextCursor:
+            next < view.pieces.length
+              ? encodeReadingCursor(view.readingSnapshotHash, 'pieces', [next])
+              : null,
+        };
+      });
+    });
   }
 
   findings(
@@ -349,29 +411,37 @@ export class AuditAgentService {
   ) {
     const trace = new InteractionTrace(actor, 'get_findings', labels);
     return this.interactions.traced(trace, () => {
-      const parameters = queryObject(query, ['field']);
+      const parameters = queryObject(query, ['field', 'cursor']);
       const fieldValue = parameters.get('field');
       const field =
         fieldValue === undefined
           ? null
           : (FIELDS.find((entry) => entry === fieldValue) ?? undefined);
       if (field === undefined) throw new BadRequestException('Invalid field.');
+      // A cursor continues the same request only.
+      const shape = `findings:${field ?? '*'}`;
       return this.dossier(trace, selectionId, (view) => {
         const findings = dossierFindings(view, field);
+        const page = findingsPage(
+          findings.fields,
+          readingCursor(
+            parameters.get('cursor'),
+            view.readingSnapshotHash,
+            shape,
+            3,
+          ),
+        );
         return {
           readingSnapshotHash: view.readingSnapshotHash,
           dossierState: view.dossierState,
           absenceEstablished: findings.absenceEstablished,
           untrusted: true,
-          fields: findings.fields.map((finding) => ({
-            ...finding,
-            candidates: finding.candidates.slice(0, FINDING_CANDIDATE_LIMIT),
-            candidatesTruncated:
-              finding.candidates.length > FINDING_CANDIDATE_LIMIT,
-            comparisons: finding.comparisons.slice(0, FINDING_COMPARISON_LIMIT),
-            comparisonsTruncated:
-              finding.comparisons.length > FINDING_COMPARISON_LIMIT,
-          })),
+          fields: page.fields,
+          truncated: page.next !== null,
+          nextCursor:
+            page.next === null
+              ? null
+              : encodeReadingCursor(view.readingSnapshotHash, shape, page.next),
         };
       });
     });
@@ -428,11 +498,11 @@ function issueSummary(
     .sort(([a, first], [b, second]) => second - first || a.localeCompare(b))
     .map(([code, count]) => ({ code, count }));
   return {
-    issues: issues.slice(0, PIECE_ISSUE_LIMIT),
-    issueCounts: issueCounts.slice(0, PIECE_ISSUE_CODE_LIMIT),
+    issues: issues.slice(0, AGENT_READ_LIMITS.pieceIssues),
+    issueCounts: issueCounts.slice(0, AGENT_READ_LIMITS.pieceIssueCodes),
     issuesTruncated:
-      issues.length > PIECE_ISSUE_LIMIT ||
-      issueCounts.length > PIECE_ISSUE_CODE_LIMIT,
+      issues.length > AGENT_READ_LIMITS.pieceIssues ||
+      issueCounts.length > AGENT_READ_LIMITS.pieceIssueCodes,
   };
 }
 

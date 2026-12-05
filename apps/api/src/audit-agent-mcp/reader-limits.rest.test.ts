@@ -192,6 +192,31 @@ describe.skipIf(!databaseUrl)(
       expect(rows(legalName?.comparisons).length).toBeGreaterThan(0);
     });
 
+    it('continues a cut field on the next findings page, once each', async () => {
+      const seen: string[] = [];
+      let cursor: unknown;
+      let pages = 0;
+      do {
+        const page = await agent.value('get_dossier_findings', {
+          selectionId: dossierSelection,
+          field: 'legalName',
+          ...(cursor === undefined ? {} : { cursor }),
+        });
+        pages += 1;
+        const [legalName] = rows(page.fields);
+        expect(legalName?.field).toBe('legalName');
+        for (const candidate of rows(legalName?.candidates))
+          seen.push(JSON.stringify(candidate));
+        cursor = page.nextCursor ?? undefined;
+        expect(page.truncated).toBe(cursor !== undefined);
+      } while (cursor !== undefined && pages < 10);
+      expect(pages).toBeGreaterThan(1);
+      expect(cursor).toBeUndefined();
+      expect(new Set(seen).size).toBe(seen.length);
+      // The 201 former names and the 33 suppliers, at least.
+      expect(seen.length).toBeGreaterThanOrEqual(234);
+    });
+
     it('returns a finding whose quote is longer than 4000 characters', async () => {
       const result = await agent.call('get_dossier_findings', {
         selectionId: dossierSelection,

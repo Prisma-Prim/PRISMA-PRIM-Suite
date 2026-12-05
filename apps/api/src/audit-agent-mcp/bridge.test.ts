@@ -217,6 +217,8 @@ const toolCases = [
           step: null,
         },
       ],
+      truncated: false,
+      nextCursor: null,
     },
   },
   {
@@ -322,6 +324,9 @@ const toolCases = [
           reason: 'no_supported_representation',
         },
       ],
+      blockersTruncated: false,
+      truncated: false,
+      nextCursor: null,
     },
   },
   {
@@ -391,6 +396,8 @@ const toolCases = [
           comparisonsTruncated: false,
         },
       ],
+      truncated: false,
+      nextCursor: null,
     },
   },
   {
@@ -657,6 +664,8 @@ describe('real MCP client to the fixed-origin agent channel', () => {
               comparisonsTruncated: false,
             },
           ],
+          truncated: false,
+          nextCursor: null,
         }),
       async (client, requests) => {
         const result = await client.callTool({
@@ -746,7 +755,23 @@ describe('real MCP client to the fixed-origin agent channel', () => {
       'a missing declared field',
       'list_audit_dossiers',
       {},
-      { items: [{ ...dossier, step: undefined }] },
+      {
+        items: [{ ...dossier, step: undefined }],
+        truncated: false,
+        nextCursor: null,
+      },
+    ],
+    [
+      'a page said truncated without a cursor',
+      'list_audit_dossiers',
+      {},
+      { items: [dossier], truncated: true, nextCursor: null },
+    ],
+    [
+      'a dossier outside the order reference filter',
+      'list_audit_dossiers',
+      { orderReference: 'CERT-2027' },
+      { items: [dossier], truncated: false, nextCursor: null },
     ],
     [
       'a non-canonical expiry instant',
@@ -755,10 +780,14 @@ describe('real MCP client to the fixed-origin agent channel', () => {
       { ...toolCases[1]?.reply, expiresAt: '2026-12-06 10:00:00+00' },
     ],
     [
-      'more than fifty dossiers',
+      'more than twenty-five dossiers',
       'list_audit_dossiers',
       {},
-      { items: Array.from({ length: 51 }, () => dossier) },
+      {
+        items: Array.from({ length: 26 }, () => dossier),
+        truncated: true,
+        nextCursor: 'Y3Vyc29y',
+      },
     ],
   ])(
     'refuses a reply that does not answer the request: %s',
@@ -1069,7 +1098,8 @@ describe('real MCP client to the fixed-origin agent channel', () => {
 
   it('sends the local demonstration identity headers and the MCP client label in local-demo mode', async () => {
     await withBridge(
-      (response) => json(response, { items: [] }),
+      (response) =>
+        json(response, { items: [], truncated: false, nextCursor: null }),
       async (client, requests) => {
         const result = await client.callTool({
           name: 'list_audit_dossiers',

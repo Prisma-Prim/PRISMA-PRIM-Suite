@@ -31,10 +31,11 @@ export class AuditAgentController {
   ) {}
 
   @Get('dossiers')
-  dossiers(@Req() request: AuditAgentRequest) {
+  dossiers(@Req() request: AuditAgentRequest, @Query() query: unknown) {
     return this.agent.listDossiers(
       requireActorContext(request),
       requireDeclaredLabels(request),
+      query,
     );
   }
 
@@ -56,11 +57,13 @@ export class AuditAgentController {
   pieces(
     @Req() request: AuditAgentRequest,
     @Param('selectionId') selectionId: string,
+    @Query() query: unknown,
   ) {
     return this.agent.pieces(
       requireActorContext(request),
       requireDeclaredLabels(request),
       selectionId,
+      query,
     );
   }
 

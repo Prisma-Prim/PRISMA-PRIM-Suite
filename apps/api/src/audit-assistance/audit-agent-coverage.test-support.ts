@@ -499,14 +499,26 @@ export async function openCoverageWorld(input: {
     return caseId;
   }
 
-  /** Lists the dossiers, then selects one by echoing its order reference. */
+  /** Lists the dossiers page by page, then selects one by echoing its order reference. */
   async function select(
     caseId: string,
     options: { subject?: string; company?: string } = {},
   ) {
-    const listed = rows(
-      (await json(await agent('/dossiers', options), 200)).items,
-    );
+    const listed: Record<string, unknown>[] = [];
+    let cursor: unknown = null;
+    do {
+      const page = await json(
+        await agent(
+          typeof cursor === 'string'
+            ? `/dossiers?cursor=${encodeURIComponent(cursor)}`
+            : '/dossiers',
+          options,
+        ),
+        200,
+      );
+      listed.push(...rows(page.items));
+      cursor = page.nextCursor;
+    } while (typeof cursor === 'string');
     const orderReference = text(
       listed.find((entry) => entry.caseId === caseId)?.orderReference,
     );
@@ -524,11 +536,29 @@ export async function openCoverageWorld(input: {
     );
   }
 
+  /** Every piece of a selection over its pages, with the last page's other fields. */
   async function pieces(
     selectionId: string,
     options: { subject?: string; company?: string } = {},
-  ) {
-    return json(await agent(`/selections/${selectionId}/pieces`, options), 200);
+  ): Promise<Record<string, unknown>> {
+    let page = await json(
+      await agent(`/selections/${selectionId}/pieces`, options),
+      200,
+    );
+    const all = [...rows(page.pieces)];
+    let cursor = page.nextCursor;
+    while (typeof cursor === 'string') {
+      page = await json(
+        await agent(
+          `/selections/${selectionId}/pieces?cursor=${encodeURIComponent(cursor)}`,
+          options,
+        ),
+        200,
+      );
+      all.push(...rows(page.pieces));
+      cursor = page.nextCursor;
+    }
+    return { ...page, pieces: all };
   }
 
   /** Reads every pending piece in steps of five; returns each step receipt. */

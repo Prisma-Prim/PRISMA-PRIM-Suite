@@ -165,7 +165,13 @@ describe('compiled stdio entry of prisma-audit-agent', () => {
         return;
       }
       response.writeHead(200, { 'content-type': 'application/json' });
-      response.end(JSON.stringify({ items: [dossier] }));
+      response.end(
+        JSON.stringify({
+          items: [dossier],
+          truncated: false,
+          nextCursor: null,
+        }),
+      );
     });
     await new Promise<void>((resolve) => api.listen(0, '127.0.0.1', resolve));
     const address = api.address();
@@ -197,7 +203,11 @@ describe('compiled stdio entry of prisma-audit-agent', () => {
         arguments: {},
       });
       expect(result.isError).not.toBe(true);
-      expect(result.structuredContent).toEqual({ items: [dossier] });
+      expect(result.structuredContent).toEqual({
+        items: [dossier],
+        truncated: false,
+        nextCursor: null,
+      });
       expect(requests).toEqual(['GET /api/audit-agent/dossiers']);
     } finally {
       await client.close();
