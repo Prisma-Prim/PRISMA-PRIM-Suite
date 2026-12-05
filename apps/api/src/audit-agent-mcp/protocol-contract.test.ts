@@ -121,3 +121,52 @@ describe('item 7: blank citation members and blank values', () => {
     );
   });
 });
+
+describe('item 8: stored validation codes', () => {
+  it('advertises the forty codes a field stores', async () => {
+    const tools = await toolSchemas();
+    for (const [tool, path] of [
+      ['submit_form_draft', ['properties', 'fields', 'items']],
+      [
+        'get_draft_reviews',
+        ['properties', 'drafts', 'items', 'properties', 'fields', 'items'],
+      ],
+    ] as const) {
+      const codes = at(
+        tools.get(tool)?.outputSchema,
+        ...path,
+        'properties',
+        'codes',
+      );
+      expect(codes.maxItems, tool).toBe(40);
+    }
+  });
+
+  it('reads forty codes ending with the more_codes marker', async () => {
+    const codes = [...ruleCodes(39), 'more_codes:12'];
+    await withBridge(
+      (response) => json(response, draftReply(codes)),
+      async (client) => {
+        const result = await client.callTool({
+          name: 'submit_form_draft',
+          arguments: draft(cited),
+        });
+        expect(result.isError).not.toBe(true);
+        expect(plain(result.structuredContent)).toEqual(draftReply(codes));
+      },
+    );
+  });
+
+  it('refuses a reply with more codes than the server stores', async () => {
+    await withBridge(
+      (response) => json(response, draftReply(ruleCodes(41))),
+      async (client) => {
+        const result = await client.callTool({
+          name: 'submit_form_draft',
+          arguments: draft(cited),
+        });
+        expect(errorOf(result)).toMatchObject({ error: 'failed' });
+      },
+    );
+  });
+});

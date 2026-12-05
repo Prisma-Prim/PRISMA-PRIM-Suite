@@ -767,7 +767,9 @@ const DRAFT_FIELD = eitherOf(
 );
 const DRAFT_FIELDS = array(DRAFT_FIELD, { minItems: 1, maxItems: 64 });
 
-const CODES = array(CODE, { maxItems: 50 });
+// PRISMA stores at most 40 codes per field; past 39, the last one is the
+// marker `more_codes:<n>` counting the codes left out.
+const CODES = array(CODE, { maxItems: 40 });
 const VALIDATED_FIELD = record(
   {
     key: FIELD_KEY,
