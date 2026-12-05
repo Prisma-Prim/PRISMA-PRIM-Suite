@@ -35,23 +35,34 @@ function wellFormed(value: string): boolean {
   return Buffer.from(value, 'utf8').toString('utf8') === value;
 }
 
-/** Lengths count code points, as JSON Schema `maxLength` does. */
+/** At least one character that is not white space, as JavaScript `trim` sees it. */
+const NON_BLANK = '\\S';
+
+/**
+ * Lengths count code points, as JSON Schema `maxLength` does. `nonBlank`
+ * refuses text that is only white space, as PRISMA refuses it.
+ */
 export function text({
   minLength = 1,
   maxLength,
   pattern,
+  nonBlank = false,
 }: {
   minLength?: number;
   maxLength: number;
   pattern?: string;
+  nonBlank?: boolean;
 }): Codec<string> {
+  if (nonBlank && pattern !== undefined)
+    throw new Error('A non-blank text has no other pattern.');
+  const schemaPattern = nonBlank ? NON_BLANK : pattern;
   const expression = pattern === undefined ? null : new RegExp(pattern, 'u');
   return {
     schema: {
       type: 'string',
       minLength,
       maxLength,
-      ...(pattern === undefined ? {} : { pattern }),
+      ...(schemaPattern === undefined ? {} : { pattern: schemaPattern }),
     },
     read(value) {
       if (typeof value !== 'string' || !wellFormed(value)) invalidValue();
@@ -59,7 +70,8 @@ export function text({
       if (
         length < minLength ||
         length > maxLength ||
-        (expression !== null && !expression.test(value))
+        (expression !== null && !expression.test(value)) ||
+        (nonBlank && !value.trim())
       )
         invalidValue();
       return value;

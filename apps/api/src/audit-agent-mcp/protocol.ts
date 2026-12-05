@@ -710,19 +710,22 @@ const getFormModel = defineTool({
   answers: (input, output) => output.family === input.family,
 });
 
+// Draft text PRISMA refuses when it is only white space.
+const CITATION_LOCATOR = text({ maxLength: 200, nonBlank: true });
+const CITATION_QUOTE = text({ maxLength: 4000, nonBlank: true });
 const CITATION = record(
-  { pieceId: uuid, locator: LOCATOR, quote: QUOTE },
+  { pieceId: uuid, locator: CITATION_LOCATOR, quote: CITATION_QUOTE },
   (row) => ({
     pieceId: row.required('pieceId', uuid),
-    locator: row.required('locator', LOCATOR),
-    quote: row.required('quote', QUOTE),
+    locator: row.required('locator', CITATION_LOCATOR),
+    quote: row.required('quote', CITATION_QUOTE),
   }),
   REJECT,
 );
 const CITATIONS = array(CITATION, { maxItems: 10 });
-const RATIONALE = text({ maxLength: 2000 });
+const RATIONALE = text({ maxLength: 2000, nonBlank: true });
 // Proposed values travel in their text form; the form model parses them.
-const PROPOSED_VALUE = text({ maxLength: 4000 });
+const PROPOSED_VALUE = text({ maxLength: 4000, nonBlank: true });
 
 const PROPOSED_FIELD = record(
   {

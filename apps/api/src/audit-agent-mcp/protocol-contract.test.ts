@@ -1,0 +1,123 @@
+import { describe, expect, it } from 'vitest';
+import {
+  bearerEnvironment,
+  errorOf,
+  json,
+  plain,
+  withBridge,
+} from './bridge.test-support.js';
+
+/**
+ * The MCP wire contract against the server's own: an argument the API would
+ * refuse is refused before any HTTP call, a value the API can produce is
+ * read, and every refusal says what to do next.
+ */
+
+const selectionId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa5';
+const pieceId = 'aaaaaaaa-aaaa-5aaa-8aaa-aaaaaaaaaaa6';
+const draftId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa9';
+const idempotencyKey = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1';
+const modelVersion = 'prisma-iso22000-2018-application/v2';
+
+function draft(field: Record<string, unknown>) {
+  return {
+    selectionId,
+    idempotencyKey,
+    family: 'certification-application',
+    modelVersion,
+    caseRevision: 7,
+    readingSnapshotHash: 'c'.repeat(64),
+    fields: [field],
+  };
+}
+
+const cited = {
+  key: 'declaredLegalName',
+  status: 'proposed',
+  value: 'SRL Fictivă Exemplu',
+  citations: [{ pieceId, locator: 'page:1', quote: 'SRL Fictivă Exemplu' }],
+};
+
+function citedWith(citation: Record<string, unknown>) {
+  return {
+    ...cited,
+    citations: [{ ...cited.citations[0], ...citation }],
+  };
+}
+
+function draftReply(codes: readonly string[]) {
+  return {
+    draftId,
+    revision: 1,
+    fields: [
+      {
+        key: 'declaredLegalName',
+        status: 'proposed',
+        outcome: 'rejected',
+        codes,
+      },
+    ],
+    nativePayloadPreview: {},
+  };
+}
+
+const ruleCodes = (count: number) =>
+  Array.from(
+    { length: count },
+    (_, index) =>
+      `rule_violation:aaaaaaaa-aaaa-4aaa-8aaa-${String(index).padStart(12, '0')}/v1`,
+  );
+
+async function toolSchemas() {
+  let tools: Record<string, unknown>[] = [];
+  await withBridge(
+    (response) => json(response, {}),
+    async (client) => {
+      tools = (await client.listTools()).tools.map((tool) => plain(tool));
+    },
+  );
+  return new Map(tools.map((tool) => [String(tool.name), tool]));
+}
+
+/** The JSON Schema at a path of plain property names. */
+function at(schema: unknown, ...path: string[]): Record<string, unknown> {
+  let node: unknown = schema;
+  for (const key of path) node = plain(node)[key];
+  return plain(node);
+}
+
+describe('item 7: blank citation members and blank values', () => {
+  it.each([
+    ['a blank quote', citedWith({ quote: ' ' })],
+    ['a tab quote', citedWith({ quote: '\t' })],
+    ['a blank locator', citedWith({ locator: '  ' })],
+    ['a blank value', { ...cited, value: ' ' }],
+    ['a blank rationale', { ...cited, rationale: '\n' }],
+  ])('refuses %s before any HTTP call', async (_name, field) => {
+    await withBridge(
+      (response) => json(response, draftReply([])),
+      async (client, requests) => {
+        const result = await client.callTool({
+          name: 'submit_form_draft',
+          arguments: draft(field),
+        });
+        expect(errorOf(result)).toMatchObject({ error: 'invalid_arguments' });
+        expect(requests).toHaveLength(0);
+      },
+    );
+  });
+
+  it('keeps a one-character quote, as the server does', async () => {
+    await withBridge(
+      (response) => json(response, draftReply([])),
+      async (client, requests) => {
+        const result = await client.callTool({
+          name: 'submit_form_draft',
+          arguments: draft(citedWith({ quote: '1' })),
+        });
+        expect(result.isError).not.toBe(true);
+        expect(requests).toHaveLength(1);
+      },
+    );
+  });
+});
