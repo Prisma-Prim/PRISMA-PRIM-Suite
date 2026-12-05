@@ -4,6 +4,7 @@ import {
   ConflictException,
   Inject,
   Injectable,
+  NotFoundException,
 } from '@nestjs/common';
 import { DrizzleQueryError, and, eq, sql } from 'drizzle-orm';
 import {
@@ -30,6 +31,7 @@ import {
 import { idempotencyConflict } from './audit-agent.service.js';
 import {
   AuditDossierPieces,
+  STATE_LISTING,
   pieceReason,
   type DossierPiece,
   type PieceBytes,
@@ -136,6 +138,20 @@ function refusedValues(error: unknown): boolean {
     (code.startsWith('22') || code === '23514' || code.startsWith('54'))
   );
 }
+
+/** The pieces a step reads: unread ones first, then a transient failure's one retry. */
+function toRead(view: DossierView, maxPieces: number): DossierPiece[] {
+  return [
+    ...view.pieces.filter(
+      (piece) => piece.reading === null && piece.attemptsLeft > 0,
+    ),
+    ...view.pieces.filter(
+      (piece) => piece.reading !== null && piece.attemptsLeft > 0,
+    ),
+  ].slice(0, maxPieces);
+}
+
+type LoadedPiece = { piece: DossierPiece; bytes: PieceBytes };
 
 /** Bounded, leased, resumable reading of a selected dossier (PRD §6). */
 @Injectable()
@@ -279,26 +295,30 @@ export class AuditReadingSteps {
         throw busy(
           busyRetryAfterSeconds({ now, leaseExpiresAt: job.leaseExpiresAt }),
         );
-      const view = await hidden(() =>
-        this.dossierPieces.listWithinTransaction(actor, scope, true),
+      // The states alone, unlocked: only the pieces this step reads are then
+      // rechecked and locked, as their bytes are loaded.
+      const light = await hidden(() =>
+        this.dossierPieces.listWithinTransaction(
+          actor,
+          scope,
+          false,
+          STATE_LISTING,
+        ),
       );
-      // Unread pieces first, then the one retry of a transient failure.
-      const pending = [
-        ...view.pieces.filter(
-          (piece) => piece.reading === null && piece.attemptsLeft > 0,
-        ),
-        ...view.pieces.filter(
-          (piece) => piece.reading !== null && piece.attemptsLeft > 0,
-        ),
-      ].slice(0, maxPieces);
-      const loaded: { piece: DossierPiece; bytes: PieceBytes }[] = [];
-      for (const piece of pending)
-        loaded.push({
-          piece,
-          bytes: await hidden(() =>
-            this.dossierPieces.bytesWithinTransaction(actor, scope, piece),
+      let loaded = await this.loadBytes(actor, scope, toRead(light, maxPieces));
+      if (loaded === null) {
+        // A revocation the unlocked listing missed: list with every piece locked.
+        const locked = await hidden(() =>
+          this.dossierPieces.listWithinTransaction(
+            actor,
+            scope,
+            true,
+            STATE_LISTING,
           ),
-        });
+        );
+        loaded = await this.loadBytes(actor, scope, toRead(locked, maxPieces));
+        if (loaded === null) throw new NotFoundException();
+      }
       // An expired lease is taken over: reading is local and deterministic.
       await this.database.connection
         .update(auditReadingJobs)
@@ -325,37 +345,7 @@ export class AuditReadingSteps {
 
     let completed = false;
     try {
-      // The budget counts extraction only, from when the pieces are loaded.
-      const budgetStarted = this.runtime.now();
-      let timeBudgetReached = false;
-      const results: { piece: DossierPiece; extraction: TextExtraction }[] = [];
-      for (const { piece, bytes } of first.loaded) {
-        // Damaged bytes are recorded as such, without an extraction.
-        if (!bytes.available) {
-          results.push({
-            piece,
-            extraction: unavailableSource(this.runtime.parserVersion()),
-          });
-          continue;
-        }
-        // A piece starts only with its whole time limit left in the budget, so
-        // a `time_limit` is always the piece's own; the first always starts.
-        if (
-          this.runtime.now() - budgetStarted + PIECE_TIME_LIMIT_MS >
-          READING_STEP_BUDGET_MS
-        ) {
-          timeBudgetReached = true;
-          break;
-        }
-        results.push({
-          piece,
-          extraction: await this.runtime.extract({
-            bytes: bytes.bytes,
-            kind: bytes.kind,
-            timeoutMs: PIECE_TIME_LIMIT_MS,
-          }),
-        });
-      }
+      const { results, timeBudgetReached } = await this.extract(first.loaded);
 
       const response = await this.write(async () => {
         const scope = await this.scope.selectionWithinTransaction(
@@ -383,21 +373,38 @@ export class AuditReadingSteps {
         }
         const now = this.clock.now();
         const current = await hidden(() =>
-          this.dossierPieces.listWithinTransaction(actor, scope, true),
+          this.dossierPieces.listWithinTransaction(
+            actor,
+            scope,
+            false,
+            STATE_LISTING,
+          ),
         );
         const live = new Map(
           current.pieces.map((piece) => [piece.pieceId, piece]),
         );
-        const recorded: string[] = [];
-        for (const { piece, extraction } of results) {
+        // A piece that changed or vanished meanwhile, or a reading by another
+        // parser version than the dossier's, is not recorded.
+        const recordable = results.flatMap(({ piece, extraction }) => {
           const target = live.get(piece.pieceId);
-          // A piece that changed or vanished meanwhile, or a reading by another
-          // parser version than the dossier's, is not recorded.
+          return target &&
+            extraction.parserVersion === this.runtime.parserVersion()
+            ? [{ piece, extraction, target }]
+            : [];
+        });
+        // Only the pieces recorded are rechecked, with locks: one hidden
+        // meanwhile is left out.
+        const readable = await this.dossierPieces.lockReadableWithinTransaction(
+          actor,
+          scope,
+          recordable.map(({ target }) => target),
+        );
+        const recorded: string[] = [];
+        for (const { piece, extraction, target } of recordable) {
           if (
-            !target ||
+            !readable.has(target.pieceId) ||
             target.source.kind === 'none' ||
-            target.readingId === null ||
-            extraction.parserVersion !== this.runtime.parserVersion()
+            target.readingId === null
           )
             continue;
           const source = target.source;
@@ -448,11 +455,12 @@ export class AuditReadingSteps {
               previous,
             );
         }
-        // Authority and locks are already held: the lighter read inventory suffices.
-        const after = await this.dossierPieces.listWithinTransaction(
+        // Only the pieces recorded changed in this transaction.
+        const after = await this.dossierPieces.withReadingsWithinTransaction(
           actor,
           scope,
-          false,
+          current,
+          new Set(recorded),
         );
         // Recorded readings, possibly another step's, win over this step's view.
         const pieces = new Map(
@@ -512,6 +520,75 @@ export class AuditReadingSteps {
       if (!completed && first.loaded.length)
         await this.release(first.jobId, leaseId);
     }
+  }
+
+  /**
+   * The verified bytes of these pieces, each rechecked and locked; null when
+   * one is hidden, which only a listing with every piece locked settles.
+   */
+  private async loadBytes(
+    actor: ActorContext,
+    scope: SelectionScope,
+    pieces: readonly DossierPiece[],
+  ): Promise<LoadedPiece[] | null> {
+    const loaded: LoadedPiece[] = [];
+    for (const piece of pieces)
+      try {
+        loaded.push({
+          piece,
+          bytes: await hidden(() =>
+            this.dossierPieces.bytesWithinTransaction(actor, scope, piece),
+          ),
+        });
+      } catch (error) {
+        if (error instanceof NotFoundException) return null;
+        throw error;
+      }
+    return loaded;
+  }
+
+  /**
+   * Extracts the loaded pieces in turn within the step's budget, through one
+   * extraction session the step closes before it records anything.
+   */
+  private async extract(loaded: readonly LoadedPiece[]) {
+    // The budget counts extraction only, from when the pieces are loaded.
+    const budgetStarted = this.runtime.now();
+    let timeBudgetReached = false;
+    const results: { piece: DossierPiece; extraction: TextExtraction }[] = [];
+    const session = this.runtime.session();
+    try {
+      for (const { piece, bytes } of loaded) {
+        // Damaged bytes are recorded as such, without an extraction.
+        if (!bytes.available) {
+          results.push({
+            piece,
+            extraction: unavailableSource(this.runtime.parserVersion()),
+          });
+          continue;
+        }
+        // A piece starts only with its whole time limit left in the budget, so
+        // a `time_limit` is always the piece's own; the first always starts.
+        if (
+          this.runtime.now() - budgetStarted + PIECE_TIME_LIMIT_MS >
+          READING_STEP_BUDGET_MS
+        ) {
+          timeBudgetReached = true;
+          break;
+        }
+        results.push({
+          piece,
+          extraction: await session.extract({
+            bytes: bytes.bytes,
+            kind: bytes.kind,
+            timeoutMs: PIECE_TIME_LIMIT_MS,
+          }),
+        });
+      }
+    } finally {
+      await session.close();
+    }
+    return { results, timeBudgetReached };
   }
 
   /**

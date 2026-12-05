@@ -1,7 +1,7 @@
 import { performance } from 'node:perf_hooks';
 import {
   DOCUMENT_TEXT_PARSER_VERSION,
-  extractDocumentText,
+  openTextExtractionSession,
   type TextExtraction,
 } from '../document-text-extraction/index.js';
 
@@ -21,16 +21,23 @@ export interface ReadingRuntime {
    * reading of another version is read again.
    */
   parserVersion(): string;
+  /** The extractions of one step, in turn; the step closes it when it ends. */
+  session(): ReadingSession;
+}
+
+export interface ReadingSession {
   /** Extracts one piece; its worker is terminated after `timeoutMs`. */
   extract(input: {
     bytes: Uint8Array;
     kind: 'pdf' | 'docx';
     timeoutMs: number;
   }): Promise<TextExtraction>;
+  close(): Promise<void>;
 }
 
 export const SYSTEM_READING_RUNTIME: ReadingRuntime = {
   now: () => performance.now(),
   parserVersion: () => DOCUMENT_TEXT_PARSER_VERSION,
-  extract: (input) => extractDocumentText(input),
+  // One worker serves a step's pieces while each answers within its limit.
+  session: () => openTextExtractionSession(),
 };

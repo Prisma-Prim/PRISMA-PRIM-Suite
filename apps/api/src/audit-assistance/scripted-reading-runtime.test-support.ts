@@ -4,7 +4,7 @@ import {
   extractDocumentText,
   type TextExtraction,
 } from '../document-text-extraction/index.js';
-import type { ReadingRuntime } from './reading-runtime.js';
+import type { ReadingRuntime, ReadingSession } from './reading-runtime.js';
 
 /** The sha256 of a piece's bytes, which scripts its extraction. */
 function bytesKey(bytes: Uint8Array): string {
@@ -141,7 +141,14 @@ export class ScriptedReadingRuntime implements ReadingRuntime {
     return this.version;
   }
 
-  async extract(input: Parameters<ReadingRuntime['extract']>[0]) {
+  session(): ReadingSession {
+    return {
+      extract: (input) => this.extract(input),
+      close: () => Promise.resolve(),
+    };
+  }
+
+  async extract(input: Parameters<ReadingSession['extract']>[0]) {
     this.timeouts.push(input.timeoutMs);
     const key = bytesKey(input.bytes);
     this.started.set(key, (this.started.get(key) ?? 0) + 1);
@@ -156,7 +163,7 @@ export class ScriptedReadingRuntime implements ReadingRuntime {
 
   private async scripted(
     key: string,
-    input: Parameters<ReadingRuntime['extract']>[0],
+    input: Parameters<ReadingSession['extract']>[0],
   ): Promise<TextExtraction> {
     const script = this.once.get(key)?.shift() ?? this.scripts.get(key);
     if (!script) return extractDocumentText(input);

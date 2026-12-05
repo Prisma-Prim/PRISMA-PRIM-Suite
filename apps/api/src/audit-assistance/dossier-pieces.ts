@@ -185,6 +185,45 @@ const DOSSIER_FAMILIES = [
   'received-audit-source',
 ] as const satisfies readonly DocumentType[];
 
+/** What a listing loads beyond each piece and its reading state. */
+export interface ListingDetail {
+  /** Stored passages, each checked against its checksum: what findings and drafts cite. */
+  passages: boolean;
+  /** Whether the actor's grants show every dossier family; without it, never. */
+  coverage: boolean;
+}
+
+/** Everything: what findings, drafts and review rely on. */
+export const FULL_LISTING: ListingDetail = { passages: true, coverage: true };
+
+/** Reading states only, as reading steps need them; it establishes no absence. */
+export const STATE_LISTING: ListingDetail = {
+  passages: false,
+  coverage: false,
+};
+
+type ReadingRow = typeof auditPieceReadings.$inferSelect;
+
+/** Every reading column but its passages. */
+const READING_STATE_COLUMNS = {
+  id: auditPieceReadings.id,
+  workspaceId: auditPieceReadings.workspaceId,
+  companyId: auditPieceReadings.companyId,
+  projectId: auditPieceReadings.projectId,
+  documentId: auditPieceReadings.documentId,
+  versionId: auditPieceReadings.versionId,
+  representationId: auditPieceReadings.representationId,
+  docxSourceId: auditPieceReadings.docxSourceId,
+  sha256: auditPieceReadings.sha256,
+  parserVersion: auditPieceReadings.parserVersion,
+  state: auditPieceReadings.state,
+  unitsTotal: auditPieceReadings.unitsTotal,
+  unitsReadable: auditPieceReadings.unitsReadable,
+  issues: auditPieceReadings.issues,
+  readAt: auditPieceReadings.readAt,
+  attempts: auditPieceReadings.attempts,
+};
+
 /** The exact identity a provenance declaration binds to, or null without preserved bytes. */
 export function provenanceTarget(
   piece: Pick<DossierPiece, 'documentId' | 'versionId' | 'source'>,
@@ -323,7 +362,7 @@ function parsePassages(value: unknown): StoredPassage[] {
 
 /** A stored reading counts only for the exact representation and parser it was made from. */
 function storedReading(
-  row: typeof auditPieceReadings.$inferSelect | undefined,
+  row: ReadingRow | undefined,
   source: PieceSource,
   versionId: string,
   parserVersion: string,
@@ -353,6 +392,37 @@ function storedReading(
 }
 
 const KIND_ORDER = { pdf: 0, docx: 1, none: 2 } as const;
+
+type ListedPiece = Omit<
+  DossierPiece,
+  'reading' | 'state' | 'attemptsUsed' | 'attemptsLeft'
+>;
+
+/** A listed piece with its stored reading, if one counts, and its state. */
+function withReading(
+  piece: ListedPiece,
+  row: ReadingRow | undefined,
+  parserVersion: string,
+): DossierPiece {
+  const reading = storedReading(
+    row,
+    piece.source,
+    piece.versionId,
+    parserVersion,
+  );
+  return {
+    ...piece,
+    reading,
+    state:
+      piece.source.kind === 'none'
+        ? 'not_evaluated'
+        : reading === null
+          ? 'pending'
+          : reading.state,
+    attemptsUsed: reading?.attempts ?? 0,
+    attemptsLeft: attemptsLeft(piece.source, reading),
+  };
+}
 
 /** Bounded counts per state, the completeness rule and the reading snapshot of a dossier. */
 export function dossierView(
@@ -438,6 +508,10 @@ export function pieceReason(piece: DossierPiece): string | null {
  * A piece's exact preserved bytes, or `unavailable` when they are missing or
  * no longer match their recorded checksum (storage damage, a bad restore).
  */
+type CaseAttachments = Awaited<
+  ReturnType<DossierSourceAccess['caseAttachmentsWithinTransaction']>
+>;
+
 export type PieceBytes =
   | { available: true; bytes: Uint8Array; kind: 'pdf' | 'docx' }
   | { available: false };
@@ -480,11 +554,43 @@ export class AuditDossierPieces {
     return true;
   }
 
-  /** The caller owns the transaction; `write` requires Dossier Analysis write authority. */
+  /** Stored readings by id, without their passages unless asked. */
+  private async readingRows(
+    actor: ActorContext,
+    scope: CaseScope,
+    readingIds: readonly string[],
+    passages: boolean,
+  ): Promise<Map<string, ReadingRow>> {
+    if (!readingIds.length) return new Map();
+    const where = and(
+      eq(auditPieceReadings.workspaceId, actor.workspaceId),
+      eq(auditPieceReadings.companyId, scope.companyId),
+      eq(auditPieceReadings.projectId, scope.project.id),
+      inArray(auditPieceReadings.id, [...readingIds]),
+    );
+    const rows: ReadingRow[] = passages
+      ? await this.database.connection
+          .select()
+          .from(auditPieceReadings)
+          .where(where)
+      : (
+          await this.database.connection
+            .select(READING_STATE_COLUMNS)
+            .from(auditPieceReadings)
+            .where(where)
+        ).map((row) => ({ ...row, passages: [] }));
+    return new Map(rows.map((row) => [row.id, row]));
+  }
+
+  /**
+   * The caller owns the transaction; `write` requires Dossier Analysis write
+   * authority and locks every listed piece.
+   */
   async listWithinTransaction(
     actor: ActorContext,
     scope: CaseScope,
     write: boolean,
+    detail: ListingDetail = FULL_LISTING,
   ): Promise<DossierView> {
     const { companyId, project, caseRow } = scope;
     const parserVersion = this.runtime.parserVersion();
@@ -669,22 +775,11 @@ export class AuditDossierPieces {
         });
       }
     }
-    const readingIds = pieces.flatMap((piece) => piece.readingId ?? []);
-    const readings = new Map(
-      (readingIds.length
-        ? await this.database.connection
-            .select()
-            .from(auditPieceReadings)
-            .where(
-              and(
-                eq(auditPieceReadings.workspaceId, actor.workspaceId),
-                eq(auditPieceReadings.companyId, companyId),
-                eq(auditPieceReadings.projectId, project.id),
-                inArray(auditPieceReadings.id, readingIds),
-              ),
-            )
-        : []
-      ).map((row) => [row.id, row]),
+    const readings = await this.readingRows(
+      actor,
+      scope,
+      pieces.flatMap((piece) => piece.readingId ?? []),
+      detail.passages,
     );
     // Ordered by sequence: the last declaration of an identity wins.
     const declarations = await this.database.connection
@@ -709,28 +804,17 @@ export class AuditDossierPieces {
       declarations.map((row) => [targetKey(row), row.kind]),
     );
     const result: DossierPiece[] = pieces.map((piece) => {
-      const reading = storedReading(
+      const target = provenanceTarget(piece);
+      return withReading(
+        {
+          ...piece,
+          provenance:
+            (target === null ? undefined : declared.get(targetKey(target))) ??
+            'as_uploaded',
+        },
         piece.readingId === null ? undefined : readings.get(piece.readingId),
-        piece.source,
-        piece.versionId,
         parserVersion,
       );
-      const target = provenanceTarget(piece);
-      return {
-        ...piece,
-        provenance:
-          (target === null ? undefined : declared.get(targetKey(target))) ??
-          'as_uploaded',
-        reading,
-        state:
-          piece.source.kind === 'none'
-            ? 'not_evaluated'
-            : reading === null
-              ? 'pending'
-              : reading.state,
-        attemptsUsed: reading?.attempts ?? 0,
-        attemptsLeft: attemptsLeft(piece.source, reading),
-      };
     });
     result.sort(
       (a, b) =>
@@ -741,8 +825,85 @@ export class AuditDossierPieces {
     );
     return dossierView(result, {
       parserVersion,
-      wholeDossierVisible: await this.wholeDossierVisible(actor, write),
+      wholeDossierVisible:
+        detail.coverage && (await this.wholeDossierVisible(actor, write)),
     });
+  }
+
+  /**
+   * The view with the stored readings of these pieces read again, once a
+   * step recorded them in the caller's transaction; the others are unchanged.
+   */
+  async withReadingsWithinTransaction(
+    actor: ActorContext,
+    scope: CaseScope,
+    view: DossierView,
+    pieceIds: ReadonlySet<string>,
+  ): Promise<DossierView> {
+    const parserVersion = this.runtime.parserVersion();
+    const touched = view.pieces.filter((piece) => pieceIds.has(piece.pieceId));
+    const rows = await this.readingRows(
+      actor,
+      scope,
+      touched.flatMap((piece) => piece.readingId ?? []),
+      false,
+    );
+    return dossierView(
+      view.pieces.map((piece) =>
+        pieceIds.has(piece.pieceId)
+          ? withReading(
+              piece,
+              piece.readingId === null ? undefined : rows.get(piece.readingId),
+              parserVersion,
+            )
+          : piece,
+      ),
+      { parserVersion, wholeDossierVisible: view.wholeDossierVisible },
+    );
+  }
+
+  /**
+   * The ids of these pieces the actor still reads, rechecked with locks in the
+   * caller's transaction. A piece hidden since it was listed is left out.
+   */
+  async lockReadableWithinTransaction(
+    actor: ActorContext,
+    scope: CaseScope,
+    pieces: readonly DossierPiece[],
+  ): Promise<Set<string>> {
+    const readable = new Set<string>();
+    // The Case's attachments are qualified once for all its pieces.
+    let attachments: CaseAttachments | undefined;
+    for (const piece of pieces) {
+      const source = piece.source;
+      if (source.kind === 'none') continue;
+      try {
+        if (source.caseId !== null)
+          attachments ??= await this.access.caseAttachmentsWithinTransaction(
+            actor,
+            scope.project.id,
+            true,
+          );
+        await this.access.direct(actor, {
+          projectId: scope.project.id,
+          documentId: piece.documentId,
+          versionId: piece.versionId,
+          representationId: null,
+          caseId: source.caseId,
+          attachmentId: source.attachmentId,
+          write: true,
+          ...(source.caseId === null ? {} : { caseAttachments: attachments }),
+        });
+        readable.add(piece.pieceId);
+      } catch (error) {
+        if (
+          !(error instanceof NotFoundException) &&
+          !(error instanceof ForbiddenException)
+        )
+          throw error;
+      }
+    }
+    return readable;
   }
 
   /**

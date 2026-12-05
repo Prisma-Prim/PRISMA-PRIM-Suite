@@ -54,26 +54,28 @@ function failure(code: string): TextExtraction {
     unitsReadable: 0,
   };
 }
-/** Extract native text in a worker that is actually terminated at its deadline. */
-export async function extractDocumentText(input: {
+export interface TextExtractionInput {
   bytes: Uint8Array;
   kind: 'pdf' | 'docx';
   timeoutMs?: number;
-}): Promise<TextExtraction> {
-  const timeoutMs = input.timeoutMs ?? DOCUMENT_TEXT_MAX_TIMEOUT_MS;
-  if (
-    !Number.isSafeInteger(timeoutMs) ||
-    timeoutMs < 1 ||
-    timeoutMs > DOCUMENT_TEXT_MAX_TIMEOUT_MS
-  )
-    return failure('time_limit');
-  if (!input.bytes.byteLength || input.bytes.byteLength > 5 * 1024 * 1024)
-    return failure('source_size_limit');
+}
+
+/**
+ * Extractions in turn that share one worker, so its parsers load once. Each
+ * extraction starts with fresh state and gives what a worker of its own
+ * would; a worker that misses a deadline or fails is terminated, and the next
+ * extraction starts a new one.
+ */
+export interface TextExtractionSession {
+  extract(input: TextExtractionInput): Promise<TextExtraction>;
+  /** Terminates the worker; the session takes no more extractions. */
+  close(): Promise<void>;
+}
+
+function startWorker(): Worker {
   const worker = new Worker(workerSource, {
     eval: true,
     workerData: {
-      bytes: new Uint8Array(input.bytes),
-      kind: input.kind,
       parserVersion,
       pdf: require.resolve('pdfjs-dist/legacy/build/pdf.mjs'),
       fflate: require.resolve('fflate'),
@@ -85,22 +87,96 @@ export async function extractDocumentText(input: {
       stackSizeMb: 4,
     },
   });
-  return new Promise((resolve) => {
-    let settled = false;
-    const finish = (result: TextExtraction) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      void worker.terminate();
-      resolve(result);
-    };
-    const timer = setTimeout(() => finish(failure('time_limit')), timeoutMs);
-    worker.once('message', (result: unknown) =>
-      finish(isExtraction(result) ? result : failure('parser_error')),
-    );
-    worker.once('error', () => finish(failure('parser_error')));
-    worker.once('exit', () => finish(failure('parser_error')));
-  });
+  // A pending extraction holds the process by its deadline; an idle worker never does.
+  worker.unref();
+  return worker;
+}
+
+/** The job number and result of one extraction, as the worker posts them. */
+function jobResult(value: unknown): { job: unknown; result: unknown } {
+  return value && typeof value === 'object' && 'job' in value
+    ? { job: value.job, result: 'result' in value ? value.result : null }
+    : { job: null, result: null };
+}
+
+export function openTextExtractionSession(): TextExtractionSession {
+  let worker: Worker | null = null;
+  let jobs = 0;
+  let closed = false;
+  const stop = async () => {
+    const current = worker;
+    worker = null;
+    if (current) await current.terminate();
+  };
+  return {
+    extract(input) {
+      const timeoutMs = input.timeoutMs ?? DOCUMENT_TEXT_MAX_TIMEOUT_MS;
+      if (
+        !Number.isSafeInteger(timeoutMs) ||
+        timeoutMs < 1 ||
+        timeoutMs > DOCUMENT_TEXT_MAX_TIMEOUT_MS
+      )
+        return Promise.resolve(failure('time_limit'));
+      if (!input.bytes.byteLength || input.bytes.byteLength > 5 * 1024 * 1024)
+        return Promise.resolve(failure('source_size_limit'));
+      if (closed)
+        return Promise.reject(new Error('The extraction session is closed.'));
+      const current = worker ?? startWorker();
+      worker = current;
+      jobs += 1;
+      const job = jobs;
+      return new Promise((resolve) => {
+        let settled = false;
+        const finish = (result: TextExtraction, reusable: boolean) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          current.off('message', onMessage);
+          current.off('error', onFailure);
+          current.off('exit', onFailure);
+          // Only a worker that answered in time is used again.
+          if (!reusable && worker === current) void stop();
+          resolve(result);
+        };
+        const onMessage = (value: unknown) => {
+          const answer = jobResult(value);
+          // A late message of an earlier extraction is never this one's.
+          if (answer.job !== job) return;
+          if (isExtraction(answer.result)) finish(answer.result, true);
+          else finish(failure('parser_error'), false);
+        };
+        const onFailure = () => finish(failure('parser_error'), false);
+        const timer = setTimeout(
+          () => finish(failure('time_limit'), false),
+          timeoutMs,
+        );
+        current.on('message', onMessage);
+        current.once('error', onFailure);
+        current.once('exit', onFailure);
+        current.postMessage({
+          job,
+          bytes: new Uint8Array(input.bytes),
+          kind: input.kind,
+        });
+      });
+    },
+    async close() {
+      closed = true;
+      await stop();
+    },
+  };
+}
+
+/** Extract native text in a worker that is actually terminated at its deadline. */
+export async function extractDocumentText(
+  input: TextExtractionInput,
+): Promise<TextExtraction> {
+  const session = openTextExtractionSession();
+  try {
+    return await session.extract(input);
+  } finally {
+    await session.close();
+  }
 }
 /** Text PostgreSQL stores in `jsonb`: no U+0000 and no lone surrogate. */
 function storableText(text: string): boolean {
@@ -178,12 +254,12 @@ function isExtraction(value: unknown): value is TextExtraction {
 }
 // Self-contained worker runs identically from compiled NestJS and test runners.
 const workerSource = String.raw`
-const { parentPort, workerData } = require('node:worker_threads');
+const { parentPort, workerData: paths } = require('node:worker_threads');
 const { createHash } = require('node:crypto');
 const { pathToFileURL } = require('node:url');
 const MAX_TEXT = 2 * 1024 * 1024, MAX_STORED = ${DOCUMENT_TEXT_MAX_PASSAGES_JSON_BYTES}, PASSAGE_SEPARATORS = ${PASSAGE_JSON_SEPARATOR_BYTES}, MAX_XML = 8 * 1024 * 1024, MAX_ARCHIVE_XML = 16 * 1024 * 1024, MAX_ENTRIES = 500;
-const result = { state: 'complete', parserVersion: workerData.parserVersion, passages: [], issues: [], unitsTotal: 0, unitsReadable: 0 };
-let textBytes = 0, storedBytes = 0, truncated = false;
+// One extraction at a time: each job starts from fresh state.
+let workerData, job, result, textBytes, storedBytes, truncated;
 function issue(code, locator = null) { result.issues.push({ code, locator }); }
 // PostgreSQL jsonb refuses U+0000 and lone surrogates; a glyph without a character drops out.
 function storable(text) { return text.replace(/\u0000/g, '').toWellFormed(); }
@@ -202,7 +278,7 @@ function add(locator, raw, page) {
 }
 function finish() {
   result.state = result.passages.length === 0 && !truncated ? 'unreadable' : result.issues.length ? 'partial' : 'complete';
-  parentPort.postMessage(result);
+  parentPort.postMessage({ job, result });
 }
 function pdfText(items, locator) {
   const textItems = items.filter(item => 'str' in item && item.str.length);
@@ -513,7 +589,14 @@ function docx() {
   }
   finish();
 }
-Promise.resolve().then(() => workerData.kind === 'pdf' ? pdf() : docx()).catch(() => {
-  parentPort.postMessage({state:'failed', parserVersion:workerData.parserVersion, passages:[], issues:[{code:'parser_error',locator:null}], unitsTotal:0, unitsReadable:0});
+parentPort.on('message', (data) => {
+  workerData = { ...paths, bytes: data.bytes, kind: data.kind };
+  job = data.job;
+  result = { state: 'complete', parserVersion: workerData.parserVersion, passages: [], issues: [], unitsTotal: 0, unitsReadable: 0 };
+  textBytes = 0; storedBytes = 0; truncated = false;
+  const current = job;
+  Promise.resolve().then(() => workerData.kind === 'pdf' ? pdf() : docx()).catch(() => {
+    parentPort.postMessage({ job: current, result: {state:'failed', parserVersion:workerData.parserVersion, passages:[], issues:[{code:'parser_error',locator:null}], unitsTotal:0, unitsReadable:0} });
+  });
 });
 `;
