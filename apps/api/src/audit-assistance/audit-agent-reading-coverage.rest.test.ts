@@ -624,7 +624,12 @@ describe.skipIf(!databaseUrl)(
         counts: { readable: LARGE_DOSSIER_PIECES, pending: 0 },
         blockers: [],
       });
-      // Only a complete dossier establishes that a value is absent.
+      // Only a complete dossier, seen whole, establishes that a value is absent.
+      for (const path of [
+        '/company-mission-deliverable-access-assignments',
+        '/company-received-contract-access-assignments',
+      ])
+        await world.fixture.grant(CERTIFICATION_OWNER, path);
       expect(
         await json(await world.agent(`/selections/${large}/findings`), 200),
       ).toMatchObject({ dossierState: 'complete', absenceEstablished: true });

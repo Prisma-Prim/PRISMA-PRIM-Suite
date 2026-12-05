@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import {
+  ForbiddenException,
   Inject,
   Injectable,
   NotFoundException,
@@ -17,6 +18,8 @@ import {
 import { certificationCaseDocuments } from '../database/schema/certification.js';
 import { documentPdfs } from '../database/schema/document-pdfs.js';
 import { dossierAnalysisSources } from '../database/schema/dossier-analysis.js';
+import { DocumentFamilyAccess } from '../documents/document-family-access.js';
+import type { DocumentType } from '../documents/document-family-policy.js';
 import { DOSSIER_ANALYSIS_PIPELINE_VERSION } from '../dossier-analysis-engine/index.js';
 import { DossierInventoryService } from '../dossier-analysis/inventory.service.js';
 import { DossierSourceAccess } from '../dossier-analysis/source-access.js';
@@ -123,8 +126,26 @@ export interface DossierView {
   /** Every citable piece is declared an original (and there is at least one). */
   originalsEstablished: boolean;
   dossierState: 'complete' | 'incomplete';
+  /**
+   * The actor's grants show every document family a dossier holds, so no
+   * piece of it is hidden from them. Without this, a complete dossier is
+   * only complete as far as they see, and never establishes an absence.
+   */
+  wholeDossierVisible: boolean;
   readingSnapshotHash: string;
 }
+
+/**
+ * Every document family a dossier may hold: the Project's direct documents
+ * the Dossier Analysis inventory lists, and the Case's received audit sources.
+ */
+const DOSSIER_FAMILIES = [
+  'questionnaire',
+  'project-source',
+  'mission-deliverable',
+  'received-contract',
+  'received-audit-source',
+] as const satisfies readonly DocumentType[];
 
 /** The exact identity a provenance declaration binds to, or null without preserved bytes. */
 export function provenanceTarget(
@@ -297,8 +318,9 @@ const KIND_ORDER = { pdf: 0, docx: 1, none: 2 } as const;
 /** Bounded counts per state, the completeness rule and the reading snapshot of a dossier. */
 export function dossierView(
   pieces: DossierPiece[],
-  parserVersion: string,
+  context: { parserVersion: string; wholeDossierVisible: boolean },
 ): DossierView {
+  const { parserVersion, wholeDossierVisible } = context;
   const counts: Record<PieceState, number> = {
     pending: 0,
     readable: 0,
@@ -333,6 +355,7 @@ export function dossierView(
       pieces.length > 0 && pieces.every((piece) => piece.state === 'readable')
         ? 'complete'
         : 'incomplete',
+    wholeDossierVisible,
     readingSnapshotHash: createHash('sha256')
       .update(
         JSON.stringify({
@@ -382,8 +405,34 @@ export class AuditDossierPieces {
     private readonly database: DatabaseContext,
     private readonly inventory: DossierInventoryService,
     private readonly access: DossierSourceAccess,
+    private readonly families: DocumentFamilyAccess,
     @Inject(READING_RUNTIME) private readonly runtime: ReadingRuntime,
   ) {}
+
+  /**
+   * Whether the actor reads the content of every dossier family. It depends
+   * on grants only, never on which pieces exist, so it reveals none.
+   */
+  private async wholeDossierVisible(
+    actor: ActorContext,
+    lock: boolean,
+  ): Promise<boolean> {
+    for (const type of DOSSIER_FAMILIES)
+      try {
+        await this.families.requireVisibleFamily(actor, type, { lock });
+        await this.families.requireFamilyAccess(actor, type, 'content-read', {
+          lock,
+        });
+      } catch (error) {
+        if (
+          error instanceof NotFoundException ||
+          error instanceof ForbiddenException
+        )
+          return false;
+        throw error;
+      }
+    return true;
+  }
 
   /** The caller owns the transaction; `write` requires Dossier Analysis write authority. */
   async listWithinTransaction(
@@ -640,7 +689,10 @@ export class AuditDossierPieces {
         KIND_ORDER[a.source.kind] - KIND_ORDER[b.source.kind] ||
         a.pieceId.localeCompare(b.pieceId),
     );
-    return dossierView(result, parserVersion);
+    return dossierView(result, {
+      parserVersion,
+      wholeDossierVisible: await this.wholeDossierVisible(actor, write),
+    });
   }
 
   /**

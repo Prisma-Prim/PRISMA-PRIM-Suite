@@ -164,10 +164,12 @@ export function dossierFindings(
       ? result
       : analyzeDossier({ sources, missingDocuments: [] });
   const pieces = new Map(view.pieces.map((piece) => [piece.pieceId, piece]));
-  // An unread, unreadable or unevaluated piece, or a truncated candidate set,
-  // never establishes that a value is absent.
+  // An unread, unreadable or unevaluated piece, a family the actor's grants
+  // hide, or a truncated candidate set never establishes that a value is absent.
   const absenceEstablished =
-    view.dossierState === 'complete' && !result.coverage.truncatedCandidates;
+    view.dossierState === 'complete' &&
+    view.wholeDossierVisible &&
+    !result.coverage.truncatedCandidates;
   const comparisons = (field: FieldName) =>
     result.comparisons.filter((comparison) => comparison.field === field);
   const complete = analysisCompleteness(result);
