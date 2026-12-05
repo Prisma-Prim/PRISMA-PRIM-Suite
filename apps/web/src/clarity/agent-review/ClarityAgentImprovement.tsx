@@ -1,5 +1,5 @@
 import { RefreshCw } from 'lucide-react';
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import {
   conflictCode,
   type ApiResult,
@@ -63,17 +63,22 @@ type View =
 
 /** One write as sent, kept whole with its reading so a retry repeats it exactly. */
 type Command = Readonly<{
+  /** Where the member acted: the rule proposal, or the rule decided on. */
+  at: 'proposal' | Readonly<{ ruleId: string }>;
   path: string;
   body: string;
   key: string;
-  settle: (result: ApiResult<unknown>) => Feedback;
+  settle: (result: ApiResult<unknown>) => Outcome;
 }>;
+
+type Outcome =
+  | Readonly<{ status: 'done'; message: string }>
+  | Readonly<{ status: 'refused'; message: string }>;
 
 type Feedback =
   | Readonly<{ status: 'idle' }>
   | Readonly<{ status: 'sending'; command: Command }>
-  | Readonly<{ status: 'done'; message: string }>
-  | Readonly<{ status: 'refused'; message: string }>
+  | (Outcome & Readonly<{ at: Command['at'] }>)
   | Readonly<{ status: 'uncertain'; command: Command }>;
 
 const CHECKS = [
@@ -246,7 +251,7 @@ export function ClarityAgentImprovement(access: AgentReviewAccess) {
       const next: Feedback =
         result.status === 'error'
           ? { status: 'uncertain', command }
-          : command.settle(result);
+          : { ...command.settle(result), at: command.at };
       setFeedback(next);
       if (next.status === 'done') {
         setSelected(new Set());
@@ -258,12 +263,12 @@ export function ClarityAgentImprovement(access: AgentReviewAccess) {
     }
   }
 
-  const refused = (key: AgentReviewMessageKey): Feedback => ({
+  const refused = (key: AgentReviewMessageKey): Outcome => ({
     status: 'refused',
     message: t(key),
   });
 
-  function settleProposal(result: ApiResult<unknown>): Feedback {
+  function settleProposal(result: ApiResult<unknown>): Outcome {
     switch (result.status) {
       case 'ok':
         try {
@@ -287,7 +292,7 @@ export function ClarityAgentImprovement(access: AgentReviewAccess) {
 
   function settleDecision(
     decision: 'approve' | 'revoke',
-  ): (result: ApiResult<unknown>) => Feedback {
+  ): (result: ApiResult<unknown>) => Outcome {
     return (result) => {
       switch (result.status) {
         case 'ok':
@@ -407,6 +412,7 @@ export function ClarityAgentImprovement(access: AgentReviewAccess) {
       return;
     }
     void send({
+      at: 'proposal',
       path: '/audit-assistance/improvement/rules',
       body: JSON.stringify({
         kind: draft.kind,
@@ -428,6 +434,7 @@ export function ClarityAgentImprovement(access: AgentReviewAccess) {
   function decide(rule: Rule, decision: 'approve' | 'revoke') {
     setDeciding(undefined);
     void send({
+      at: { ruleId: rule.ruleId },
       path: `/audit-assistance/improvement/rules/${encodeURIComponent(rule.ruleId)}/decision`,
       body: JSON.stringify({ decision }),
       key: crypto.randomUUID(),
@@ -469,6 +476,17 @@ export function ClarityAgentImprovement(access: AgentReviewAccess) {
     return null;
   })();
 
+  // An outcome is shown where the member acted: on the proposal form or on
+  // the rule decided on; a rule no longer listed answers at the top.
+  const at =
+    feedback.status === 'idle'
+      ? undefined
+      : 'command' in feedback
+        ? feedback.command.at
+        : feedback.at;
+  const atRule = at === undefined || at === 'proposal' ? undefined : at.ruleId;
+  const listed = rules.some((rule) => rule.ruleId === atRule);
+
   const invalidParameters = draft.attempted && parametersOf() === null;
   const invalidInstruction =
     draft.attempted &&
@@ -489,7 +507,7 @@ export function ClarityAgentImprovement(access: AgentReviewAccess) {
           {t('reload')}
         </ClarityButton>
       </div>
-      {message}
+      {atRule !== undefined && !listed && message}
       <ClarityCard title={t('observationsTitle')}>
         <p className="clarity-agent-note">{t('observationsHelp')}</p>
         {groups.length === 0 ? (
@@ -574,6 +592,7 @@ export function ClarityAgentImprovement(access: AgentReviewAccess) {
       </ClarityCard>
       <ClarityCard title={t('proposeTitle')}>
         <p className="clarity-agent-note">{t('proposeHelp')}</p>
+        {at === 'proposal' && message}
         {chosen.status === 'none' && (
           <p className="clarity-agent-note">{t('proposeNeedsSelection')}</p>
         )}
@@ -824,6 +843,7 @@ export function ClarityAgentImprovement(access: AgentReviewAccess) {
               <RuleRow
                 key={rule.ruleId}
                 rule={rule}
+                outcome={rule.ruleId === atRule ? message : null}
                 disabled={sending}
                 onDecide={(decision) => setDeciding({ rule, decision })}
               />
@@ -889,10 +909,13 @@ function CategoriesField({
 
 function RuleRow({
   rule,
+  outcome,
   disabled,
   onDecide,
 }: Readonly<{
   rule: Rule;
+  /** The outcome of a decision on this rule, shown where it was taken. */
+  outcome: ReactNode;
   disabled: boolean;
   onDecide: (decision: 'approve' | 'revoke') => void;
 }>) {
@@ -969,6 +992,7 @@ function RuleRow({
           )}
         </div>
       )}
+      {outcome}
     </li>
   );
 }

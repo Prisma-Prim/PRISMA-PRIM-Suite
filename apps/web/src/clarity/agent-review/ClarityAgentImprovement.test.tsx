@@ -233,11 +233,15 @@ describe('Agent improvement settings', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Approve' }));
     const dialog = within(screen.getByRole('alertdialog'));
     fireEvent.click(dialog.getByRole('button', { name: 'Approve' }));
-    expect(
+    const refusal = (
       await screen.findByText(
         'Refused: the member who proposed a rule cannot approve it. Another member must approve it.',
-      ),
-    ).toBeTruthy();
+      )
+    ).closest('[role="alert"]');
+    // Shown on the rule the member acted on, not at the head of the page.
+    expect(refusal?.closest('li')).toBe(
+      screen.getByRole('button', { name: 'Approve' }).closest('li'),
+    );
     expect(writes[0]?.body).toEqual({ decision: 'approve' });
   });
 
