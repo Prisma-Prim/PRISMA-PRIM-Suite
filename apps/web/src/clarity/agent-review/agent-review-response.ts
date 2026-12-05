@@ -177,6 +177,32 @@ function standing(x: Record<string, unknown>): PieceStanding {
   };
 }
 
+/**
+ * The part of a cited passage shown around its quote: `text` is the whole
+ * passage from `start` to `end`, and `truncated` says the whole is longer.
+ * The hash stays the whole passage's.
+ */
+export type PassageWindow = Readonly<{
+  text: string;
+  sha256: string;
+  start: number;
+  end: number;
+  truncated: boolean;
+}>;
+
+function passageWindow(value: unknown): PassageWindow {
+  const x = record(value);
+  const shown = text(x.text, 200_000);
+  const start = revision(x.start);
+  const end = revision(x.end);
+  const truncated = bool(x.truncated);
+  // The window is exactly its text; a window from the start to the end of
+  // the whole passage is no excerpt.
+  if (end - start !== shown.length || (!truncated && start !== 0))
+    throw new Error(LIMIT);
+  return { text: shown, sha256: hash(x.sha256), start, end, truncated };
+}
+
 export type Citation = PieceStanding &
   Readonly<{
     pieceId: string;
@@ -184,7 +210,7 @@ export type Citation = PieceStanding &
     category: string;
     locator: string;
     quote: string;
-    passage: Readonly<{ text: string; sha256: string }> | null;
+    passage: PassageWindow | null;
     original: Readonly<{
       documentId: string;
       versionId: string;
@@ -195,7 +221,6 @@ export type Citation = PieceStanding &
 
 function citation(value: unknown): Citation {
   const x = record(value);
-  const passage = x.passage === null ? null : record(x.passage);
   const original = x.original === null ? null : record(x.original);
   return {
     pieceId: identifier(x.pieceId),
@@ -204,10 +229,7 @@ function citation(value: unknown): Citation {
     ...standing(x),
     locator: filled(x.locator, 200),
     quote: filled(x.quote, 4_000),
-    passage: passage && {
-      text: text(passage.text, 200_000),
-      sha256: hash(passage.sha256),
-    },
+    passage: x.passage === null ? null : passageWindow(x.passage),
     original: original && {
       documentId: identifier(original.documentId),
       versionId: identifier(original.versionId),
@@ -746,6 +768,15 @@ export type Rule = Readonly<{
   origin: readonly RuleOrigin[];
   /** Every human answer to the rule, oldest first. */
   history: readonly RuleHistoryEntry[];
+  /** The facts of a guidance PRISMA generated, worded in the reader's language. */
+  generatedInstruction: GeneratedInstruction | null;
+}>;
+
+/** A guidance PRISMA generated: take the field from these piece categories. */
+export type GeneratedInstruction = Readonly<{
+  template: 'take_field_from_category';
+  fieldKey: string;
+  categories: readonly string[];
 }>;
 
 export type RuleOrigin = Readonly<{
@@ -761,6 +792,8 @@ export type RuleHistoryEntry = Readonly<{
   channel: string;
   by: Person;
   at: string;
+  /** The rule whose activation gave this answer; null when given to this rule. */
+  replacedBy: string | null;
 }>;
 
 /** One question PRISMA asks about the suggested rules of a field. */
@@ -779,6 +812,10 @@ export type RuleQuestion = Readonly<{
 export type ImprovementRules = Readonly<{
   questions: readonly RuleQuestion[];
   rules: readonly Rule[];
+  /** The rules stored for the reader's families, listed or not. */
+  total: number;
+  /** Whether rules were left out of `rules` by the server's bound. */
+  truncated: boolean;
 }>;
 
 function rule(value: unknown): Rule {
@@ -816,8 +853,25 @@ function rule(value: unknown): Rule {
         channel: filled(answer.channel, 40),
         by: person(answer.by),
         at: instant(answer.at),
+        replacedBy:
+          answer.replacedBy === null ? null : identifier(answer.replacedBy),
       };
     }),
+    generatedInstruction:
+      x.generatedInstruction === null
+        ? null
+        : generatedInstruction(x.generatedInstruction),
+  };
+}
+
+function generatedInstruction(value: unknown): GeneratedInstruction {
+  const x = record(value);
+  const found = categories(x.categories);
+  if (found.length === 0) throw new Error(LIMIT);
+  return {
+    template: choice(x.template, ['take_field_from_category'] as const),
+    fieldKey: filled(x.fieldKey, 100),
+    categories: found,
   };
 }
 
@@ -857,9 +911,16 @@ function question(value: unknown, rules: readonly Rule[]): RuleQuestion {
 export function improvementRules(value: unknown): ImprovementRules {
   const x = record(value);
   const rules = list(x.rules, 500).map(rule);
+  const total = revision(x.total);
+  const truncated = bool(x.truncated);
+  // The bound leaves rules out exactly when more are stored than listed.
+  if (total < rules.length || truncated !== total > rules.length)
+    throw new Error(LIMIT);
   return {
     questions: list(x.questions, 500).map((entry) => question(entry, rules)),
     rules,
+    total,
+    truncated,
   };
 }
 

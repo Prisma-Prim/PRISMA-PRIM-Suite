@@ -15,10 +15,27 @@ export function effectText(
       parameters: parametersText(t, rule, category),
     }),
     rule.severity === null ? null : t(`severity_${rule.severity}`),
-    rule.instruction,
+    instructionText(t, rule, category),
   ]
     .filter((part) => part !== null)
     .join(' · ');
+}
+
+/**
+ * A rule's instruction for the agent: a guidance PRISMA generated is worded
+ * from its facts in the reader's language, a member's own as written.
+ */
+export function instructionText(
+  t: (key: AgentReviewMessageKey) => string,
+  rule: Rule,
+  category: (value: string) => string,
+): string | null {
+  const generated = rule.generatedInstruction;
+  if (generated === null) return rule.instruction;
+  return formatMessage(t('generatedGuidance'), {
+    field: fieldLabel(t, generated.fieldKey),
+    categories: generated.categories.map(category).join(', '),
+  });
 }
 
 export function parametersText(

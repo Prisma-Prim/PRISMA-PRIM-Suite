@@ -13,17 +13,20 @@ import {
   ruleStatusLabel,
   ruleStatusTone,
 } from './agent-review-labels';
-import type { Rule } from './agent-review-response';
+import type { Rule, RuleHistoryEntry } from './agent-review-response';
 import { usePieceLabels } from './use-piece-labels';
-import { parametersText } from './rule-text';
+import { instructionText, parametersText } from './rule-text';
 
 export function RuleRow({
   rule,
+  rules,
   outcome,
   disabled,
   onDecide,
 }: Readonly<{
   rule: Rule;
+  /** The rules listed, where a replacing rule is looked up. */
+  rules: readonly Rule[];
   /** The outcome of a decision on this rule, shown where it was taken. */
   outcome: ReactNode;
   disabled: boolean;
@@ -35,6 +38,18 @@ export function RuleRow({
   const dossiers = [
     ...new Set(rule.origin.map((entry) => entry.orderReference)),
   ];
+  const instruction = instructionText(t, rule, labels.category);
+  /** The rule whose activation gave an answer, in words. */
+  const replacement = (entry: RuleHistoryEntry): string | null => {
+    if (entry.replacedBy === null) return null;
+    const replacing = rules.find((other) => other.ruleId === entry.replacedBy);
+    return replacing
+      ? formatMessage(t('ruleReplacedBy'), {
+          version: replacing.version,
+          kind: ruleKindLabel(t, replacing.kind),
+        })
+      : t('ruleReplacedByUnlisted');
+  };
   return (
     <li className="clarity-agent-rule">
       <div className="clarity-agent-rule-head">
@@ -60,7 +75,7 @@ export function RuleRow({
       <p className="clarity-agent-meta">
         {parametersText(t, rule, labels.category)}
       </p>
-      {rule.instruction !== null && <p>{rule.instruction}</p>}
+      {instruction !== null && <p>{instruction}</p>}
       <p className="clarity-agent-meta">
         <span>
           {formatMessage(t('proposedBy'), {
@@ -76,16 +91,25 @@ export function RuleRow({
       </p>
       {rule.history.length > 0 && (
         <ul className="clarity-agent-effects">
-          {rule.history.map((entry, index) => (
-            <li key={index}>
-              {formatMessage(t('ruleHistoryLine'), {
-                date: formatDateTime(entry.at),
-                name: entry.by.displayName,
-                decision: ruleDecisionLabel(t, entry.decision),
-                channel: channelLabel(t, entry.channel),
-              })}
-            </li>
-          ))}
+          {rule.history.map((entry, index) => {
+            const replaced = replacement(entry);
+            return (
+              <li key={index}>
+                {formatMessage(t('ruleHistoryLine'), {
+                  date: formatDateTime(entry.at),
+                  name: entry.by.displayName,
+                  decision: ruleDecisionLabel(t, entry.decision),
+                  channel: channelLabel(t, entry.channel),
+                })}
+                {replaced !== null && (
+                  <>
+                    {' '}
+                    <span>{replaced}</span>
+                  </>
+                )}
+              </li>
+            );
+          })}
         </ul>
       )}
       {(rule.status === 'active' || rule.status === 'disabled') && (

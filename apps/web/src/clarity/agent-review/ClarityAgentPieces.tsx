@@ -145,11 +145,16 @@ export function ClarityAgentPieces({
           return { status: 'uncertain', command };
         }
       case 'validation':
-        return refused(
-          result.code === 'piece_not_declarable'
-            ? 'pieceNotDeclarable'
-            : 'invalidProvenance',
-        );
+        switch (result.code) {
+          case 'piece_not_declarable':
+            return refused('pieceNotDeclarable');
+          case 'invalid_provenance':
+            return refused('refusedProvenanceText');
+          case 'invalid_idempotency_key':
+            return refused('requestUnidentified');
+          default:
+            return refused('invalidProvenance');
+        }
       case 'unauthorized':
       case 'forbidden':
       case 'notFound':

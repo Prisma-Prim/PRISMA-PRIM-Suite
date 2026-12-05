@@ -125,13 +125,20 @@ function rule(
     parameters?: Record<string, unknown>;
     severity?: string | null;
     instruction?: string | null;
-    history?: readonly Readonly<{ decision: string; at: string }>[];
+    history?: readonly Readonly<{
+      decision: string;
+      at: string;
+      replacedBy?: string;
+    }>[];
+    version?: number;
+    lineageId?: string;
+    generatedInstruction?: Record<string, unknown> | null;
   }>,
 ) {
   return {
     ruleId,
-    lineageId: ruleId,
-    version: 1,
+    lineageId: input.lineageId ?? ruleId,
+    version: input.version ?? 1,
     kind: input.kind ?? 'automatic_check',
     family: 'certification-application',
     fieldKey: 'declaredLegalName',
@@ -143,10 +150,13 @@ function rule(
     proposed: { by: ION, at: '2026-11-05T10:00:00.000Z' },
     origin: ORIGIN,
     history: (input.history ?? []).map((entry) => ({
-      ...entry,
+      decision: entry.decision,
+      at: entry.at,
       channel: 'human_channel',
       by: ION,
+      replacedBy: entry.replacedBy ?? null,
     })),
+    generatedInstruction: input.generatedInstruction ?? null,
   };
 }
 
@@ -198,6 +208,8 @@ const rules = {
       ],
     }),
   ],
+  total: 4,
+  truncated: false,
 };
 
 type Write = Readonly<{ path: string; body: unknown; key: string | null }>;
@@ -239,6 +251,7 @@ function stubServer(
   options: Readonly<{
     observations?: unknown;
     rules?: unknown;
+    propose?: (body: unknown) => Response;
     decide?: (body: unknown) => Response;
   }> = {},
 ) {
@@ -258,6 +271,11 @@ function stubServer(
       body,
       key: new Headers(init?.headers).get('idempotency-key'),
     });
+    if (
+      pathname.endsWith('/audit-assistance/improvement/rules') &&
+      options.propose
+    )
+      return options.propose(body);
     if (pathname.endsWith('/audit-assistance/improvement/rules'))
       return Response.json(
         {
@@ -921,6 +939,7 @@ describe('Agent improvement in another interface language', () => {
     stubServer({
       rules: {
         ...rules,
+        total: 1,
         questions: [],
         rules: [
           rule(ACTIVE_RULE, {
@@ -946,3 +965,209 @@ describe('Agent improvement in another interface language', () => {
     ).toBeTruthy();
   });
 });
+
+describe('Agent improvement: what the server bounds, replaces and generates', () => {
+  const NEWER_VERSION = '00000000-0000-4000-8000-00000000c806';
+  const UNLISTED_RULE = '00000000-0000-4000-8000-00000000c807';
+  const GENERATED = {
+    template: 'take_field_from_category',
+    fieldKey: 'declaredLegalName',
+    categories: ['case:questionnaire'],
+  };
+  const ENGLISH_GUIDANCE =
+    'Take Legal name from the application questionnaire; a recurring correction showed other sources were wrong.';
+
+  function guidanceRules() {
+    return {
+      questions: [],
+      rules: [
+        rule(DISABLED_RULE, {
+          status: 'active',
+          kind: 'agent_guidance',
+          parameters: { preferPieceCategories: ['case:questionnaire'] },
+          severity: null,
+          instruction: ENGLISH_GUIDANCE,
+          generatedInstruction: GENERATED,
+        }),
+      ],
+      total: 1,
+      truncated: false,
+    };
+  }
+
+  it('says that more rules exist than the list shows, and how it chose them', async () => {
+    stubServer({ rules: { ...rules, total: 742, truncated: true } });
+    renderImprovement();
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Show rules (742)' }),
+    );
+    expect(
+      screen.getByText(
+        'Only 4 of the 742 rules are listed here: every rule awaiting an answer first, then the most recently changed.',
+      ),
+    ).toBeTruthy();
+  });
+
+  it('names the rule that replaced an answer the member did not give to that rule', async () => {
+    stubServer({
+      rules: {
+        questions: [],
+        rules: [
+          rule(NEWER_VERSION, {
+            status: 'active',
+            lineageId: ACTIVE_RULE,
+            version: 2,
+            history: [{ decision: 'confirm', at: '2026-11-07T10:00:00.000Z' }],
+          }),
+          rule(ACTIVE_RULE, {
+            status: 'disabled',
+            history: [
+              { decision: 'confirm', at: '2026-11-06T10:00:00.000Z' },
+              {
+                decision: 'disable',
+                at: '2026-11-07T10:00:00.000Z',
+                replacedBy: NEWER_VERSION,
+              },
+            ],
+          }),
+          rule(DISABLED_RULE, {
+            status: 'disabled',
+            history: [
+              {
+                decision: 'disable',
+                at: '2026-11-07T11:00:00.000Z',
+                replacedBy: UNLISTED_RULE,
+              },
+            ],
+          }),
+        ],
+        total: 3,
+        truncated: false,
+      },
+    });
+    renderImprovement();
+    await showRules();
+    expect(
+      screen.getByText('Replaced by version 2 of the rule Automatic check.'),
+    ).toBeTruthy();
+    expect(
+      screen.getByText('Replaced by a newer rule that is not listed here.'),
+    ).toBeTruthy();
+    // An answer given to the rule itself names no replacement.
+    expect(screen.getAllByText(/^Replaced by/u)).toHaveLength(2);
+  });
+
+  it('words a guidance PRISMA generated from its facts, never the stored English', async () => {
+    stubServer({ rules: guidanceRules() });
+    localStorage.setItem(interfaceLocaleStorageKey, 'fr');
+    onTestFinished(() => localStorage.setItem(interfaceLocaleStorageKey, 'en'));
+    renderInLocale(
+      <InterfaceLocaleProvider>
+        <ClarityAgentImprovement
+          actor={actor}
+          identity={deterministicBrowserIdentity()}
+        />
+      </InterfaceLocaleProvider>,
+    );
+    fireEvent.click(
+      await screen.findByRole('button', { name: /^Afficher les règles/u }),
+    );
+    expect(
+      screen.getByText(
+        /^Prendre Dénomination légale dans .+ ; une correction récurrente a montré que les autres sources étaient erronées\.$/u,
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText(ENGLISH_GUIDANCE)).toBeNull();
+  });
+
+  it('shows a member’s own guidance as the member wrote it', async () => {
+    const own = guidanceRules();
+    stubServer({
+      rules: {
+        ...own,
+        rules: own.rules.map((entry) => ({
+          ...entry,
+          instruction: 'Fictional: read the signed form first.',
+          generatedInstruction: null,
+        })),
+      },
+    });
+    renderImprovement();
+    await showRules();
+    expect(
+      screen.getByText('Fictional: read the signed form first.'),
+    ).toBeTruthy();
+  });
+
+  it('states a rule proposal refused for its request key in plain words', async () => {
+    stubServer({
+      propose: () =>
+        Response.json(
+          { code: 'invalid_idempotency_key', message: 'Invalid key.' },
+          { status: 400 },
+        ),
+    });
+    renderImprovement();
+    await proposeCategoryCheck();
+    expect(
+      await screen.findByText(
+        'PRISMA could not identify this request, so nothing was recorded. Reload the page and try again.',
+      ),
+    ).toBeTruthy();
+  });
+
+  it('asks to retype pasted text when the server cannot store the rule as sent', async () => {
+    stubServer({
+      propose: () =>
+        Response.json(
+          { code: 'invalid_rule', message: 'Invalid rule.' },
+          { status: 400 },
+        ),
+    });
+    renderImprovement();
+    await proposeCategoryCheck();
+    expect(
+      await screen.findByText(
+        'The rule was refused as sent. Check its parameters, and retype any instruction pasted from another document: it may hold a character PRISMA cannot store.',
+      ),
+    ).toBeTruthy();
+  });
+
+  it('states a rule decision refused for its request key in plain words', async () => {
+    stubServer({
+      decide: () =>
+        Response.json(
+          { code: 'invalid_idempotency_key', message: 'Invalid key.' },
+          { status: 400 },
+        ),
+    });
+    renderImprovement();
+    await showRules();
+    fireEvent.click(screen.getByRole('button', { name: 'Disable' }));
+    expect(
+      await screen.findByText(
+        'PRISMA could not identify this request, so nothing was recorded. Reload the page and try again.',
+      ),
+    ).toBeTruthy();
+  });
+});
+
+/** Proposes an automatic check citing one category from the first group. */
+async function proposeCategoryCheck() {
+  await showCorrections();
+  fireEvent.click(
+    screen.getByLabelText(
+      'Certification application · Legal name · Wrong source',
+    ),
+  );
+  const form = within(screen.getByRole('form', { name: 'Propose a rule' }));
+  fireEvent.click(
+    within(form.getByRole('group', { name: 'Document categories' })).getByRole(
+      'checkbox',
+      {
+        name: 'Case attachment: Application questionnaire',
+      },
+    ),
+  );
+  fireEvent.click(form.getByRole('button', { name: 'Propose rule' }));
+}

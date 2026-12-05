@@ -859,6 +859,10 @@ function validationKey(code: string | undefined): AgentReviewMessageKey {
       return 'fieldNotReviewable';
     case 'invalid_value':
       return 'replacementInvalid';
+    case 'invalid_review':
+      return 'refusedReviewText';
+    case 'invalid_idempotency_key':
+      return 'requestUnidentified';
     default:
       return 'invalidReview';
   }

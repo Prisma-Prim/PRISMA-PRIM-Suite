@@ -301,6 +301,15 @@ const keys = [
   'evidenceChanged_generated_source',
   'evidenceChanged_unknown',
   'ruleEffect',
+  'passageExcerpt',
+  'requestUnidentified',
+  'refusedReviewText',
+  'refusedRuleText',
+  'refusedProvenanceText',
+  'rulesTruncated',
+  'ruleReplacedBy',
+  'ruleReplacedByUnlisted',
+  'generatedGuidance',
   'field_declaredLegalName',
   'field_declaredAddress',
   'field_requestedScope',
@@ -408,7 +417,7 @@ export const agentReviewMessages = defineMessages(keys, {
     code_value_spelling_differs:
       'Valoarea corespunde citatului doar dacă se ignoră diacriticele sau majusculele: verificați ortografia.',
     code_more_codes:
-      'Se aplică mai multe rezultate de validare decât pot fi afișate aici.',
+      'Se aplică mai multe rezultate de validare decât pot fi afișate aici: {count} neafișate.',
     code_invalid_value: 'Valoarea nu are formatul cerut de formular.',
     code_rule_violation: 'Blocată de o regulă de îmbunătățire activă.',
     code_contradiction: 'Documentele dosarului se contrazic pentru acest câmp.',
@@ -714,6 +723,23 @@ export const agentReviewMessages = defineMessages(keys, {
     evidenceChanged_unknown:
       '{field}: dovezile sale s-au schimbat de la verificare.',
     ruleEffect: '{kind}: {parameters}',
+    passageExcerpt:
+      'Extras: se afișează doar textul din jurul citatului; pasajul citat este mai lung.',
+    requestUnidentified:
+      'PRISMA nu a putut identifica această cerere, deci nu s-a înregistrat nimic. Reîncărcați pagina și încercați din nou.',
+    refusedReviewText:
+      'Decizia a fost refuzată așa cum a fost trimisă. Verificați câmpurile și retastați orice text lipit din alt document: poate conține un caracter pe care PRISMA nu îl poate păstra.',
+    refusedRuleText:
+      'Regula a fost refuzată așa cum a fost trimisă. Verificați parametrii și retastați orice instrucțiune lipită din alt document: poate conține un caracter pe care PRISMA nu îl poate păstra.',
+    refusedProvenanceText:
+      'Declarația a fost refuzată așa cum a fost trimisă. Verificați proveniența, motivul și SHA-256, și retastați orice motiv lipit din alt document: poate conține un caracter pe care PRISMA nu îl poate păstra.',
+    rulesTruncated:
+      'Aici sunt afișate doar {shown} din cele {total} reguli: mai întâi fiecare regulă care așteaptă un răspuns, apoi cele modificate cel mai recent.',
+    ruleReplacedBy: 'Înlocuită de versiunea {version} a regulii {kind}.',
+    ruleReplacedByUnlisted:
+      'Înlocuită de o regulă mai nouă, care nu este afișată aici.',
+    generatedGuidance:
+      'Preluați {field} din {categories}; o corectare recurentă a arătat că alte surse erau greșite.',
     field_declaredLegalName: 'Denumirea juridică',
     field_declaredAddress: 'Adresa',
     field_requestedScope: 'Domeniul solicitat',
@@ -816,7 +842,7 @@ export const agentReviewMessages = defineMessages(keys, {
     code_value_spelling_differs:
       'Значение совпадает с цитатой, только если не учитывать диакритические знаки или регистр букв: проверьте написание.',
     code_more_codes:
-      'Применяется больше результатов проверки, чем можно показать здесь.',
+      'Применяется больше результатов проверки, чем можно показать здесь: не показано — {count}.',
     code_invalid_value: 'Значение не соответствует формату формы.',
     code_rule_violation: 'Заблокировано действующим правилом улучшения.',
     code_contradiction:
@@ -1120,6 +1146,23 @@ export const agentReviewMessages = defineMessages(keys, {
     evidenceChanged_unknown:
       '{field}: его доказательства изменились после проверки.',
     ruleEffect: '{kind}: {parameters}',
+    passageExcerpt:
+      'Фрагмент: показан только текст вокруг цитаты; цитируемый отрывок длиннее.',
+    requestUnidentified:
+      'PRISMA не удалось определить этот запрос, поэтому ничего не записано. Перезагрузите страницу и повторите попытку.',
+    refusedReviewText:
+      'Решение отклонено в отправленном виде. Проверьте поля и заново наберите текст, вставленный из другого документа: он может содержать символ, который PRISMA не может сохранить.',
+    refusedRuleText:
+      'Правило отклонено в отправленном виде. Проверьте параметры и заново наберите указание, вставленное из другого документа: оно может содержать символ, который PRISMA не может сохранить.',
+    refusedProvenanceText:
+      'Объявление отклонено в отправленном виде. Проверьте происхождение, причину и SHA-256 и заново наберите причину, вставленную из другого документа: она может содержать символ, который PRISMA не может сохранить.',
+    rulesTruncated:
+      'Здесь показаны только {shown} из {total} правил: сначала все правила, ожидающие ответа, затем недавно изменённые.',
+    ruleReplacedBy: 'Заменено версией {version} правила «{kind}».',
+    ruleReplacedByUnlisted:
+      'Заменено более новым правилом, которое здесь не показано.',
+    generatedGuidance:
+      'Брать поле «{field}» из источника «{categories}»; повторяющееся исправление показало, что другие источники были ошибочны.',
     field_declaredLegalName: 'Юридическое наименование',
     field_declaredAddress: 'Адрес',
     field_requestedScope: 'Запрошенная область',
@@ -1225,7 +1268,7 @@ export const agentReviewMessages = defineMessages(keys, {
     code_value_spelling_differs:
       'La valeur ne correspond à la citation qu’en ignorant les accents ou la casse : vérifiez son orthographe.',
     code_more_codes:
-      'D’autres résultats de validation s’appliquent sans pouvoir tous être listés ici.',
+      'D’autres résultats de validation s’appliquent sans pouvoir tous être listés ici : {count} non listés.',
     code_invalid_value:
       'La valeur n’a pas le format demandé par le formulaire.',
     code_rule_violation: 'Bloquée par une règle d’amélioration active.',
@@ -1535,6 +1578,23 @@ export const agentReviewMessages = defineMessages(keys, {
     evidenceChanged_unknown:
       '{field} : ses preuves ont changé depuis la vérification.',
     ruleEffect: '{kind} : {parameters}',
+    passageExcerpt:
+      'Extrait : seul le texte autour de la citation est affiché ; le passage cité est plus long.',
+    requestUnidentified:
+      'PRISMA n’a pas pu identifier cette demande : rien n’a été enregistré. Rechargez la page et réessayez.',
+    refusedReviewText:
+      'La décision a été refusée telle qu’envoyée. Vérifiez ses champs et retapez tout texte collé depuis un autre document : il peut contenir un caractère que PRISMA ne peut pas conserver.',
+    refusedRuleText:
+      'La règle a été refusée telle qu’envoyée. Vérifiez ses paramètres et retapez toute consigne collée depuis un autre document : elle peut contenir un caractère que PRISMA ne peut pas conserver.',
+    refusedProvenanceText:
+      'La déclaration a été refusée telle qu’envoyée. Vérifiez la provenance, le motif et le SHA-256, et retapez tout motif collé depuis un autre document : il peut contenir un caractère que PRISMA ne peut pas conserver.',
+    rulesTruncated:
+      'Seules {shown} des {total} règles sont listées ici : d’abord chaque règle en attente de réponse, puis les plus récemment modifiées.',
+    ruleReplacedBy: 'Remplacée par la version {version} de la règle {kind}.',
+    ruleReplacedByUnlisted:
+      'Remplacée par une règle plus récente, non listée ici.',
+    generatedGuidance:
+      'Prendre {field} dans {categories} ; une correction récurrente a montré que les autres sources étaient erronées.',
     field_declaredLegalName: 'Dénomination légale',
     field_declaredAddress: 'Adresse',
     field_requestedScope: 'Périmètre demandé',
@@ -1638,7 +1698,8 @@ export const agentReviewMessages = defineMessages(keys, {
       'The proposed value does not appear in any quote.',
     code_value_spelling_differs:
       'The value matches its quote only once accents or letter case are ignored: check its spelling.',
-    code_more_codes: 'More validation results apply than can be listed here.',
+    code_more_codes:
+      'More validation results apply than can be listed here: {count} not listed.',
     code_invalid_value: 'The value does not have the format the form needs.',
     code_rule_violation: 'Blocked by an active improvement rule.',
     code_contradiction:
@@ -1935,6 +1996,22 @@ export const agentReviewMessages = defineMessages(keys, {
       '{field}: a cited source has since been declared generated by PRISMA, so it no longer proves the value.',
     evidenceChanged_unknown: '{field}: its evidence changed since the review.',
     ruleEffect: '{kind}: {parameters}',
+    passageExcerpt:
+      'Excerpt: only the text around the quote is shown; the cited passage is longer.',
+    requestUnidentified:
+      'PRISMA could not identify this request, so nothing was recorded. Reload the page and try again.',
+    refusedReviewText:
+      'The decision was refused as sent. Check its fields, and retype any text pasted from another document: it may hold a character PRISMA cannot store.',
+    refusedRuleText:
+      'The rule was refused as sent. Check its parameters, and retype any instruction pasted from another document: it may hold a character PRISMA cannot store.',
+    refusedProvenanceText:
+      'The declaration was refused as sent. Check the provenance, the reason and the SHA-256, and retype any reason pasted from another document: it may hold a character PRISMA cannot store.',
+    rulesTruncated:
+      'Only {shown} of the {total} rules are listed here: every rule awaiting an answer first, then the most recently changed.',
+    ruleReplacedBy: 'Replaced by version {version} of the rule {kind}.',
+    ruleReplacedByUnlisted: 'Replaced by a newer rule that is not listed here.',
+    generatedGuidance:
+      'Take {field} from {categories}; a recurring correction showed that other sources were wrong.',
     field_declaredLegalName: 'Legal name',
     field_declaredAddress: 'Address',
     field_requestedScope: 'Requested scope',

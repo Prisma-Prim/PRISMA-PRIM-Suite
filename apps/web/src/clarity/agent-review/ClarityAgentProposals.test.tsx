@@ -62,7 +62,13 @@ function citation(input: {
     approval: input.approval,
     locator: input.locator ?? 'page:1',
     quote: input.quote,
-    passage: { text: `Applicant: ${input.quote}.`, sha256: HASH },
+    passage: {
+      text: `Applicant: ${input.quote}.`,
+      sha256: HASH,
+      start: 0,
+      end: `Applicant: ${input.quote}.`.length,
+      truncated: false,
+    },
     original: {
       documentId: '00000000-0000-4000-8000-000000008601',
       versionId: '00000000-0000-4000-8000-000000009601',
@@ -1131,5 +1137,115 @@ describe('Agent proposals: the review export download', () => {
       await screen.findByText('The review export could not be downloaded.'),
     ).toBeTruthy();
     expect(saved).toEqual([]);
+  });
+});
+
+describe('Agent proposals: what the server bounds and refuses by code', () => {
+  const KEY_REFUSED =
+    'PRISMA could not identify this request, so nothing was recorded. Reload the page and try again.';
+
+  /** A field whose one citation shows a window of a longer passage. */
+  function windowedField() {
+    const shown = citation({
+      pieceId: COPY_PIECE,
+      provenance: 'as_uploaded',
+      origin: 'received',
+      approval: 'official',
+      quote: 'str. Depozitului 7',
+    });
+    const text = 'registered at str. Depozitului 7, mun. Chișinău, since';
+    return citedField({
+      citations: [
+        {
+          ...shown,
+          passage: {
+            text,
+            sha256: HASH,
+            start: 1_950,
+            end: 1_950 + text.length,
+            truncated: true,
+          },
+        },
+      ],
+    });
+  }
+
+  it('marks a cited passage as an excerpt when only the text around the quote is shown', async () => {
+    stubServer([draft({ fields: [windowedField(), ...draft().fields] })]);
+    renderProposals();
+    const address = await field('Address');
+    expect(
+      address.getByText(
+        'Excerpt: only the text around the quote is shown; the cited passage is longer.',
+      ),
+    ).toBeTruthy();
+    expect(address.getByText('str. Depozitului 7').tagName).toBe('MARK');
+    // A passage shown whole is no excerpt.
+    expect((await field('Legal name')).queryByText(/^Excerpt:/u)).toBeNull();
+  });
+
+  it('states how many validation results the list leaves out', async () => {
+    stubServer([
+      draft({
+        fields: [citedField({ codes: ['possible_omission', 'more_codes:3'] })],
+      }),
+    ]);
+    renderProposals();
+    expect(
+      (await field('Address')).getByText(
+        'More validation results apply than can be listed here: 3 not listed.',
+      ),
+    ).toBeTruthy();
+  });
+
+  it('states a decision refused for its request key in plain words', async () => {
+    stubServer([draft()], {
+      [REVIEW_PATH]: () =>
+        Response.json(
+          { code: 'invalid_idempotency_key', message: 'Invalid key.' },
+          { status: 400 },
+        ),
+    });
+    renderProposals();
+    fireEvent.click(
+      (await field('Legal name')).getByRole('button', { name: 'Accept' }),
+    );
+    expect(await screen.findByText(KEY_REFUSED)).toBeTruthy();
+  });
+
+  it('states an Apply refused for its request key in plain words', async () => {
+    stubServer([draft()], {
+      [APPLY_PATH]: () =>
+        Response.json(
+          { code: 'invalid_idempotency_key', message: 'Invalid key.' },
+          { status: 400 },
+        ),
+    });
+    renderProposals();
+    await applyAndConfirm('Apply reviewed values', 'Apply');
+    expect(await screen.findByText(KEY_REFUSED)).toBeTruthy();
+  });
+
+  it('asks to retype pasted text when the server cannot store the decision as sent', async () => {
+    stubServer([draft({ fields: [citedField()] })], {
+      [REVIEW_PATH]: () =>
+        Response.json(
+          { code: 'invalid_review', message: 'Invalid review.' },
+          { status: 400 },
+        ),
+    });
+    renderProposals();
+    const address = await field('Address');
+    fireEvent.click(address.getByRole('button', { name: 'Correct' }));
+    fireEvent.change(address.getByLabelText('Correct value'), {
+      target: { value: 'str. Exemplului 12' },
+    });
+    selectOption(address.getByRole('combobox'), 'wrong_source');
+    fireEvent.click(address.getByRole('button', { name: 'Record correction' }));
+    expect(
+      await screen.findByText(
+        'The decision was refused as sent. Check its fields, and retype any text pasted from another document: it may hold a character PRISMA cannot store.',
+      ),
+    ).toBeTruthy();
   });
 });

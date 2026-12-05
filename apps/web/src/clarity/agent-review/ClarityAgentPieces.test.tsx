@@ -274,3 +274,53 @@ describe('Dossier pieces provenance', () => {
     ).toBeTruthy();
   });
 });
+
+describe('Dossier pieces provenance: refusals by code', () => {
+  /** Declares the HACCP plan an original, the simplest complete declaration. */
+  async function declareOriginal() {
+    const uploaded = within(
+      await screen.findByRole('article', { name: 'Fictional HACCP plan' }),
+    );
+    fireEvent.click(
+      uploaded.getByRole('button', { name: 'Declare provenance' }),
+    );
+    selectOption(uploaded.getByRole('combobox'), 'declared_original');
+    fireEvent.click(
+      uploaded.getByRole('button', { name: 'Record declaration' }),
+    );
+  }
+
+  it('states a declaration refused for its request key in plain words', async () => {
+    const { declarations } = stubServer(true);
+    declarations.mockImplementation(() =>
+      Response.json(
+        { code: 'invalid_idempotency_key', message: 'Invalid key.' },
+        { status: 400 },
+      ),
+    );
+    renderPieces();
+    await declareOriginal();
+    expect(
+      await screen.findByText(
+        'PRISMA could not identify this request, so nothing was recorded. Reload the page and try again.',
+      ),
+    ).toBeTruthy();
+  });
+
+  it('asks to retype a pasted reason when the server cannot store the declaration as sent', async () => {
+    const { declarations } = stubServer(true);
+    declarations.mockImplementation(() =>
+      Response.json(
+        { code: 'invalid_provenance', message: 'Invalid provenance.' },
+        { status: 400 },
+      ),
+    );
+    renderPieces();
+    await declareOriginal();
+    expect(
+      await screen.findByText(
+        'The declaration was refused as sent. Check the provenance, the reason and the SHA-256, and retype any reason pasted from another document: it may hold a character PRISMA cannot store.',
+      ),
+    ).toBeTruthy();
+  });
+});

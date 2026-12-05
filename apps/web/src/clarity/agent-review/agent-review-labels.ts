@@ -120,13 +120,22 @@ export function outcomeLabel(
   return unexpected(outcome);
 }
 
-/** A validation code in plain language; an unknown code is named as it is. */
+const MORE_CODES = /^more_codes:([1-9][0-9]*)$/u;
+
+/**
+ * A validation code in plain language; `more_codes:<n>` states how many codes
+ * were left out, and an unknown code is named as it is.
+ */
 export function codeText(
   copy: Copy,
   format: (template: string, values: Record<string, string>) => string,
   code: string,
 ): string {
-  const key = codeKey(code);
+  const more = MORE_CODES.exec(code);
+  if (more?.[1] !== undefined)
+    return format(copy('code_more_codes'), { count: more[1] });
+  // A malformed count is no count: the code is named as received.
+  const key = code.startsWith('more_codes') ? undefined : codeKey(code);
   return key === undefined ? format(copy('code_unknown'), { code }) : copy(key);
 }
 

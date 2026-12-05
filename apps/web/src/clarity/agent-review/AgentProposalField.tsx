@@ -510,7 +510,10 @@ function openForm(decision: 'reject' | 'correct'): Form {
   };
 }
 
-/** A citation with its exact passage, the quote marked where it occurs. */
+/**
+ * A citation with its passage, the quote marked where it occurs; a window of
+ * a longer passage says it is an excerpt.
+ */
 function CitationPassage({
   citation,
   onOpenOriginal,
@@ -546,6 +549,9 @@ function CitationPassage({
             }
           : {})}
       />
+      {passage?.truncated && (
+        <p className="clarity-agent-meta">{t('passageExcerpt')}</p>
+      )}
       {!passage && <p className="clarity-agent-empty">{t('passageMissing')}</p>}
       <PieceStandingBadges standing={citation} />
     </div>

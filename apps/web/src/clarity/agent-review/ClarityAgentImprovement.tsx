@@ -61,6 +61,8 @@ type View =
       groups: readonly ObservationGroup[];
       questions: readonly RuleQuestion[];
       rules: readonly Rule[];
+      /** Every rule stored, when the server listed only some of them. */
+      truncatedTotal: number | null;
     }>
   | Readonly<{ status: 'denied' | 'error' }>;
 
@@ -290,6 +292,7 @@ export function ClarityAgentImprovement(access: AgentReviewAccess) {
           groups: observationGroups(observations.value),
           questions: improvement.questions,
           rules: improvement.rules,
+          truncatedTotal: improvement.truncated ? improvement.total : null,
         });
       } else
         setView({
@@ -327,9 +330,16 @@ export function ClarityAgentImprovement(access: AgentReviewAccess) {
           return refused('writeFailed');
         }
       case 'validation':
-        return refused(
-          result.code === 'invalid_sources' ? 'invalidSources' : 'invalidRule',
-        );
+        switch (result.code) {
+          case 'invalid_sources':
+            return refused('invalidSources');
+          case 'invalid_rule':
+            return refused('refusedRuleText');
+          case 'invalid_idempotency_key':
+            return refused('requestUnidentified');
+          default:
+            return refused('invalidRule');
+        }
       case 'unauthorized':
       case 'forbidden':
       case 'notFound':
@@ -364,6 +374,12 @@ export function ClarityAgentImprovement(access: AgentReviewAccess) {
         case 'forbidden':
         case 'notFound':
           return refused('decisionDenied');
+        case 'validation':
+          return refused(
+            result.code === 'invalid_idempotency_key'
+              ? 'requestUnidentified'
+              : 'writeFailed',
+          );
         default:
           return refused('writeFailed');
       }
@@ -386,7 +402,7 @@ export function ClarityAgentImprovement(access: AgentReviewAccess) {
       />
     );
 
-  const { groups, questions, rules } = view;
+  const { groups, questions, rules, truncatedTotal } = view;
   const sending = feedback.status === 'sending';
   const chosen = target(groups, selected);
   const regression = regressionSource(groups, selected);
@@ -619,12 +635,22 @@ export function ClarityAgentImprovement(access: AgentReviewAccess) {
           >
             {showRules
               ? t('hideRules')
-              : formatMessage(t('showRules'), { count: rules.length })}
+              : formatMessage(t('showRules'), {
+                  count: truncatedTotal ?? rules.length,
+                })}
           </ClarityButton>
         }
       >
         {showRules && (
           <div id={rulesId}>
+            {truncatedTotal !== null && (
+              <p className="clarity-agent-note" role="note">
+                {formatMessage(t('rulesTruncated'), {
+                  shown: rules.length,
+                  total: truncatedTotal,
+                })}
+              </p>
+            )}
             {rules.length === 0 ? (
               <ClarityEmptyState title={t('rulesEmpty')} />
             ) : (
@@ -633,6 +659,7 @@ export function ClarityAgentImprovement(access: AgentReviewAccess) {
                   <RuleRow
                     key={rule.ruleId}
                     rule={rule}
+                    rules={rules}
                     outcome={rule.ruleId === atRule ? message : null}
                     disabled={sending}
                     onDecide={(decision) =>
