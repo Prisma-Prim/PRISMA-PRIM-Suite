@@ -127,6 +127,32 @@ describe.skipIf(!databaseUrl)(
         });
     });
 
+    it('refuses a dossier cursor whose position is malformed before any query', async () => {
+      const [first] = await allPages('/dossiers');
+      const position: unknown = JSON.parse(
+        Buffer.from(text(first?.nextCursor), 'base64url').toString('utf8'),
+      );
+      if (!Array.isArray(position) || position.length !== 3)
+        throw new Error('Expected a three-part dossier position.');
+      // A genuine position with one typed part replaced: the Case id is last
+      // and the order reference before it.
+      const tampered = (part: 1 | 2, value: unknown) =>
+        Buffer.from(
+          JSON.stringify(
+            position.map((entry, at) => (at === part ? value : entry)),
+          ),
+          'utf8',
+        ).toString('base64url');
+      for (const cursor of [
+        tampered(2, 'a'.repeat(36)),
+        tampered(2, '-'.repeat(36)),
+        tampered(1, 'CERT-\u0000'),
+      ])
+        expect(
+          await json(await world.agent(`/dossiers?cursor=${cursor}`), 400),
+        ).toMatchObject({ code: 'invalid_cursor' });
+    });
+
     it('lists every piece once over pages of twenty-five', async () => {
       const pages = await allPages(`/selections/${selectionId}/pieces`);
       expect(pages).toHaveLength(2);

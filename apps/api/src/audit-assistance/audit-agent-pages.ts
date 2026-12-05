@@ -107,7 +107,16 @@ export function encodeReadingCursor(
   return encodeCursor([readingMark(readingSnapshotHash), scope, ...offsets]);
 }
 
-/** The last order reference and Case id a dossier page showed. */
+/** A Case id as PostgreSQL spells a uuid. */
+const CASE_ID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
+/** The native Case command's bound on an order reference, in UTF-16 code units. */
+const ORDER_REFERENCE_LENGTH = 64;
+
+/**
+ * The last order reference and Case id a dossier page showed. Each part is
+ * checked against what a stored Case can hold before it reaches a query.
+ */
 export function dossierCursor(
   value: unknown,
   orderReferencePrefix: string,
@@ -119,8 +128,11 @@ export function dossierCursor(
     parts.length !== 3 ||
     prefix !== orderReferencePrefix ||
     typeof orderReference !== 'string' ||
+    orderReference.length < 1 ||
+    orderReference.length > ORDER_REFERENCE_LENGTH ||
+    orderReference.includes('\u0000') ||
     typeof caseId !== 'string' ||
-    !/^[0-9a-f-]{36}$/u.test(caseId)
+    !CASE_ID.test(caseId)
   )
     throw invalidCursor();
   return { orderReference, caseId };
