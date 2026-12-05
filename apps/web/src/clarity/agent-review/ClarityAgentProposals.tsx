@@ -368,7 +368,9 @@ export function ClarityAgentProposals({
       if (signal.aborted) return;
       if (
         result.status !== 'ok' ||
-        result.value.type.split(';')[0] !== 'application/pdf'
+        result.value.type.split(';')[0] !== 'application/pdf' ||
+        // An empty body is no export, whatever its type says.
+        result.value.size === 0
       ) {
         setExportFailed(draftId);
         return;

@@ -1034,3 +1034,102 @@ describe('Agent proposals: what the reviewer typed and what the server refused',
     ).toBeTruthy();
   });
 });
+
+describe('Agent proposals: the review export download', () => {
+  /** Serves the drafts, and the export as `exported` answers it. */
+  function stubExport(exported: () => Response) {
+    const fetch = stubServer([draft()]);
+    const drafts = fetch.getMockImplementation();
+    fetch.mockImplementation(async (input, init) => {
+      const url = new URL(input.toString(), window.location.origin);
+      if (url.pathname.endsWith(`/audit-assistance/drafts/${DRAFT_ID}/export`))
+        return exported();
+      return drafts ? drafts(input, init) : new Response(null, { status: 404 });
+    });
+    return fetch;
+  }
+
+  /** The names of the files the register hands to the browser to save. */
+  function savedFiles() {
+    const saved: string[] = [];
+    const click = vi
+      .spyOn(HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(function (this: HTMLAnchorElement) {
+        saved.push(this.download);
+      });
+    Object.defineProperty(URL, 'createObjectURL', {
+      configurable: true,
+      value: () => 'blob:fictional',
+    });
+    Object.defineProperty(URL, 'revokeObjectURL', {
+      configurable: true,
+      value: () => undefined,
+    });
+    onTestFinished(() => click.mockRestore());
+    return saved;
+  }
+
+  async function exportDraft() {
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: 'Export for review (non-official)',
+      }),
+    );
+  }
+
+  it('saves nothing when the review export comes back empty', async () => {
+    stubExport(
+      () =>
+        new Response(new Uint8Array(0), {
+          headers: { 'content-type': 'application/pdf' },
+        }),
+    );
+    const saved = savedFiles();
+    renderProposals();
+    await exportDraft();
+    expect(
+      await screen.findByText('The review export could not be downloaded.'),
+    ).toBeTruthy();
+    expect(saved).toEqual([]);
+  });
+
+  it('saves nothing when the review export is not a PDF', async () => {
+    stubExport(
+      () =>
+        new Response('<html>Fictional sign-in page</html>', {
+          headers: { 'content-type': 'text/html' },
+        }),
+    );
+    const saved = savedFiles();
+    renderProposals();
+    await exportDraft();
+    expect(
+      await screen.findByText('The review export could not be downloaded.'),
+    ).toBeTruthy();
+    expect(saved).toEqual([]);
+  });
+
+  it('ends the session when the review export is refused as signed out, and saves nothing', async () => {
+    stubExport(() => new Response(null, { status: 401 }));
+    const saved = savedFiles();
+    const rejectSession = vi.fn(async () => undefined);
+    render(
+      <ClarityAgentProposals
+        access={{
+          actor,
+          identity: { ...deterministicBrowserIdentity(), rejectSession },
+        }}
+        caseId={CASE_ID}
+        busy={false}
+        onApplied={vi.fn()}
+        onOpenNativeForm={vi.fn()}
+      />,
+    );
+    await exportDraft();
+    await waitFor(() => expect(rejectSession).toHaveBeenCalledTimes(1));
+    expect(
+      await screen.findByText('The review export could not be downloaded.'),
+    ).toBeTruthy();
+    expect(saved).toEqual([]);
+  });
+});
