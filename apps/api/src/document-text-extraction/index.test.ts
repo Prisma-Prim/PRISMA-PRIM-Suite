@@ -5,7 +5,12 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import fontkit from '@pdf-lib/fontkit';
-import { extractDocumentText } from './index.js';
+import {
+  DOCUMENT_TEXT_MAX_PASSAGES_JSON_BYTES,
+  extractDocumentText,
+  passagesJsonBytes,
+} from './index.js';
+import { pdfWithNulGlyph } from './hostile-text.test-support.js';
 import { analyzeDossier } from '../dossier-analysis-engine/index.js';
 
 function analyzeExtracted({
@@ -346,6 +351,58 @@ describe('extraction bounds', () => {
       code: 'text_limit',
       locator: 'word/document.xml#paragraph:1',
     });
+  }, 20000);
+  it('drops a NUL glyph, which a JSON store refuses, from passage text', async () => {
+    const result = await extractDocumentText({
+      kind: 'pdf',
+      bytes: pdfWithNulGlyph(),
+    });
+    expect(
+      result.passages.map(({ locator, text, page }) => ({
+        locator,
+        text,
+        page,
+      })),
+    ).toEqual([{ locator: 'page:1', text: 'LactisDemo', page: 1 }]);
+    expect(result.passages[0]?.sha256).toBe(
+      createHash('sha256').update('LactisDemo').digest('hex'),
+    );
+    expect(result.unitsReadable).toBe(1);
+  });
+  it('bounds passages by their stored JSON size, not only by their text bytes', async () => {
+    // A register of short rows: little text, but one stored passage per row.
+    const rows = Array.from(
+      { length: 25_000 },
+      (_, index) =>
+        `<w:tr><w:tc><w:p><w:r><w:t>${index + 1}</w:t></w:r></w:p></w:tc></w:tr>`,
+    ).join('');
+    const bytes = docx({ 'word/document.xml': xml(`<w:tbl>${rows}</w:tbl>`) });
+    const result = await extractDocumentText({ kind: 'docx', bytes });
+    const kept = result.passages.length;
+    expect(result.state).toBe('partial');
+    expect(result.issues).toEqual([
+      {
+        code: 'text_limit',
+        locator: `word/document.xml#table:1/row:${kept + 1}`,
+      },
+    ]);
+    expect(result.unitsTotal).toBe(25_000);
+    expect(result.unitsReadable).toBe(kept);
+    const stored = passagesJsonBytes(result.passages);
+    expect(stored).toBeLessThanOrEqual(DOCUMENT_TEXT_MAX_PASSAGES_JSON_BYTES);
+    // The first row left out is the one that would cross the bound.
+    const next = String(kept + 1);
+    expect(
+      passagesJsonBytes([
+        ...result.passages,
+        {
+          locator: `word/document.xml#table:1/row:${next}`,
+          text: next,
+          page: null,
+          sha256: createHash('sha256').update(next).digest('hex'),
+        },
+      ]),
+    ).toBeGreaterThan(DOCUMENT_TEXT_MAX_PASSAGES_JSON_BYTES);
   }, 20000);
   it('rejects oversized sources and compressed XML beyond the limit', async () => {
     expect(

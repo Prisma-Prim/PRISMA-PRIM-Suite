@@ -18,6 +18,31 @@ export interface TextExtraction {
 export const DOCUMENT_TEXT_PARSER_VERSION = 'native-text.v2';
 /** The longest, and default, time one extraction may run before its worker is terminated. */
 export const DOCUMENT_TEXT_MAX_TIMEOUT_MS = 20_000;
+/**
+ * The most bytes an extraction's passages take once stored as JSON, measured
+ * as {@link passagesJsonBytes} measures them. The agent reading table holds
+ * exactly this much (`octet_length(passages::text) <= 3145728`).
+ */
+export const DOCUMENT_TEXT_MAX_PASSAGES_JSON_BYTES = 3 * 1024 * 1024;
+/**
+ * PostgreSQL's `jsonb` text form writes ": " after each of a passage's four
+ * keys, ", " between them and ", " between passages; the two brackets of the
+ * list take the place of the last passage's separator.
+ */
+const PASSAGE_JSON_SEPARATOR_BYTES = 9;
+function passageJsonBytes({ locator, page, text, sha256 }: TextPassage) {
+  return (
+    Buffer.byteLength(JSON.stringify({ locator, page, text, sha256 })) +
+    PASSAGE_JSON_SEPARATOR_BYTES
+  );
+}
+/** Exactly what `octet_length(passages::jsonb::text)` measures for these passages. */
+export function passagesJsonBytes(passages: readonly TextPassage[]): number {
+  if (!passages.length) return 2;
+  let total = 0;
+  for (const passage of passages) total += passageJsonBytes(passage);
+  return total;
+}
 const parserVersion = DOCUMENT_TEXT_PARSER_VERSION;
 function failure(code: string): TextExtraction {
   return {
@@ -77,6 +102,10 @@ export async function extractDocumentText(input: {
     worker.once('exit', () => finish(failure('parser_error')));
   });
 }
+/** Text PostgreSQL stores in `jsonb`: no U+0000 and no lone surrogate. */
+function storableText(text: string): boolean {
+  return !text.includes('\u0000') && !/\p{Cs}/u.test(text);
+}
 function isExtraction(value: unknown): value is TextExtraction {
   if (
     !value ||
@@ -110,6 +139,7 @@ function isExtraction(value: unknown): value is TextExtraction {
   )
     return false;
   let total = 0;
+  let stored = 0;
   for (const passage of value.passages) {
     if (
       !passage ||
@@ -117,6 +147,7 @@ function isExtraction(value: unknown): value is TextExtraction {
       typeof passage.locator !== 'string' ||
       passage.locator.length > 200 ||
       typeof passage.text !== 'string' ||
+      !storableText(passage.text) ||
       typeof passage.sha256 !== 'string' ||
       (passage.page !== null &&
         (typeof passage.page !== 'number' ||
@@ -126,7 +157,12 @@ function isExtraction(value: unknown): value is TextExtraction {
     )
       return false;
     total += Buffer.byteLength(passage.text);
-    if (total > 2 * 1024 * 1024) return false;
+    stored += passageJsonBytes(passage);
+    if (
+      total > 2 * 1024 * 1024 ||
+      stored > DOCUMENT_TEXT_MAX_PASSAGES_JSON_BYTES
+    )
+      return false;
   }
   return value.issues.every(
     (issue: unknown) =>
@@ -145,16 +181,23 @@ const workerSource = String.raw`
 const { parentPort, workerData } = require('node:worker_threads');
 const { createHash } = require('node:crypto');
 const { pathToFileURL } = require('node:url');
-const MAX_TEXT = 2 * 1024 * 1024, MAX_XML = 8 * 1024 * 1024, MAX_ARCHIVE_XML = 16 * 1024 * 1024, MAX_ENTRIES = 500;
+const MAX_TEXT = 2 * 1024 * 1024, MAX_STORED = ${DOCUMENT_TEXT_MAX_PASSAGES_JSON_BYTES}, PASSAGE_SEPARATORS = ${PASSAGE_JSON_SEPARATOR_BYTES}, MAX_XML = 8 * 1024 * 1024, MAX_ARCHIVE_XML = 16 * 1024 * 1024, MAX_ENTRIES = 500;
 const result = { state: 'complete', parserVersion: workerData.parserVersion, passages: [], issues: [], unitsTotal: 0, unitsReadable: 0 };
-let textBytes = 0, truncated = false;
+let textBytes = 0, storedBytes = 0, truncated = false;
 function issue(code, locator = null) { result.issues.push({ code, locator }); }
-function add(locator, text, page) {
+// PostgreSQL jsonb refuses U+0000 and lone surrogates; a glyph without a character drops out.
+function storable(text) { return text.replace(/\u0000/g, '').toWellFormed(); }
+// Both bounds count what is kept: the text, and the passage as jsonb stores it (passagesJsonBytes).
+function add(locator, raw, page) {
+  const text = storable(raw);
   if (!text.trim()) return false;
-  const encoded = Buffer.from(text, 'utf8');
-  if (textBytes + encoded.length > MAX_TEXT) { if (!truncated) issue('text_limit', locator); truncated = true; return false; }
-  textBytes += encoded.length;
-  result.passages.push({ locator, text, page, sha256: createHash('sha256').update(text).digest('hex') });
+  const passage = { locator, text, page, sha256: createHash('sha256').update(text).digest('hex') };
+  const encoded = Buffer.byteLength(text, 'utf8');
+  const stored = Buffer.byteLength(JSON.stringify(passage), 'utf8') + PASSAGE_SEPARATORS;
+  if (textBytes + encoded > MAX_TEXT || storedBytes + stored > MAX_STORED) { if (!truncated) issue('text_limit', locator); truncated = true; return false; }
+  textBytes += encoded;
+  storedBytes += stored;
+  result.passages.push(passage);
   return true;
 }
 function finish() {
@@ -212,7 +255,7 @@ async function pdf() {
         const operators = await page.getOperatorList();
         if (operators.fnArray.some(op => op === OPS.paintImageXObject || op === OPS.paintInlineImageXObject || op === OPS.paintImageMaskXObject || op === OPS.paintJpegXObject)) issue('image_content', locator);
         if (operators.fnArray.some(op => op === OPS.constructPath || op === OPS.rawFillPath)) issue('vector_content', locator);
-        const text = pdfText(content.items, locator);
+        const text = storable(pdfText(content.items, locator));
         if (add(locator, text, n)) result.unitsReadable++;
         else if (!text.trim()) issue('no_native_text', locator);
       } catch { issue('page_unreadable', locator); }
