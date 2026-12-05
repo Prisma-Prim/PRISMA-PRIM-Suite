@@ -791,6 +791,37 @@ describe('Agent proposals: what the reviewer typed and what the server refused',
     expect(value.tagName).toBe('TEXTAREA');
   });
 
+  it('shows a change of letter case or accents as a difference, since Apply writes it', async () => {
+    stubServer([
+      draft({
+        fields: [
+          citedField({
+            key: 'declaredLegalName',
+            labelKey: 'declaredLegalName',
+            proposedValue: 'LACTIS DEMO SRL',
+            currentValue: 'Lactis Demo SRL',
+          }),
+          citedField({
+            proposedValue: 'mun. Bălți',
+            currentValue: 'mun. Bălți'.normalize('NFD'),
+          }),
+        ],
+      }),
+    ]);
+    renderProposals();
+    const legalName = await field('Legal name');
+    expect(
+      legalName.getByText(
+        'Differs from the current value only in letter case or accents',
+      ),
+    ).toBeTruthy();
+    expect(legalName.getByText('Lactis Demo SRL').tagName).toBe('DEL');
+    expect(legalName.getByText('LACTIS DEMO SRL').tagName).toBe('INS');
+    // The same letters, composed differently, are the same value.
+    const address = await field('Address');
+    expect(address.getByText('Same as the current value')).toBeTruthy();
+  });
+
   it('states a native refusal in the interface language, never in the server’s English', async () => {
     stubServer([draft()], {
       [APPLY_PATH]: () =>

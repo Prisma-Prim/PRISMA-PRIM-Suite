@@ -291,6 +291,7 @@ const keys = [
   'nativeRefusal_deviation_note',
   'nativeRefusal_forbidden',
   'nativeRefusal_unknown',
+  'differsSpelling',
   'field_declaredLegalName',
   'field_declaredAddress',
   'field_requestedScope',
@@ -685,6 +686,8 @@ export const agentReviewMessages = defineMessages(keys, {
       'Rolul dumneavoastră nu permite înregistrarea acestui formular nativ.',
     nativeRefusal_unknown:
       'Formularul nativ a refuzat aceste valori dintr-un motiv pe care acest ecran nu îl poate numi. Deschideți formularul nativ pentru a-l vedea.',
+    differsSpelling:
+      'Diferă de valoarea actuală doar prin majuscule sau diacritice',
     field_declaredLegalName: 'Denumirea juridică',
     field_declaredAddress: 'Adresa',
     field_requestedScope: 'Domeniul solicitat',
@@ -1072,6 +1075,8 @@ export const agentReviewMessages = defineMessages(keys, {
       'Ваша роль не позволяет записать эту основную форму.',
     nativeRefusal_unknown:
       'Основная форма отклонила эти значения по причине, которую этот экран не может назвать. Откройте основную форму, чтобы её увидеть.',
+    differsSpelling:
+      'Отличается от текущего значения только регистром букв или диакритическими знаками',
     field_declaredLegalName: 'Юридическое наименование',
     field_declaredAddress: 'Адрес',
     field_requestedScope: 'Запрошенная область',
@@ -1467,6 +1472,8 @@ export const agentReviewMessages = defineMessages(keys, {
       'Votre rôle ne permet pas d’enregistrer ce formulaire natif.',
     nativeRefusal_unknown:
       'Le formulaire natif a refusé ces valeurs pour une raison que cet écran ne sait pas nommer. Ouvrez le formulaire natif pour la voir.',
+    differsSpelling:
+      'Diffère de la valeur actuelle uniquement par la casse ou les accents',
     field_declaredLegalName: 'Dénomination légale',
     field_declaredAddress: 'Adresse',
     field_requestedScope: 'Périmètre demandé',
@@ -1849,6 +1856,8 @@ export const agentReviewMessages = defineMessages(keys, {
     nativeRefusal_forbidden: 'Your role cannot record this native form.',
     nativeRefusal_unknown:
       'The native form refused these values for a reason this screen cannot name. Open the native form to see it.',
+    differsSpelling:
+      'Differs from the current value only in letter case or accents',
     field_declaredLegalName: 'Legal name',
     field_declaredAddress: 'Address',
     field_requestedScope: 'Requested scope',

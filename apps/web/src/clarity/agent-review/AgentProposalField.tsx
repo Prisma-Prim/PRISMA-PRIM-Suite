@@ -87,6 +87,25 @@ function multiline(field: DraftField): boolean {
   );
 }
 
+/**
+ * How a proposal differs from the current value. Apply writes the value
+ * exactly as proposed, so only the same characters (in the same Unicode
+ * composition) are the same value; a difference of letter case or accents
+ * alone is named, since it is easy to overlook.
+ */
+function difference(
+  proposed: string,
+  current: string | null,
+): 'same' | 'spelling' | 'value' {
+  const exact = (value: string) => value.normalize('NFC');
+  if (current !== null && exact(proposed) === exact(current)) return 'same';
+  const folded = (value: string) =>
+    value.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase();
+  return current !== null && folded(proposed) === folded(current)
+    ? 'spelling'
+    : 'value';
+}
+
 /** Whether Accept can carry this field's proposal; the server rechecks it. */
 export function acceptable(field: DraftField): boolean {
   return (
@@ -131,9 +150,11 @@ export function AgentProposalField({
         : field.status === 'to_complete'
           ? t('toComplete')
           : null);
-  const differs =
-    field.proposedValue !== null &&
-    normalized(field.proposedValue) !== normalized(field.currentValue ?? '');
+  const change =
+    field.proposedValue === null
+      ? null
+      : difference(field.proposedValue, field.currentValue);
+  const differs = change !== null && change !== 'same';
 
   function submit() {
     if (!form) return;
@@ -221,9 +242,15 @@ export function AgentProposalField({
           </div>
         )}
       </dl>
-      {field.proposedValue !== null && (
+      {change !== null && (
         <p className="clarity-agent-difference">
-          {differs ? t('differs') : t('same')}
+          {t(
+            change === 'same'
+              ? 'same'
+              : change === 'spelling'
+                ? 'differsSpelling'
+                : 'differs',
+          )}
         </p>
       )}
       {field.codes.length > 0 && (
@@ -539,9 +566,4 @@ export function PieceStandingBadges({
       </ClarityBadge>
     </p>
   );
-}
-
-/** Whitespace and case do not make a difference a reviewer must see. */
-function normalized(value: string): string {
-  return value.trim().replace(/\s+/gu, ' ').toLocaleLowerCase();
 }
