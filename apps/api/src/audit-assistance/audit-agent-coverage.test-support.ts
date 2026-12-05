@@ -463,12 +463,16 @@ export async function openCoverageWorld(input: {
     return { clientId: client, entityId, projectId };
   }
 
-  /** Opens a Case of a Project; the application is recorded when facts are given. */
+  /**
+   * Opens a Case of a Project, with a fresh order reference unless one is
+   * given; the application is recorded when facts are given.
+   */
   async function openCase(input: {
     projectId: string;
     entityId: string;
     facts: Record<string, unknown> | null;
     company?: string;
+    orderReference?: string;
   }) {
     const caseId = text(
       (
@@ -481,7 +485,8 @@ export async function openCoverageWorld(input: {
               company: input.company,
               body: {
                 clientLegalEntityId: input.entityId,
-                orderReference: `CERT-${randomUUID().slice(0, 8)}`,
+                orderReference:
+                  input.orderReference ?? `CERT-${randomUUID().slice(0, 8)}`,
               },
             },
           ),

@@ -153,6 +153,32 @@ describe.skipIf(!databaseUrl)(
         ).toMatchObject({ code: 'invalid_cursor' });
     });
 
+    it('continues a filter of long order references in any script', async () => {
+      // 63 CJK characters and a letter: within the native 64-unit bound.
+      const stem = '界'.repeat(63);
+      const { projectId, entityId } = await world.clientProject({
+        name: 'Fictional Long Reference Mill',
+      });
+      const references = Array.from(
+        { length: CASES },
+        (_, index) => `${stem}${String.fromCharCode(65 + index)}`,
+      );
+      for (const orderReference of references)
+        await world.openCase({
+          projectId,
+          entityId,
+          facts: null,
+          orderReference,
+        });
+      const pages = await allPages('/dossiers', { orderReference: stem });
+      expect(pages.map((page) => rows(page.items).length)).toEqual([25, 1]);
+      expect(
+        pages.flatMap((page) =>
+          rows(page.items).map((item) => item.orderReference),
+        ),
+      ).toEqual(references);
+    });
+
     it('lists every piece once over pages of twenty-five', async () => {
       const pages = await allPages(`/selections/${selectionId}/pieces`);
       expect(pages).toHaveLength(2);

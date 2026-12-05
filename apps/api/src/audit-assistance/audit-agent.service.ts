@@ -43,7 +43,7 @@ import { currentFormModel, formFamily } from './form-models.js';
 import {
   AGENT_READ_LIMITS,
   dossierCursor,
-  encodeCursor,
+  encodeDossierCursor,
   encodeReadingCursor,
   findingsPage,
   invalidCursor,
@@ -198,7 +198,11 @@ export class AuditAgentService {
         items: page,
         truncated,
         nextCursor: truncated
-          ? encodeCursor([prefix, last.orderReference, last.caseId])
+          ? encodeDossierCursor({
+              orderReferencePrefix: prefix,
+              orderReference: last.orderReference,
+              caseId: last.caseId,
+            })
           : null,
       };
     });

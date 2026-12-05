@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import type { FieldFinding } from './findings.js';
 
@@ -113,6 +114,33 @@ const CASE_ID =
 /** The native Case command's bound on an order reference, in UTF-16 code units. */
 const ORDER_REFERENCE_LENGTH = 64;
 
+/** A fixed-length mark of the filter a dossier page was listed with. */
+function filterMark(orderReferencePrefix: string): string {
+  return createHash('sha256')
+    .update(orderReferencePrefix, 'utf8')
+    .digest('base64url')
+    .slice(0, 22);
+}
+
+/**
+ * The cursor after the last dossier a page showed. The filter travels as a
+ * fixed-length mark and the order reference as base64url UTF-8, where JSON
+ * would spell a control character in six bytes: whatever the filter, and
+ * with any order reference the native command allows (at most 192 UTF-8
+ * bytes), the cursor stays within the 512 characters its readers accept.
+ */
+export function encodeDossierCursor(position: {
+  orderReferencePrefix: string;
+  orderReference: string;
+  caseId: string;
+}): string {
+  return encodeCursor([
+    filterMark(position.orderReferencePrefix),
+    Buffer.from(position.orderReference, 'utf8').toString('base64url'),
+    position.caseId,
+  ]);
+}
+
 /**
  * The last order reference and Case id a dossier page showed. Each part is
  * checked against what a stored Case can hold before it reaches a query.
@@ -123,19 +151,32 @@ export function dossierCursor(
 ): { orderReference: string; caseId: string } | null {
   if (value === undefined) return null;
   const parts = decodeCursor(value);
-  const [prefix, orderReference, caseId] = parts;
+  const [mark, reference, caseId] = parts;
   if (
     parts.length !== 3 ||
-    prefix !== orderReferencePrefix ||
-    typeof orderReference !== 'string' ||
-    orderReference.length < 1 ||
-    orderReference.length > ORDER_REFERENCE_LENGTH ||
-    orderReference.includes('\u0000') ||
+    mark !== filterMark(orderReferencePrefix) ||
     typeof caseId !== 'string' ||
     !CASE_ID.test(caseId)
   )
     throw invalidCursor();
-  return { orderReference, caseId };
+  return { orderReference: orderReferenceOf(reference), caseId };
+}
+
+/**
+ * The order reference of a dossier cursor: only the one base64url spelling
+ * of valid UTF-8 a page writes, of a reference a stored Case can hold.
+ */
+function orderReferenceOf(value: unknown): string {
+  if (typeof value !== 'string' || !/^[A-Za-z0-9_-]+$/u.test(value))
+    throw invalidCursor();
+  const reference = Buffer.from(value, 'base64url').toString('utf8');
+  if (
+    Buffer.from(reference, 'utf8').toString('base64url') !== value ||
+    reference.length > ORDER_REFERENCE_LENGTH ||
+    reference.includes('\u0000')
+  )
+    throw invalidCursor();
+  return reference;
 }
 
 const bytes = (value: unknown) =>
