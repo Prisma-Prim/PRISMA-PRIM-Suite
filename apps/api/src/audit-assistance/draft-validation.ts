@@ -68,9 +68,20 @@ function boundedString(
   );
 }
 
-function parseCitation(value: unknown): DraftCitation | null {
+function refused(reason = 'Invalid draft field.'): {
+  ok: false;
+  reason: string;
+} {
+  return { ok: false, reason };
+}
+
+/**
+ * One citation at `path` (`fields[i].citations[j]`). A blank locator or quote
+ * points at nothing, yet every passage holds a space: it is refused, by path.
+ */
+function parseCitation(value: unknown, path: string): Parsed<DraftCitation> {
   const map = record(value);
-  if (!map || !onlyKeys(map, ['pieceId', 'locator', 'quote'])) return null;
+  if (!map || !onlyKeys(map, ['pieceId', 'locator', 'quote'])) return refused();
   const pieceId = map.get('pieceId');
   const locator = map.get('locator');
   const quote = map.get('quote');
@@ -80,47 +91,54 @@ function parseCitation(value: unknown): DraftCitation | null {
     !boundedString(locator, 1, 200) ||
     !boundedString(quote, 1, MAX_QUOTE)
   )
-    return null;
-  return { pieceId, locator, quote };
+    return refused();
+  if (!locator.trim())
+    return refused(`Blank citation locator at ${path}.locator.`);
+  if (!quote.trim()) return refused(`Blank citation quote at ${path}.quote.`);
+  return { ok: true, value: { pieceId, locator, quote } };
 }
 
-function parseField(value: unknown): DraftFieldInput | null {
+function parseField(value: unknown, path: string): Parsed<DraftFieldInput> {
   const map = record(value);
   if (
     !map ||
     !onlyKeys(map, ['key', 'status', 'value', 'citations', 'rationale'])
   )
-    return null;
+    return refused();
   const key = map.get('key');
   const status = map.get('status');
   const rawCitations = map.get('citations') ?? [];
   const rawRationale = map.get('rationale') ?? null;
-  if (typeof key !== 'string' || !FIELD_KEY.test(key)) return null;
+  if (typeof key !== 'string' || !FIELD_KEY.test(key)) return refused();
   if (!Array.isArray(rawCitations) || rawCitations.length > MAX_CITATIONS)
-    return null;
+    return refused();
   const citations: DraftCitation[] = [];
-  for (const entry of rawCitations) {
-    const citation = parseCitation(entry);
-    if (!citation) return null;
-    citations.push(citation);
+  for (const [index, entry] of rawCitations.entries()) {
+    const citation = parseCitation(entry, `${path}.citations[${index}]`);
+    if (!citation.ok) return citation;
+    citations.push(citation.value);
   }
   if (
     rawRationale !== null &&
     (!boundedString(rawRationale, 1, MAX_RATIONALE) || !rawRationale.trim())
   )
-    return null;
+    return refused();
   const rationale = rawRationale;
   if (status === 'proposed') {
     const proposed = map.get('value');
-    if (!boundedString(proposed, 1, MAX_VALUE) || !proposed.trim()) return null;
-    return { key, status, value: proposed, citations, rationale };
+    if (!boundedString(proposed, 1, MAX_VALUE) || !proposed.trim())
+      return refused();
+    return {
+      ok: true,
+      value: { key, status, value: proposed, citations, rationale },
+    };
   }
   if (status === 'to_complete') {
     const absent = map.get('value');
-    if (absent !== undefined && absent !== null) return null;
-    return { key, status, citations, rationale };
+    if (absent !== undefined && absent !== null) return refused();
+    return { ok: true, value: { key, status, citations, rationale } };
   }
-  return null;
+  return refused();
 }
 
 /** Whole-draft shape: unknown members, wrong JSON types and oversize input are refused. */
@@ -164,10 +182,10 @@ export function parseDraftSubmission(body: unknown): Parsed<DraftSubmission> {
   )
     return { ok: false, reason: 'Invalid draft fields.' };
   const fields: DraftFieldInput[] = [];
-  for (const entry of rawFields) {
-    const parsed = parseField(entry);
-    if (!parsed) return { ok: false, reason: 'Invalid draft field.' };
-    fields.push(parsed);
+  for (const [index, entry] of rawFields.entries()) {
+    const parsed = parseField(entry, `fields[${index}]`);
+    if (!parsed.ok) return parsed;
+    fields.push(parsed.value);
   }
   return {
     ok: true,

@@ -149,6 +149,47 @@ describe('parseDraftSubmission', () => {
   ])('refuses %s', (_name, value) => {
     expect(parseDraftSubmission(value).ok).toBe(false);
   });
+
+  /** The body with one more citation on its first field. */
+  function citing(citation: Record<string, string>) {
+    return {
+      ...body,
+      fields: [
+        {
+          key: 'declaredLegalName',
+          status: 'proposed',
+          value: 'Fictive Dairy Cooperative SA',
+          citations: [legalNameCitation, { ...legalNameCitation, ...citation }],
+        },
+      ],
+    };
+  }
+
+  // Every passage holds a space: a blank quote would "match" any passage
+  // and leave a citation no reviewer can read.
+  it.each([' ', '\t', '\n', '  \r\n ', ' '])(
+    'refuses a blank quote %j, pointing at it',
+    (quote) => {
+      expect(parseDraftSubmission(citing({ quote }))).toEqual({
+        ok: false,
+        reason: 'Blank citation quote at fields[0].citations[1].quote.',
+      });
+    },
+  );
+
+  it.each([' ', '\t', '\n'])(
+    'refuses a blank locator %j, pointing at it',
+    (locator) => {
+      expect(parseDraftSubmission(citing({ locator }))).toEqual({
+        ok: false,
+        reason: 'Blank citation locator at fields[0].citations[1].locator.',
+      });
+    },
+  );
+
+  it('keeps a one-character quote: a value may be one digit', () => {
+    expect(parseDraftSubmission(citing({ quote: '5' })).ok).toBe(true);
+  });
 });
 
 describe('checkDraftKeys', () => {

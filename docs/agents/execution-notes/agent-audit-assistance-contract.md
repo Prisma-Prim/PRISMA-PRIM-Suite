@@ -53,6 +53,8 @@ Families: `certification-application`, `stage-1-plan`, `stage-2-plan`, `stage-1-
 
 Date grounding (`quotedDates` in `draft-validation.ts`, PRD §8): a proposed date is ISO; a quote grounds it when it writes that date as ISO, as a day-first numeric date (`.`, `/` or `-`, one or two digits for day and month, four for the year) or with a Romanian, Russian genitive, French or English month name after the day. Two-digit years and month-first readings are never used.
 
+A citation whose `locator` or `quote` is blank after trimming is refused with 400 `invalid_draft`, message `Blank citation quote at fields[i].citations[j].quote.` (or `.locator`), before anything is stored. A one-character quote stays valid: a value can be one digit. Other malformed fields keep the message `Invalid draft field.`
+
 ## Human channel (`/api/audit-assistance`)
 
 | Method and path                                         | Body                                                                   | Response                                                    |
