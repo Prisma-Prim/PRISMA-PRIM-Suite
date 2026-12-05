@@ -27,6 +27,9 @@ import {
 import { ActivityLogController } from '../accountability/activity-log.controller.js';
 import { AppController } from '../app.controller.js';
 import { AppModule } from '../app.module.js';
+import { AuditAgentActorGuard } from '../audit-assistance/audit-agent-identity.js';
+import { AuditAgentController } from '../audit-assistance/audit-agent.controller.js';
+import { AuditAssistanceWebController } from '../audit-assistance/audit-assistance-web.controller.js';
 import { CertificationController } from '../certification/certification.controller.js';
 import { ClientDuplicateReviewController } from '../client/client-duplicate-review.controller.js';
 import { ClientUnionController } from '../client/client-union.controller.js';
@@ -117,6 +120,8 @@ const actorControllers: readonly Type[] = [
   DossierHarnessController,
   AccessController,
   ActivityLogController,
+  AuditAgentController,
+  AuditAssistanceWebController,
   DealController,
   CertificationController,
   ClientController,
@@ -402,8 +407,9 @@ describe('Controllers without an established actor context', () => {
   }
 
   beforeAll(async () => {
-    // Stands in for ActorContextAdapter and KnowledgeActorGuard: it admits
-    // the request and attaches the actor only when the test establishes one.
+    // Stands in for ActorContextAdapter, KnowledgeActorGuard and
+    // AuditAgentActorGuard: it admits the request and attaches the actor only
+    // when the test establishes one.
     const actorGuard: CanActivate = {
       canActivate(context: ExecutionContext) {
         const request = context
@@ -421,6 +427,8 @@ describe('Controllers without an established actor context', () => {
       .overrideGuard(ActorContextAdapter)
       .useValue(actorGuard)
       .overrideGuard(KnowledgeActorGuard)
+      .useValue(actorGuard)
+      .overrideGuard(AuditAgentActorGuard)
       .useValue(actorGuard)
       .compile();
     app = moduleRef.createNestApplication();
