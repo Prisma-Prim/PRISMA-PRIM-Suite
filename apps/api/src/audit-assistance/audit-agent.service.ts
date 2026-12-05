@@ -182,6 +182,12 @@ export class AuditAgentService {
         caseId,
         orderReference,
       });
+      // The selected Case itself, by id (a Project's Case list is bounded),
+      // read before the write: its own transaction must not wait on the lock
+      // the selection takes.
+      const current = await hidden(() =>
+        this.certification.detail({ actor, caseId }),
+      );
       const selection = await this.database.transaction(async () => {
         const companyId = await hidden(() =>
           this.scope.requireReader(actor, true),
@@ -221,6 +227,9 @@ export class AuditAgentService {
             dossierWrite: false,
           });
           trace.outcome = 'replayed';
+          trace.caseId = existing.caseId;
+          trace.targets = { selectionId: existing.id };
+          await this.interactions.recordWithinTransaction(trace, { companyId });
           return existing;
         }
         const scope = await this.scope.caseWithinTransaction(actor, caseId, {
@@ -228,7 +237,10 @@ export class AuditAgentService {
           dossierWrite: false,
         });
         // A wrong order reference is refused exactly like a hidden Case.
-        if (scope.caseRow.orderReference !== orderReference)
+        if (
+          scope.caseRow.orderReference !== orderReference ||
+          scope.caseRow.projectId !== current.projectId
+        )
           throw new NotFoundException();
         const now = this.clock.now();
         const [row] = await this.database.connection
@@ -249,16 +261,12 @@ export class AuditAgentService {
           })
           .returning();
         if (!row) throw new Error('The selection was not recorded.');
+        // The trace commits with the selection it records, or neither does.
+        trace.caseId = row.caseId;
+        trace.targets = { selectionId: row.id };
+        await this.interactions.recordWithinTransaction(trace, { companyId });
         return row;
       });
-      trace.caseId = selection.caseId;
-      trace.targets = { selectionId: selection.id };
-      // The selected Case itself, by id: a Project's Case list is bounded.
-      const current = await hidden(() =>
-        this.certification.detail({ actor, caseId: selection.caseId }),
-      );
-      if (current.projectId !== selection.projectId)
-        throw new NotFoundException();
       return {
         selectionId: selection.id,
         caseId: selection.caseId,
