@@ -292,12 +292,18 @@ const toolCases = [
     body: { maxPieces: 2 },
     reply: {
       processed: [
-        { pieceId, state: 'readable' },
-        { pieceId: unreadablePieceId, state: 'unreadable' },
+        { pieceId, state: 'readable', reason: null },
+        {
+          pieceId: unreadablePieceId,
+          state: 'unreadable',
+          reason: 'no_native_text',
+        },
       ],
-      remaining: 0,
+      remaining: 1,
       dossierState: 'incomplete',
       counts,
+      timeBudgetReached: true,
+      nextAction: 'continue_reading',
     },
   },
   {
@@ -576,6 +582,8 @@ describe('real MCP client to the fixed-origin agent channel', () => {
           remaining: 0,
           dossierState: 'complete',
           counts,
+          timeBudgetReached: false,
+          nextAction: 'reading_finished',
         }),
       async (client, requests) => {
         const result = await client.callTool({
@@ -669,11 +677,25 @@ describe('real MCP client to the fixed-origin agent channel', () => {
       'read_dossier_pieces',
       { selectionId, idempotencyKey },
       {
-        processed: [{ pieceId, state: 'ocr_done' }],
+        processed: [{ pieceId, state: 'ocr_done', reason: null }],
         remaining: 0,
         dossierState: 'complete',
         counts,
+        timeBudgetReached: false,
+        nextAction: 'reading_finished',
       },
+    ],
+    [
+      'a reading step that says it finished with pieces remaining',
+      'read_dossier_pieces',
+      { selectionId, idempotencyKey },
+      { ...toolCases[3]?.reply, nextAction: 'reading_finished' },
+    ],
+    [
+      'a reading step without its next action',
+      'read_dossier_pieces',
+      { selectionId, idempotencyKey },
+      { ...toolCases[3]?.reply, nextAction: undefined },
     ],
     [
       'a missing declared field',

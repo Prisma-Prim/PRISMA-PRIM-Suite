@@ -5,7 +5,6 @@ import {
   AGENT_REST_DEADLINE_MS,
   COMMON_CLIENT_TOOL_TIMEOUT_MS,
   MCP_RESULT_ALLOWANCE_MS,
-  PIECE_TIME_LIMIT_ATTEMPTS,
   PIECE_TIME_LIMIT_MS,
   READING_LEASE_MS,
   READING_STEP_BUDGET_MS,
@@ -49,10 +48,5 @@ describe('the chain of reading time bounds', () => {
       READING_STEP_BUDGET_MS + STEP_TRANSACTION_ALLOWANCE_MS,
     );
     expect(READING_LEASE_MS).toBeLessThanOrEqual(COMMON_CLIENT_TOOL_TIMEOUT_MS);
-  });
-
-  it('retries a time-limited piece a bounded number of times', () => {
-    expect(PIECE_TIME_LIMIT_ATTEMPTS).toBeGreaterThanOrEqual(1);
-    expect(PIECE_TIME_LIMIT_ATTEMPTS).toBeLessThanOrEqual(3);
   });
 });

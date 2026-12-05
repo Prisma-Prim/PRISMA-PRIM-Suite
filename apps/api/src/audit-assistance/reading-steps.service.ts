@@ -30,6 +30,7 @@ import {
 import { idempotencyConflict } from './audit-agent.service.js';
 import {
   AuditDossierPieces,
+  pieceReason,
   type DossierPiece,
   type DossierView,
   type PieceState,
@@ -42,16 +43,19 @@ import {
   READING_STEP_BUDGET_MS,
 } from './reading-time-bounds.js';
 
-/** A piece is not started with less than this left of the step budget. */
-const MINIMUM_PIECE_BUDGET_MS = 2_000;
-
 type JobRow = typeof auditReadingJobs.$inferSelect;
 
 export interface ReadingStepReceipt {
-  processed: { pieceId: string; state: PieceState }[];
+  /** Each piece the step read, with its recorded state and blocking reason. */
+  processed: { pieceId: string; state: PieceState; reason: string | null }[];
+  /** Pieces a later step still reads. */
   remaining: number;
   dossierState: DossierView['dossierState'];
   counts: DossierView['counts'];
+  /** The step stopped starting pieces because its time budget was used. */
+  timeBudgetReached: boolean;
+  /** Another step, with a new idempotency key, or nothing left to read. */
+  nextAction: 'continue_reading' | 'reading_finished';
 }
 
 function busy(): ConflictException {
@@ -195,7 +199,6 @@ export class AuditReadingSteps {
     keyValue: string | undefined,
   ): Promise<unknown> {
     const { actor } = trace;
-    const started = this.runtime.now();
     const selectionId = requireUuid(selectionIdValue);
     const key = requireBoundedIdempotencyKey(keyValue, 200);
     const maxPieces = stepSize(body);
@@ -269,27 +272,28 @@ export class AuditReadingSteps {
 
     let completed = false;
     try {
+      // The budget counts extraction only, from when the pieces are loaded.
+      const budgetStarted = this.runtime.now();
+      let timeBudgetReached = false;
       const results: { piece: DossierPiece; extraction: TextExtraction }[] = [];
       for (const { piece, bytes, kind } of first.loaded) {
-        const remaining = started + READING_STEP_BUDGET_MS - this.runtime.now();
-        if (remaining < MINIMUM_PIECE_BUDGET_MS) break;
-        const timeoutMs = Math.min(
-          PIECE_TIME_LIMIT_MS,
-          Math.floor(remaining - MINIMUM_PIECE_BUDGET_MS / 2),
-        );
-        const extraction = await this.runtime.extract({
-          bytes,
-          kind,
-          timeoutMs,
-        });
-        // Cut short by the step budget, not by the piece itself: stays pending.
+        // A piece starts only with its whole time limit left in the budget, so
+        // a `time_limit` is always the piece's own; the first always starts.
         if (
-          timeoutMs < PIECE_TIME_LIMIT_MS &&
-          extraction.state === 'failed' &&
-          extraction.issues.some((issue) => issue.code === 'time_limit')
-        )
+          this.runtime.now() - budgetStarted + PIECE_TIME_LIMIT_MS >
+          READING_STEP_BUDGET_MS
+        ) {
+          timeBudgetReached = true;
           break;
-        results.push({ piece, extraction });
+        }
+        results.push({
+          piece,
+          extraction: await this.runtime.extract({
+            bytes,
+            kind,
+            timeoutMs: PIECE_TIME_LIMIT_MS,
+          }),
+        });
       }
 
       const response = await this.write(async () => {
@@ -317,7 +321,7 @@ export class AuditReadingSteps {
         const live = new Map(
           current.pieces.map((piece) => [piece.pieceId, piece]),
         );
-        const processed: ReadingStepReceipt['processed'] = [];
+        const recorded: string[] = [];
         for (const { piece, extraction } of results) {
           const target = live.get(piece.pieceId);
           // A piece that changed or vanished meanwhile is not recorded.
@@ -338,10 +342,10 @@ export class AuditReadingSteps {
             unitsTotal: extraction.unitsTotal,
             readAt: now,
           };
-          const state = readingState(extraction);
+          recorded.push(target.pieceId);
           const stored = await this.storeReading({
             ...reading,
-            state,
+            state: readingState(extraction),
             unitsReadable: extraction.unitsReadable,
             issues: extraction.issues,
             passages: extraction.passages.map((passage) => ({
@@ -351,9 +355,8 @@ export class AuditReadingSteps {
               sha256: passage.sha256,
             })),
           });
-          if (stored) processed.push({ pieceId: target.pieceId, state });
-          else {
-            // Recorded as a visible blocker, so the piece is never pending again.
+          // Recorded as a visible blocker, so the piece is never pending again.
+          if (!stored)
             await this.database.connection
               .insert(auditPieceReadings)
               .values({
@@ -364,8 +367,6 @@ export class AuditReadingSteps {
                 passages: [],
               })
               .onConflictDoNothing();
-            processed.push({ pieceId: target.pieceId, state: 'failed' });
-          }
         }
         // Authority and locks are already held: the lighter read inventory suffices.
         const after = await this.dossierPieces.listWithinTransaction(
@@ -373,18 +374,24 @@ export class AuditReadingSteps {
           scope,
           false,
         );
-        // Recorded readings win over this step's own view of a piece.
-        for (const entry of processed) {
-          const stored = after.pieces.find(
-            (piece) => piece.pieceId === entry.pieceId,
-          );
-          if (stored) entry.state = stored.state;
-        }
+        // Recorded readings, possibly another step's, win over this step's view.
+        const pieces = new Map(
+          after.pieces.map((piece) => [piece.pieceId, piece]),
+        );
+        const processed = recorded.flatMap((pieceId) => {
+          const piece = pieces.get(pieceId);
+          return piece
+            ? [{ pieceId, state: piece.state, reason: pieceReason(piece) }]
+            : [];
+        });
+        const remaining = after.counts.pending;
         const receipt: ReadingStepReceipt = {
           processed,
-          remaining: after.counts.pending,
+          remaining,
           dossierState: after.dossierState,
           counts: after.counts,
+          timeBudgetReached,
+          nextAction: remaining > 0 ? 'continue_reading' : 'reading_finished',
         };
         await this.database.connection
           .update(auditReadingJobs)

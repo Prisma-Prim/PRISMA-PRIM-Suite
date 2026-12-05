@@ -1,5 +1,4 @@
 import { createHash } from 'node:crypto';
-import { performance } from 'node:perf_hooks';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { pdfWithNulGlyph } from '../document-text-extraction/hostile-text.test-support.js';
 import {
@@ -21,6 +20,10 @@ import {
   type CoverageWorld,
 } from './audit-agent-coverage.test-support.js';
 import type { ReadingRuntime } from './reading-runtime.js';
+import {
+  PIECE_TIME_LIMIT_MS,
+  READING_STEP_BUDGET_MS,
+} from './reading-time-bounds.js';
 
 /**
  * A slow or failing piece degrades into saved, resumable reading progress and
@@ -56,27 +59,65 @@ function scriptedReading(passage: string): TextExtraction {
   };
 }
 
+/** What the extraction worker returns when it is terminated at its limit. */
+function timeLimited(): TextExtraction {
+  return {
+    state: 'failed',
+    parserVersion: DOCUMENT_TEXT_PARSER_VERSION,
+    passages: [],
+    issues: [{ code: 'time_limit', locator: null }],
+    unitsTotal: 0,
+    unitsReadable: 0,
+  };
+}
+
+type Script =
+  | { readonly kind: 'answer'; readonly extraction: TextExtraction }
+  | { readonly kind: 'slow'; readonly costMs: number };
+
 /**
- * The reading runtime of this test wiring: real extraction, except for the
- * pieces whose exact bytes a test scripted. Production always uses the system
- * runtime; nothing here is reachable from configuration.
+ * The reading runtime of this test wiring: real extraction on a fake
+ * monotonic clock, except for the pieces whose exact bytes a test scripted.
+ * Only scripted slowness moves the clock, so every budget decision is
+ * deterministic. Production always uses the system runtime; nothing here is
+ * reachable from configuration.
  */
 class ScriptedReadingRuntime implements ReadingRuntime {
-  private readonly answers = new Map<string, TextExtraction>();
+  private readonly scripts = new Map<string, Script>();
+  private clock = 0;
+  /** The time limit of every extraction started, in order. */
+  readonly timeouts: number[] = [];
 
   /** The extraction of these exact bytes returns this result. */
   answer(bytes: Uint8Array, extraction: TextExtraction) {
-    this.answers.set(bytesKey(bytes), extraction);
+    this.scripts.set(bytesKey(bytes), { kind: 'answer', extraction });
+  }
+
+  /**
+   * Extracting these exact bytes takes `costMs` on the runtime's clock; at
+   * its time limit the worker is terminated, as the real one is.
+   */
+  slow(bytes: Uint8Array, costMs: number) {
+    this.scripts.set(bytesKey(bytes), { kind: 'slow', costMs });
   }
 
   now() {
-    return performance.now();
+    return this.clock;
   }
 
-  extract(input: Parameters<ReadingRuntime['extract']>[0]) {
-    return (
-      this.answers.get(bytesKey(input.bytes)) ?? extractDocumentText(input)
-    );
+  async extract(input: Parameters<ReadingRuntime['extract']>[0]) {
+    this.timeouts.push(input.timeoutMs);
+    const script = this.scripts.get(bytesKey(input.bytes));
+    if (!script) return extractDocumentText(input);
+    switch (script.kind) {
+      case 'answer':
+        return script.extraction;
+      case 'slow':
+        this.clock += Math.min(script.costMs, input.timeoutMs);
+        return script.costMs < input.timeoutMs
+          ? extractDocumentText(input)
+          : timeLimited();
+    }
   }
 }
 
@@ -100,6 +141,35 @@ describe.skipIf(!databaseUrl)(
 
     async function listed() {
       return rows((await world.pieces(selectionId)).pieces);
+    }
+
+    /** A new dossier of fictional one-page PDFs, in its own Project and Case. */
+    async function dossier(name: string, pages: readonly string[]) {
+      const { clientId, entityId, projectId } = await world.clientProject({
+        name,
+      });
+      const caseId = await world.openCase({ projectId, entityId, facts: null });
+      const bytes: Uint8Array<ArrayBuffer>[] = [];
+      for (const [index, page] of pages.entries()) {
+        const content = await fictionalPdf([[page]]);
+        bytes.push(content);
+        await world.projectSource({
+          projectId,
+          clientId,
+          title: `${name} piece ${index + 1}`,
+          bytes: content,
+        });
+      }
+      const selection = await world.select(caseId);
+      const step = async () =>
+        json(
+          await world.agent(`/selections/${selection}/reading-steps`, {
+            method: 'POST',
+            body: { maxPieces: 5 },
+          }),
+          200,
+        );
+      return { selection, bytes, step };
     }
 
     beforeAll(async () => {
@@ -261,6 +331,97 @@ describe.skipIf(!databaseUrl)(
       expect(await json(await step(), 200)).toMatchObject({
         processed: [],
         remaining: 0,
+      });
+    });
+
+    it('stops a piece at its time limit as a failed time_limit blocker that never proves absence and is not retried', async () => {
+      const read = await dossier('Fictional Slow Dairy', [
+        'FICTIONAL SLOW PIECE - no official value',
+        'FICTIONAL QUICK PIECE - no official value',
+      ]);
+      const [slowBytes] = read.bytes;
+      if (!slowBytes) throw new Error('Expected the slow piece.');
+      runtime.slow(slowBytes, PIECE_TIME_LIMIT_MS + 5_000);
+      const startedBefore = runtime.timeouts.length;
+
+      const receipts: Record<string, unknown>[] = [];
+      for (let step = 0; step < 5; step += 1) {
+        const receipt = await read.step();
+        receipts.push(receipt);
+        if (receipt.nextAction === 'reading_finished') break;
+      }
+      expect(receipts.at(-1)).toMatchObject({
+        remaining: 0,
+        nextAction: 'reading_finished',
+        dossierState: 'incomplete',
+        counts: { readable: 1, failed: 1, pending: 0 },
+      });
+      const processed = receipts.flatMap((receipt) => rows(receipt.processed));
+      expect(processed).toHaveLength(2);
+      expect(processed).toContainEqual(
+        expect.objectContaining({ state: 'failed', reason: 'time_limit' }),
+      );
+      // Every piece got its whole time limit: none was cut by the budget.
+      expect(runtime.timeouts.slice(startedBefore)).toEqual([
+        PIECE_TIME_LIMIT_MS,
+        PIECE_TIME_LIMIT_MS,
+      ]);
+      expect(
+        await json(
+          await world.agent(`/selections/${read.selection}/findings`),
+          200,
+        ),
+      ).toMatchObject({
+        dossierState: 'incomplete',
+        absenceEstablished: false,
+      });
+
+      // A later step starts no extraction: the blocker is never retried in a loop.
+      const startedAfter = runtime.timeouts.length;
+      expect(await read.step()).toMatchObject({
+        processed: [],
+        remaining: 0,
+        nextAction: 'reading_finished',
+      });
+      expect(runtime.timeouts.length).toBe(startedAfter);
+    });
+
+    it('stops starting pieces once the step budget is used and resumes from saved progress', async () => {
+      const read = await dossier(
+        'Fictional Busy Register',
+        Array.from(
+          { length: 5 },
+          (_, index) =>
+            `FICTIONAL REGISTER PAGE ${index + 1} - no official value`,
+        ),
+      );
+      // Pieces start at 0, 4 and 8 s; at 12 s a whole 20 s limit no longer
+      // fits the 30 s budget.
+      for (const bytes of read.bytes) runtime.slow(bytes, 4_000);
+      expect(READING_STEP_BUDGET_MS).toBe(30_000);
+      expect(PIECE_TIME_LIMIT_MS).toBe(20_000);
+
+      const first = await read.step();
+      expect(rows(first.processed)).toHaveLength(3);
+      expect(first).toMatchObject({
+        remaining: 2,
+        timeBudgetReached: true,
+        nextAction: 'continue_reading',
+        counts: { readable: 3, pending: 2 },
+      });
+      // The progress is saved before the step answers.
+      expect(record((await world.pieces(read.selection)).counts)).toMatchObject(
+        { readable: 3, pending: 2 },
+      );
+
+      const second = await read.step();
+      expect(rows(second.processed)).toHaveLength(2);
+      expect(second).toMatchObject({
+        remaining: 0,
+        timeBudgetReached: false,
+        nextAction: 'reading_finished',
+        dossierState: 'complete',
+        counts: { readable: 5, pending: 0 },
       });
     });
   },

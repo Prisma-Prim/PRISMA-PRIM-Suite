@@ -367,19 +367,21 @@ const getDossierPieces = defineTool({
 });
 
 const PROCESSED_PIECE = record(
-  { pieceId: uuid, state: PIECE_STATE },
+  { pieceId: uuid, state: PIECE_STATE, reason: nullable(CODE) },
   (row) => ({
     pieceId: row.required('pieceId', uuid),
     state: row.required('state', PIECE_STATE),
+    reason: row.required('reason', nullable(CODE)),
   }),
   DROP,
 );
+const NEXT_READING_ACTION = oneOf(['continue_reading', 'reading_finished']);
 const MAX_PIECES = integer(1, MAX_PIECES_PER_STEP);
 
 const readDossierPieces = defineTool({
   name: 'read_dossier_pieces',
   description:
-    'Advance the persistent reading of the selected dossier by one bounded step of at most maxPieces pieces, then report what was processed, how many pieces remain and the dossier state. Call it again until no piece remains. Use a new idempotencyKey for each step and reuse a key only to resume that interrupted step. Reading extracts text inside PRISMA and changes no Case or document. When the result is busy, another step is running: wait, then retry.',
+    'Advance the persistent reading of the selected dossier by one bounded step of at most maxPieces pieces, then report each processed piece with its state and blocking reason, how many pieces remain, the dossier state and nextAction. A step stops starting pieces once its time budget is used (timeBudgetReached); what it read is saved. While nextAction is continue_reading, call it again with a new idempotencyKey; reuse a key only to resume that interrupted step. A piece over its time limit is failed with reason time_limit: a blocker, never proof that information is absent. Reading extracts text inside PRISMA and changes no Case or document. When the result is busy, another step is running: wait, then retry.',
   annotations: IDEMPOTENT_WRITE,
   input: record(
     {
@@ -403,6 +405,8 @@ const readDossierPieces = defineTool({
       remaining: COUNT,
       dossierState: DOSSIER_STATE,
       counts: COUNTS,
+      timeBudgetReached: boolean,
+      nextAction: NEXT_READING_ACTION,
     },
     (row) => ({
       processed: row.required(
@@ -412,6 +416,8 @@ const readDossierPieces = defineTool({
       remaining: row.required('remaining', COUNT),
       dossierState: row.required('dossierState', DOSSIER_STATE),
       counts: row.required('counts', COUNTS),
+      timeBudgetReached: row.required('timeBudgetReached', boolean),
+      nextAction: row.required('nextAction', NEXT_READING_ACTION),
     }),
     DROP,
   ),
@@ -421,7 +427,9 @@ const readDossierPieces = defineTool({
     idempotencyKey,
     body: { maxPieces },
   }),
-  answers: (input, output) => output.processed.length <= input.maxPieces,
+  answers: (input, output) =>
+    output.processed.length <= input.maxPieces &&
+    (output.nextAction === 'reading_finished') === (output.remaining === 0),
 });
 
 const CANDIDATE = record(

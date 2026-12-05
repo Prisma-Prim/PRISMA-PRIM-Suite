@@ -19,16 +19,12 @@ import { AGENT_REST_DEADLINE_MS } from '../audit-agent-mcp/rest-client.js';
 
 /**
  * One piece's extraction worker is terminated at this limit. The piece is then
- * `failed` with `time_limit`: a visible blocker that never proves absence.
+ * `failed` with `time_limit`: a visible blocker that never proves absence and
+ * is not read again for these exact bytes and parser version, so no step
+ * retries it in a loop. A new document version (for example a lighter or
+ * split PDF) is a new piece, read by the next step.
  */
 export const PIECE_TIME_LIMIT_MS = 20_000;
-
-/**
- * How many times a piece is read when it keeps reaching its time limit: once,
- * then once more by a later step after every pending piece. After that it
- * stays a `time_limit` blocker for these exact bytes and parser version.
- */
-export const PIECE_TIME_LIMIT_ATTEMPTS = 2;
 
 /**
  * A step's extraction budget, counted once its opening transaction has loaded
