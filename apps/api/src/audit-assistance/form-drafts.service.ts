@@ -54,6 +54,9 @@ import { AuditRuleSet } from './rule-set.js';
 
 const DRAFT_LIST_LIMIT = 50;
 
+/** Why a member may not draft a family at the Case step (PRD §7). */
+type NotDraftableReason = 'no_family_authority' | 'not_at_case_step';
+
 /** A family the member may not draft at the Case step. */
 function notDraftable() {
   return conflict(
@@ -169,12 +172,23 @@ export class AuditFormDrafts {
           companyId: scope.companyId,
           family,
         });
+        const notDraftableReason = await this.notDraftableReason(
+          actor,
+          scope,
+          family,
+          natives.values,
+          false,
+        );
         await this.interactions.recordWithinTransaction(trace, {
           companyId: scope.companyId,
         });
         return {
           family,
           modelVersion: model.modelVersion,
+          // Whether a draft of this family would be refused `not_draftable`
+          // now, and why: the agent need not submit to find out.
+          draftable: notDraftableReason === null,
+          notDraftableReason,
           certificationBodyLayout: model.certificationBodyLayout,
           caseRevision: scope.caseRow.revision,
           readingSnapshotHash: view.readingSnapshotHash,
@@ -412,15 +426,20 @@ export class AuditFormDrafts {
     });
   }
 
-  /** The family's native authority and the native draft context at the Case step. */
-  private async requireDraftable(
+  /**
+   * Why the member may not draft the family at the Case step, or null when it
+   * may: the family's native authority, then the native draft context. Reads
+   * pass `lock: false` in their snapshot; a draft rechecks under share locks.
+   */
+  private async notDraftableReason(
     actor: ActorContext,
     scope: SelectionScope,
     family: AuditFormFamily,
     natives: NativeValues,
-  ) {
-    if (!(await this.holdsFamilyAuthority(actor, family, true)))
-      throw notDraftable();
+    lock: boolean,
+  ): Promise<NotDraftableReason | null> {
+    if (!(await this.holdsFamilyAuthority(actor, family, lock)))
+      return 'no_family_authority';
     const context = {
       actor,
       projectId: scope.project.id,
@@ -433,49 +452,61 @@ export class AuditFormDrafts {
           await this.certification.applicationDraftContextWithinTransaction(
             context,
           );
-          return;
+          return null;
         case 'stage-1-plan':
           await this.audit.stageDraftContextWithinTransaction({
             ...context,
             step: 'stage_1_plan',
           });
-          return;
+          return null;
         case 'stage-2-plan':
           await this.audit.stageDraftContextWithinTransaction({
             ...context,
             step: 'stage_2_plan',
           });
-          return;
+          return null;
         case 'stage-1-report':
           await this.audit.stageDraftContextWithinTransaction({
             ...context,
             step: 'stage_1_report',
           });
-          return;
+          return null;
         case 'stage-2-report':
           await this.audit.stageDraftContextWithinTransaction({
             ...context,
             step: 'stage_2_report',
           });
-          return;
+          return null;
         case 'certificate-data':
           // The native command: an open or certified Case after the Stage 2 report.
-          if (
-            (scope.caseRow.status !== 'open' &&
-              scope.caseRow.status !== 'certified') ||
+          return (scope.caseRow.status !== 'open' &&
+            scope.caseRow.status !== 'certified') ||
             (natives.get('stage-2-report')?.reportDate ?? null) === null
-          )
-            throw notDraftable();
-          return;
+            ? 'not_at_case_step'
+            : null;
       }
     } catch (error) {
       if (
         error instanceof ConflictException ||
         error instanceof ForbiddenException
       )
-        throw notDraftable();
+        return 'not_at_case_step';
       throw error;
     }
+  }
+
+  /** Refuses a family the member may not draft at the Case step. */
+  private async requireDraftable(
+    actor: ActorContext,
+    scope: SelectionScope,
+    family: AuditFormFamily,
+    natives: NativeValues,
+  ) {
+    if (
+      (await this.notDraftableReason(actor, scope, family, natives, true)) !==
+      null
+    )
+      throw notDraftable();
   }
 
   /**

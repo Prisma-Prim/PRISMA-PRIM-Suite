@@ -88,7 +88,7 @@ PRISMA owns the registry in `apps/api/src/audit-assistance/form-models.ts`. Each
 
 Per field the agent sends `{key, status: 'proposed' | 'to_complete', value?, citations?, rationale?}`. PRISMA:
 
-1. refuses the whole draft (409) when the model version is not current, the Case revision differs, the reading snapshot differs, or the family is not draftable at the Case step;
+1. refuses the whole draft (409) when the model version is not current, the Case revision differs, the reading snapshot differs, or the family is not draftable at the Case step (the form model says beforehand whether it is, and why not: `no_family_authority` or `not_at_case_step`);
 2. refuses the whole draft (400) for unknown keys, duplicates, wrong types or oversize input, and for a citation whose locator or quote is blank (whitespace only, which every passage would "contain"), naming it by path, for example `Blank citation quote at fields[0].citations[1].quote.`, and for a NUL character or an unpaired UTF-16 surrogate in any of its strings, which the database cannot store;
 3. per field, records an outcome `accepted`, `flagged` or `rejected` with codes (at most 40 per field: beyond 40, the first 39 are kept, rejections first, and the last is `more_codes:<n>` counting the codes left out; the outcome is decided from every code):
    - `rejected`: `human_judgement_field`, `missing_citation`, `citation_not_found` (piece outside the selection, unreadable, or locator absent), `quote_mismatch` (quote is not an exact substring of the passage), `value_not_in_citation` (normalized value not found in any quote), `invalid_value`, `rule_violation:<ruleId>/v<n>` for a blocking rule;

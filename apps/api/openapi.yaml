@@ -11350,6 +11350,8 @@ components:
         [
           family,
           modelVersion,
+          draftable,
+          notDraftableReason,
           certificationBodyLayout,
           caseRevision,
           readingSnapshotHash,
@@ -11362,6 +11364,12 @@ components:
       properties:
         family: { $ref: '#/components/schemas/AuditFormFamily' }
         modelVersion: { type: string }
+        draftable:
+          type: boolean
+          description: Whether a draft of this family would be accepted now rather than refused `not_draftable`.
+        notDraftableReason:
+          type: [string, 'null']
+          enum: [no_family_authority, not_at_case_step, null]
         certificationBodyLayout: { const: unqualified }
         caseRevision: { type: integer, minimum: 1 }
         readingSnapshotHash: { type: string, pattern: '^[a-f0-9]{64}$' }
