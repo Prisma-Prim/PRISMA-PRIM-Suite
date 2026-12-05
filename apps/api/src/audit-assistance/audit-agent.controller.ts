@@ -112,6 +112,36 @@ export class AuditAgentController {
     );
   }
 
+  @Get('selections/:selectionId/pieces/:pieceId/passages')
+  piecePassages(
+    @Req() request: AuditAgentRequest,
+    @Param('selectionId') selectionId: string,
+    @Param('pieceId') pieceId: string,
+    @Query() query: unknown,
+  ) {
+    return this.agent.piecePassages(
+      requireActorContext(request),
+      requireDeclaredLabels(request),
+      selectionId,
+      pieceId,
+      query,
+    );
+  }
+
+  @Get('selections/:selectionId/search')
+  search(
+    @Req() request: AuditAgentRequest,
+    @Param('selectionId') selectionId: string,
+    @Query() query: unknown,
+  ) {
+    return this.agent.search(
+      requireActorContext(request),
+      requireDeclaredLabels(request),
+      selectionId,
+      query,
+    );
+  }
+
   @Get('selections/:selectionId/form-models/:family')
   formModel(
     @Req() request: AuditAgentRequest,

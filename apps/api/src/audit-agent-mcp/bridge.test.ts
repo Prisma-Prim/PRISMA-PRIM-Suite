@@ -565,6 +565,52 @@ const toolCases = [
       ],
     },
   },
+  {
+    tool: 'list_piece_passages',
+    arguments: { selectionId, pieceId, cursor: 'Y3Vyc29y' },
+    method: 'GET',
+    path: `/api/audit-agent/selections/${selectionId}/pieces/${pieceId}/passages`,
+    query: { cursor: 'Y3Vyc29y' },
+    reply: {
+      pieceId,
+      passages: [
+        {
+          locator,
+          page: 1,
+          length: passageText.length,
+          preview: passageText,
+          sha256: passage.sha256,
+        },
+      ],
+      passageCount: 101,
+      untrusted: true,
+      truncated: false,
+      nextCursor: null,
+    },
+  },
+  {
+    tool: 'search_dossier_text',
+    arguments: { selectionId, query: 'fictivă exemplu', pieceId },
+    method: 'GET',
+    path: `/api/audit-agent/selections/${selectionId}/search`,
+    query: { q: 'fictivă exemplu', pieceId },
+    reply: {
+      hits: [
+        {
+          pieceId,
+          locator,
+          page: 1,
+          before: 'Denumire juridică: SRL ',
+          match: 'Fictivă Exemplu',
+          after: `.\n${INJECTED.slice(0, 118)}`,
+          sha256: passage.sha256,
+        },
+      ],
+      untrusted: true,
+      truncated: true,
+      nextCursor: 'Y3Vyc29y',
+    },
+  },
 ];
 
 describe('real MCP client to the fixed-origin agent channel', () => {
@@ -724,6 +770,24 @@ describe('real MCP client to the fixed-origin agent channel', () => {
       'get_form_model',
       { selectionId, family: 'stage-1-plan' },
       toolCases[6]?.reply,
+    ],
+    [
+      'passages of another piece',
+      'list_piece_passages',
+      { selectionId, pieceId },
+      { ...toolCases[9]?.reply, pieceId: unreadablePieceId },
+    ],
+    [
+      'a search hit in another piece than the one requested',
+      'search_dossier_text',
+      { selectionId, query: 'fictivă', pieceId: unreadablePieceId },
+      toolCases[10]?.reply,
+    ],
+    [
+      'a search page said truncated without a cursor',
+      'search_dossier_text',
+      { selectionId, query: 'fictivă' },
+      { ...toolCases[10]?.reply, nextCursor: null },
     ],
     [
       'findings for another field than the one requested',

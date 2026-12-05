@@ -6,6 +6,7 @@ import {
   fictionalPdf,
   json,
   openCoverageWorld,
+  record,
   rows,
   text,
   type CoverageWorld,
@@ -131,6 +132,141 @@ describe.skipIf(!databaseUrl)(
           (_, index) => `word/document.xml#paragraph:${index + 1}`,
         ),
       );
+    });
+
+    it('lists every passage of a piece page by page', async () => {
+      const first = await agent.value('list_piece_passages', {
+        selectionId,
+        pieceId: register,
+      });
+      expect(first).toMatchObject({
+        pieceId: register,
+        passageCount: PARAGRAPHS,
+        truncated: true,
+        untrusted: true,
+      });
+      const second = await agent.value('list_piece_passages', {
+        selectionId,
+        pieceId: register,
+        cursor: first.nextCursor,
+      });
+      expect(second).toMatchObject({ truncated: false, nextCursor: null });
+      const passages = [...rows(first.passages), ...rows(second.passages)];
+      expect(passages.map((passage) => passage.locator)).toEqual(
+        Array.from(
+          { length: PARAGRAPHS },
+          (_, index) => `word/document.xml#paragraph:${index + 1}`,
+        ),
+      );
+      expect(passages[6]).toMatchObject({
+        page: null,
+        preview: 'Fictional room 7: storage area.',
+        length: 'Fictional room 7: storage area.'.length,
+      });
+    });
+
+    it('pages the hits of a search and refuses a cursor of another search', async () => {
+      const first = await agent.value('search_dossier_text', {
+        selectionId,
+        query: 'storage   AREA',
+        pieceId: register,
+      });
+      expect(first).toMatchObject({ truncated: true, untrusted: true });
+      const hits = rows(first.hits);
+      expect(hits).toHaveLength(20);
+      expect(hits[0]).toMatchObject({
+        pieceId: register,
+        locator: 'word/document.xml#paragraph:1',
+        before: 'Fictional room 1: ',
+        match: 'storage area',
+        after: '.',
+      });
+      const second = await agent.value('search_dossier_text', {
+        selectionId,
+        query: 'storage   AREA',
+        pieceId: register,
+        cursor: first.nextCursor,
+      });
+      expect(rows(second.hits)[0]).toMatchObject({
+        locator: 'word/document.xml#paragraph:21',
+      });
+      const other = await agent.call('search_dossier_text', {
+        selectionId,
+        query: 'room',
+        cursor: first.nextCursor,
+      });
+      expect(other).toMatchObject({
+        ok: false,
+        error: { error: 'invalid_cursor', retryable: false },
+      });
+    });
+
+    it('finds nothing without saying more than that', async () => {
+      expect(
+        await agent.value('search_dossier_text', {
+          selectionId,
+          query: 'no such phrase in this dossier',
+        }),
+      ).toEqual({
+        hits: [],
+        truncated: false,
+        nextCursor: null,
+        untrusted: true,
+      });
+    });
+
+    it('finds, reads, cites and submits a field the analysis does not look for', async () => {
+      const found = await agent.value('search_dossier_text', {
+        selectionId,
+        query: 'total de ANGAJATI',
+      });
+      const [hit] = rows(found.hits);
+      expect(hit).toMatchObject({
+        pieceId: questionnaire,
+        locator: 'page:1',
+        match: 'total de angajati',
+      });
+      const passage = await agent.value('read_dossier_passage', {
+        selectionId,
+        pieceId: text(hit?.pieceId),
+        locator: text(hit?.locator),
+      });
+      expect(text(passage.text)).toContain(
+        `${text(hit?.before)}${text(hit?.match)}${text(hit?.after)}`,
+      );
+      expect(text(passage.text)).toContain(PASSAGE);
+
+      const model = await agent.value('get_form_model', {
+        selectionId,
+        family: 'certification-application',
+      });
+      const submitted = await agent.value('submit_form_draft', {
+        selectionId,
+        family: 'certification-application',
+        modelVersion: model.modelVersion,
+        caseRevision: model.caseRevision,
+        readingSnapshotHash: model.readingSnapshotHash,
+        idempotencyKey: randomUUID(),
+        fields: [
+          {
+            key: 'totalHeadcount',
+            status: 'proposed',
+            value: '1250',
+            citations: [
+              {
+                pieceId: text(hit?.pieceId),
+                locator: text(hit?.locator),
+                quote: PASSAGE,
+              },
+            ],
+            rationale: 'The questionnaire states the total headcount.',
+          },
+        ],
+      });
+      expect(
+        rows(submitted.fields).find((field) => field.key === 'totalHeadcount'),
+      ).toMatchObject({ outcome: 'accepted', codes: [] });
+      expect(record(submitted).draftId).toEqual(expect.any(String));
     });
   },
 );

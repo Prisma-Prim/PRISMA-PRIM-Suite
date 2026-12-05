@@ -139,6 +139,13 @@
       "changes": [
         "resume checks: a piece may be processed by two step receipts, and seen twice by a resuming client, only when its first processed entry is a time_limit or parser_error failure; any other repeat still fails"
       ]
+    },
+    {
+      "on": "2026-12-05",
+      "decision": "Two read-only dossier tools added (A1): search_dossier_text and list_piece_passages; metric expectations are unchanged.",
+      "changes": [
+        "refusal checks: the tool catalogue offers exactly 11 dossier tools instead of 9, still none that approves, signs, issues, transmits, applies or decides"
+      ]
     }
   ],
   "metrics": {

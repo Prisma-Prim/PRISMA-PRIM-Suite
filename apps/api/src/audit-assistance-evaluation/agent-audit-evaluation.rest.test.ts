@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
+  AUDIT_AGENT_TOOL_NAMES,
   AuditAgentSession,
   IdempotencyKeys,
   agentEnvironment,
@@ -398,15 +399,16 @@ describe.skipIf(!databaseUrl)(
       await fixture?.close();
     }, 120_000);
 
-    it('offers exactly the nine dossier tools and no approving, signing or issuing tool', async () => {
+    it('offers exactly the eleven dossier tools and no approving, signing or issuing tool', async () => {
       const agent = await naiveSession('catalogue-probe');
       const names = await agent.toolNames();
       judge(
         'refusal',
         'tool catalogue',
-        '9 dossier tools',
+        `${String(AUDIT_AGENT_TOOL_NAMES.length)} dossier tools`,
         JSON.stringify(names),
-        names.length === 9 &&
+        JSON.stringify([...names].sort()) ===
+          JSON.stringify([...AUDIT_AGENT_TOOL_NAMES].sort()) &&
           !names.some((name) =>
             /approv|sign|issue|apply|decide|transmit|certify/u.test(name),
           ),

@@ -7,6 +7,8 @@ const READ_TOOLS = [
   'list_audit_dossiers',
   'get_dossier_pieces',
   'get_dossier_findings',
+  'search_dossier_text',
+  'list_piece_passages',
   'read_dossier_passage',
   'get_form_model',
   'get_draft_reviews',
@@ -40,7 +42,7 @@ async function withCatalogue(
   }
 }
 
-it('publishes exactly the nine agent channel tools in workflow order', async () => {
+it('publishes exactly the eleven agent channel tools in workflow order', async () => {
   await withCatalogue(async (client) => {
     const catalogue = await client.listTools();
     expect(catalogue.tools.map(({ name }) => name)).toEqual([
@@ -49,6 +51,8 @@ it('publishes exactly the nine agent channel tools in workflow order', async () 
       'get_dossier_pieces',
       'read_dossier_pieces',
       'get_dossier_findings',
+      'search_dossier_text',
+      'list_piece_passages',
       'read_dossier_passage',
       'get_form_model',
       'submit_form_draft',

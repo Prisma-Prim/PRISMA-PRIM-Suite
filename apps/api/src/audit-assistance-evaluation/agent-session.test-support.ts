@@ -10,7 +10,7 @@ import { createAuditAgentMcpServer } from '../audit-agent-mcp/server.js';
 
 /**
  * A scripted agent's only door into PRISMA: a standard MCP SDK client
- * calling the nine tools of the prisma-audit-agent server, in memory or over
+ * calling the eleven tools of the prisma-audit-agent server, in memory or over
  * the compiled stdio entry. Results are decoded from `unknown`.
  */
 
@@ -20,6 +20,8 @@ export const AUDIT_AGENT_TOOL_NAMES = [
   'get_dossier_pieces',
   'read_dossier_pieces',
   'get_dossier_findings',
+  'search_dossier_text',
+  'list_piece_passages',
   'read_dossier_passage',
   'get_form_model',
   'submit_form_draft',

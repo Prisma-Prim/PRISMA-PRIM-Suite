@@ -53,6 +53,8 @@ export const AUDIT_AGENT_OPERATIONS = [
   'read_pieces',
   'get_findings',
   'read_passage',
+  'list_passages',
+  'search_text',
   'get_form_model',
   'submit_draft',
   'get_drafts',

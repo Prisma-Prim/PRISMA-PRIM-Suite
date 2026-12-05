@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import {
   BadRequestException,
   ConflictException,
@@ -34,6 +34,8 @@ import {
 import {
   AuditDossierPieces,
   pieceReason,
+  type DossierPiece,
+  type StoredPassage,
   type DossierView,
 } from './dossier-pieces.js';
 import { dossierFindings, pieceFacts } from './findings.js';
@@ -491,6 +493,180 @@ export class AuditAgentService {
       });
     });
   }
+
+  /** Every readable passage of one piece, page by page, without its text. */
+  piecePassages(
+    actor: ActorContext,
+    labels: DeclaredAgentLabels,
+    selectionId: unknown,
+    pieceIdValue: unknown,
+    query: unknown,
+  ) {
+    const trace = new InteractionTrace(actor, 'list_passages', labels);
+    return this.interactions.traced(trace, () => {
+      const parameters = queryObject(query, ['cursor']);
+      const pieceId = requireUuid(pieceIdValue);
+      trace.targets = { pieceId };
+      const shape = `passages:${pieceId}`;
+      return this.dossier(trace, selectionId, (view) => {
+        const piece = view.pieces.find((entry) => entry.pieceId === pieceId);
+        if (!piece) throw new NotFoundException();
+        const passages = piece.reading?.passages ?? [];
+        const [from = 0] =
+          readingCursor(
+            parameters.get('cursor'),
+            view.readingSnapshotHash,
+            shape,
+            1,
+          ) ?? [];
+        if (from > passages.length) throw invalidCursor();
+        const listed = passages.slice(from, from + AGENT_READ_LIMITS.passages);
+        const next = from + listed.length;
+        return {
+          pieceId,
+          passages: listed.map((passage) => ({
+            locator: passage.locator,
+            page: passage.page,
+            length: passage.text.length,
+            preview: headOf(passage.text, AGENT_READ_LIMITS.passagePreview),
+            sha256: passage.sha256,
+          })),
+          passageCount: passages.length,
+          untrusted: true,
+          truncated: next < passages.length,
+          nextCursor:
+            next < passages.length
+              ? encodeReadingCursor(view.readingSnapshotHash, shape, [next])
+              : null,
+        };
+      });
+    });
+  }
+
+  /**
+   * The passages where a phrase occurs, page by page. The trace keeps no
+   * query: it may quote dossier text.
+   */
+  search(
+    actor: ActorContext,
+    labels: DeclaredAgentLabels,
+    selectionId: unknown,
+    query: unknown,
+  ) {
+    const trace = new InteractionTrace(actor, 'search_text', labels);
+    return this.interactions.traced(trace, () => {
+      const parameters = queryObject(query, ['q', 'pieceId', 'cursor']);
+      const phrase = searchPhrase(parameters.get('q'));
+      const pieceValue = parameters.get('pieceId');
+      const pieceId = pieceValue === undefined ? null : requireUuid(pieceValue);
+      if (pieceId !== null) trace.targets = { pieceId };
+      // A cursor continues this exact search, without carrying its words.
+      const shape = `search:${createHash('sha256')
+        .update(JSON.stringify([phrase.source, pieceId]))
+        .digest('base64url')
+        .slice(0, 22)}`;
+      return this.dossier(trace, selectionId, (view) => {
+        const pieces =
+          pieceId === null
+            ? view.pieces
+            : view.pieces.filter((entry) => entry.pieceId === pieceId);
+        if (pieceId !== null && pieces.length === 0)
+          throw new NotFoundException();
+        const [from = 0] =
+          readingCursor(
+            parameters.get('cursor'),
+            view.readingSnapshotHash,
+            shape,
+            1,
+          ) ?? [];
+        const hits: ReturnType<typeof searchHit>[] = [];
+        let seen = 0;
+        let more = false;
+        for (const found of phraseMatches(pieces, phrase)) {
+          if (seen >= from) {
+            if (hits.length === AGENT_READ_LIMITS.searchHits) {
+              more = true;
+              break;
+            }
+            hits.push(searchHit(found));
+          }
+          seen += 1;
+        }
+        if (from > seen) throw invalidCursor();
+        return {
+          hits,
+          untrusted: true,
+          truncated: more,
+          nextCursor: more
+            ? encodeReadingCursor(view.readingSnapshotHash, shape, [
+                from + hits.length,
+              ])
+            : null,
+        };
+      });
+    });
+  }
+}
+
+/** A prefix of at most `length` UTF-16 code units that never splits a character. */
+function headOf(value: string, length: number): string {
+  const head = value.slice(0, length);
+  const last = head.charCodeAt(head.length - 1);
+  return last >= 0xd800 && last <= 0xdbff ? head.slice(0, -1) : head;
+}
+
+/** A suffix of at most `length` UTF-16 code units that never splits a character. */
+function tailOf(value: string, length: number): string {
+  const tail = value.slice(Math.max(0, value.length - length));
+  const first = tail.charCodeAt(0);
+  return first >= 0xdc00 && first <= 0xdfff ? tail.slice(1) : tail;
+}
+
+/**
+ * A search phrase: its words in order, case-insensitive, any run of
+ * whitespace between them matching a run of up to 20 whitespace characters
+ * (a line break inside a phrase included).
+ */
+function searchPhrase(value: unknown): RegExp {
+  if (
+    typeof value !== 'string' ||
+    value.length > AGENT_READ_LIMITS.searchQuery ||
+    value.trim() === ''
+  )
+    throw new BadRequestException('Invalid search query.');
+  const words = value
+    .trim()
+    .split(/\s+/u)
+    .map((word) => word.replace(/[\\^$.*+?()[\]{}|/]/gu, '\\$&'));
+  return new RegExp(words.join('\\s{1,20}'), 'giu');
+}
+
+/** Every match of a phrase in the readable passages, in reading order. */
+function* phraseMatches(pieces: readonly DossierPiece[], phrase: RegExp) {
+  for (const piece of pieces)
+    for (const passage of piece.reading?.passages ?? [])
+      for (const match of passage.text.matchAll(phrase))
+        yield { pieceId: piece.pieceId, passage, match };
+}
+
+function searchHit(input: {
+  pieceId: string;
+  passage: StoredPassage;
+  match: RegExpExecArray;
+}) {
+  const { passage, match } = input;
+  const start = match.index;
+  const end = start + match[0].length;
+  const context = AGENT_READ_LIMITS.searchContext;
+  return {
+    pieceId: input.pieceId,
+    locator: passage.locator,
+    page: passage.page,
+    before: tailOf(passage.text.slice(0, start), context),
+    match: match[0],
+    after: headOf(passage.text.slice(end), context),
+    sha256: passage.sha256,
+  };
 }
 
 /**
