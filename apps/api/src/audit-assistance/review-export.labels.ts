@@ -290,6 +290,8 @@ export const REVIEW_EXPORT_LABELS: Readonly<
       technical_copy_evidence:
         'The cited source is declared a technical copy, not the original.',
       value_not_in_citation: 'The proposed value does not appear in any quote.',
+      value_spelling_differs:
+        'The value matches its quote only once accents or letter case are ignored: check its spelling.',
     },
   },
   fr: {
@@ -473,6 +475,8 @@ export const REVIEW_EXPORT_LABELS: Readonly<
         'La source citée est déclarée copie technique, pas original.',
       value_not_in_citation:
         'La valeur proposée n’apparaît dans aucune citation.',
+      value_spelling_differs:
+        'La valeur ne correspond à la citation qu’en ignorant les accents ou la casse : vérifiez son orthographe.',
     },
   },
   ro: {
@@ -654,6 +658,8 @@ export const REVIEW_EXPORT_LABELS: Readonly<
       technical_copy_evidence:
         'Sursa citată este declarată copie tehnică, nu original.',
       value_not_in_citation: 'Valoarea propusă nu apare în niciun citat.',
+      value_spelling_differs:
+        'Valoarea corespunde citatului doar dacă se ignoră diacriticele sau majusculele: verificați ortografia.',
     },
   },
   ru: {
@@ -836,6 +842,8 @@ export const REVIEW_EXPORT_LABELS: Readonly<
         'Цитируемый источник объявлен технической копией, а не оригиналом.',
       value_not_in_citation:
         'Предложенное значение не встречается ни в одной цитате.',
+      value_spelling_differs:
+        'Значение совпадает с цитатой, только если не учитывать диакритические знаки или регистр букв: проверьте написание.',
     },
   },
 };

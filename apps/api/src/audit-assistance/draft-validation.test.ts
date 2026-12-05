@@ -810,3 +810,58 @@ describe('validateDraft', () => {
     });
   });
 });
+
+describe('spelling of grounded text', () => {
+  const piece = '00000000-0000-5000-8000-0000000000d8';
+  const passage =
+    'Consultant: Lactate Exemplu Fictiv SRL, mun. Bălți (fictiv).';
+  const pieces = new Map<string, CitablePiece>([
+    [
+      piece,
+      {
+        pieceId: piece,
+        category: 'case:questionnaire',
+        provenance: 'as_uploaded',
+        passages: new Map([['page:1', passage]]),
+      },
+    ],
+  ]);
+  const outcome = (value: string, quote = passage) =>
+    only(
+      validateDraft(
+        input(
+          [
+            proposed('consultantName', value, [
+              { pieceId: piece, locator: 'page:1', quote },
+            ]),
+          ],
+          { pieces },
+        ),
+      ),
+    );
+
+  it.each([
+    ['as cited', 'Lactate Exemplu Fictiv SRL'],
+    ['with other spacing', 'Lactate   Exemplu  Fictiv SRL'],
+    ['with the cedilla letters for ș and ț', 'mun. Bălţi'],
+    ['decomposed', 'mun. Ba\u0306lt\u0326i'],
+  ])('accepts a value spelled %s', (_form, value) => {
+    expect(outcome(value)).toMatchObject({ outcome: 'accepted', codes: [] });
+  });
+
+  it.each([
+    ['without its diacritics', 'mun. Balti'],
+    ['in capitals', 'LACTATE EXEMPLU FICTIV SRL'],
+    ['in lower case', 'lactate exemplu fictiv srl'],
+  ])('flags, never refuses, a value written %s', (_form, value) => {
+    expect(outcome(value)).toMatchObject({
+      outcome: 'flagged',
+      codes: ['value_spelling_differs'],
+    });
+  });
+
+  it('accepts when any occurrence in the quote is spelled as the value', () => {
+    for (const value of ['fictiv', 'Fictiv'])
+      expect(outcome(value)).toMatchObject({ outcome: 'accepted', codes: [] });
+  });
+});

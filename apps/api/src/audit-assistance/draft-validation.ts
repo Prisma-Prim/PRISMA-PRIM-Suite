@@ -226,6 +226,69 @@ function canonical(value: string): string {
   return value.normalize('NFC').replace(/\s+/gu, ' ').trim();
 }
 
+/** The Romanian cedilla letters, as the comma-below letters they stand for. */
+const COMMA_BELOW: ReadonlyMap<string, string> = new Map([
+  ['\u015e', '\u0218'],
+  ['\u015f', '\u0219'],
+  ['\u0162', '\u021a'],
+  ['\u0163', '\u021b'],
+]);
+
+/** Exact spelling up to composition, whitespace runs and ş/ș, ţ/ț. */
+function spelling(value: string): string {
+  return canonical(value).replace(
+    /[\u015e\u015f\u0162\u0163]/gu,
+    (letter) => COMMA_BELOW.get(letter) ?? letter,
+  );
+}
+
+/**
+ * Whether a quote writes the value as spelled, not only once folded: the
+ * folded match finds each candidate span of the quote, which must then equal
+ * the value up to composition, whitespace runs and ş/ș, ţ/ț.
+ */
+export function spelledIn(quote: string, value: string): boolean {
+  const source = quote.normalize('NFC');
+  let folded = '';
+  // The source span of the code point behind each folded code unit.
+  const starts: number[] = [];
+  const ends: number[] = [];
+  let offset = 0;
+  for (const point of source) {
+    const end = offset + point.length;
+    const pieces = point.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
+    for (const character of pieces) {
+      const space = /\s/u.test(character);
+      if (space && (folded === '' || folded.endsWith(' '))) continue;
+      const emitted = space ? ' ' : character;
+      folded += emitted;
+      for (let unit = 0; unit < emitted.length; unit++) {
+        starts.push(offset);
+        ends.push(end);
+      }
+    }
+    offset = end;
+  }
+  const needle = fold(value);
+  if (!needle) return false;
+  const expected = spelling(value);
+  for (
+    let at = folded.indexOf(needle);
+    at !== -1;
+    at = folded.indexOf(needle, at + 1)
+  ) {
+    const start = starts[at];
+    const stop = ends[at + needle.length - 1];
+    if (
+      start !== undefined &&
+      stop !== undefined &&
+      spelling(source.slice(start, stop)) === expected
+    )
+      return true;
+  }
+  return false;
+}
+
 // eslint-disable-next-line no-control-regex -- the rule is the control set itself
 const SINGLE_LINE_CONTROL = /[\u0000-\u001f\u007f]/u;
 // eslint-disable-next-line no-control-regex -- the rule is the control set itself
@@ -631,16 +694,17 @@ function validateField(
         rejected.push('generated_source');
       if (cited.some((piece) => piece.provenance === 'declared_technical_copy'))
         flagged.push('technical_copy_evidence');
-      if (
-        normalized !== null &&
-        valid.length > 0 &&
-        !grounded(
-          field,
-          normalized,
-          valid.map(({ citation }) => citation.quote),
+      const quotes = valid.map(({ citation }) => citation.quote);
+      if (normalized !== null && valid.length > 0) {
+        if (!grounded(field, normalized, quotes))
+          rejected.push('value_not_in_citation');
+        // Folding finds the text; a reviewer checks a spelling it changed.
+        else if (
+          (field.type === 'text' || field.type === 'multiline') &&
+          !quotes.some((quote) => spelledIn(quote, normalized))
         )
-      )
-        rejected.push('value_not_in_citation');
+          flagged.push('value_spelling_differs');
+      }
 
       for (const rule of rules) {
         if (rule.kind !== 'automatic_check') continue;
