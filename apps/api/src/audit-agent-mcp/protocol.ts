@@ -670,10 +670,16 @@ const GUIDANCE = record(
   DROP,
 );
 
+/**
+ * The longest native value PRISMA serializes: an application's 20 sites, each
+ * a 500-character address and a 500-character activity, as "address — activity"
+ * lines (certification.validation.ts, form-models.ts nativeFieldValues).
+ */
+const NATIVE_VALUE_MAX_LENGTH = 20 * (500 + 3 + 500) + 19;
 // Native values travel in their text form, as the form model defines them.
 const NATIVE_VALUES = dictionary(
   FIELD_KEY,
-  nullable(text({ minLength: 0, maxLength: 10_000 })),
+  nullable(text({ minLength: 0, maxLength: NATIVE_VALUE_MAX_LENGTH })),
   200,
 );
 const NATIVE_STEP_STATE = oneOf(['not_recorded', 'recorded', 'validated']);

@@ -205,5 +205,16 @@ describe.skipIf(!databaseUrl)(
       );
       expect(long).toBeDefined();
     });
+
+    it('returns the form model of a native application with twenty full sites', async () => {
+      const result = await agent.call('get_form_model', {
+        selectionId: sitesSelection,
+        family: 'certification-application',
+      });
+      expect(result.ok, JSON.stringify(result)).toBe(true);
+      if (!result.ok) return;
+      const sites = text(record(result.value.nativeValues).sites);
+      expect(sites.length).toBe(20 * (500 + 3 + 500) + 19);
+    });
   },
 );
