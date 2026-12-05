@@ -359,8 +359,8 @@ const PIECE = record(
     versionNumber: COUNT,
     kind: nullable(oneOf(['pdf', 'docx'])),
     state: PIECE_STATE,
-    unitsTotal: nullable(COUNT),
-    unitsReadable: nullable(COUNT),
+    unitsTotal: COUNT,
+    unitsReadable: COUNT,
     issues: PIECE_ISSUES,
     issueCounts: ISSUE_COUNTS,
     issuesTruncated: boolean,
@@ -380,8 +380,8 @@ const PIECE = record(
     versionNumber: row.required('versionNumber', COUNT),
     kind: row.required('kind', nullable(oneOf(['pdf', 'docx']))),
     state: row.required('state', PIECE_STATE),
-    unitsTotal: row.required('unitsTotal', nullable(COUNT)),
-    unitsReadable: row.required('unitsReadable', nullable(COUNT)),
+    unitsTotal: row.required('unitsTotal', COUNT),
+    unitsReadable: row.required('unitsReadable', COUNT),
     issues: row.required('issues', PIECE_ISSUES),
     issueCounts: row.required('issueCounts', ISSUE_COUNTS),
     issuesTruncated: row.required('issuesTruncated', boolean),
@@ -870,7 +870,7 @@ const MODEL_FIELD = record(
   {
     key: FIELD_KEY,
     type: CODE,
-    maxLength: nullable(integer(1, 1_000_000)),
+    maxLength: integer(1, 1_000_000),
     evidence: oneOf(['cited', 'human']),
     enumValues: ENUM_VALUES,
     engineField: nullable(FIELD_KEY),
@@ -878,7 +878,7 @@ const MODEL_FIELD = record(
   (row) => ({
     key: row.required('key', FIELD_KEY),
     type: row.required('type', CODE),
-    maxLength: row.required('maxLength', nullable(integer(1, 1_000_000))),
+    maxLength: row.required('maxLength', integer(1, 1_000_000)),
     evidence: row.required('evidence', oneOf(['cited', 'human'])),
     enumValues: row.required('enumValues', ENUM_VALUES),
     engineField: row.required('engineField', nullable(FIELD_KEY)),
@@ -922,6 +922,8 @@ const NATIVE_VALUES = dictionary(
   nullable(text({ minLength: 0, maxLength: NATIVE_VALUE_MAX_LENGTH })),
   200,
 );
+// The proposals a draft would record: a value of at most 4000 code units each.
+const PAYLOAD_PREVIEW = dictionary(FIELD_KEY, text({ maxLength: 4000 }), 200);
 const NATIVE_STEP_STATE = oneOf(['not_recorded', 'recorded', 'validated']);
 const VALIDATION_ACT = oneOf([
   'application_review_accepted',
@@ -1111,13 +1113,16 @@ const submitFormDraft = defineTool({
       draftId: uuid,
       revision: REVISION,
       fields: array(VALIDATED_FIELD, { maxItems: 200 }),
-      nativePayloadPreview: NATIVE_VALUES,
+      nativePayloadPreview: PAYLOAD_PREVIEW,
     },
     (row) => ({
       draftId: row.required('draftId', uuid),
       revision: row.required('revision', REVISION),
       fields: row.required('fields', array(VALIDATED_FIELD, { maxItems: 200 })),
-      nativePayloadPreview: row.required('nativePayloadPreview', NATIVE_VALUES),
+      nativePayloadPreview: row.required(
+        'nativePayloadPreview',
+        PAYLOAD_PREVIEW,
+      ),
     }),
     DROP,
   ),
@@ -1196,17 +1201,18 @@ const DRAFT_SUMMARY = record(
   DROP,
 );
 
+// PRISMA lists the 50 newest drafts of the Case.
+const DRAFTS = array(DRAFT_SUMMARY, { maxItems: 50 });
+
 const getDraftReviews = defineTool({
   name: 'get_draft_reviews',
   description:
-    'List the drafts submitted for the selected dossier with, per field, the proposed value (null when validation rejected it or the field was left to complete), the validation outcome and codes, and the latest human review once one exists, with the replacement value of a correction. Reviews and application happen only in PRISMA, by a human.',
+    'List the 50 newest drafts submitted for the selected dossier with, per field, the proposed value (null when validation rejected it or the field was left to complete), the validation outcome and codes, and the latest human review once one exists, with the replacement value of a correction. Reviews and application happen only in PRISMA, by a human.',
   annotations: READ_ONLY,
   input: SELECTION_INPUT,
   output: record(
-    { drafts: array(DRAFT_SUMMARY, { maxItems: 200 }) },
-    (row) => ({
-      drafts: row.required('drafts', array(DRAFT_SUMMARY, { maxItems: 200 })),
-    }),
+    { drafts: DRAFTS },
+    (row) => ({ drafts: row.required('drafts', DRAFTS) }),
     DROP,
   ),
   rest: ({ selectionId }) => ({

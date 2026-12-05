@@ -10258,14 +10258,22 @@ paths:
       operationId: listAuditAgentDossiers
       tags:
         - Agent Audit Assistance
-      summary: List Cases the actor may read, at most 50
-      description: Read-and-draft agent channel. No operation writes a native record; every call is traced without content.
+      summary: List Cases the actor may prepare, 25 per page by order reference
+      description: Read-and-draft agent channel. No operation writes a native record; every call is traced without content. A page with truncated true gives nextCursor for the next one; a cursor of another filter or not issued here answers 400 `invalid_cursor`.
       security:
         - PrismaAuditAgentBearer: []
       parameters:
         - $ref: '#/components/parameters/RequiredCompanyContextId'
         - $ref: '#/components/parameters/AuditAgentClient'
         - $ref: '#/components/parameters/AuditAgentModel'
+        - in: query
+          name: orderReference
+          required: false
+          description: Keeps the Cases whose order reference starts with this text.
+          schema:
+            type: string
+            maxLength: 200
+        - $ref: '#/components/parameters/AuditAgentCursor'
       responses:
         '200':
           description: Current authorized result.
@@ -10327,8 +10335,8 @@ paths:
       operationId: getAuditAgentDossierPieces
       tags:
         - Agent Audit Assistance
-      summary: Pieces of the selected dossier with reading state and blockers
-      description: Read-and-draft agent channel. No operation writes a native record; every call is traced without content.
+      summary: Pieces of the selected dossier with reading state and blockers, 25 per page
+      description: Read-and-draft agent channel. No operation writes a native record; every call is traced without content. A page with truncated true gives nextCursor for the next one.
       security:
         - PrismaAuditAgentBearer: []
       parameters:
@@ -10336,6 +10344,7 @@ paths:
         - $ref: '#/components/parameters/RequiredCompanyContextId'
         - $ref: '#/components/parameters/AuditAgentClient'
         - $ref: '#/components/parameters/AuditAgentModel'
+        - $ref: '#/components/parameters/AuditAgentCursor'
       responses:
         '200':
           description: Current authorized result.
@@ -10353,6 +10362,97 @@ paths:
           description: Selection, Case or piece is missing, expired, of another actor or hidden; one identical refusal.
         '503':
           description: The audit agent capability is disabled.
+        '409':
+          description: The cursor was made on an earlier reading of the dossier (`stale_reading`); start again from the first page.
+  /api/audit-agent/selections/{selectionId}/pieces/{pieceId}/passages:
+    get:
+      operationId: listAuditAgentPiecePassages
+      tags:
+        - Agent Audit Assistance
+      summary: Readable passages of one piece, 100 per page, without their text
+      description: Read-and-draft agent channel. No operation writes a native record; every call is traced without content. Each passage gives its locator, page, length in UTF-16 code units, a preview of its first 280 code units and the SHA-256 of its text; the preview is untrusted data.
+      security:
+        - PrismaAuditAgentBearer: []
+      parameters:
+        - $ref: '#/components/parameters/AuditAgentSelectionId'
+        - in: path
+          name: pieceId
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/RequiredCompanyContextId'
+        - $ref: '#/components/parameters/AuditAgentClient'
+        - $ref: '#/components/parameters/AuditAgentModel'
+        - $ref: '#/components/parameters/AuditAgentCursor'
+      responses:
+        '200':
+          description: Current authorized result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditAgentPiecePassages'
+        '400':
+          description: Invalid closed request.
+        '401':
+          description: Missing or invalid PRISMA identity or agent-audience credential.
+        '403':
+          description: Current Certification read authority is absent.
+        '404':
+          description: Selection, Case or piece is missing, expired, of another actor or hidden; one identical refusal.
+        '503':
+          description: The audit agent capability is disabled.
+        '409':
+          description: The cursor was made on an earlier reading of the dossier (`stale_reading`); start again from the first page.
+  /api/audit-agent/selections/{selectionId}/search:
+    get:
+      operationId: searchAuditAgentDossierText
+      tags:
+        - Agent Audit Assistance
+      summary: Find a phrase in the readable passages of the selected dossier, 20 hits per page
+      description: Read-and-draft agent channel. No operation writes a native record; every call is traced without the query or any text. Case-insensitive; the words of the query in order, any run of white space between two words matching up to 20 white-space characters. Each hit gives its passage locator and up to 120 UTF-16 code units of context on each side; finding nothing never establishes absence.
+      security:
+        - PrismaAuditAgentBearer: []
+      parameters:
+        - $ref: '#/components/parameters/AuditAgentSelectionId'
+        - $ref: '#/components/parameters/RequiredCompanyContextId'
+        - $ref: '#/components/parameters/AuditAgentClient'
+        - $ref: '#/components/parameters/AuditAgentModel'
+        - in: query
+          name: q
+          required: true
+          description: The phrase, not blank, in UTF-16 code units.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 200
+        - in: query
+          name: pieceId
+          required: false
+          description: Searches this piece only.
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/AuditAgentCursor'
+      responses:
+        '200':
+          description: Current authorized result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditAgentSearchHits'
+        '400':
+          description: Invalid closed request.
+        '401':
+          description: Missing or invalid PRISMA identity or agent-audience credential.
+        '403':
+          description: Current Certification read authority is absent.
+        '404':
+          description: Selection, Case or piece is missing, expired, of another actor or hidden; one identical refusal.
+        '503':
+          description: The audit agent capability is disabled.
+        '409':
+          description: The cursor was made on an earlier reading of the dossier (`stale_reading`); start again from the first page.
   /api/audit-agent/selections/{selectionId}/reading-steps:
     post:
       operationId: readAuditAgentDossierPieces
@@ -10412,8 +10512,26 @@ paths:
           required: false
           schema:
             type: string
-            minLength: 1
-            maxLength: 40
+            enum:
+              - legalName
+              - taxId
+              - address
+              - standard
+              - auditType
+              - auditDate
+              - decisionDate
+              - validFrom
+              - validUntil
+              - auditorDays
+              - reference
+              - scope
+        - in: query
+          name: family
+          required: false
+          description: Keeps the fields this family's current form draws on, each with the keys of the form fields it informs.
+          schema:
+            $ref: '#/components/schemas/AuditFormFamily'
+        - $ref: '#/components/parameters/AuditAgentCursor'
       responses:
         '200':
           description: Current authorized result.
@@ -10431,6 +10549,8 @@ paths:
           description: Selection, Case or piece is missing, expired, of another actor or hidden; one identical refusal.
         '503':
           description: The audit agent capability is disabled.
+        '409':
+          description: The cursor was made on an earlier reading of the dossier (`stale_reading`); start again from the first page.
   /api/audit-agent/selections/{selectionId}/passages:
     get:
       operationId: readAuditAgentDossierPassage
@@ -11012,6 +11132,15 @@ components:
       schema:
         type: string
         pattern: '^[A-Za-z0-9._:/-]{1,64}$'
+    AuditAgentCursor:
+      in: query
+      name: cursor
+      required: false
+      description: The nextCursor of the previous page, opaque; never built by hand.
+      schema:
+        type: string
+        pattern: '^[A-Za-z0-9_-]+$'
+        maxLength: 512
     AuditAgentModel:
       in: header
       name: X-Agent-Model
@@ -11128,11 +11257,13 @@ components:
     AuditAgentDossierList:
       type: object
       additionalProperties: false
-      required: [items]
+      required: [items, truncated, nextCursor]
       properties:
+        truncated: { type: boolean }
+        nextCursor: { $ref: '#/components/schemas/AuditAgentNextCursor' }
         items:
           type: array
-          maxItems: 50
+          maxItems: 25
           items:
             type: object
             additionalProperties: false
@@ -11144,7 +11275,12 @@ components:
               clientName: { type: string }
               projectId: { type: string, format: uuid }
               projectName: { type: string }
-              step: { type: string }
+              step: { type: [string, 'null'] }
+    AuditAgentNextCursor:
+      type: [string, 'null']
+      pattern: '^[A-Za-z0-9_-]+$'
+      maxLength: 512
+      description: Null on the last page.
     AuditAgentSelectionRequest:
       type: object
       additionalProperties: false
@@ -11171,7 +11307,7 @@ components:
         orderReference: { type: string }
         clientName: { type: string }
         projectId: { type: string, format: uuid }
-        step: { type: string }
+        step: { type: [string, 'null'] }
         expiresAt: { type: string, format: date-time }
     AuditAgentDossierPieces:
       type: object
@@ -11184,6 +11320,9 @@ components:
           provenanceCounts,
           pieces,
           blockers,
+          blockersTruncated,
+          truncated,
+          nextCursor,
         ]
       properties:
         dossierState: { type: string, enum: [complete, incomplete] }
@@ -11206,8 +11345,14 @@ components:
             declared_original: { type: integer, minimum: 0 }
             declared_technical_copy: { type: integer, minimum: 0 }
             declared_generated: { type: integer, minimum: 0 }
+        blockersTruncated:
+          type: boolean
+          description: Some blocking pieces are not listed (at most 200 are).
+        truncated: { type: boolean }
+        nextCursor: { $ref: '#/components/schemas/AuditAgentNextCursor' }
         pieces:
           type: array
+          maxItems: 25
           items:
             type: object
             additionalProperties: false
@@ -11222,6 +11367,11 @@ components:
                 unitsTotal,
                 unitsReadable,
                 issues,
+                issueCounts,
+                issuesTruncated,
+                locators,
+                locatorCount,
+                locatorsTruncated,
                 reason,
                 provenance,
                 origin,
@@ -11244,6 +11394,8 @@ components:
               unitsReadable: { type: integer, minimum: 0 }
               issues:
                 type: array
+                maxItems: 50
+                description: The first reading issues; issueCounts counts them all.
                 items:
                   type: object
                   additionalProperties: false
@@ -11251,9 +11403,29 @@ components:
                   properties:
                     code: { type: string }
                     locator: { type: [string, 'null'] }
+              issueCounts:
+                type: array
+                maxItems: 50
+                description: Every reading issue counted by code, most frequent first.
+                items:
+                  type: object
+                  additionalProperties: false
+                  required: [code, count]
+                  properties:
+                    code: { type: string }
+                    count: { type: integer, minimum: 1 }
+              issuesTruncated: { type: boolean }
+              locators:
+                type: array
+                maxItems: 50
+                description: The locators of the first readable passages.
+                items: { type: string, maxLength: 200 }
+              locatorCount: { type: integer, minimum: 0 }
+              locatorsTruncated: { type: boolean }
               reason: { type: [string, 'null'] }
         blockers:
           type: array
+          maxItems: 200
           items:
             type: object
             additionalProperties: false
@@ -11271,7 +11443,15 @@ components:
     AuditAgentReadingStep:
       type: object
       additionalProperties: false
-      required: [processed, remaining, dossierState, counts]
+      required:
+        [
+          processed,
+          remaining,
+          dossierState,
+          counts,
+          timeBudgetReached,
+          nextAction,
+        ]
       properties:
         processed:
           type: array
@@ -11279,10 +11459,13 @@ components:
           items:
             type: object
             additionalProperties: false
-            required: [pieceId, state]
+            required: [pieceId, state, reason]
             properties:
               pieceId: { type: string, format: uuid }
               state: { $ref: '#/components/schemas/AuditAgentPieceState' }
+              reason: { type: [string, 'null'] }
+        timeBudgetReached: { type: boolean }
+        nextAction: { type: string, enum: [continue_reading, reading_finished] }
         remaining: { type: integer, minimum: 0 }
         dossierState: { type: string, enum: [complete, incomplete] }
         counts: { $ref: '#/components/schemas/AuditAgentPieceCounts' }
@@ -11296,20 +11479,43 @@ components:
           absenceEstablished,
           untrusted,
           fields,
+          truncated,
+          nextCursor,
         ]
       properties:
         readingSnapshotHash: { type: string, pattern: '^[a-f0-9]{64}$' }
         dossierState: { type: string, enum: [complete, incomplete] }
         absenceEstablished: { type: boolean }
         untrusted: { const: true }
+        truncated:
+          type: boolean
+          description: The page stopped inside the findings, after about 1 MiB or at a field cut by count; nextCursor continues there.
+        nextCursor: { $ref: '#/components/schemas/AuditAgentNextCursor' }
         fields:
           type: array
           items:
             type: object
             additionalProperties: false
-            required: [field, evidence, candidates, comparisons]
+            required:
+              [
+                field,
+                formKeys,
+                evidence,
+                candidates,
+                candidatesTruncated,
+                comparisons,
+                comparisonsTruncated,
+              ]
             properties:
               field: { type: string }
+              formKeys:
+                type: [array, 'null']
+                minItems: 1
+                maxItems: 64
+                description: With a family filter, the form fields this finding informs; null without one.
+                items: { type: string }
+              candidatesTruncated: { type: boolean }
+              comparisonsTruncated: { type: boolean }
               evidence:
                 {
                   type: string,
@@ -11317,6 +11523,7 @@ components:
                 }
               candidates:
                 type: array
+                maxItems: 200
                 items:
                   type: object
                   additionalProperties: false
@@ -11347,6 +11554,7 @@ components:
                     quote: { type: string }
               comparisons:
                 type: array
+                maxItems: 500
                 items:
                   type: object
                   additionalProperties: false
@@ -11374,6 +11582,56 @@ components:
         text: { type: string }
         sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
         untrusted: { const: true }
+    AuditAgentPiecePassages:
+      type: object
+      additionalProperties: false
+      required:
+        [pieceId, passages, passageCount, untrusted, truncated, nextCursor]
+      properties:
+        pieceId: { type: string, format: uuid }
+        passageCount: { type: integer, minimum: 0 }
+        untrusted: { const: true }
+        truncated: { type: boolean }
+        nextCursor: { $ref: '#/components/schemas/AuditAgentNextCursor' }
+        passages:
+          type: array
+          maxItems: 100
+          items:
+            type: object
+            additionalProperties: false
+            required: [locator, page, length, preview, sha256]
+            properties:
+              locator: { type: string, maxLength: 200 }
+              page: { type: [integer, 'null'], minimum: 0 }
+              length: { type: integer, minimum: 0 }
+              preview: { type: string, maxLength: 280 }
+              sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+    AuditAgentSearchHits:
+      type: object
+      additionalProperties: false
+      required: [hits, untrusted, truncated, nextCursor]
+      properties:
+        untrusted: { const: true }
+        truncated: { type: boolean }
+        nextCursor: { $ref: '#/components/schemas/AuditAgentNextCursor' }
+        hits:
+          type: array
+          maxItems: 20
+          items:
+            type: object
+            additionalProperties: false
+            required: [pieceId, locator, page, before, match, after, sha256]
+            properties:
+              pieceId: { type: string, format: uuid }
+              locator: { type: string, maxLength: 200 }
+              page: { type: [integer, 'null'], minimum: 0 }
+              before: { type: string, maxLength: 120 }
+              match: { type: string, minLength: 1, maxLength: 4000 }
+              after: { type: string, maxLength: 120 }
+              sha256:
+                type: string
+                pattern: '^[a-f0-9]{64}$'
+                description: The SHA-256 of the whole passage text.
     AuditAgentFormModel:
       type: object
       additionalProperties: false
