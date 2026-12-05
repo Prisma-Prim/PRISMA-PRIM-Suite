@@ -681,6 +681,8 @@ export const auditImprovementRuleDecisions = pgTable(
     channel: text('channel').notNull(),
     actorMembershipId: uuid('actor_membership_id').notNull(),
     recordedAt: timestamp('recorded_at', { withTimezone: true }).notNull(),
+    /** The rule whose confirmation or newer suggestion dismissed or disabled this one. */
+    replacedByRuleId: uuid('replaced_by_rule_id'),
   },
   (t) => [
     index('audit_improvement_rule_decisions_rule_idx').on(
@@ -706,9 +708,18 @@ export const auditImprovementRuleDecisions = pgTable(
         workspaceMemberships.id,
       ],
     }),
+    foreignKey({
+      name: 'audit_improvement_rule_decisions_replaced_by_fk',
+      columns: [t.workspaceId, t.companyId, t.replacedByRuleId],
+      foreignColumns: [
+        auditImprovementRules.workspaceId,
+        auditImprovementRules.companyId,
+        auditImprovementRules.id,
+      ],
+    }),
     check(
       'audit_improvement_rule_decisions_shape_check',
-      sql`${t.channel} ~ '^[a-z][a-z_]{0,39}$'`,
+      sql`${t.channel} ~ '^[a-z][a-z_]{0,39}$' AND (${t.replacedByRuleId} IS NULL OR (${t.decision} IN ('disable', 'dismiss') AND ${t.replacedByRuleId} <> ${t.ruleId}))`,
     ),
   ],
 );

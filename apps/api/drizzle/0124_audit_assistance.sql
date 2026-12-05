@@ -112,7 +112,8 @@ CREATE TABLE "audit_improvement_rule_decisions" (
 	"channel" text NOT NULL,
 	"actor_membership_id" uuid NOT NULL,
 	"recorded_at" timestamp with time zone NOT NULL,
-	CONSTRAINT "audit_improvement_rule_decisions_shape_check" CHECK ("audit_improvement_rule_decisions"."channel" ~ '^[a-z][a-z_]{0,39}$')
+	"replaced_by_rule_id" uuid,
+	CONSTRAINT "audit_improvement_rule_decisions_shape_check" CHECK ("audit_improvement_rule_decisions"."channel" ~ '^[a-z][a-z_]{0,39}$' AND ("audit_improvement_rule_decisions"."replaced_by_rule_id" IS NULL OR ("audit_improvement_rule_decisions"."decision" IN ('disable', 'dismiss') AND "audit_improvement_rule_decisions"."replaced_by_rule_id" <> "audit_improvement_rule_decisions"."rule_id")))
 );
 --> statement-breakpoint
 CREATE TABLE "audit_improvement_rules" (
@@ -276,6 +277,8 @@ ALTER TABLE "audit_form_drafts" ADD CONSTRAINT "audit_form_drafts_applied_by_fk"
 ALTER TABLE "audit_improvement_rule_decisions" ADD CONSTRAINT "audit_improvement_rule_decisions_rule_fk" FOREIGN KEY ("workspace_id","company_id","rule_id") REFERENCES "public"."audit_improvement_rules"("workspace_id","company_id","id") ON DELETE no action ON UPDATE no action;
 --> statement-breakpoint
 ALTER TABLE "audit_improvement_rule_decisions" ADD CONSTRAINT "audit_improvement_rule_decisions_actor_fk" FOREIGN KEY ("workspace_id","actor_membership_id") REFERENCES "public"."workspace_memberships"("workspace_id","id") ON DELETE no action ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "audit_improvement_rule_decisions" ADD CONSTRAINT "audit_improvement_rule_decisions_replaced_by_fk" FOREIGN KEY ("workspace_id","company_id","replaced_by_rule_id") REFERENCES "public"."audit_improvement_rules"("workspace_id","company_id","id") ON DELETE no action ON UPDATE no action;
 --> statement-breakpoint
 ALTER TABLE "audit_improvement_rules" ADD CONSTRAINT "audit_improvement_rules_company_fk" FOREIGN KEY ("workspace_id","company_id") REFERENCES "public"."companies"("workspace_id","id") ON DELETE no action ON UPDATE no action;
 --> statement-breakpoint

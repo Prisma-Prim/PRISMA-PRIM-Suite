@@ -10880,7 +10880,7 @@ paths:
       tags:
         - Agent Audit Assistance
       summary: Propose a rule version from reviewed observations
-      description: Human channel only; no agent-channel route creates, changes, confirms or disables a rule. Requires the native authority of the family. The version starts as a suggestion and applies once confirmed. New versions of one lineage are numbered one after another under a lineage lock. Suggestions PRISMA derives itself are written with the review decision that caused them.
+      description: Human channel only; no agent-channel route creates, changes, confirms or disables a rule. Requires the native authority of the family. The version starts as a suggestion and applies once confirmed. New versions of one lineage are numbered one after another under a lineage lock. Suggestions PRISMA derives itself are written with the review decision that caused them; a regression case states the latest correction of its Case field, and a newer correction dismisses the older suggestion of that Case field, recording the rule that replaced it.
       parameters:
         - $ref: '#/components/parameters/RequiredCompanyContextId'
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -10921,7 +10921,7 @@ paths:
       tags:
         - Agent Audit Assistance
       summary: Answer a question or disable or re-enable a rule
-      description: Human channel. Requires the native authority of each named rule's family on the active Company; the member whose correction a suggestion came from may confirm it. `confirm` makes suggested rules active, `postpone` keeps them suggested and moves their question last, `dismiss` makes them dismissed, `disable` makes an active rule disabled and `enable` makes a disabled rule active again. Activating a version disables an older active version of its lineage. Each answer records its channel, actor and time per rule.
+      description: Human channel. Requires the native authority of each named rule's family on the active Company; the member whose correction a suggestion came from may confirm it. `confirm` makes suggested rules active, `postpone` keeps them suggested and moves their question last, `dismiss` makes them dismissed, `disable` makes an active rule disabled and `enable` makes a disabled rule active again. Activating a version disables an older active version of its lineage, and confirming a regression case disables the active regression case of the same Case field, each recording the rule that replaced it. Each answer records its channel, actor and time per rule.
       parameters:
         - $ref: '#/components/parameters/RequiredCompanyContextId'
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -24727,7 +24727,7 @@ components:
                 items:
                   type: object
                   additionalProperties: false
-                  required: [decision, channel, by, at]
+                  required: [decision, channel, by, at, replacedBy]
                   properties:
                     decision:
                       {
@@ -24739,6 +24739,10 @@ components:
                       description: Where the answer was given; today human_channel.
                     by: { $ref: '#/components/schemas/AuditAssistancePerson' }
                     at: { type: string, format: date-time }
+                    replacedBy:
+                      type: [string, 'null']
+                      format: uuid
+                      description: For a dismissal or disabling another rule caused (a newer correction of the same Case field, the confirmed regression case of that Case field, or a newer version of the lineage), that rule; null for an answer given to this rule itself.
               generatedInstruction:
                 type: [object, 'null']
                 additionalProperties: false

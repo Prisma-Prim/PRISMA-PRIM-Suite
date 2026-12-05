@@ -40818,6 +40818,12 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true
+        },
+        "replaced_by_rule_id": {
+          "name": "replaced_by_rule_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -40887,6 +40893,23 @@
           ],
           "onDelete": "no action",
           "onUpdate": "no action"
+        },
+        "audit_improvement_rule_decisions_replaced_by_fk": {
+          "name": "audit_improvement_rule_decisions_replaced_by_fk",
+          "tableFrom": "audit_improvement_rule_decisions",
+          "tableTo": "audit_improvement_rules",
+          "columnsFrom": [
+            "workspace_id",
+            "company_id",
+            "replaced_by_rule_id"
+          ],
+          "columnsTo": [
+            "workspace_id",
+            "company_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -40895,7 +40918,7 @@
       "checkConstraints": {
         "audit_improvement_rule_decisions_shape_check": {
           "name": "audit_improvement_rule_decisions_shape_check",
-          "value": "\"audit_improvement_rule_decisions\".\"channel\" ~ '^[a-z][a-z_]{0,39}$'"
+          "value": "\"audit_improvement_rule_decisions\".\"channel\" ~ '^[a-z][a-z_]{0,39}$' AND (\"audit_improvement_rule_decisions\".\"replaced_by_rule_id\" IS NULL OR (\"audit_improvement_rule_decisions\".\"decision\" IN ('disable', 'dismiss') AND \"audit_improvement_rule_decisions\".\"replaced_by_rule_id\" <> \"audit_improvement_rule_decisions\".\"rule_id\"))"
         }
       },
       "isRLSEnabled": false

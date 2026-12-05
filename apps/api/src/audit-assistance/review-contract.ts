@@ -340,6 +340,13 @@ export type RuleHistoryEntry = Readonly<{
   channel: string;
   by: Person;
   at: string;
+  /**
+   * The rule that replaced this one, for a dismissal or disabling caused by
+   * another rule: a newer correction of the same Case field, the confirmed
+   * regression case of that Case field, or a newer version of the lineage.
+   * Null for an answer given to this rule itself.
+   */
+  replacedBy: string | null;
 }>;
 
 /**

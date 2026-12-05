@@ -5,7 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { and, desc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import type { ActorContext } from '../access/access.types.js';
 import { SERVER_CLOCK, type ServerClock } from '../clock/server-clock.js';
 import { advisoryTransactionLock } from '../command/idempotent-command.js';
@@ -13,6 +13,7 @@ import { DatabaseContext } from '../database/database-context.js';
 import {
   auditDraftFieldReviews,
   auditFormDrafts,
+  auditImprovementRuleDecisions,
   auditImprovementRules,
 } from '../database/schema/audit-assistance.js';
 import type { CaseScope } from './audit-agent-scope.js';
@@ -47,7 +48,8 @@ export function generatedGuidanceInstruction(
   return `Take ${english.field[fieldKey] ?? fieldKey} from ${pieceCategoryText(english, category)}; a recurring correction showed other sources were wrong.`;
 }
 
-type RuleKind = (typeof auditImprovementRules.$inferSelect)['kind'];
+type RuleRow = typeof auditImprovementRules.$inferSelect;
+type RuleKind = RuleRow['kind'];
 
 /** The field review just recorded, in the review's own transaction. */
 export interface RecordedReview {
@@ -64,7 +66,15 @@ interface SupportingReview {
   caseId: string;
   decision: ReviewDecision;
   replacementValue: string | null;
+  reasonCode: ReasonCode | null;
+  recordedAt: Date;
 }
+
+type RuleTarget = Readonly<{
+  companyId: string;
+  family: AuditFormFamily;
+  fieldKey: string;
+}>;
 
 interface DerivedRule {
   kind: RuleKind;
@@ -94,6 +104,11 @@ function stableJson(value: unknown): string {
  * guidance naming that category. Any other correction suggests only its own
  * regression case. An identical rule gains a supporting correction instead of
  * a duplicate. Every suggestion waits for one human confirmation.
+ *
+ * A regression case states the latest correction of its Case field: a newer
+ * correction supersedes the older suggestion of that Case field, dismissed
+ * with the rule that replaced it, and an active one stays until a person
+ * confirms its replacement.
  */
 @Injectable()
 export class AuditRuleSuggestions {
@@ -124,23 +139,28 @@ export class AuditRuleSuggestions {
       family,
       field.key,
     ]);
-    const qualifying = await this.currentCorrections(actor, {
+    const corrections = await this.currentCorrections(actor, {
       companyId,
       family,
       fieldKey: field.key,
-      reasonCode,
     });
+    const qualifying = corrections.filter(
+      (entry) => entry.reasonCode === reasonCode,
+    );
     const recurring =
       review.scope === 'recurring' ||
       new Set(qualifying.map((entry) => entry.caseId)).size >= 2;
     const support = recurring
       ? qualifying
       : qualifying.filter((entry) => entry.id === review.id);
-    const derived: DerivedRule[] = [];
-    for (const source of support) {
-      const regression = regressionOf(field, source);
-      if (regression) derived.push(regression);
+    const target = { companyId, family, fieldKey: field.key };
+    // One regression case per Case field, stating its latest correction.
+    for (const caseId of new Set(support.map((entry) => entry.caseId))) {
+      const latest = latestOfCase(corrections, caseId, review.id);
+      const regression = latest ? regressionOf(field, latest) : null;
+      if (regression) await this.ensureRegression(actor, target, regression);
     }
+    const derived: DerivedRule[] = [];
     const value =
       review.decision === 'correct' && review.replacementValue !== null
         ? normalizeValue(field, review.replacementValue)
@@ -170,22 +190,16 @@ export class AuditRuleSuggestions {
         );
       }
     }
-    for (const rule of derived)
-      await this.ensure(
-        actor,
-        { companyId, family, fieldKey: field.key },
-        rule,
-      );
+    for (const rule of derived) await this.ensure(actor, target, rule);
   }
 
-  /** The current reject or correct decision of each draft for this field and reason. */
+  /** The current decision of each draft for this field, when it rejects or corrects. */
   private async currentCorrections(
     actor: ActorContext,
     input: {
       companyId: string;
       family: AuditFormFamily;
       fieldKey: string;
-      reasonCode: ReasonCode;
     },
   ): Promise<SupportingReview[]> {
     const rows = await this.database.connection
@@ -196,6 +210,7 @@ export class AuditRuleSuggestions {
         decision: auditDraftFieldReviews.decision,
         replacementValue: auditDraftFieldReviews.replacementValue,
         reasonCode: auditDraftFieldReviews.reasonCode,
+        recordedAt: auditDraftFieldReviews.recordedAt,
         caseId: auditFormDrafts.caseId,
       })
       .from(auditDraftFieldReviews)
@@ -224,15 +239,14 @@ export class AuditRuleSuggestions {
         current.set(row.draftId, row);
     }
     return [...current.values()]
-      .filter(
-        (row) =>
-          row.decision !== 'accept' && row.reasonCode === input.reasonCode,
-      )
+      .filter((row) => row.decision !== 'accept')
       .map((row) => ({
         id: row.id,
         caseId: row.caseId,
         decision: row.decision,
         replacementValue: row.replacementValue,
+        reasonCode: row.reasonCode,
+        recordedAt: row.recordedAt,
       }))
       .sort((a, b) => a.id.localeCompare(b.id));
   }
@@ -275,13 +289,13 @@ export class AuditRuleSuggestions {
     return categories.size === 1 && only !== undefined ? only : null;
   }
 
-  /** Inserts the suggestion, or adds its corrections to the identical rule. */
-  private async ensure(
+  /** The field's rules of one kind, locked until the transaction ends. */
+  private rulesOfKind(
     actor: ActorContext,
-    target: { companyId: string; family: AuditFormFamily; fieldKey: string },
-    rule: DerivedRule,
-  ): Promise<void> {
-    const existing = await this.database.connection
+    target: RuleTarget,
+    kind: RuleKind,
+  ): Promise<RuleRow[]> {
+    return this.database.connection
       .select()
       .from(auditImprovementRules)
       .where(
@@ -290,18 +304,120 @@ export class AuditRuleSuggestions {
           eq(auditImprovementRules.companyId, target.companyId),
           eq(auditImprovementRules.family, target.family),
           eq(auditImprovementRules.fieldKey, target.fieldKey),
-          eq(auditImprovementRules.kind, rule.kind),
+          eq(auditImprovementRules.kind, kind),
         ),
       )
       .for('update');
-    const identity = stableJson(rule.parameters);
-    const same = existing.find(
-      (row) =>
-        row.severity === rule.severity &&
-        stableJson(
-          parseRuleParameters(row.kind, row.parameters)?.parameters,
-        ) === identity,
+  }
+
+  /** Inserts the suggestion, or adds its corrections to the identical rule. */
+  private async ensure(
+    actor: ActorContext,
+    target: RuleTarget,
+    rule: DerivedRule,
+  ): Promise<void> {
+    const existing = await this.rulesOfKind(actor, target, rule.kind);
+    await this.absorbOrInsert(actor, target, rule, identical(existing, rule));
+  }
+
+  /**
+   * The Case field's regression case states this correction: the identical
+   * rule gains it, unless another rule replaced that one, and otherwise a new
+   * suggestion is made. The Case field's other suggestions are dismissed,
+   * each recording the rule that replaced it; an active one stays until a
+   * person confirms its replacement.
+   */
+  private async ensureRegression(
+    actor: ActorContext,
+    target: RuleTarget,
+    rule: DerivedRule & { caseId: string },
+  ): Promise<void> {
+    const ofCase = (
+      await this.rulesOfKind(actor, target, 'regression_case')
+    ).filter((row) => regressionCaseOf(row) === rule.caseId);
+    const replaced = await this.replacedWithinTransaction(
+      actor,
+      target.companyId,
+      ofCase.map((row) => row.id),
     );
+    const standing = await this.absorbOrInsert(
+      actor,
+      target,
+      rule,
+      identical(
+        ofCase.filter((row) => !replaced.has(row.id)),
+        rule,
+      ),
+    );
+    const superseded = ofCase.filter(
+      (row) => row.id !== standing && row.status === 'suggested',
+    );
+    if (!superseded.length) return;
+    await this.database.connection
+      .update(auditImprovementRules)
+      .set({ status: 'dismissed' })
+      .where(
+        and(
+          eq(auditImprovementRules.workspaceId, actor.workspaceId),
+          eq(auditImprovementRules.companyId, target.companyId),
+          inArray(
+            auditImprovementRules.id,
+            superseded.map((row) => row.id),
+          ),
+        ),
+      );
+    const now = this.clock.now();
+    await this.database.connection.insert(auditImprovementRuleDecisions).values(
+      superseded.map((row) => ({
+        id: randomUUID(),
+        workspaceId: actor.workspaceId,
+        companyId: target.companyId,
+        ruleId: row.id,
+        decision: 'dismiss' as const,
+        channel: 'human_channel',
+        actorMembershipId: actor.workspaceMembershipId,
+        recordedAt: now,
+        replacedByRuleId: standing,
+      })),
+    );
+  }
+
+  /** The rules whose latest answer records that another rule replaced them. */
+  private async replacedWithinTransaction(
+    actor: ActorContext,
+    companyId: string,
+    ruleIds: readonly string[],
+  ): Promise<Set<string>> {
+    if (!ruleIds.length) return new Set();
+    const decisions = await this.database.connection
+      .select({
+        ruleId: auditImprovementRuleDecisions.ruleId,
+        replacedByRuleId: auditImprovementRuleDecisions.replacedByRuleId,
+      })
+      .from(auditImprovementRuleDecisions)
+      .where(
+        and(
+          eq(auditImprovementRuleDecisions.workspaceId, actor.workspaceId),
+          eq(auditImprovementRuleDecisions.companyId, companyId),
+          inArray(auditImprovementRuleDecisions.ruleId, [...ruleIds]),
+        ),
+      )
+      .orderBy(asc(auditImprovementRuleDecisions.sequence));
+    const latest = new Map<string, string | null>();
+    for (const decision of decisions)
+      latest.set(decision.ruleId, decision.replacedByRuleId);
+    return new Set(
+      [...latest].flatMap(([ruleId, by]) => (by === null ? [] : [ruleId])),
+    );
+  }
+
+  /** The identical rule's id once it gains the corrections, or the new suggestion's. */
+  private async absorbOrInsert(
+    actor: ActorContext,
+    target: RuleTarget,
+    rule: DerivedRule,
+    same: RuleRow | undefined,
+  ): Promise<string> {
     if (same) {
       const added = rule.sourceReviewIds.filter(
         (id) => !same.sourceReviewIds.includes(id),
@@ -318,10 +434,11 @@ export class AuditRuleSuggestions {
               eq(auditImprovementRules.id, same.id),
             ),
           );
-      return;
+      return same.id;
     }
+    const id = randomUUID();
     await this.database.connection.insert(auditImprovementRules).values({
-      id: randomUUID(),
+      id,
       workspaceId: actor.workspaceId,
       companyId: target.companyId,
       lineageId: randomUUID(),
@@ -337,14 +454,57 @@ export class AuditRuleSuggestions {
       proposedBy: actor.workspaceMembershipId,
       proposedAt: this.clock.now(),
     });
+    return id;
   }
+}
+
+/** The stored rule equal to the derived one, compared on its decoded parameters. */
+function identical(
+  existing: readonly RuleRow[],
+  rule: DerivedRule,
+): RuleRow | undefined {
+  const identity = stableJson(rule.parameters);
+  return existing.find(
+    (row) =>
+      row.severity === rule.severity &&
+      stableJson(parseRuleParameters(row.kind, row.parameters)?.parameters) ===
+        identity,
+  );
+}
+
+/** The Case a stored regression case names; null for any other rule. */
+export function regressionCaseOf(
+  row: Readonly<Pick<RuleRow, 'kind' | 'parameters'>>,
+): string | null {
+  const parsed = parseRuleParameters(row.kind, row.parameters);
+  return parsed?.kind === 'regression_case' ? parsed.parameters.caseId : null;
+}
+
+/**
+ * The latest correction of a Case field among the drafts' current decisions:
+ * the review just recorded for its own Case, otherwise the most recent.
+ */
+function latestOfCase(
+  corrections: readonly SupportingReview[],
+  caseId: string,
+  reviewId: string,
+): SupportingReview | undefined {
+  const ofCase = corrections.filter((entry) => entry.caseId === caseId);
+  return (
+    ofCase.find((entry) => entry.id === reviewId) ??
+    [...ofCase].sort(
+      (a, b) =>
+        b.recordedAt.getTime() - a.recordedAt.getTime() ||
+        b.id.localeCompare(a.id),
+    )[0]
+  );
 }
 
 /** A correction's expected value, or a rejection's empty field, for its own Case. */
 function regressionOf(
   field: FormField,
   source: SupportingReview,
-): DerivedRule | null {
+): (DerivedRule & { caseId: string }) | null {
   if (source.decision === 'correct') {
     const expectedValue =
       source.replacementValue === null
@@ -354,6 +514,7 @@ function regressionOf(
       return null;
     return {
       kind: 'regression_case',
+      caseId: source.caseId,
       parameters: { caseId: source.caseId, expectedValue },
       instruction: null,
       severity: null,
@@ -362,6 +523,7 @@ function regressionOf(
   }
   return {
     kind: 'regression_case',
+    caseId: source.caseId,
     parameters: { caseId: source.caseId, expectedState: 'to_complete' },
     instruction: null,
     severity: null,

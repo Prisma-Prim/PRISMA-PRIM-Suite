@@ -32,7 +32,10 @@ import {
   type ObservationSource,
 } from './improvement-observations.js';
 import { parseRuleParameters } from './rule-parameters.js';
-import { generatedGuidanceInstruction } from './rule-suggestions.js';
+import {
+  generatedGuidanceInstruction,
+  regressionCaseOf,
+} from './rule-suggestions.js';
 import {
   REASON_CODES,
   RULE_DECISION_LIMIT,
@@ -309,6 +312,7 @@ export class AuditImprovement {
               channel: entry.channel,
               by: person(entry.actorMembershipId),
               at: entry.recordedAt.toISOString(),
+              replacedBy: entry.replacedByRuleId,
             })),
             generatedInstruction: generatedInstructionOf(row, parsed),
           });
@@ -624,8 +628,9 @@ export class AuditImprovement {
   }
 
   /**
-   * The named rules of the Company within the given families, their lineages
-   * locked first, then the rows.
+   * The named rules of the Company within the given families: their fields
+   * locked first, as derivation locks them, then their lineages, then the
+   * rows.
    */
   private async namedRulesWithinTransaction(
     actor: ActorContext,
@@ -639,11 +644,30 @@ export class AuditImprovement {
       inArray(auditImprovementRules.family, [...families]),
       inArray(auditImprovementRules.id, [...ruleIds]),
     );
+    const fields = await this.database.connection
+      .selectDistinct({
+        family: auditImprovementRules.family,
+        fieldKey: auditImprovementRules.fieldKey,
+      })
+      .from(auditImprovementRules)
+      .where(scope);
+    // One order for every command, so two never wait on each other.
+    for (const { family, fieldKey } of [...fields].sort(
+      (a, b) =>
+        a.family.localeCompare(b.family) ||
+        a.fieldKey.localeCompare(b.fieldKey),
+    ))
+      await advisoryTransactionLock(this.database.connection, [
+        'audit-improvement-field',
+        actor.workspaceId,
+        companyId,
+        family,
+        fieldKey,
+      ]);
     const lineages = await this.database.connection
       .selectDistinct({ lineageId: auditImprovementRules.lineageId })
       .from(auditImprovementRules)
       .where(scope);
-    // One order for every command, so two never wait on each other.
     for (const { lineageId } of [...lineages].sort((a, b) =>
       a.lineageId.localeCompare(b.lineageId),
     ))
@@ -660,7 +684,10 @@ export class AuditImprovement {
    * native authority of each rule's family: confirm, postpone or dismiss
    * suggestions; disable or re-enable rules. The member who made the
    * correction may confirm it. A rule of another family answers as missing.
-   * Each answer is recorded with its channel, actor and time.
+   * Each answer is recorded with its channel, actor and time. Activating a
+   * rule disables the active version of its lineage and, for a regression
+   * case, the active regression case of the same Case field, recording the
+   * rule that replaced each.
    */
   decide(
     actor: ActorContext,
@@ -732,7 +759,11 @@ export class AuditImprovement {
           eq(auditImprovementRules.companyId, companyId),
           eq(auditImprovementRules.id, id),
         );
-      const answered: { ruleId: string; decision: RuleDecision }[] = [];
+      const answered: {
+        ruleId: string;
+        decision: RuleDecision;
+        replacedBy: string | null;
+      }[] = [];
       for (const ruleId of command.ruleIds) {
         const rule = named.find((row) => row.id === ruleId);
         if (!rule) throw new NotFoundException();
@@ -760,12 +791,42 @@ export class AuditImprovement {
               'newer_version_active',
               'A newer version of this rule is active; disable it first.',
             );
-          for (const previous of replaced) {
+          // At most one active regression case per Case field: the one
+          // confirmed replaces the other.
+          const caseId = regressionCaseOf(rule);
+          const sameCase =
+            caseId === null
+              ? []
+              : await this.database.connection
+                  .select({ id: auditImprovementRules.id })
+                  .from(auditImprovementRules)
+                  .where(
+                    and(
+                      eq(auditImprovementRules.workspaceId, actor.workspaceId),
+                      eq(auditImprovementRules.companyId, companyId),
+                      eq(auditImprovementRules.family, rule.family),
+                      eq(auditImprovementRules.fieldKey, rule.fieldKey),
+                      eq(auditImprovementRules.kind, 'regression_case'),
+                      eq(auditImprovementRules.status, 'active'),
+                      ne(auditImprovementRules.id, rule.id),
+                      sql`${auditImprovementRules.parameters} ->> 'caseId' = ${caseId}`,
+                    ),
+                  )
+                  .for('update');
+          const previous = new Set([
+            ...replaced.map((other) => other.id),
+            ...sameCase.map((other) => other.id),
+          ]);
+          for (const id of previous) {
             await this.database.connection
               .update(auditImprovementRules)
               .set({ status: 'disabled' })
-              .where(scoped(previous.id));
-            answered.push({ ruleId: previous.id, decision: 'disable' });
+              .where(scoped(id));
+            answered.push({
+              ruleId: id,
+              decision: 'disable',
+              replacedBy: rule.id,
+            });
           }
         }
         if (transition.to !== rule.status)
@@ -773,7 +834,11 @@ export class AuditImprovement {
             .update(auditImprovementRules)
             .set({ status: transition.to })
             .where(scoped(rule.id));
-        answered.push({ ruleId: rule.id, decision: command.decision });
+        answered.push({
+          ruleId: rule.id,
+          decision: command.decision,
+          replacedBy: null,
+        });
       }
       const now = this.clock.now();
       await this.database.connection
@@ -788,6 +853,7 @@ export class AuditImprovement {
             channel: 'human_channel',
             actorMembershipId: actor.workspaceMembershipId,
             recordedAt: now,
+            replacedByRuleId: entry.replacedBy,
           })),
         );
       const result: RuleDecisionReceipt = {
