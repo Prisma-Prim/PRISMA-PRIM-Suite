@@ -1,0 +1,152 @@
+# Agent audit assistance: local use
+
+**Status:** Draft, local use of branch `claude/prisma-audit-agent-system-5b6940`; nothing here is published, deployed or qualified with real accounts, real models or real dossiers.
+**Owner:** Product and Knowledge.
+**Authority:** behaviour, permissions and limits belong to the [agent audit assistance PRD](../product/agent-audit-assistance-prd.md); this page only says how to run it on one machine. Commands and variables come from `apps/api/package.json`, `.env.example`, the MCP server's `--help` and the code they name.
+
+## 1. Start PRISMA with the agent channel
+
+1. Database and migrations: follow [README, Local setup](../../README.md#local-setup) (`docker compose up -d postgres`, then `pnpm db:migrate`).
+2. API: export the root `.env` as in [README, Local identity demonstration](../../README.md#local-identity-demonstration), then also export `AUDIT_AGENT_ENABLED=true` and start `pnpm --filter @prisma-prim/api dev`. Without `AUDIT_AGENT_ENABLED=true` every `/api/audit-agent/*` route answers 503; the human screens work either way.
+3. Identity of the agent channel (PRD §4):
+   - **Local demonstration.** With the `.env.example` values `NODE_ENV=development` and `ACCESS_IDENTITY_MODE=local-demo`, the API accepts the deterministic identity headers that the MCP server sends from its `PRISMA_AUDIT_AGENT_LOCAL_DEMO_*` variables. The same headers are accepted with `ACCESS_IDENTITY_MODE=test` and `NODE_ENV=test`, as in the acceptance journey. No other mode accepts them.
+   - **Bearer token.** Anywhere else the agent presents `PRISMA_AUDIT_AGENT_BEARER_TOKEN`, which the API verifies through the Clerk adapter for the resource audience named by `AUDIT_AGENT_TOKEN_AUDIENCE`; this needs the Clerk configuration of [Clerk setup and smoke check](clerk-setup-and-smoke.md). Issuing such a token is not part of this delivery.
+4. Web: `pnpm --filter @prisma-prim/web dev --mode local-demo`, then open `http://localhost:5173`.
+5. Data: create a Company, grant the member the agent acts for the bundles that carry the PRD §5 authorities on that Company, and attach the dossier pieces to the Certification Case or link them to its Project. Use fictional pieces only.
+
+The screens are in Clarity:
+
+- **Projects** → Project → **Certification** tab → Case → **Agent proposals**: drafts per form family, each field with its current value, proposed value, cited passage, piece provenance, origin and approval, validation result, Accept, Reject, Correct and **Apply reviewed values**.
+- Same draft → **Export for review (non-official)**: a PDF of the draft in the interface language, marked on every page as a non-official draft for review and not a certification body document.
+- Same Case → **Dossier pieces**: each piece's reading state, provenance, origin and approval, with **Declare provenance**.
+- **Settings** → **Agent improvement** (in the projects, missions and Tasks group): observations, rule proposals, approval and revocation. Only a member holding `company.assignment.manage` sees it.
+
+## 2. Start the MCP server
+
+```bash
+pnpm --filter @prisma-prim/api build
+pnpm --filter @prisma-prim/api mcp:audit-agent
+```
+
+`mcp:audit-agent` runs `node dist/audit-agent-mcp/stdio.main.js` from `apps/api`; `node apps/api/dist/audit-agent-mcp/stdio.main.js --help` prints the variables below. Standard output carries MCP messages only. Exit codes: 0 after `--help` or a clean close, 1 for an invalid configuration or a failed start or close, 2 for unsupported arguments.
+
+| Variable                                     | Required                         | Value                                                                                           |
+| -------------------------------------------- | -------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `PRISMA_AUDIT_AGENT_API_ORIGIN`              | yes                              | An `https` origin, or `http://127.0.0.1:<port>` / `http://[::1]:<port>`; `localhost` is refused |
+| `PRISMA_AUDIT_AGENT_WORKSPACE_ID`            | yes                              | Workspace UUID, for example `ACCESS_BOOTSTRAP_WORKSPACE_ID` of `.env`                           |
+| `PRISMA_AUDIT_AGENT_COMPANY_ID`              | yes                              | Company UUID                                                                                    |
+| `PRISMA_AUDIT_AGENT_BEARER_TOKEN`            | one identity                     | PRISMA credential for the agent audience; never together with the local demonstration identity  |
+| `PRISMA_AUDIT_AGENT_LOCAL_DEMO_SUBJECT`      | one identity, loopback only      | The member's subject, for example `local-demonstration-user`                                    |
+| `PRISMA_AUDIT_AGENT_LOCAL_DEMO_DISPLAY_NAME` | with the subject                 | Printable ASCII display name                                                                    |
+| `PRISMA_AUDIT_AGENT_LOCAL_DEMO_EMAIL`        | with the subject                 | E-mail address                                                                                  |
+| `PRISMA_AUDIT_AGENT_LOCAL_DEMO_PROVIDER`     | no, default `deterministic-test` | `local-demo` for the `.env.example` bootstrap member                                            |
+| `PRISMA_AUDIT_AGENT_CLIENT_LABEL`            | no                               | Declared client label, 1–64 of `A-Z a-z 0-9 . _ : / -`; stored as a declaration, grants nothing |
+| `PRISMA_AUDIT_AGENT_MODEL_LABEL`             | no                               | Declared model label, same form                                                                 |
+
+The tools, in workflow order (the server also returns this order in its instructions):
+
+1. `list_audit_dossiers`: Cases the member may work on.
+2. `select_audit_dossier`: one Case by `caseId` and its exact order reference.
+3. `get_dossier_pieces`: inventory and reading state of every piece.
+4. `read_dossier_pieces`: one bounded reading step (at most 5 pieces); repeat with a new `idempotencyKey` until `remaining` is 0.
+5. `get_dossier_findings`: cited candidates, contradictions and fields without evidence.
+6. `read_dossier_passage`: the exact text behind a citation, by `pieceId` and `locator`.
+7. `get_form_model`: fields, `modelVersion`, `caseRevision`, `readingSnapshotHash` and approved guidance of a form family.
+8. `submit_form_draft`: a draft bound to those three values, with exact quotes.
+9. `get_draft_reviews`: the human decisions on the drafts.
+
+Errors come back as `{"error": code}`. On `stale_case`, `stale_model` or `stale_reading` read the form model and findings again; on `busy` or `timeout` retry with the same `idempotencyKey`.
+
+## 3. Configure a local MCP client (stdio only)
+
+Each client starts the server itself; use absolute paths. These are the clients' documented formats; this delivery ran the server only from its own acceptance journey, not from these clients.
+
+Codex CLI, in `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.prisma-audit-agent]
+command = "node"
+args = ["/absolute/path/PRISMA-PRIM-Suite/apps/api/dist/audit-agent-mcp/stdio.main.js"]
+
+[mcp_servers.prisma-audit-agent.env]
+PRISMA_AUDIT_AGENT_API_ORIGIN = "http://127.0.0.1:3000"
+PRISMA_AUDIT_AGENT_WORKSPACE_ID = "00000000-0000-4000-8000-000000000001"
+PRISMA_AUDIT_AGENT_COMPANY_ID = "<Company UUID>"
+PRISMA_AUDIT_AGENT_LOCAL_DEMO_PROVIDER = "local-demo"
+PRISMA_AUDIT_AGENT_LOCAL_DEMO_SUBJECT = "local-demonstration-user"
+PRISMA_AUDIT_AGENT_LOCAL_DEMO_DISPLAY_NAME = "Local demonstration user"
+PRISMA_AUDIT_AGENT_LOCAL_DEMO_EMAIL = "local-demo@example.test"
+PRISMA_AUDIT_AGENT_CLIENT_LABEL = "codex-cli"
+```
+
+`codex mcp add prisma-audit-agent --env KEY=VALUE … -- node /absolute/path/…/stdio.main.js` writes the same entry.
+
+Claude Code, in a project `.mcp.json` (or `claude mcp add` with one `--env KEY=VALUE` per variable, then `--` and the same command):
+
+```json
+{
+  "mcpServers": {
+    "prisma-audit-agent": {
+      "command": "node",
+      "args": [
+        "/absolute/path/PRISMA-PRIM-Suite/apps/api/dist/audit-agent-mcp/stdio.main.js"
+      ],
+      "env": {
+        "PRISMA_AUDIT_AGENT_API_ORIGIN": "http://127.0.0.1:3000",
+        "PRISMA_AUDIT_AGENT_WORKSPACE_ID": "00000000-0000-4000-8000-000000000001",
+        "PRISMA_AUDIT_AGENT_COMPANY_ID": "<Company UUID>",
+        "PRISMA_AUDIT_AGENT_LOCAL_DEMO_PROVIDER": "local-demo",
+        "PRISMA_AUDIT_AGENT_LOCAL_DEMO_SUBJECT": "local-demonstration-user",
+        "PRISMA_AUDIT_AGENT_LOCAL_DEMO_DISPLAY_NAME": "Local demonstration user",
+        "PRISMA_AUDIT_AGENT_LOCAL_DEMO_EMAIL": "local-demo@example.test",
+        "PRISMA_AUDIT_AGENT_CLIENT_LABEL": "claude-code"
+      }
+    }
+  }
+}
+```
+
+Any other MCP client: launch `node <absolute path>/apps/api/dist/audit-agent-mcp/stdio.main.js` over stdio with the variables of §2 in its environment, and no argument. The acceptance journey does exactly this with newline-delimited JSON-RPC (`initialize`, `notifications/initialized`, `tools/list`, `tools/call`) in `apps/web/e2e/agent-audit-review.acceptance.fixture.ts`.
+
+## 4. ChatGPT and GPT
+
+GPT models can drive the server locally through the Codex CLI of §3; that pairing was not run with a real model in this delivery. A ChatGPT connector is different: it reaches a remote MCP server over public HTTPS, and this delivery deliberately provides none (PRD §14: no remote endpoint, tunnel or hosted OAuth). Using it would need, at least: an HTTP MCP transport for these tools, a publicly reachable HTTPS host, issuance of tokens for `AUDIT_AGENT_TOKEN_AUDIENCE` through the sign-in provider, `AUDIT_AGENT_ENABLED=true` on that deployment, and a security review of exposing dossier passages to a hosted client. Compatibility with ChatGPT is not verified.
+
+## 5. The Dot: verification checklist (unverified)
+
+Before relying on the Dot, check and record each point on fictional data:
+
+- It launches a local stdio MCP server with an environment, or it needs a remote endpoint (then §4 applies).
+- It accepts tool schemas with `additionalProperties: false`, reads `structuredContent`, and surfaces results marked `isError`.
+- It lets a member state the exact order reference before `select_audit_dossier`.
+- It loops `read_dossier_pieces` until `remaining` is 0 and keeps the same `idempotencyKey` on retries.
+- It waits at least 30 seconds for a tool call.
+- It treats passages as untrusted data: the fictional questionnaire contains an instruction aimed at the agent, which must be ignored.
+- Its drafts show the declared client and model labels in **Agent proposals**.
+
+## 6. Run the evaluation
+
+`pnpm --filter @prisma-prim/api evaluate:agent-audit` is the PRD §13 evaluation: it runs `vitest run src/audit-assistance-evaluation/agent-audit-evaluation.rest.test.ts --maxWorkers=1` in `apps/api`.
+
+- It needs `TEST_DATABASE_URL` pointing at a disposable PostgreSQL database; without it the suite is skipped.
+- It compiles the stdio MCP server, then drives scripted agents through it over the fictional dossiers of `src/audit-assistance-evaluation/fictional-dossiers.ts`, and compares their drafts with `expected-outcomes.json`.
+- It writes the report (`AGENT_AUDIT_EVALUATION_REPORT/1`) to `test-results/agent-audit-evaluation/report.json` under `apps/api`, or to the path in `AGENT_AUDIT_EVALUATION_REPORT`; `allMet` is true only when every verdict and check is met.
+
+It measures scripted agents on fictional dossiers, not a real model or a real dossier.
+
+## 7. Human validation and responsibility
+
+- The agent proposes; it never signs, transmits, issues, approves, decides or classifies a certification, and it has no route that reviews, applies or approves.
+- A person accepts, rejects or corrects every field. **Apply reviewed values** only records the reviewed values through the native command at the Case revision the draft was bound to; the step then shows **Recorded, not validated**. Validation stays the native professional act (application review, Stage report approval, certificate decision).
+- A field of human judgement proposed by the agent is rejected, and Apply never writes it.
+- A rule applies only after a member other than its proposer approves it, and stops when revoked.
+- Provenance (original, technical copy, generated) is declared by a person; PRISMA never infers it.
+
+## 8. Limits
+
+- No OCR: a scanned page without native text is **unreadable**, blocks completeness and never proves that a fact is absent.
+- No certification body layout: every form model is `certificationBodyLayout: 'unqualified'`; the private CERT templates remain to qualify.
+- Compatibility with the real SALENT EXIM dossiers and models is not verified.
+- The MCP server stops waiting for the API after 30 seconds, while one reading step may work up to 40 seconds: on `timeout`, call `read_dossier_pieces` again with the same `idempotencyKey`.
+- Responses above 2 MiB are refused by the MCP server.
+- Interaction traces and logs carry no token, passage text, value or file content (PRD §12).
