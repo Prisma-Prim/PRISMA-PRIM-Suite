@@ -1057,7 +1057,7 @@ describe('real MCP client to the fixed-origin agent channel', () => {
     );
   });
 
-  it('sends only the local demonstration identity headers in local-demo mode', async () => {
+  it('sends the local demonstration identity headers and the MCP client label in local-demo mode', async () => {
     await withBridge(
       (response) => json(response, { items: [] }),
       async (client, requests) => {
@@ -1075,7 +1075,10 @@ describe('real MCP client to the fixed-origin agent channel', () => {
           'x-company-context-id': companyId,
         });
         expect(requests[0]?.headers).not.toHaveProperty('authorization');
-        expect(requests[0]?.headers).not.toHaveProperty('x-agent-client');
+        // Without a declared label, the MCP client's own name and version.
+        expect(requests[0]?.headers).toMatchObject({
+          'x-agent-client': 'audit-contract-client/1',
+        });
         expect(requests[0]?.headers).not.toHaveProperty('x-agent-model');
       },
       (origin) => ({

@@ -112,23 +112,34 @@ describe('compiled stdio entry of prisma-audit-agent', () => {
   });
 
   it.each([
-    {},
-    {
-      ...environment,
-      PRISMA_AUDIT_AGENT_API_ORIGIN: 'http://external.example',
-    },
-    { ...environment, PRISMA_AUDIT_AGENT_WORKSPACE_ID: 'not-a-uuid' },
-    {
-      ...environment,
-      PRISMA_AUDIT_AGENT_BEARER_TOKEN: 'token\r\nother-header: secret',
-    },
+    ['PRISMA_AUDIT_AGENT_WORKSPACE_ID', {}],
+    [
+      'PRISMA_AUDIT_AGENT_API_ORIGIN',
+      {
+        ...environment,
+        PRISMA_AUDIT_AGENT_API_ORIGIN: 'http://external.example',
+      },
+    ],
+    [
+      'PRISMA_AUDIT_AGENT_WORKSPACE_ID',
+      { ...environment, PRISMA_AUDIT_AGENT_WORKSPACE_ID: 'not-a-uuid' },
+    ],
+    [
+      'PRISMA_AUDIT_AGENT_BEARER_TOKEN',
+      {
+        ...environment,
+        PRISMA_AUDIT_AGENT_BEARER_TOKEN: 'token\r\nother-header: secret',
+      },
+    ],
   ])(
-    'fails closed for missing or invalid operator configuration',
-    async (values) => {
+    'fails closed naming %s, never a value, for missing or invalid operator configuration',
+    async (variable, values) => {
       const result = await run([], values);
       expect(result.code).toBe(1);
       expect(result.stdout).toBe('');
-      expect(result.stderr).toBe('Audit agent MCP could not start.\n');
+      expect(result.stderr).toBe(
+        `Audit agent MCP could not start. Audit agent MCP configuration is invalid or incomplete. Check ${variable}.\n`,
+      );
     },
   );
 

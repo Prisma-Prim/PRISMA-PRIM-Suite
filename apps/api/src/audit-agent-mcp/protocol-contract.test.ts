@@ -447,3 +447,43 @@ describe('item 13: write keys and a flat draft field schema', () => {
     ]);
   });
 });
+
+describe('item 16: the declared client label', () => {
+  const withoutClientLabel = (origin: string) =>
+    Object.fromEntries(
+      Object.entries(bearerEnvironment(origin)).filter(
+        ([name]) => name !== 'PRISMA_AUDIT_AGENT_CLIENT_LABEL',
+      ),
+    );
+  const listed = { items: [], truncated: false, nextCursor: null };
+
+  it.each([
+    ['fictional-agent-client', 'fictional-agent-client/1'],
+    ['Fictional Agent (beta)', 'Fictional-Agent--beta-/1'],
+  ])(
+    'declares the MCP client %s as %s when no label is configured',
+    async (clientName, label) => {
+      await withBridge(
+        (response) => json(response, listed),
+        async (client, requests) => {
+          await client.callTool({ name: 'list_audit_dossiers', arguments: {} });
+          expect(requests[0]?.headers['x-agent-client']).toBe(label);
+        },
+        { environment: withoutClientLabel, clientName },
+      );
+    },
+  );
+
+  it('keeps the configured label over the MCP client name', async () => {
+    await withBridge(
+      (response) => json(response, listed),
+      async (client, requests) => {
+        await client.callTool({ name: 'list_audit_dossiers', arguments: {} });
+        expect(requests[0]?.headers['x-agent-client']).toBe(
+          'contract-client/1',
+        );
+      },
+      { clientName: 'fictional-agent-client' },
+    );
+  });
+});

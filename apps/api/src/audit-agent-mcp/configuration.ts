@@ -1,5 +1,7 @@
 const INVALID_CONFIGURATION =
   'Audit agent MCP configuration is invalid or incomplete.';
+/** Loopback hosts plain HTTP may reach: numeric, or the localhost name. */
+const LOOPBACK_HOSTS = ['127.0.0.1', '[::1]', 'localhost'];
 const CONTEXT_UUID =
   /^[\da-f]{8}-[\da-f]{4}-[1-5][\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/iu;
 const BEARER_TOKEN = /^[A-Za-z\d._~+/-]+=*$/u;
@@ -13,8 +15,8 @@ const DEMO_EMAIL = /^[A-Za-z\d._%+-]{1,64}@[A-Za-z\d.-]{1,189}$/u;
 
 /**
  * The agent authenticates either with a PRISMA bearer credential or, against a
- * numeric-loopback development API only, with the API's deterministic test
- * identity headers. Never both.
+ * loopback development API only, with the API's deterministic test identity
+ * headers. Never both.
  */
 export type AuditAgentCredential =
   | { readonly kind: 'bearer'; readonly token: string }
@@ -38,41 +40,60 @@ export interface AuditAgentMcpConfiguration {
 
 type Environment = Readonly<Record<string, string | undefined>>;
 
-function invalid(): never {
-  throw new Error(INVALID_CONFIGURATION);
+/** Names the variable to fix; never its value, which may be a credential. */
+export class AuditAgentConfigurationError extends Error {
+  constructor(readonly variable: string) {
+    super(`${INVALID_CONFIGURATION} Check ${variable}.`);
+  }
 }
 
-function optionalLabel(value: string | undefined): string | null {
+function invalid(variable: string): never {
+  throw new AuditAgentConfigurationError(variable);
+}
+
+function optionalLabel(
+  environment: Environment,
+  variable: string,
+): string | null {
+  const value = environment[variable];
   if (value === undefined) return null;
-  if (!DECLARED_LABEL.test(value)) invalid();
+  if (!DECLARED_LABEL.test(value)) invalid(variable);
   return value;
 }
 
+/** A declared label from free text: disallowed characters become '-'. */
+export function declaredLabel(value: string): string | null {
+  const label = value.replace(/[^A-Za-z\d._:/-]/gu, '-').slice(0, 64);
+  return DECLARED_LABEL.test(label) ? label : null;
+}
+
+const ORIGIN = 'PRISMA_AUDIT_AGENT_API_ORIGIN';
+
 function readOrigin(origin: string | undefined) {
-  if (!origin) invalid();
+  if (!origin) invalid(ORIGIN);
   let url: URL;
   try {
     url = new URL(origin);
   } catch {
-    invalid();
+    invalid(ORIGIN);
   }
-  const numericLoopbackHttp =
-    url.protocol === 'http:' && ['127.0.0.1', '[::1]'].includes(url.hostname);
+  const loopbackHttp =
+    url.protocol === 'http:' && LOOPBACK_HOSTS.includes(url.hostname);
   if (
-    (url.protocol !== 'https:' && !numericLoopbackHttp) ||
+    (url.protocol !== 'https:' && !loopbackHttp) ||
     url.username ||
     url.password ||
     url.pathname !== '/' ||
     url.search ||
     url.hash
   )
-    invalid();
-  return { apiOrigin: url.origin, numericLoopbackHttp };
+    invalid(ORIGIN);
+  return { apiOrigin: url.origin, loopbackHttp };
 }
 
 function readCredential(
   environment: Environment,
-  numericLoopbackHttp: boolean,
+  loopbackHttp: boolean,
 ): AuditAgentCredential {
   const token = environment.PRISMA_AUDIT_AGENT_BEARER_TOKEN;
   const subject = environment.PRISMA_AUDIT_AGENT_LOCAL_DEMO_SUBJECT;
@@ -80,30 +101,29 @@ function readCredential(
   const displayName = environment.PRISMA_AUDIT_AGENT_LOCAL_DEMO_DISPLAY_NAME;
   const email = environment.PRISMA_AUDIT_AGENT_LOCAL_DEMO_EMAIL;
   if (subject === undefined) {
+    // A stray demonstration setting needs its subject, or must go.
     if (
       provider !== undefined ||
       displayName !== undefined ||
-      email !== undefined ||
-      token === undefined ||
-      token.length > 8192 ||
-      !BEARER_TOKEN.test(token)
+      email !== undefined
     )
-      invalid();
+      invalid('PRISMA_AUDIT_AGENT_LOCAL_DEMO_SUBJECT');
+    if (token === undefined || token.length > 8192 || !BEARER_TOKEN.test(token))
+      invalid('PRISMA_AUDIT_AGENT_BEARER_TOKEN');
     return { kind: 'bearer', token };
   }
   const demoProvider = provider ?? 'deterministic-test';
-  if (
-    token !== undefined ||
-    !numericLoopbackHttp ||
-    !DEMO_SUBJECT.test(subject) ||
-    !DEMO_PROVIDER.test(demoProvider) ||
-    displayName === undefined ||
-    !DEMO_DISPLAY_NAME.test(displayName) ||
-    email === undefined ||
-    email.length > 254 ||
-    !DEMO_EMAIL.test(email)
-  )
-    invalid();
+  // Exactly one identity: a bearer token beside the demonstration one is refused.
+  if (token !== undefined) invalid('PRISMA_AUDIT_AGENT_BEARER_TOKEN');
+  if (!loopbackHttp) invalid(ORIGIN);
+  if (!DEMO_SUBJECT.test(subject))
+    invalid('PRISMA_AUDIT_AGENT_LOCAL_DEMO_SUBJECT');
+  if (!DEMO_PROVIDER.test(demoProvider))
+    invalid('PRISMA_AUDIT_AGENT_LOCAL_DEMO_PROVIDER');
+  if (displayName === undefined || !DEMO_DISPLAY_NAME.test(displayName))
+    invalid('PRISMA_AUDIT_AGENT_LOCAL_DEMO_DISPLAY_NAME');
+  if (email === undefined || email.length > 254 || !DEMO_EMAIL.test(email))
+    invalid('PRISMA_AUDIT_AGENT_LOCAL_DEMO_EMAIL');
   return {
     kind: 'local-demo',
     provider: demoProvider,
@@ -118,23 +138,18 @@ export function readAuditAgentMcpConfiguration(
   environment: Environment,
 ): AuditAgentMcpConfiguration {
   const workspaceId = environment.PRISMA_AUDIT_AGENT_WORKSPACE_ID;
+  if (!workspaceId || !CONTEXT_UUID.test(workspaceId))
+    invalid('PRISMA_AUDIT_AGENT_WORKSPACE_ID');
   const companyId = environment.PRISMA_AUDIT_AGENT_COMPANY_ID;
-  if (
-    !workspaceId ||
-    !CONTEXT_UUID.test(workspaceId) ||
-    !companyId ||
-    !CONTEXT_UUID.test(companyId)
-  )
-    invalid();
-  const { apiOrigin, numericLoopbackHttp } = readOrigin(
-    environment.PRISMA_AUDIT_AGENT_API_ORIGIN,
-  );
+  if (!companyId || !CONTEXT_UUID.test(companyId))
+    invalid('PRISMA_AUDIT_AGENT_COMPANY_ID');
+  const { apiOrigin, loopbackHttp } = readOrigin(environment[ORIGIN]);
   return {
     apiOrigin,
     workspaceId: workspaceId.toLowerCase(),
     companyId: companyId.toLowerCase(),
-    credential: readCredential(environment, numericLoopbackHttp),
-    clientLabel: optionalLabel(environment.PRISMA_AUDIT_AGENT_CLIENT_LABEL),
-    modelLabel: optionalLabel(environment.PRISMA_AUDIT_AGENT_MODEL_LABEL),
+    credential: readCredential(environment, loopbackHttp),
+    clientLabel: optionalLabel(environment, 'PRISMA_AUDIT_AGENT_CLIENT_LABEL'),
+    modelLabel: optionalLabel(environment, 'PRISMA_AUDIT_AGENT_MODEL_LABEL'),
   };
 }

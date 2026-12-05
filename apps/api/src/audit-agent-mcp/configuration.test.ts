@@ -80,8 +80,11 @@ describe('audit agent MCP operator configuration', () => {
       },
     ],
     [
-      'local demo over a named loopback host',
-      { ...localDemo, PRISMA_AUDIT_AGENT_API_ORIGIN: 'http://localhost:3000' },
+      'local demo over a host that only starts with localhost',
+      {
+        ...localDemo,
+        PRISMA_AUDIT_AGENT_API_ORIGIN: 'http://localhost.example.test:3000',
+      },
     ],
     [
       'local demo without display name',
@@ -168,5 +171,67 @@ describe('audit agent MCP operator configuration', () => {
     ['empty model label', { ...bearer, PRISMA_AUDIT_AGENT_MODEL_LABEL: '' }],
   ])('fails closed for %s', (_name, environment) => {
     expect(() => readAuditAgentMcpConfiguration(environment)).toThrow(INVALID);
+  });
+
+  it('accepts plain HTTP to localhost, a loopback name, for either identity', () => {
+    expect(
+      readAuditAgentMcpConfiguration({
+        ...localDemo,
+        PRISMA_AUDIT_AGENT_API_ORIGIN: 'http://localhost:3000',
+      }),
+    ).toMatchObject({
+      apiOrigin: 'http://localhost:3000',
+      credential: { kind: 'local-demo' },
+    });
+    expect(
+      readAuditAgentMcpConfiguration({
+        ...bearer,
+        PRISMA_AUDIT_AGENT_API_ORIGIN: 'http://LOCALHOST:3000/',
+      }).apiOrigin,
+    ).toBe('http://localhost:3000');
+  });
+
+  it.each([
+    [
+      'PRISMA_AUDIT_AGENT_API_ORIGIN',
+      {
+        ...bearer,
+        PRISMA_AUDIT_AGENT_API_ORIGIN: 'http://prisma.example.test',
+      },
+    ],
+    [
+      'PRISMA_AUDIT_AGENT_WORKSPACE_ID',
+      { ...bearer, PRISMA_AUDIT_AGENT_WORKSPACE_ID: undefined },
+    ],
+    [
+      'PRISMA_AUDIT_AGENT_COMPANY_ID',
+      { ...bearer, PRISMA_AUDIT_AGENT_COMPANY_ID: 'not-a-uuid' },
+    ],
+    [
+      'PRISMA_AUDIT_AGENT_BEARER_TOKEN',
+      {
+        ...bearer,
+        PRISMA_AUDIT_AGENT_BEARER_TOKEN: 'token\r\nother: secret',
+      },
+    ],
+    [
+      'PRISMA_AUDIT_AGENT_LOCAL_DEMO_EMAIL',
+      { ...localDemo, PRISMA_AUDIT_AGENT_LOCAL_DEMO_EMAIL: undefined },
+    ],
+    [
+      'PRISMA_AUDIT_AGENT_MODEL_LABEL',
+      { ...bearer, PRISMA_AUDIT_AGENT_MODEL_LABEL: 'm'.repeat(65) },
+    ],
+  ])('names %s, never its value, when it is wrong', (variable, environment) => {
+    let message = '';
+    try {
+      readAuditAgentMcpConfiguration(environment);
+    } catch (error) {
+      message = error instanceof Error ? error.message : '';
+    }
+    expect(message).toContain(INVALID);
+    expect(message).toContain(variable);
+    expect(message).not.toContain('secret');
+    expect(message).not.toContain('not-a-uuid');
   });
 });

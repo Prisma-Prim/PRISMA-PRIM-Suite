@@ -4,7 +4,10 @@ import {
   ListToolsRequestSchema,
   type CallToolResult,
 } from '@modelcontextprotocol/sdk/types.js';
-import { readAuditAgentMcpConfiguration } from './configuration.js';
+import {
+  declaredLabel,
+  readAuditAgentMcpConfiguration,
+} from './configuration.js';
 import {
   AUDIT_AGENT_TOOLS,
   type AuditAgentTool,
@@ -229,9 +232,14 @@ export function createAuditAgentMcpServer(
         { argument },
       );
     }
+    // Without a configured label, the client's own declared name stands in.
+    const client = server.getClientVersion();
+    const clientLabel =
+      configuration.clientLabel ??
+      (client ? declaredLabel(`${client.name}/${client.version}`) : null);
     try {
       const value = await callAuditAgentRest({
-        configuration,
+        configuration: { ...configuration, clientLabel },
         call: prepared.rest,
         signal: AbortSignal.any([lifetime.signal, extra.signal]),
         deadlineMs: wiring.restDeadlineMs,

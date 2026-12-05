@@ -1,4 +1,5 @@
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import { AuditAgentConfigurationError } from './configuration.js';
 import { createAuditAgentMcpServer } from './server.js';
 
 const USAGE = 'Usage: node dist/audit-agent-mcp/stdio.main.js [--help]\n';
@@ -6,19 +7,20 @@ const HELP = `PRISMA-PRIM audit agent MCP bridge (prisma-audit-agent)
 
 ${USAGE}
 Required operator environment variables:
-  PRISMA_AUDIT_AGENT_API_ORIGIN    HTTPS origin, or numeric-loopback HTTP for local use
+  PRISMA_AUDIT_AGENT_API_ORIGIN    HTTPS origin, or loopback HTTP (127.0.0.1, [::1]
+                                   or localhost) for local use
   PRISMA_AUDIT_AGENT_WORKSPACE_ID
   PRISMA_AUDIT_AGENT_COMPANY_ID
 and exactly one identity:
   PRISMA_AUDIT_AGENT_BEARER_TOKEN  a PRISMA credential for the agent channel
-or, only against a numeric-loopback HTTP API in local-demo identity mode:
+or, only against a loopback HTTP API in local-demo identity mode:
   PRISMA_AUDIT_AGENT_LOCAL_DEMO_SUBJECT
   PRISMA_AUDIT_AGENT_LOCAL_DEMO_DISPLAY_NAME
   PRISMA_AUDIT_AGENT_LOCAL_DEMO_EMAIL
   PRISMA_AUDIT_AGENT_LOCAL_DEMO_PROVIDER (optional, default deterministic-test)
 
 Optional declared labels, 1-64 of A-Z a-z 0-9 . _ : / - (they grant nothing):
-  PRISMA_AUDIT_AGENT_CLIENT_LABEL
+  PRISMA_AUDIT_AGENT_CLIENT_LABEL  (default: the MCP client's name/version)
   PRISMA_AUDIT_AGENT_MODEL_LABEL
 
 The API verifies identity, current grants and the selected dossier on every call.
@@ -57,8 +59,13 @@ async function main(): Promise<void> {
   await server.connect(transport);
 }
 
-void main().catch(() => {
-  process.stderr.write('Audit agent MCP could not start.\n');
+void main().catch((error: unknown) => {
+  // A configuration error names the variable to fix, never its value.
+  process.stderr.write(
+    error instanceof AuditAgentConfigurationError
+      ? `Audit agent MCP could not start. ${error.message}\n`
+      : 'Audit agent MCP could not start.\n',
+  );
   process.exitCode = 1;
   process.stdin.pause();
 });
