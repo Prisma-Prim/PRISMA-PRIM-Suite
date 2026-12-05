@@ -128,6 +128,48 @@ describe('non-official review export', () => {
     expect(text).not.toContain('payment-evidence');
   });
 
+  it.each([
+    [
+      'en',
+      'More validation results apply than can be listed here: 7 not listed.',
+    ],
+    [
+      'fr',
+      'D’autres résultats de validation s’appliquent sans pouvoir tous être listés ici : 7 non listés.',
+    ],
+    [
+      'ro',
+      'Se aplică mai multe rezultate de validare decât pot fi afișate aici: 7 neafișate.',
+    ],
+    [
+      'ru',
+      'Применяется больше результатов проверки, чем можно показать здесь: не показано — 7.',
+    ],
+  ] as const)(
+    'states in %s how many validation results the stored codes left out',
+    (language, expected) => {
+      const base = draft('case:questionnaire');
+      const [field] = base.fields;
+      if (!field) throw new Error('The fictional draft has a field.');
+      const text = laidOut(
+        reviewExport(
+          {
+            ...base,
+            fields: [
+              {
+                ...field,
+                outcome: 'rejected',
+                codes: ['quote_mismatch', 'more_codes:7'],
+              },
+            ],
+          },
+          { orderReference: 'FICT-0001', language },
+        ),
+      );
+      expect(text).toContain(expected);
+    },
+  );
+
   it('lays out the same draft identically every time', () => {
     expect(exported('document:questionnaire', 'en')).toBe(
       exported('document:questionnaire', 'en'),

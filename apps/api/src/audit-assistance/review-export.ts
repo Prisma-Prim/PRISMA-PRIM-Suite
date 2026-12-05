@@ -191,7 +191,16 @@ function printableDocument(document: RegisterDocument): RegisterDocument {
   };
 }
 
+const MORE_CODES = /^more_codes:([1-9][0-9]*)$/u;
+
+/** A validation code in words; `more_codes:<n>` states how many codes were left out. */
 function codeText(labels: ReviewExportLabels, code: string): string {
+  const more = MORE_CODES.exec(code);
+  if (more?.[1] !== undefined)
+    return fill(labels.code.more_codes ?? labels.unknownCode, {
+      count: more[1],
+      code,
+    });
   const stem = code.split(':')[0] ?? code;
   return labels.code[stem] ?? labels.unknownCode.replace('{code}', code);
 }

@@ -297,7 +297,8 @@ export const REVIEW_EXPORT_LABELS: Readonly<
       value_not_in_citation: 'The proposed value does not appear in any quote.',
       value_spelling_differs:
         'The value matches its quote only once accents or letter case are ignored: check its spelling.',
-      more_codes: 'More validation results apply than can be listed here.',
+      more_codes:
+        'More validation results apply than can be listed here: {count} not listed.',
     },
   },
   fr: {
@@ -488,7 +489,7 @@ export const REVIEW_EXPORT_LABELS: Readonly<
       value_spelling_differs:
         'La valeur ne correspond à la citation qu’en ignorant les accents ou la casse : vérifiez son orthographe.',
       more_codes:
-        'D’autres résultats de validation s’appliquent sans pouvoir tous être listés ici.',
+        'D’autres résultats de validation s’appliquent sans pouvoir tous être listés ici : {count} non listés.',
     },
   },
   ro: {
@@ -677,7 +678,7 @@ export const REVIEW_EXPORT_LABELS: Readonly<
       value_spelling_differs:
         'Valoarea corespunde citatului doar dacă se ignoră diacriticele sau majusculele: verificați ortografia.',
       more_codes:
-        'Se aplică mai multe rezultate de validare decât pot fi afișate aici.',
+        'Se aplică mai multe rezultate de validare decât pot fi afișate aici: {count} neafișate.',
     },
   },
   ru: {
@@ -867,7 +868,7 @@ export const REVIEW_EXPORT_LABELS: Readonly<
       value_spelling_differs:
         'Значение совпадает с цитатой, только если не учитывать диакритические знаки или регистр букв: проверьте написание.',
       more_codes:
-        'Применяется больше результатов проверки, чем можно показать здесь.',
+        'Применяется больше результатов проверки, чем можно показать здесь: не показано — {count}.',
     },
   },
 };
