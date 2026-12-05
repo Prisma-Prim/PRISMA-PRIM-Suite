@@ -1,0 +1,191 @@
+import {
+  Body,
+  Controller,
+  ForbiddenException,
+  Get,
+  Header,
+  Headers,
+  Injectable,
+  Param,
+  Post,
+  Req,
+  UseGuards,
+  type CanActivate,
+  type ExecutionContext,
+} from '@nestjs/common';
+import {
+  ActorContextAdapter,
+  requireActorContext,
+  type ActorContextRequest,
+} from '../access/actor-context.adapter.js';
+import { AuditDraftApplication } from './apply.service.js';
+import { AuditImprovement } from './improvement.service.js';
+import { AuditPieceProvenance } from './review-provenance.service.js';
+import { AuditAssistanceReceipts } from './review-receipts.js';
+import { AuditDraftReviews } from './review.service.js';
+
+/**
+ * Whether the bearer token's payload names the agent audience. The payload is
+ * decoded without verifying it: the answer only ever refuses a request, and
+ * the ordinary web verification still runs on every token it lets through.
+ */
+export function presentsAgentAudience(
+  authorization: string | undefined,
+  audience: string | undefined,
+): boolean {
+  if (!audience?.trim() || !authorization) return false;
+  const match = /^Bearer ([^\s.]+)\.([^\s.]+)\.([^\s]*)$/u.exec(authorization);
+  const payload = match?.[2];
+  if (payload === undefined) return false;
+  let claims: unknown;
+  try {
+    claims = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+  } catch {
+    return false;
+  }
+  if (!claims || typeof claims !== 'object' || Array.isArray(claims))
+    return false;
+  const aud = new Map(Object.entries(claims)).get('aud');
+  return (
+    aud === audience ||
+    (Array.isArray(aud) && aud.some((entry) => entry === audience))
+  );
+}
+
+/** An agent-audience token never reaches the human channel, whatever else it carries. */
+@Injectable()
+export class RefuseAuditAgentAudience implements CanActivate {
+  canActivate(context: ExecutionContext): boolean {
+    const request = context.switchToHttp().getRequest<ActorContextRequest>();
+    if (
+      presentsAgentAudience(
+        request.header('authorization'),
+        process.env.AUDIT_AGENT_TOKEN_AUDIENCE,
+      )
+    )
+      throw new ForbiddenException();
+    return true;
+  }
+}
+
+/** The human channel of agent audit assistance (PRD §§9–10), for the ordinary web actor. */
+@Controller('audit-assistance')
+@UseGuards(RefuseAuditAgentAudience, ActorContextAdapter)
+export class AuditAssistanceWebController {
+  constructor(
+    private readonly reviews: AuditDraftReviews,
+    private readonly application: AuditDraftApplication,
+    private readonly improvement: AuditImprovement,
+    private readonly provenance: AuditPieceProvenance,
+  ) {}
+
+  @Header('Cache-Control', 'private, no-store')
+  @Get('cases/:caseId/pieces')
+  casePieces(
+    @Req() request: ActorContextRequest,
+    @Param('caseId') caseId: string,
+  ) {
+    return this.provenance.casePieces(requireActorContext(request), caseId);
+  }
+
+  @Post('cases/:caseId/pieces/:pieceId/provenance')
+  declareProvenance(
+    @Req() request: ActorContextRequest,
+    @Param('caseId') caseId: string,
+    @Param('pieceId') pieceId: string,
+    @Body() body: unknown,
+    @Headers('idempotency-key') key: string | undefined,
+  ) {
+    return this.provenance.declare(requireActorContext(request), {
+      caseId,
+      pieceId,
+      body,
+      key,
+    });
+  }
+
+  @Header('Cache-Control', 'private, no-store')
+  @Get('cases/:caseId/drafts')
+  caseDrafts(
+    @Req() request: ActorContextRequest,
+    @Param('caseId') caseId: string,
+  ) {
+    return this.reviews.caseDrafts(requireActorContext(request), caseId);
+  }
+
+  @Post('drafts/:draftId/reviews')
+  review(
+    @Req() request: ActorContextRequest,
+    @Param('draftId') draftId: string,
+    @Body() body: unknown,
+    @Headers('idempotency-key') key: string | undefined,
+  ) {
+    return this.reviews.review(
+      requireActorContext(request),
+      draftId,
+      body,
+      key,
+    );
+  }
+
+  @Post('drafts/:draftId/apply')
+  apply(
+    @Req() request: ActorContextRequest,
+    @Param('draftId') draftId: string,
+    @Body() body: unknown,
+    @Headers('idempotency-key') key: string | undefined,
+  ) {
+    return this.application.apply(
+      requireActorContext(request),
+      draftId,
+      body,
+      key,
+    );
+  }
+
+  @Header('Cache-Control', 'private, no-store')
+  @Get('improvement/observations')
+  observations(@Req() request: ActorContextRequest) {
+    return this.improvement.observations(requireActorContext(request));
+  }
+
+  @Header('Cache-Control', 'private, no-store')
+  @Get('improvement/rules')
+  rules(@Req() request: ActorContextRequest) {
+    return this.improvement.rules(requireActorContext(request));
+  }
+
+  @Post('improvement/rules')
+  propose(
+    @Req() request: ActorContextRequest,
+    @Body() body: unknown,
+    @Headers('idempotency-key') key: string | undefined,
+  ) {
+    return this.improvement.propose(requireActorContext(request), body, key);
+  }
+
+  @Post('improvement/rules/:ruleId/decision')
+  decide(
+    @Req() request: ActorContextRequest,
+    @Param('ruleId') ruleId: string,
+    @Body() body: unknown,
+    @Headers('idempotency-key') key: string | undefined,
+  ) {
+    return this.improvement.decide(
+      requireActorContext(request),
+      ruleId,
+      body,
+      key,
+    );
+  }
+}
+
+/** Providers of the human channel, for registration in the audit assistance module. */
+export const AUDIT_ASSISTANCE_WEB_PROVIDERS = [
+  RefuseAuditAgentAudience,
+  AuditAssistanceReceipts,
+  AuditPieceProvenance,
+  AuditDraftReviews,
+  AuditDraftApplication,
+  AuditImprovement,
+];

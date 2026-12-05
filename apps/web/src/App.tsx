@@ -112,6 +112,8 @@ import { useSettingsConsoleScreens } from './clarity/settings/settings-screens';
 import { ClarityCompanyModel } from './clarity/settings-config/ClarityCompanyModel';
 import { ClarityPricing } from './clarity/settings-config/ClarityPricing';
 import { ClarityProcedureDeadlines } from './clarity/settings-config/ClarityProcedureDeadlines';
+import { ClarityAgentImprovement } from './clarity/agent-review/ClarityAgentImprovement';
+import { useAgentReviewCopy } from './clarity/agent-review/agent-review.copy';
 import { ClarityProjectTemplates } from './clarity/settings-config/ClarityProjectTemplates';
 import { ClaritySalesStages } from './clarity/settings-config/ClaritySalesStages';
 import { ClarityServiceCatalogue } from './clarity/settings-config/ClarityServiceCatalogue';
@@ -136,6 +138,7 @@ export function App({ identity }: { identity: BrowserIdentity }) {
   const { locale } = useInterfaceLocale();
   const settingsScreens = useSettingsConsoleScreens();
   const settingsConfigCopy = useSettingsConfigCopy();
+  const agentReviewCopy = useAgentReviewCopy();
   const invoiceCopy = useInvoiceRecordCopy();
   const modelCopy = useOfferModelCopy();
   const contractModelCopy = useContractModelCopy();
@@ -1092,6 +1095,29 @@ export function App({ identity }: { identity: BrowserIdentity }) {
       content: (
         <ClarityProcedureDeadlines
           key={`procedure-deadlines:${access.sessionGeneration}:${access.actor.activeCompany.id}`}
+          actor={access.actor}
+          identity={identity}
+          onActorRevalidated={acceptRevalidatedActor}
+          onCompanyContextRejected={rejectCompanyContext}
+          onWorkspaceAccessRejected={rejectWorkspaceAccess}
+        />
+      ),
+      mountWhenSelected: true,
+      retainAfterSelection: true,
+    });
+  // Agent improvement: observations and Company rules of agent audit
+  // assistance; approval and revocation are this right's (PRD §5).
+  if (
+    access.actor.activeCompany &&
+    access.actor.workspacePermissions.includes('company.assignment.manage')
+  )
+    sections.push({
+      id: 'agent-improvement',
+      label: agentReviewCopy('settingsLabel'),
+      description: agentReviewCopy('settingsDescription'),
+      content: (
+        <ClarityAgentImprovement
+          key={`agent-improvement:${access.sessionGeneration}:${access.actor.activeCompany.id}`}
           actor={access.actor}
           identity={identity}
           onActorRevalidated={acceptRevalidatedActor}

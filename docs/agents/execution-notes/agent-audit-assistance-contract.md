@@ -76,3 +76,289 @@ Families: `certification-application`, `stage-1-plan`, `stage-2-plan`, `stage-1-
 | `get_draft_reviews`     | `GET /selections/:id/drafts`                | yes       |
 
 Write tools take an `idempotencyKey` argument (UUID) forwarded as `Idempotency-Key`; the agent repeats it to resume safely.
+
+## Human channel shapes
+
+Owned by the human review part. The API types live in `apps/api/src/audit-assistance/review-contract.ts`; the Clarity parser in `apps/web/src/clarity/agent-review/agent-review-response.ts` proves exactly these fields and fails closed on anything else.
+
+Common rules:
+
+- Every route uses the ordinary web actor context (`x-workspace-context-id`, `x-company-context-id`). A request that presents a Bearer token whose unverified payload `aud` names `AUDIT_AGENT_TOKEN_AUDIENCE` is refused with 403 before any read.
+- Every write needs `Idempotency-Key` (1..200 characters; Clarity sends a UUID). The same key with the same body returns the stored receipt; the same key with another body returns 409 `idempotency_conflict`. Receipts are rows of `audit_assistance_events`.
+- Errors: 400 `{code, message}` invalid input (`invalid_review`, `invalid_apply`, `invalid_rule`, `invalid_decision`, `invalid_provenance` for a malformed body; a missing or overlong key is refused with 400 too); 404 hidden or missing, identical; 409 `{code}` stale or conflicting state. Hidden pieces are omitted from citations without any count.
+- Field values travel in their text form (`string`), as the agent proposes them and as `expected-outcomes.json` states them; the form model parses them for the native command.
+
+```ts
+type FormFamily =
+  | 'certification-application'
+  | 'stage-1-plan'
+  | 'stage-2-plan'
+  | 'stage-1-report'
+  | 'stage-2-report'
+  | 'certificate-data';
+type ReasonCode =
+  | 'wrong_source'
+  | 'unsupported_value'
+  | 'wrong_format'
+  | 'missed_contradiction'
+  | 'omission'
+  | 'other';
+type ReviewScope = 'case_exception' | 'recurring';
+type RuleKind = 'automatic_check' | 'agent_guidance' | 'regression_case';
+type RuleStatus = 'proposed' | 'approved' | 'revoked' | 'superseded';
+type Person = { membershipId: string; displayName: string };
+```
+
+### `GET /cases/:caseId/drafts`
+
+Live authority: `certification.read` on the Case (with its Project) plus, per draft, the native authority of its family (§5). Drafts of other families are omitted. Newest first, at most 50.
+
+```ts
+type CaseDrafts = {
+  caseId: string;
+  currentCaseRevision: number;
+  drafts: DraftView[];
+};
+type DraftView = {
+  draftId: string;
+  family: FormFamily;
+  modelVersion: string;
+  status: 'in_review' | 'applied' | 'superseded';
+  revision: number; // draft revision, 1 at submission, +1 per review
+  createdAt: string; // ISO instant
+  declaredClient: string | null; // declared label, grants nothing
+  declaredModel: string | null;
+  ruleSetFingerprint: string;
+  caseRevision: number; // the Case revision the draft is bound to
+  currentCaseRevision: number; // live; the draft is stale when different
+  applied: { caseRevision: number; at: string; by: Person } | null;
+  nativeStep: NativeStepView; // live; applying a draft only records the step, never validates it
+  fields: DraftFieldView[]; // form model order
+};
+type DraftFieldView = {
+  key: string;
+  labelKey: string; // the form model's label key; clients localize known keys and otherwise show the key
+  evidence: 'cited' | 'human'; // human: never proposed, never applied
+  status: 'proposed' | 'to_complete';
+  proposedValue: string | null; // null when to_complete or when outcome is rejected
+  currentValue: string | null; // live native value in text form; null when not recorded
+  outcome: 'accepted' | 'flagged' | 'rejected';
+  codes: string[]; // validation codes of §8, e.g. 'quote_mismatch', 'rule_violation:<ruleId>/v<n>'
+  rules: {
+    ruleId: string;
+    lineageId: string;
+    version: number;
+    kind: RuleKind;
+    effect: 'violation' | 'flag';
+  }[]; // the rule versions named by rule codes, read in the same Company
+  rationale: string | null;
+  citations: CitationView[]; // visible pieces only
+  reviews: ReviewView[]; // oldest first; the last one is the field's current decision
+};
+type CitationView = PieceStanding & {
+  pieceId: string;
+  documentTitle: string;
+  category: string; // 'case:<role>' | 'document:<type>'
+  locator: string;
+  quote: string;
+  passage: { text: string; sha256: string } | null; // exact passage at the locator, re-read live
+  original: {
+    documentId: string;
+    versionId: string;
+    representationId: string;
+    fileName: string;
+  } | null; // PDF representation: GET /api/documents/:documentId/versions/:versionId/content/:representationId
+};
+type ReviewView = {
+  reviewId: string;
+  draftRevision: number; // the draft revision the reviewer decided on
+  decision: 'accept' | 'reject' | 'correct';
+  replacementValue: string | null; // correct only
+  reasonCode: ReasonCode | null; // reject and correct only
+  scope: ReviewScope;
+  note: string | null;
+  actor: Person;
+  recordedAt: string;
+};
+```
+
+```ts
+type PieceStanding = {
+  sha256: string | null;
+  provenance: 'as_uploaded' | 'declared_original' | 'declared_technical_copy' | 'declared_generated'; // latest declaration of the exact piece identity
+  origin: 'received' | 'generated'; // generated exactly when declared generated
+  approval: 'official' | 'draft' | 'superseded'; // native version status
+};
+type NativeStepView = {
+  state: 'not_recorded' | 'recorded' | 'validated';
+  validationAct:
+    | 'application_review_accepted' // validated: the latest application review is accepted and newer than the latest application
+    | 'stage_report_certification_body_approval' // validated: the latest report version carries the approval
+    | 'certificate_draft_approved' // validated: the latest certificate draft approval is newer than the latest certificate data
+    | 'no_validation_act'; // plans: recorded at most
+};
+```
+
+### `POST /drafts/:draftId/reviews`
+
+```ts
+type ReviewCommand = {
+  expectedRevision: number; // the draft revision shown
+  fieldKey: string;
+  decision: 'accept' | 'reject' | 'correct';
+  replacementValue?: string; // required for correct, 1..field maxLength (at most 4000), normalized by the form model; absent otherwise
+  reasonCode?: ReasonCode; // required for reject and correct; absent for accept
+  scope: ReviewScope; // accept: 'case_exception'
+  note?: string; // 1..2000 characters
+};
+type ReviewReceipt = { draftId: string; revision: number; reviewId: string };
+```
+
+- 400 `invalid_review` for a malformed body, `field_not_reviewable` for a human-only or unknown field, `not_acceptable` to accept a field that is `to_complete` or `rejected`, `reason_required`, `replacement_required`, `invalid_value` when the form model refuses the replacement value.
+- 409 `stale_draft` when `expectedRevision` is not the draft's revision, `draft_closed` when the draft is applied or superseded.
+- One transaction: append `audit_draft_field_reviews`, bump `audit_form_drafts.revision`, append the `draft.reviewed` event.
+
+### `POST /drafts/:draftId/apply`
+
+```ts
+type ApplyCommand = { expectedRevision: number };
+type ApplyReceipt = { draftId: string; appliedCaseRevision: number };
+```
+
+- Merges the latest accept (proposed value) and correct (replacement value) decisions over the current native step payload; human-only fields keep their native values. Calls the family's native command in-process with the draft's bound `caseRevision` as expected revision, the actor as author and an idempotency key derived from the apply key, so a retried apply replays the native receipt instead of writing twice. A Stage report is recorded with `certificationBodyApproval: null`: an approval of an earlier version is never carried over, so an applied draft is never shown as validated.
+- 409 `stale_draft`, `draft_closed`, `stale_case` (the Case changed since the draft was bound; nothing is written), `nothing_to_apply` (no accepted or corrected field), `native_refused` with `{code: 'native_refused', failures: [{code: string | null, message: string | null}]}` carrying the native command's own code and message when it refuses the merged values (for example a required human-only field still empty), or `{code: 'native_forbidden'}` when the actor's role cannot record the native form. 400 `invalid_apply` for a malformed body.
+- On success the draft becomes `applied` with `applied_case_revision`, and a `draft.applied` event is appended.
+
+### `GET /improvement/observations`
+
+Live authority: an active Company and `certification.read`, plus `company.assignment.manage` (every family) or the native authority of the family (that family only).
+
+```ts
+type ObservationGroups = { groups: ObservationGroup[] }; // most recurring first
+type ObservationGroup = {
+  family: FormFamily;
+  fieldKey: string;
+  reasonCode: ReasonCode;
+  caseCount: number; // distinct Cases
+  reviewCount: number;
+  recurring: boolean; // caseCount >= 2 or markedRecurring
+  markedRecurring: boolean; // a reviewer chose scope 'recurring'
+  lastRecordedAt: string;
+  observations: Observation[]; // newest first, at most 20
+};
+type Observation = {
+  reviewId: string;
+  draftId: string;
+  caseId: string;
+  decision: 'reject' | 'correct';
+  scope: ReviewScope;
+  replacementValue: string | null;
+  note: string | null;
+  modelVersion: string;
+  declaredClient: string | null;
+  declaredModel: string | null;
+  ruleSetFingerprint: string;
+  recordedAt: string;
+  actor: Person;
+};
+```
+
+### `GET /improvement/rules`
+
+Same authority as observations. Every version of every lineage of the active Company, lineages by latest activity, newest version first.
+
+```ts
+type ImprovementRules = { rules: RuleView[] };
+type RuleView = {
+  ruleId: string;
+  lineageId: string;
+  version: number;
+  kind: RuleKind;
+  family: FormFamily;
+  fieldKey: string;
+  parameters: RuleParameters;
+  instruction: string | null; // agent_guidance only, 1..600 characters
+  severity: 'block' | 'flag' | null; // automatic_check only
+  status: RuleStatus;
+  sourceReviewIds: string[];
+  proposed: { by: Person; at: string };
+  decided: { by: Person; at: string } | null; // approval
+  revoked: { by: Person; at: string } | null;
+};
+type PieceCategory = string; // /^(case|document):[a-z0-9_-]{1,60}$/
+// The one decoder is `parseRuleParameters` in `rule-parameters.ts`; exact keys only.
+type RuleParameters =
+  | { check: 'cite_piece_category'; categories: PieceCategory[] } // automatic_check, 1..20 distinct
+  | { check: 'leave_empty_on_conflict' } // automatic_check
+  | { check: 'match_native_field'; family: FormFamily; fieldKey: string } // automatic_check
+  | { preferPieceCategories: PieceCategory[] } // agent_guidance, 0..20 distinct
+  | { caseId: string; expectedValue: string } // regression_case: the corrected value of one Case field
+  | { caseId: string; expectedState: 'to_complete' }; // regression_case: the field must stay empty
+```
+
+### `POST /improvement/rules`
+
+```ts
+type ProposeRule = {
+  kind: RuleKind;
+  family: FormFamily;
+  fieldKey: string; // a cited field of the family's current model
+  parameters: RuleParameters; // the variant of its kind, no other key
+  instruction?: string; // agent_guidance: required, 1..600; otherwise absent
+  severity?: 'block' | 'flag'; // automatic_check: required; otherwise absent
+  sourceReviewIds: string[]; // 1..50 reject or correct reviews of this family and field in the Company
+  lineageId?: string; // a new version of an existing lineage of the same kind, family and field
+};
+type ProposedRule = { ruleId: string; lineageId: string; version: number; status: 'proposed' };
+```
+
+Authority: the native authority of the family. 400 `invalid_rule` (shape, parameters, instruction or severity), `invalid_sources` (a source review that is not a reject or correct of this family and field in the Company). 404 unknown lineage. Appends `rule.proposed`.
+
+### `POST /improvement/rules/:ruleId/decision`
+
+```ts
+type RuleDecision = { decision: 'approve' | 'revoke' };
+type RuleDecisionReceipt = { ruleId: string; status: 'approved' | 'revoked' };
+```
+
+Authority: `company.assignment.manage` on the active Company. 400 `invalid_decision`. 404 a rule of another Company or missing. 409 `approver_is_proposer` when the approver proposed the version, `not_proposed` to approve a version that is not proposed, `not_approved` to revoke a version that is not approved. Approval supersedes the lineage's previously approved version. Appends `rule.approved` or `rule.revoked`. No agent-channel route creates, changes, approves or revokes a rule.
+
+### `GET /cases/:caseId/pieces`
+
+Live authority: `certification.read` on the Case and Dossier Analysis read on its Project. The Case's dossier pieces (direct Project documents and the Case's own attachments) as the agent channel lists them, with the attributed declaration history newest first.
+
+```ts
+type CasePieces = {
+  caseId: string;
+  originalsEstablished: boolean; // true only when there is a citable (readable or partial) piece and every one is declared_original
+  canDeclare: boolean; // the actor holds the Dossier Analysis write authority
+  pieces: (PieceStanding & {
+    pieceId: string;
+    documentTitle: string;
+    category: string;
+    versionNumber: number;
+    kind: 'pdf' | 'docx' | null;
+    declarations: {
+      declarationId: string;
+      kind: 'declared_original' | 'declared_technical_copy' | 'declared_generated';
+      originalSha256: string | null;
+      note: string | null;
+      actor: Person;
+      recordedAt: string;
+    }[]; // newest first, at most 20; the first one is the piece's provenance
+  })[];
+};
+```
+
+### `POST /cases/:caseId/pieces/:pieceId/provenance`
+
+```ts
+type ProvenanceCommand = {
+  kind: 'declared_original' | 'declared_technical_copy' | 'declared_generated';
+  originalSha256?: string; // technical copy only, hex64, stored lowercase
+  note?: string; // 1..500 trimmed; required for a technical copy
+};
+type ProvenanceReceipt = { pieceId: string; provenance: ProvenanceCommand['kind'] };
+```
+
+Authority: Case `certification.read` plus the Dossier Analysis write authority of the Project. Appends one `audit_piece_provenance_declarations` row; the replay key is that table's own (workspace, actor, key). 400 `invalid_provenance`, `piece_not_declarable` (no preserved source to name); 404 a hidden, missing or unselected piece; 409 `idempotency_conflict`.

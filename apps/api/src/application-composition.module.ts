@@ -30,6 +30,7 @@ import {
   AuditAgentIdentityVerifier,
 } from './audit-assistance/audit-agent-identity.js';
 import { AuditAgentController } from './audit-assistance/audit-agent.controller.js';
+import { AuditAssistanceWebController } from './audit-assistance/audit-assistance-web.controller.js';
 import { AuditAssistanceModule } from './audit-assistance/audit-assistance.module.js';
 import { KnowledgeWebController } from './knowledge/knowledge-web.controller.js';
 import {
@@ -171,6 +172,7 @@ import { ProfitabilityEstimateController } from './profitability-estimate/profit
   ],
   controllers: [
     AuditAgentController,
+    AuditAssistanceWebController,
     DossierAnalysisController,
     DossierHarnessController,
     WorkingEvidenceController,

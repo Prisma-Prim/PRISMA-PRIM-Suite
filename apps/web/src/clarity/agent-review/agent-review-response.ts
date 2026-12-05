@@ -1,0 +1,699 @@
+/**
+ * The human channel of agent audit assistance, as the contract note "Human
+ * channel shapes" states it. Each reader proves exactly the fields this
+ * screen consumes and throws on anything else, so a malformed or unknown
+ * response is withheld rather than shown.
+ */
+
+export const FORM_FAMILIES = [
+  'certification-application',
+  'stage-1-plan',
+  'stage-2-plan',
+  'stage-1-report',
+  'stage-2-report',
+  'certificate-data',
+] as const;
+export type FormFamily = (typeof FORM_FAMILIES)[number];
+
+export const REASON_CODES = [
+  'wrong_source',
+  'unsupported_value',
+  'wrong_format',
+  'missed_contradiction',
+  'omission',
+  'other',
+] as const;
+export type ReasonCode = (typeof REASON_CODES)[number];
+
+export const REVIEW_SCOPES = ['case_exception', 'recurring'] as const;
+export type ReviewScope = (typeof REVIEW_SCOPES)[number];
+
+const DECISIONS = ['accept', 'reject', 'correct'] as const;
+export type ReviewDecision = (typeof DECISIONS)[number];
+
+export const RULE_KINDS = [
+  'automatic_check',
+  'agent_guidance',
+  'regression_case',
+] as const;
+export type RuleKind = (typeof RULE_KINDS)[number];
+
+const RULE_STATUSES = [
+  'proposed',
+  'approved',
+  'revoked',
+  'superseded',
+] as const;
+export type RuleStatus = (typeof RULE_STATUSES)[number];
+
+export const RULE_SEVERITIES = ['block', 'flag'] as const;
+export type RuleSeverity = (typeof RULE_SEVERITIES)[number];
+
+const LIMIT = 'Invalid agent review response';
+
+function record(value: unknown): Record<string, unknown> {
+  if (!value || typeof value !== 'object' || Array.isArray(value))
+    throw new Error(LIMIT);
+  return Object.fromEntries(Object.entries(value));
+}
+
+function text(value: unknown, maximum = 20_000): string {
+  if (typeof value !== 'string' || value.length > maximum)
+    throw new Error(LIMIT);
+  return value;
+}
+
+function filled(value: unknown, maximum = 2_000): string {
+  const result = text(value, maximum);
+  if (!result.trim()) throw new Error(LIMIT);
+  return result;
+}
+
+function optionalText(value: unknown, maximum = 20_000): string | null {
+  return value === null ? null : text(value, maximum);
+}
+
+function identifier(value: unknown): string {
+  const result = text(value, 36);
+  if (
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu.test(
+      result,
+    )
+  )
+    throw new Error(LIMIT);
+  return result;
+}
+
+function revision(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0)
+    throw new Error(LIMIT);
+  return value;
+}
+
+function instant(value: unknown): string {
+  const result = filled(value, 40);
+  if (Number.isNaN(Date.parse(result))) throw new Error(LIMIT);
+  return result;
+}
+
+function list(value: unknown, maximum: number): unknown[] {
+  if (!Array.isArray(value) || value.length > maximum) throw new Error(LIMIT);
+  return value;
+}
+
+function bool(value: unknown): boolean {
+  if (typeof value !== 'boolean') throw new Error(LIMIT);
+  return value;
+}
+
+function choice<T extends string>(value: unknown, choices: readonly T[]): T {
+  const found = choices.find((entry) => entry === value);
+  if (found === undefined) throw new Error(LIMIT);
+  return found;
+}
+
+export type Person = Readonly<{ membershipId: string; displayName: string }>;
+
+function person(value: unknown): Person {
+  const x = record(value);
+  return {
+    membershipId: identifier(x.membershipId),
+    displayName: filled(x.displayName, 300),
+  };
+}
+
+function act(value: unknown): Readonly<{ by: Person; at: string }> | null {
+  if (value === null) return null;
+  const x = record(value);
+  return { by: person(x.by), at: instant(x.at) };
+}
+
+export const PIECE_PROVENANCES = [
+  'as_uploaded',
+  'declared_original',
+  'declared_technical_copy',
+  'declared_generated',
+] as const;
+export type PieceProvenance = (typeof PIECE_PROVENANCES)[number];
+export const DECLARED_PROVENANCES = [
+  'declared_original',
+  'declared_technical_copy',
+  'declared_generated',
+] as const;
+export type DeclaredProvenance = (typeof DECLARED_PROVENANCES)[number];
+const ORIGINS = ['received', 'generated'] as const;
+export type PieceOrigin = (typeof ORIGINS)[number];
+const APPROVALS = ['official', 'draft', 'superseded'] as const;
+export type PieceApproval = (typeof APPROVALS)[number];
+
+/** What PRISMA knows of a piece: never inferred, declared by a person or the native version status. */
+export type PieceStanding = Readonly<{
+  sha256: string | null;
+  provenance: PieceProvenance;
+  origin: PieceOrigin;
+  approval: PieceApproval;
+}>;
+
+function standing(x: Record<string, unknown>): PieceStanding {
+  const provenance = choice(x.provenance, PIECE_PROVENANCES);
+  const origin = choice(x.origin, ORIGINS);
+  // Origin follows the declaration: generated only when declared generated.
+  if ((origin === 'generated') !== (provenance === 'declared_generated'))
+    throw new Error(LIMIT);
+  return {
+    sha256: x.sha256 === null ? null : hash(x.sha256),
+    provenance,
+    origin,
+    approval: choice(x.approval, APPROVALS),
+  };
+}
+
+export type Citation = PieceStanding &
+  Readonly<{
+    pieceId: string;
+    documentTitle: string;
+    category: string;
+    locator: string;
+    quote: string;
+    passage: Readonly<{ text: string; sha256: string }> | null;
+    original: Readonly<{
+      documentId: string;
+      versionId: string;
+      representationId: string;
+      fileName: string;
+    }> | null;
+  }>;
+
+function citation(value: unknown): Citation {
+  const x = record(value);
+  const passage = x.passage === null ? null : record(x.passage);
+  const original = x.original === null ? null : record(x.original);
+  return {
+    pieceId: identifier(x.pieceId),
+    documentTitle: filled(x.documentTitle, 500),
+    category: filled(x.category, 200),
+    ...standing(x),
+    locator: filled(x.locator, 200),
+    quote: filled(x.quote, 4_000),
+    passage: passage && {
+      text: text(passage.text, 200_000),
+      sha256: hash(passage.sha256),
+    },
+    original: original && {
+      documentId: identifier(original.documentId),
+      versionId: identifier(original.versionId),
+      representationId: identifier(original.representationId),
+      fileName: filled(original.fileName, 255),
+    },
+  };
+}
+
+function hash(value: unknown): string {
+  const result = text(value, 64);
+  if (!/^[a-f0-9]{64}$/u.test(result)) throw new Error(LIMIT);
+  return result;
+}
+
+export type Review = Readonly<{
+  reviewId: string;
+  draftRevision: number;
+  decision: ReviewDecision;
+  replacementValue: string | null;
+  reasonCode: ReasonCode | null;
+  scope: ReviewScope;
+  note: string | null;
+  actor: Person;
+  recordedAt: string;
+}>;
+
+function review(value: unknown): Review {
+  const x = record(value);
+  const decision = choice(x.decision, DECISIONS);
+  const replacementValue = optionalText(x.replacementValue, 4_000);
+  const reasonCode =
+    x.reasonCode === null ? null : choice(x.reasonCode, REASON_CODES);
+  // A decision states exactly what its kind needs, as the server records it.
+  if (
+    (decision === 'correct') !== (replacementValue !== null) ||
+    (decision === 'accept') !== (reasonCode === null)
+  )
+    throw new Error(LIMIT);
+  return {
+    reviewId: identifier(x.reviewId),
+    draftRevision: revision(x.draftRevision),
+    decision,
+    replacementValue,
+    reasonCode,
+    scope: choice(x.scope, REVIEW_SCOPES),
+    note: optionalText(x.note, 2_000),
+    actor: person(x.actor),
+    recordedAt: instant(x.recordedAt),
+  };
+}
+
+export type FieldRule = Readonly<{
+  ruleId: string;
+  lineageId: string;
+  version: number;
+  kind: RuleKind;
+  effect: 'violation' | 'flag';
+}>;
+
+function fieldRule(value: unknown): FieldRule {
+  const x = record(value);
+  return {
+    ruleId: identifier(x.ruleId),
+    lineageId: identifier(x.lineageId),
+    version: revision(x.version),
+    kind: choice(x.kind, RULE_KINDS),
+    effect: choice(x.effect, ['violation', 'flag'] as const),
+  };
+}
+
+export type DraftField = Readonly<{
+  key: string;
+  labelKey: string;
+  evidence: 'cited' | 'human';
+  status: 'proposed' | 'to_complete';
+  proposedValue: string | null;
+  currentValue: string | null;
+  outcome: 'accepted' | 'flagged' | 'rejected';
+  codes: readonly string[];
+  rules: readonly FieldRule[];
+  rationale: string | null;
+  citations: readonly Citation[];
+  reviews: readonly Review[];
+}>;
+
+function field(value: unknown): DraftField {
+  const x = record(value);
+  const status = choice(x.status, ['proposed', 'to_complete'] as const);
+  const outcome = choice(x.outcome, [
+    'accepted',
+    'flagged',
+    'rejected',
+  ] as const);
+  const proposedValue = optionalText(x.proposedValue, 4_000);
+  // A rejected or empty proposal never reaches review as a value.
+  if (
+    proposedValue !== null &&
+    (status === 'to_complete' || outcome === 'rejected')
+  )
+    throw new Error(LIMIT);
+  return {
+    key: filled(x.key, 100),
+    labelKey: filled(x.labelKey, 200),
+    evidence: choice(x.evidence, ['cited', 'human'] as const),
+    status,
+    proposedValue,
+    currentValue: optionalText(x.currentValue, 20_000),
+    outcome,
+    codes: list(x.codes, 40).map((code) => filled(code, 200)),
+    rules: list(x.rules, 50).map(fieldRule),
+    rationale: optionalText(x.rationale, 2_000),
+    citations: list(x.citations, 10).map(citation),
+    reviews: list(x.reviews, 500).map(review),
+  };
+}
+
+export type Draft = Readonly<{
+  draftId: string;
+  family: FormFamily;
+  modelVersion: string;
+  status: 'in_review' | 'applied' | 'superseded';
+  revision: number;
+  createdAt: string;
+  declaredClient: string | null;
+  declaredModel: string | null;
+  ruleSetFingerprint: string;
+  caseRevision: number;
+  currentCaseRevision: number;
+  applied: Readonly<{ caseRevision: number; at: string; by: Person }> | null;
+  nativeStep: NativeStep;
+  fields: readonly DraftField[];
+}>;
+
+const NATIVE_STEP_STATES = ['not_recorded', 'recorded', 'validated'] as const;
+export type NativeStepState = (typeof NATIVE_STEP_STATES)[number];
+const VALIDATION_ACTS = [
+  'application_review_accepted',
+  'stage_report_certification_body_approval',
+  'certificate_draft_approved',
+  'no_validation_act',
+] as const;
+export type ValidationAct = (typeof VALIDATION_ACTS)[number];
+/** The live native step: applying a draft only ever records it. */
+export type NativeStep = Readonly<{
+  state: NativeStepState;
+  validationAct: ValidationAct;
+}>;
+
+function nativeStep(value: unknown): NativeStep {
+  const x = record(value);
+  const state = choice(x.state, NATIVE_STEP_STATES);
+  const validationAct = choice(x.validationAct, VALIDATION_ACTS);
+  // A step without a validation act can be recorded, never validated.
+  if (state === 'validated' && validationAct === 'no_validation_act')
+    throw new Error(LIMIT);
+  return { state, validationAct };
+}
+
+function draft(value: unknown): Draft {
+  const x = record(value);
+  const status = choice(x.status, [
+    'in_review',
+    'applied',
+    'superseded',
+  ] as const);
+  const applied = x.applied === null ? null : record(x.applied);
+  if ((status === 'applied') !== (applied !== null)) throw new Error(LIMIT);
+  return {
+    draftId: identifier(x.draftId),
+    family: choice(x.family, FORM_FAMILIES),
+    modelVersion: filled(x.modelVersion, 200),
+    status,
+    revision: revision(x.revision),
+    createdAt: instant(x.createdAt),
+    declaredClient: optionalText(x.declaredClient, 64),
+    declaredModel: optionalText(x.declaredModel, 64),
+    ruleSetFingerprint: filled(x.ruleSetFingerprint, 200),
+    caseRevision: revision(x.caseRevision),
+    currentCaseRevision: revision(x.currentCaseRevision),
+    applied: applied && {
+      caseRevision: revision(applied.caseRevision),
+      at: instant(applied.at),
+      by: person(applied.by),
+    },
+    nativeStep: nativeStep(x.nativeStep),
+    fields: list(x.fields, 100).map(field),
+  };
+}
+
+export type CaseDrafts = Readonly<{
+  caseId: string;
+  currentCaseRevision: number;
+  drafts: readonly Draft[];
+}>;
+
+export function caseDrafts(value: unknown): CaseDrafts {
+  const x = record(value);
+  return {
+    caseId: identifier(x.caseId),
+    currentCaseRevision: revision(x.currentCaseRevision),
+    drafts: list(x.drafts, 50).map(draft),
+  };
+}
+
+export function reviewReceipt(value: unknown): Readonly<{
+  draftId: string;
+  revision: number;
+}> {
+  const x = record(value);
+  return { draftId: identifier(x.draftId), revision: revision(x.revision) };
+}
+
+export function applyReceipt(value: unknown): Readonly<{
+  draftId: string;
+  appliedCaseRevision: number;
+}> {
+  const x = record(value);
+  return {
+    draftId: identifier(x.draftId),
+    appliedCaseRevision: revision(x.appliedCaseRevision),
+  };
+}
+
+export type ProvenanceDeclaration = Readonly<{
+  declarationId: string;
+  kind: DeclaredProvenance;
+  originalSha256: string | null;
+  note: string | null;
+  actor: Person;
+  recordedAt: string;
+}>;
+
+function declaration(value: unknown): ProvenanceDeclaration {
+  const x = record(value);
+  const kind = choice(x.kind, DECLARED_PROVENANCES);
+  const originalSha256 =
+    x.originalSha256 === null ? null : hash(x.originalSha256);
+  if (originalSha256 !== null && kind !== 'declared_technical_copy')
+    throw new Error(LIMIT);
+  return {
+    declarationId: identifier(x.declarationId),
+    kind,
+    originalSha256,
+    note: optionalText(x.note, 500),
+    actor: person(x.actor),
+    recordedAt: instant(x.recordedAt),
+  };
+}
+
+export type Piece = PieceStanding &
+  Readonly<{
+    pieceId: string;
+    documentTitle: string;
+    category: string;
+    versionNumber: number;
+    kind: 'pdf' | 'docx' | null;
+    declarations: readonly ProvenanceDeclaration[];
+  }>;
+
+export type CasePieces = Readonly<{
+  caseId: string;
+  originalsEstablished: boolean;
+  canDeclare: boolean;
+  pieces: readonly Piece[];
+}>;
+
+export function casePieces(value: unknown): CasePieces {
+  const x = record(value);
+  return {
+    caseId: identifier(x.caseId),
+    originalsEstablished: bool(x.originalsEstablished),
+    canDeclare: bool(x.canDeclare),
+    pieces: list(x.pieces, 500).map((entry) => {
+      const piece = record(entry);
+      const declarations = list(piece.declarations, 20).map(declaration);
+      const parsed = {
+        pieceId: identifier(piece.pieceId),
+        documentTitle: filled(piece.documentTitle, 500),
+        category: filled(piece.category, 200),
+        versionNumber: revision(piece.versionNumber),
+        kind:
+          piece.kind === null
+            ? null
+            : choice(piece.kind, ['pdf', 'docx'] as const),
+        ...standing(piece),
+        declarations,
+      };
+      // The latest declaration is the piece's provenance; none is as uploaded.
+      if (parsed.provenance !== (declarations[0]?.kind ?? 'as_uploaded'))
+        throw new Error(LIMIT);
+      return parsed;
+    }),
+  };
+}
+
+export function provenanceReceipt(value: unknown): Readonly<{
+  pieceId: string;
+  provenance: DeclaredProvenance;
+}> {
+  const x = record(value);
+  return {
+    pieceId: identifier(x.pieceId),
+    provenance: choice(x.provenance, DECLARED_PROVENANCES),
+  };
+}
+
+export type Observation = Readonly<{
+  reviewId: string;
+  draftId: string;
+  caseId: string;
+  decision: 'reject' | 'correct';
+  scope: ReviewScope;
+  replacementValue: string | null;
+  note: string | null;
+  modelVersion: string;
+  declaredClient: string | null;
+  declaredModel: string | null;
+  ruleSetFingerprint: string;
+  recordedAt: string;
+  actor: Person;
+}>;
+
+function observation(value: unknown): Observation {
+  const x = record(value);
+  return {
+    reviewId: identifier(x.reviewId),
+    draftId: identifier(x.draftId),
+    caseId: identifier(x.caseId),
+    decision: choice(x.decision, ['reject', 'correct'] as const),
+    scope: choice(x.scope, REVIEW_SCOPES),
+    replacementValue: optionalText(x.replacementValue, 4_000),
+    note: optionalText(x.note, 2_000),
+    modelVersion: filled(x.modelVersion, 200),
+    declaredClient: optionalText(x.declaredClient, 64),
+    declaredModel: optionalText(x.declaredModel, 64),
+    ruleSetFingerprint: filled(x.ruleSetFingerprint, 200),
+    recordedAt: instant(x.recordedAt),
+    actor: person(x.actor),
+  };
+}
+
+export type ObservationGroup = Readonly<{
+  family: FormFamily;
+  fieldKey: string;
+  reasonCode: ReasonCode;
+  caseCount: number;
+  reviewCount: number;
+  recurring: boolean;
+  markedRecurring: boolean;
+  lastRecordedAt: string;
+  observations: readonly Observation[];
+}>;
+
+export function observationGroups(value: unknown): readonly ObservationGroup[] {
+  return list(record(value).groups, 500).map((entry) => {
+    const x = record(entry);
+    return {
+      family: choice(x.family, FORM_FAMILIES),
+      fieldKey: filled(x.fieldKey, 100),
+      reasonCode: choice(x.reasonCode, REASON_CODES),
+      caseCount: revision(x.caseCount),
+      reviewCount: revision(x.reviewCount),
+      recurring: bool(x.recurring),
+      markedRecurring: bool(x.markedRecurring),
+      lastRecordedAt: instant(x.lastRecordedAt),
+      observations: list(x.observations, 20).map(observation),
+    };
+  });
+}
+
+export type RuleParameters =
+  | Readonly<{ check: 'cite_piece_category'; categories: readonly string[] }>
+  | Readonly<{ check: 'leave_empty_on_conflict' }>
+  | Readonly<{
+      check: 'match_native_field';
+      family: FormFamily;
+      fieldKey: string;
+    }>
+  | Readonly<{ preferPieceCategories: readonly string[] }>
+  | Readonly<{ caseId: string; expectedValue: string }>
+  | Readonly<{ caseId: string; expectedState: 'to_complete' }>;
+
+/** A piece category as rules name it, never a title. */
+export const PIECE_CATEGORY = /^(case|document):[a-z0-9_-]{1,60}$/u;
+
+function categories(value: unknown): readonly string[] {
+  return list(value, 20).map((entry) => {
+    const category = filled(entry, 80);
+    if (!PIECE_CATEGORY.test(category)) throw new Error(LIMIT);
+    return category;
+  });
+}
+
+function parameters(kind: RuleKind, value: unknown): RuleParameters {
+  const x = record(value);
+  switch (kind) {
+    case 'automatic_check': {
+      const check = choice(x.check, [
+        'cite_piece_category',
+        'leave_empty_on_conflict',
+        'match_native_field',
+      ] as const);
+      if (check === 'cite_piece_category')
+        return { check, categories: categories(x.categories) };
+      if (check === 'match_native_field')
+        return {
+          check,
+          family: choice(x.family, FORM_FAMILIES),
+          fieldKey: filled(x.fieldKey, 64),
+        };
+      return { check };
+    }
+    case 'agent_guidance':
+      return { preferPieceCategories: categories(x.preferPieceCategories) };
+    case 'regression_case':
+      return x.expectedState === undefined
+        ? {
+            caseId: identifier(x.caseId),
+            expectedValue: filled(x.expectedValue, 4_000),
+          }
+        : {
+            caseId: identifier(x.caseId),
+            expectedState: choice(x.expectedState, ['to_complete'] as const),
+          };
+  }
+  return unexpectedKind(kind);
+}
+
+export type Rule = Readonly<{
+  ruleId: string;
+  lineageId: string;
+  version: number;
+  kind: RuleKind;
+  family: FormFamily;
+  fieldKey: string;
+  parameters: RuleParameters;
+  instruction: string | null;
+  severity: RuleSeverity | null;
+  status: RuleStatus;
+  sourceReviewIds: readonly string[];
+  proposed: Readonly<{ by: Person; at: string }>;
+  decided: Readonly<{ by: Person; at: string }> | null;
+  revoked: Readonly<{ by: Person; at: string }> | null;
+}>;
+
+export function improvementRules(value: unknown): readonly Rule[] {
+  return list(record(value).rules, 1_000).map((entry) => {
+    const x = record(entry);
+    const kind = choice(x.kind, RULE_KINDS);
+    const proposed = act(x.proposed);
+    if (proposed === null) throw new Error(LIMIT);
+    return {
+      ruleId: identifier(x.ruleId),
+      lineageId: identifier(x.lineageId),
+      version: revision(x.version),
+      kind,
+      family: choice(x.family, FORM_FAMILIES),
+      fieldKey: filled(x.fieldKey, 100),
+      parameters: parameters(kind, x.parameters),
+      instruction: optionalText(x.instruction, 600),
+      severity:
+        x.severity === null ? null : choice(x.severity, RULE_SEVERITIES),
+      status: choice(x.status, RULE_STATUSES),
+      sourceReviewIds: list(x.sourceReviewIds, 100).map(identifier),
+      proposed,
+      decided: act(x.decided),
+      revoked: act(x.revoked),
+    };
+  });
+}
+
+export function ruleReceipt(value: unknown): Readonly<{ ruleId: string }> {
+  return { ruleId: identifier(record(value).ruleId) };
+}
+
+/** The rule a `rule_violation:` or `rule_flag:` code names, if it is one. */
+export function ruleCode(
+  code: string,
+):
+  | Readonly<{ effect: 'violation' | 'flag'; ruleId: string; version: number }>
+  | undefined {
+  const match =
+    /^rule_(violation|flag):([0-9a-f-]{36})\/v([1-9][0-9]{0,5})$/iu.exec(code);
+  if (!match) return undefined;
+  const [, effect, ruleId, version] = match;
+  if (effect === undefined || ruleId === undefined || version === undefined)
+    return undefined;
+  return {
+    effect: effect.toLowerCase() === 'flag' ? 'flag' : 'violation',
+    ruleId,
+    version: Number(version),
+  };
+}
+
+function unexpectedKind(value: never): never {
+  throw new Error(`Unexpected rule kind: ${String(value)}`);
+}

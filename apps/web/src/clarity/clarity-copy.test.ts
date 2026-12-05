@@ -6,6 +6,7 @@ const clarityCopyModules = import.meta.glob('./**/*.copy.ts', { eager: true });
 
 it('has every Clarity frame and component text in the four interface languages', () => {
   expect(assertEveryLocalizedCatalogCovered(clarityCopyModules)).toEqual([
+    'agent-review/agent-review.copy.ts#agentReviewMessages',
     'certification/clarity-certification.copy.ts#clarityCertificationMessages',
     'clarity-frame.copy.ts#clarityFrameMessages',
     'clients/clarity-clients.copy.ts#clarityClientMessages',

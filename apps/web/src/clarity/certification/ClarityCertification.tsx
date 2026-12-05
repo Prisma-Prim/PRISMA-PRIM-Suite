@@ -53,6 +53,8 @@ import {
   type CaseStepStatus,
 } from './case-steps';
 import { ApplicationPrefillShortcut } from './ClarityApplicationStep';
+import { useAgentReviewCopy } from '../agent-review/agent-review.copy';
+import type { AgentReviewAccess } from '../agent-review/use-agent-review-transport';
 import { useClarityCertificationCopy } from './clarity-certification.copy';
 import './clarity-certification.css';
 import './clarity-case-workflow.css';
@@ -84,6 +86,7 @@ export function ClarityCertification(
           canPrefill={dossierAnalysisAuthority(props.actor)}
           projectTitle={props.projectTitle}
           projectSources={props.projectSources}
+          access={props}
         />
       )}
       {registry.opening ? (
@@ -352,11 +355,13 @@ function CasePage({
   canPrefill,
   projectTitle,
   projectSources,
+  access,
 }: {
   registry: CertificationRegistry;
   canPrefill: boolean;
   projectTitle: string | undefined;
   projectSources: ReactNode;
+  access: AgentReviewAccess;
 }) {
   const { copy, busy, detail, caseView, selectedId, prefix, heading } =
     registry;
@@ -433,6 +438,7 @@ function CasePage({
           onBrowse={() => setBrowsing(true)}
           projectTitle={projectTitle}
           projectSources={projectSources}
+          access={access}
           onReload={reload}
           target={
             shown?.caseId === caseView.caseDetail.id
@@ -461,6 +467,7 @@ function CaseContent({
   onBrowse,
   projectTitle,
   projectSources,
+  access,
   onReload,
   target,
   onChoose,
@@ -471,6 +478,7 @@ function CaseContent({
   onBrowse: () => void;
   projectTitle: string | undefined;
   projectSources: ReactNode;
+  access: AgentReviewAccess;
   onReload: () => void;
   target: Shown['target'];
   onChoose: (target: Shown['target']) => void;
@@ -479,6 +487,7 @@ function CaseContent({
   const clarity = useClarityCertificationCopy();
   const exchangeCopy = useExchangeCopy();
   const consistencyCopy = useConsistencyCopy();
+  const agentReviewCopy = useAgentReviewCopy();
   const { formatDate } = useInterfaceLocale();
   const detail = view.caseDetail;
   const stepBody = useRef<HTMLDivElement>(null);
@@ -488,7 +497,14 @@ function CaseContent({
     step.covers.some((covered) => covered === detail.nextStep),
   );
   const download = registry.documents.registerPdfDownload(busy);
-  const context = { registry, view, busy, reload: onReload, projectSources };
+  const context = {
+    registry,
+    view,
+    busy,
+    reload: onReload,
+    projectSources,
+    access,
+  };
   const registerLabel = (label: CaseRegisterLabel) => {
     switch (label.catalogue) {
       case 'certification':
@@ -497,6 +513,8 @@ function CaseContent({
         return exchangeCopy(label.key);
       case 'consistency':
         return consistencyCopy(label.key);
+      case 'agentReview':
+        return agentReviewCopy(label.key);
     }
     return unexpectedLabel(label);
   };

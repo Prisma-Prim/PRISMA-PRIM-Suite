@@ -10581,6 +10581,338 @@ paths:
           description: Selection, Case or piece is missing, expired, of another actor or hidden; one identical refusal.
         '503':
           description: The audit agent capability is disabled.
+  /api/audit-assistance/cases/{caseId}/drafts:
+    get:
+      operationId: listAuditAssistanceCaseDrafts
+      tags:
+        - Agent Audit Assistance
+      summary: Agent drafts of a Case for human review
+      description: Human channel for the ordinary web actor; a request presenting the audit agent audience is refused with 403 before any read. Requires Case Certification read and, per draft, the native authority of its family; drafts of other families are omitted. Newest first, at most 50. Each citation states the piece provenance, origin and approval, never inferred; each draft states its live native step. Applying a draft only records the native form, never validates it.
+      parameters:
+        - in: path
+          name: caseId
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/RequiredCompanyContextId'
+      responses:
+        '200':
+          description: Current authorized drafts, private no-store.
+          headers:
+            Cache-Control:
+              schema:
+                const: private, no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditAssistanceCaseDrafts'
+        '401':
+          description: No verified identity.
+        '403':
+          description: An audit agent audience credential was presented.
+        '404':
+          description: Case missing, hidden or without current Certification read; one identical refusal.
+  /api/audit-assistance/cases/{caseId}/pieces:
+    get:
+      operationId: listAuditAssistanceCasePieces
+      tags:
+        - Agent Audit Assistance
+      summary: Dossier pieces of a Case with their declared provenance
+      description: Human channel. The readable pieces of the Case with provenance, origin, approval and the attributed declaration history, newest first. PRISMA never infers an original; originalsEstablished is true only when every readable piece is declared original.
+      parameters:
+        - in: path
+          name: caseId
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/RequiredCompanyContextId'
+      responses:
+        '200':
+          description: Current authorized pieces, private no-store.
+          headers:
+            Cache-Control:
+              schema:
+                const: private, no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditAssistanceCasePieces'
+        '401':
+          description: No verified identity.
+        '403':
+          description: An audit agent audience credential was presented.
+        '404':
+          description: Case missing, hidden or without current Certification read; one identical refusal.
+  /api/audit-assistance/cases/{caseId}/pieces/{pieceId}/provenance:
+    post:
+      operationId: declareAuditAssistancePieceProvenance
+      tags:
+        - Agent Audit Assistance
+      summary: Declare the provenance of one exact dossier piece
+      description: Human channel only; no agent-channel route declares provenance. Requires Case Certification read and the Dossier Analysis write authority. Append-only; the latest declaration for the exact piece identity applies. A technical copy states its reason and may name the original's SHA-256.
+      parameters:
+        - in: path
+          name: caseId
+          required: true
+          schema: { type: string, format: uuid }
+        - in: path
+          name: pieceId
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/RequiredCompanyContextId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuditAssistanceProvenanceCommand'
+      responses:
+        '201':
+          description: Recorded declaration, including exact replay.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditAssistanceProvenanceReceipt'
+        '400':
+          description: '`invalid_provenance` for a malformed body, `piece_not_declarable` when the piece has no preserved source; a missing or overlong Idempotency-Key is refused too.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditAssistanceError'
+        '401':
+          description: No verified identity.
+        '403':
+          description: An audit agent audience credential was presented.
+        '404':
+          description: Case or piece missing, hidden or without current authority; one identical refusal.
+        '409':
+          description: '`idempotency_conflict`: the key was used with another declaration.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditAssistanceError'
+  /api/audit-assistance/drafts/{draftId}/reviews:
+    post:
+      operationId: reviewAuditAssistanceDraftField
+      tags:
+        - Agent Audit Assistance
+      summary: Accept, reject or correct one proposed field
+      description: Human channel. Requires the native authority of the draft's family. Appends the review, bumps the draft revision and records the event in one transaction. Never writes a native record.
+      parameters:
+        - in: path
+          name: draftId
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/RequiredCompanyContextId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuditAssistanceReviewCommand'
+      responses:
+        '201':
+          description: Recorded review, including exact replay.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditAssistanceReviewReceipt'
+        '400':
+          description: '`invalid_review`, `field_not_reviewable`, `not_acceptable`, `reason_required`, `replacement_required` or `invalid_value`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditAssistanceError'
+        '401':
+          description: No verified identity.
+        '403':
+          description: An audit agent audience credential was presented.
+        '404':
+          description: Draft missing, hidden or of a family without current native authority; one identical refusal.
+        '409':
+          description: '`stale_draft`, `draft_closed` or `idempotency_conflict`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditAssistanceError'
+  /api/audit-assistance/drafts/{draftId}/apply:
+    post:
+      operationId: applyAuditAssistanceDraft
+      tags:
+        - Agent Audit Assistance
+      summary: Record the accepted and corrected values in the native form
+      description: Human channel. Merges the latest accept and correct decisions over the current native step and calls the family's native command with the draft's bound Case revision and a key derived from the apply key, so a retry replays the native receipt. A Stage report approval is never carried over. Applying records the native step; it never validates it.
+      parameters:
+        - in: path
+          name: draftId
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/RequiredCompanyContextId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuditAssistanceApplyCommand'
+      responses:
+        '201':
+          description: Applied draft, including exact replay.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditAssistanceApplyReceipt'
+        '400':
+          description: '`invalid_apply` for a malformed body; a missing or overlong Idempotency-Key is refused too.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditAssistanceError'
+        '401':
+          description: No verified identity.
+        '403':
+          description: An audit agent audience credential was presented.
+        '404':
+          description: Draft missing, hidden or of a family without current native authority; one identical refusal.
+        '409':
+          description: '`stale_draft`, `draft_closed`, `stale_case` (nothing written), `nothing_to_apply`, `native_refused` with the native failures, or `idempotency_conflict`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditAssistanceError'
+  /api/audit-assistance/improvement/observations:
+    get:
+      operationId: listAuditAssistanceObservations
+      tags:
+        - Agent Audit Assistance
+      summary: Rejected and corrected proposals grouped by family, field and reason
+      description: Human channel. Requires an active Company and Certification read, plus Company assignment administration (every family) or the native authority of a family (that family only). Most recurring first.
+      parameters:
+        - $ref: '#/components/parameters/RequiredCompanyContextId'
+      responses:
+        '200':
+          description: Current authorized observations, private no-store.
+          headers:
+            Cache-Control:
+              schema:
+                const: private, no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditAssistanceObservationGroups'
+        '401':
+          description: No verified identity.
+        '403':
+          description: An audit agent audience credential was presented, or no family is readable.
+  /api/audit-assistance/improvement/rules:
+    get:
+      operationId: listAuditAssistanceRules
+      tags:
+        - Agent Audit Assistance
+      summary: Every version of every rule lineage of the active Company
+      description: Human channel. Same authority as observations. Lineages by latest activity, newest version first.
+      parameters:
+        - $ref: '#/components/parameters/RequiredCompanyContextId'
+      responses:
+        '200':
+          description: Current authorized rules, private no-store.
+          headers:
+            Cache-Control:
+              schema:
+                const: private, no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditAssistanceRules'
+        '401':
+          description: No verified identity.
+        '403':
+          description: An audit agent audience credential was presented, or no family is readable.
+    post:
+      operationId: proposeAuditAssistanceRule
+      tags:
+        - Agent Audit Assistance
+      summary: Propose a rule version from reviewed observations
+      description: Human channel only; no agent-channel route creates, changes, approves or revokes a rule. Requires the native authority of the family. The version starts as proposed.
+      parameters:
+        - $ref: '#/components/parameters/RequiredCompanyContextId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuditAssistanceRuleProposal'
+      responses:
+        '201':
+          description: Proposed rule version, including exact replay.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditAssistanceProposedRule'
+        '400':
+          description: '`invalid_rule` or `invalid_sources`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditAssistanceError'
+        '401':
+          description: No verified identity.
+        '403':
+          description: An audit agent audience credential was presented, or the family's native authority is absent.
+        '404':
+          description: Unknown lineage.
+        '409':
+          description: '`idempotency_conflict`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditAssistanceError'
+  /api/audit-assistance/improvement/rules/{ruleId}/decision:
+    post:
+      operationId: decideAuditAssistanceRule
+      tags:
+        - Agent Audit Assistance
+      summary: Approve or revoke one rule version
+      description: Human channel. Requires Company assignment administration on the active Company; the approver is never the proposer. Approval supersedes the lineage's previously approved version.
+      parameters:
+        - in: path
+          name: ruleId
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/RequiredCompanyContextId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuditAssistanceRuleDecision'
+      responses:
+        '201':
+          description: Decided rule version, including exact replay.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditAssistanceRuleDecisionReceipt'
+        '400':
+          description: '`invalid_decision`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditAssistanceError'
+        '401':
+          description: No verified identity.
+        '403':
+          description: An audit agent audience credential was presented, or Company assignment administration is absent.
+        '404':
+          description: Rule missing or of another Company; one identical refusal.
+        '409':
+          description: '`approver_is_proposer`, `not_proposed`, `not_approved` or `idempotency_conflict`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditAssistanceError'
 components:
   securitySchemes:
     PrismaAuditAgentBearer:
@@ -23610,3 +23942,622 @@ components:
               minLength: 1
               maxLength: 2000
               description: Preserve whitespace, case and valid Unicode; blank, controls and malformed Unicode are refused. Limits use UTF-16 units.
+    AuditAssistanceFormFamily:
+      type: string
+      enum:
+        - certification-application
+        - stage-1-plan
+        - stage-2-plan
+        - stage-1-report
+        - stage-2-report
+        - certificate-data
+    AuditAssistanceReasonCode:
+      type: string
+      enum:
+        - wrong_source
+        - unsupported_value
+        - wrong_format
+        - missed_contradiction
+        - omission
+        - other
+    AuditAssistanceReviewScope:
+      type: string
+      enum: [case_exception, recurring]
+    AuditAssistanceRuleKind:
+      type: string
+      enum: [automatic_check, agent_guidance, regression_case]
+    AuditAssistancePerson:
+      type: object
+      additionalProperties: false
+      required: [membershipId, displayName]
+      properties:
+        membershipId: { type: string, format: uuid }
+        displayName: { type: string }
+    AuditAssistanceError:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: string }
+        message: { type: string }
+        failures:
+          type: array
+          description: "`native_refused` only: the native command's own code and message, or `native_forbidden`."
+          items:
+            type: object
+            additionalProperties: false
+            required: [code, message]
+            properties:
+              code: { type: [string, 'null'] }
+              message: { type: [string, 'null'] }
+    AuditAssistancePieceStanding:
+      type: object
+      description: What PRISMA knows of one exact piece; the latest attributed declaration applies and nothing is inferred.
+      required: [sha256, provenance, origin, approval]
+      properties:
+        sha256: { type: [string, 'null'], pattern: '^[a-f0-9]{64}$' }
+        provenance:
+          type: string
+          enum:
+            - as_uploaded
+            - declared_original
+            - declared_technical_copy
+            - declared_generated
+        origin:
+          type: string
+          description: '`generated` exactly when the piece is declared generated.'
+          enum: [received, generated]
+        approval:
+          type: string
+          description: The native version status; only `official` is an approved designation.
+          enum: [official, draft, superseded]
+    AuditAssistanceNativeStep:
+      type: object
+      additionalProperties: false
+      description: The live native step of the family. Applying a draft records it and never validates it.
+      required: [state, validationAct]
+      properties:
+        state:
+          type: string
+          enum: [not_recorded, recorded, validated]
+        validationAct:
+          type: string
+          enum:
+            - application_review_accepted
+            - stage_report_certification_body_approval
+            - certificate_draft_approved
+            - no_validation_act
+    AuditAssistanceCitation:
+      allOf:
+        - $ref: '#/components/schemas/AuditAssistancePieceStanding'
+        - type: object
+          required:
+            [
+              pieceId,
+              documentTitle,
+              category,
+              locator,
+              quote,
+              passage,
+              original,
+            ]
+          properties:
+            pieceId: { type: string, format: uuid }
+            documentTitle: { type: string }
+            category: { type: string }
+            locator: { type: string }
+            quote: { type: string }
+            passage:
+              type: [object, 'null']
+              additionalProperties: false
+              required: [text, sha256]
+              properties:
+                text: { type: string }
+                sha256: { type: string }
+            original:
+              type: [object, 'null']
+              additionalProperties: false
+              required: [documentId, versionId, representationId, fileName]
+              properties:
+                documentId: { type: string, format: uuid }
+                versionId: { type: string, format: uuid }
+                representationId: { type: string, format: uuid }
+                fileName: { type: string }
+    AuditAssistanceReview:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          reviewId,
+          draftRevision,
+          decision,
+          replacementValue,
+          reasonCode,
+          scope,
+          note,
+          actor,
+          recordedAt,
+        ]
+      properties:
+        reviewId: { type: string, format: uuid }
+        draftRevision: { type: integer, minimum: 1 }
+        decision: { type: string, enum: [accept, reject, correct] }
+        replacementValue: { type: [string, 'null'] }
+        reasonCode:
+          oneOf:
+            - $ref: '#/components/schemas/AuditAssistanceReasonCode'
+            - type: 'null'
+        scope: { $ref: '#/components/schemas/AuditAssistanceReviewScope' }
+        note: { type: [string, 'null'] }
+        actor: { $ref: '#/components/schemas/AuditAssistancePerson' }
+        recordedAt: { type: string, format: date-time }
+    AuditAssistanceDraftField:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          key,
+          labelKey,
+          evidence,
+          status,
+          proposedValue,
+          currentValue,
+          outcome,
+          codes,
+          rules,
+          rationale,
+          citations,
+          reviews,
+        ]
+      properties:
+        key: { type: string }
+        labelKey: { type: string }
+        evidence: { type: string, enum: [cited, human] }
+        status: { type: string, enum: [proposed, to_complete] }
+        proposedValue: { type: [string, 'null'] }
+        currentValue: { type: [string, 'null'] }
+        outcome: { type: string, enum: [accepted, flagged, rejected] }
+        codes:
+          type: array
+          description: Validation codes, for example `quote_mismatch`, `generated_source`, `technical_copy_evidence` or `rule_violation:<ruleId>/v<n>`.
+          items: { type: string }
+        rules:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [ruleId, lineageId, version, kind, effect]
+            properties:
+              ruleId: { type: string, format: uuid }
+              lineageId: { type: string, format: uuid }
+              version: { type: integer, minimum: 1 }
+              kind: { $ref: '#/components/schemas/AuditAssistanceRuleKind' }
+              effect: { type: string, enum: [violation, flag] }
+        rationale: { type: [string, 'null'] }
+        citations:
+          type: array
+          description: Visible pieces only; hidden pieces are omitted without any count.
+          items: { $ref: '#/components/schemas/AuditAssistanceCitation' }
+        reviews:
+          type: array
+          description: Oldest first; the last one is the field's current decision.
+          items: { $ref: '#/components/schemas/AuditAssistanceReview' }
+    AuditAssistanceCaseDrafts:
+      type: object
+      additionalProperties: false
+      required: [caseId, currentCaseRevision, drafts]
+      properties:
+        caseId: { type: string, format: uuid }
+        currentCaseRevision: { type: integer, minimum: 1 }
+        drafts:
+          type: array
+          maxItems: 50
+          items:
+            type: object
+            additionalProperties: false
+            required:
+              [
+                draftId,
+                family,
+                modelVersion,
+                status,
+                revision,
+                createdAt,
+                declaredClient,
+                declaredModel,
+                ruleSetFingerprint,
+                caseRevision,
+                currentCaseRevision,
+                applied,
+                nativeStep,
+                fields,
+              ]
+            properties:
+              draftId: { type: string, format: uuid }
+              family: { $ref: '#/components/schemas/AuditAssistanceFormFamily' }
+              modelVersion: { type: string }
+              status: { type: string, enum: [in_review, applied, superseded] }
+              revision: { type: integer, minimum: 1 }
+              createdAt: { type: string, format: date-time }
+              declaredClient: { type: [string, 'null'] }
+              declaredModel: { type: [string, 'null'] }
+              ruleSetFingerprint: { type: string }
+              caseRevision: { type: integer, minimum: 1 }
+              currentCaseRevision: { type: integer, minimum: 1 }
+              applied:
+                type: [object, 'null']
+                additionalProperties: false
+                required: [caseRevision, at, by]
+                properties:
+                  caseRevision: { type: integer, minimum: 1 }
+                  at: { type: string, format: date-time }
+                  by: { $ref: '#/components/schemas/AuditAssistancePerson' }
+              nativeStep:
+                $ref: '#/components/schemas/AuditAssistanceNativeStep'
+              fields:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AuditAssistanceDraftField'
+    AuditAssistanceCasePieces:
+      type: object
+      additionalProperties: false
+      required: [caseId, originalsEstablished, canDeclare, pieces]
+      properties:
+        caseId: { type: string, format: uuid }
+        originalsEstablished:
+          type: boolean
+          description: True only when every readable piece is declared original.
+        canDeclare:
+          type: boolean
+          description: Whether the actor holds the Dossier Analysis write authority that declares provenance.
+        pieces:
+          type: array
+          items:
+            allOf:
+              - $ref: '#/components/schemas/AuditAssistancePieceStanding'
+              - type: object
+                required:
+                  [
+                    pieceId,
+                    documentTitle,
+                    category,
+                    versionNumber,
+                    kind,
+                    declarations,
+                  ]
+                properties:
+                  pieceId: { type: string, format: uuid }
+                  documentTitle: { type: string }
+                  category: { type: string }
+                  versionNumber: { type: integer, minimum: 1 }
+                  kind: { type: [string, 'null'], enum: [pdf, docx, null] }
+                  declarations:
+                    type: array
+                    description: Attributed declarations, newest first, at most 20.
+                    maxItems: 20
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required:
+                        [
+                          declarationId,
+                          kind,
+                          originalSha256,
+                          note,
+                          actor,
+                          recordedAt,
+                        ]
+                      properties:
+                        declarationId: { type: string, format: uuid }
+                        kind:
+                          type: string
+                          enum:
+                            [
+                              declared_original,
+                              declared_technical_copy,
+                              declared_generated,
+                            ]
+                        originalSha256:
+                          { type: [string, 'null'], pattern: '^[a-f0-9]{64}$' }
+                        note: { type: [string, 'null'] }
+                        actor:
+                          { $ref: '#/components/schemas/AuditAssistancePerson' }
+                        recordedAt: { type: string, format: date-time }
+    AuditAssistanceProvenanceCommand:
+      type: object
+      additionalProperties: false
+      required: [kind]
+      properties:
+        kind:
+          type: string
+          enum: [declared_original, declared_technical_copy, declared_generated]
+        originalSha256:
+          type: string
+          pattern: '^[A-Fa-f0-9]{64}$'
+          description: Technical copy only; stored lowercase.
+        note:
+          type: string
+          minLength: 1
+          maxLength: 500
+          description: Required for a technical copy; trimmed.
+    AuditAssistanceProvenanceReceipt:
+      type: object
+      additionalProperties: false
+      required: [pieceId, provenance]
+      properties:
+        pieceId: { type: string, format: uuid }
+        provenance:
+          type: string
+          enum: [declared_original, declared_technical_copy, declared_generated]
+    AuditAssistanceReviewCommand:
+      type: object
+      additionalProperties: false
+      required: [expectedRevision, fieldKey, decision, scope]
+      properties:
+        expectedRevision: { type: integer, minimum: 1, maximum: 2147483646 }
+        fieldKey: { type: string, pattern: '^[a-zA-Z][a-zA-Z0-9]{0,63}$' }
+        decision: { type: string, enum: [accept, reject, correct] }
+        replacementValue:
+          type: string
+          minLength: 1
+          maxLength: 4000
+          description: Correct only; normalized and bounded by the form model.
+        reasonCode:
+          $ref: '#/components/schemas/AuditAssistanceReasonCode'
+        scope:
+          $ref: '#/components/schemas/AuditAssistanceReviewScope'
+        note: { type: string, minLength: 1, maxLength: 2000 }
+    AuditAssistanceReviewReceipt:
+      type: object
+      additionalProperties: false
+      required: [draftId, revision, reviewId]
+      properties:
+        draftId: { type: string, format: uuid }
+        revision: { type: integer, minimum: 1 }
+        reviewId: { type: string, format: uuid }
+    AuditAssistanceApplyCommand:
+      type: object
+      additionalProperties: false
+      required: [expectedRevision]
+      properties:
+        expectedRevision: { type: integer, minimum: 1, maximum: 2147483646 }
+    AuditAssistanceApplyReceipt:
+      type: object
+      additionalProperties: false
+      required: [draftId, appliedCaseRevision]
+      properties:
+        draftId: { type: string, format: uuid }
+        appliedCaseRevision: { type: integer, minimum: 1 }
+    AuditAssistanceObservationGroups:
+      type: object
+      additionalProperties: false
+      required: [groups]
+      properties:
+        groups:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required:
+              [
+                family,
+                fieldKey,
+                reasonCode,
+                caseCount,
+                reviewCount,
+                recurring,
+                markedRecurring,
+                lastRecordedAt,
+                observations,
+              ]
+            properties:
+              family: { $ref: '#/components/schemas/AuditAssistanceFormFamily' }
+              fieldKey: { type: string }
+              reasonCode:
+                { $ref: '#/components/schemas/AuditAssistanceReasonCode' }
+              caseCount: { type: integer, minimum: 1 }
+              reviewCount: { type: integer, minimum: 1 }
+              recurring: { type: boolean }
+              markedRecurring: { type: boolean }
+              lastRecordedAt: { type: string, format: date-time }
+              observations:
+                type: array
+                maxItems: 20
+                items:
+                  type: object
+                  additionalProperties: false
+                  required:
+                    [
+                      reviewId,
+                      draftId,
+                      caseId,
+                      decision,
+                      scope,
+                      replacementValue,
+                      note,
+                      modelVersion,
+                      declaredClient,
+                      declaredModel,
+                      ruleSetFingerprint,
+                      recordedAt,
+                      actor,
+                    ]
+                  properties:
+                    reviewId: { type: string, format: uuid }
+                    draftId: { type: string, format: uuid }
+                    caseId: { type: string, format: uuid }
+                    decision: { type: string, enum: [reject, correct] }
+                    scope:
+                      {
+                        $ref: '#/components/schemas/AuditAssistanceReviewScope',
+                      }
+                    replacementValue: { type: [string, 'null'] }
+                    note: { type: [string, 'null'] }
+                    modelVersion: { type: string }
+                    declaredClient: { type: [string, 'null'] }
+                    declaredModel: { type: [string, 'null'] }
+                    ruleSetFingerprint: { type: string }
+                    recordedAt: { type: string, format: date-time }
+                    actor:
+                      { $ref: '#/components/schemas/AuditAssistancePerson' }
+    AuditAssistanceRuleParameters:
+      description: Exact keys only; the variant of the rule kind.
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [check, categories]
+          properties:
+            check: { const: cite_piece_category }
+            categories:
+              type: array
+              minItems: 1
+              maxItems: 20
+              uniqueItems: true
+              items:
+                { type: string, pattern: '^(case|document):[a-z0-9_-]{1,60}$' }
+        - type: object
+          additionalProperties: false
+          required: [check]
+          properties:
+            check: { const: leave_empty_on_conflict }
+        - type: object
+          additionalProperties: false
+          required: [check, family, fieldKey]
+          properties:
+            check: { const: match_native_field }
+            family: { $ref: '#/components/schemas/AuditAssistanceFormFamily' }
+            fieldKey: { type: string }
+        - type: object
+          additionalProperties: false
+          required: [preferPieceCategories]
+          properties:
+            preferPieceCategories:
+              type: array
+              maxItems: 20
+              uniqueItems: true
+              items:
+                { type: string, pattern: '^(case|document):[a-z0-9_-]{1,60}$' }
+        - type: object
+          additionalProperties: false
+          required: [caseId, expectedValue]
+          properties:
+            caseId: { type: string, format: uuid }
+            expectedValue: { type: string }
+        - type: object
+          additionalProperties: false
+          required: [caseId, expectedState]
+          properties:
+            caseId: { type: string, format: uuid }
+            expectedState: { const: to_complete }
+    AuditAssistanceRules:
+      type: object
+      additionalProperties: false
+      required: [rules]
+      properties:
+        rules:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required:
+              [
+                ruleId,
+                lineageId,
+                version,
+                kind,
+                family,
+                fieldKey,
+                parameters,
+                instruction,
+                severity,
+                status,
+                sourceReviewIds,
+                proposed,
+                decided,
+                revoked,
+              ]
+            properties:
+              ruleId: { type: string, format: uuid }
+              lineageId: { type: string, format: uuid }
+              version: { type: integer, minimum: 1 }
+              kind: { $ref: '#/components/schemas/AuditAssistanceRuleKind' }
+              family: { $ref: '#/components/schemas/AuditAssistanceFormFamily' }
+              fieldKey: { type: string }
+              parameters:
+                { $ref: '#/components/schemas/AuditAssistanceRuleParameters' }
+              instruction: { type: [string, 'null'] }
+              severity: { type: [string, 'null'], enum: [block, flag, null] }
+              status:
+                type: string
+                enum: [proposed, approved, revoked, superseded]
+              sourceReviewIds:
+                type: array
+                items: { type: string, format: uuid }
+              proposed: { $ref: '#/components/schemas/AuditAssistanceRuleAct' }
+              decided:
+                oneOf:
+                  - $ref: '#/components/schemas/AuditAssistanceRuleAct'
+                  - type: 'null'
+              revoked:
+                oneOf:
+                  - $ref: '#/components/schemas/AuditAssistanceRuleAct'
+                  - type: 'null'
+    AuditAssistanceRuleAct:
+      type: object
+      additionalProperties: false
+      required: [by, at]
+      properties:
+        by: { $ref: '#/components/schemas/AuditAssistancePerson' }
+        at: { type: string, format: date-time }
+    AuditAssistanceRuleProposal:
+      type: object
+      additionalProperties: false
+      required: [kind, family, fieldKey, parameters, sourceReviewIds]
+      properties:
+        kind: { $ref: '#/components/schemas/AuditAssistanceRuleKind' }
+        family: { $ref: '#/components/schemas/AuditAssistanceFormFamily' }
+        fieldKey:
+          type: string
+          description: A cited field of the family's current model.
+        parameters:
+          $ref: '#/components/schemas/AuditAssistanceRuleParameters'
+        instruction:
+          type: string
+          minLength: 1
+          maxLength: 600
+          description: Required for agent_guidance; absent otherwise.
+        severity:
+          type: string
+          enum: [block, flag]
+          description: Required for automatic_check; absent otherwise.
+        sourceReviewIds:
+          type: array
+          minItems: 1
+          maxItems: 50
+          uniqueItems: true
+          items: { type: string, format: uuid }
+        lineageId:
+          type: string
+          format: uuid
+          description: A new version of an existing lineage of the same kind, family and field.
+    AuditAssistanceProposedRule:
+      type: object
+      additionalProperties: false
+      required: [ruleId, lineageId, version, status]
+      properties:
+        ruleId: { type: string, format: uuid }
+        lineageId: { type: string, format: uuid }
+        version: { type: integer, minimum: 1 }
+        status: { const: proposed }
+    AuditAssistanceRuleDecision:
+      type: object
+      additionalProperties: false
+      required: [decision]
+      properties:
+        decision: { type: string, enum: [approve, revoke] }
+    AuditAssistanceRuleDecisionReceipt:
+      type: object
+      additionalProperties: false
+      required: [ruleId, status]
+      properties:
+        ruleId: { type: string, format: uuid }
+        status: { type: string, enum: [approved, revoked] }

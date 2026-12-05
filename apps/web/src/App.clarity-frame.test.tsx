@@ -385,6 +385,7 @@ describe('Clarity entries for actors with different grants', () => {
       'Team & access',
       'Invitations',
       'Procedure deadlines',
+      'Agent improvement',
       'Activity Log',
     ]);
     for (const single of ['Clients', 'Missions and audits', 'Documents']) {
@@ -412,6 +413,7 @@ describe('Clarity entries for actors with different grants', () => {
       'Team & accessSettings',
       'InvitationsSettings',
       'Procedure deadlinesSettings',
+      'Agent improvementSettings',
       'Activity LogSettings',
     ]);
   });

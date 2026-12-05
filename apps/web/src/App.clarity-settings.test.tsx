@@ -358,6 +358,7 @@ describe('Settings console sections', () => {
       'Team & access',
       'Invitations',
       'Procedure deadlines',
+      'Agent improvement',
       'Activity Log',
     ]);
     expect(
@@ -374,6 +375,7 @@ describe('Settings console sections', () => {
       'Team & access',
       'Invitations',
       'Procedure deadlines',
+      'Agent improvement',
       'Activity Log',
     ]);
     expect(

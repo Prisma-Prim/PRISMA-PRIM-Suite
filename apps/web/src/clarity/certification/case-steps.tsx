@@ -1,7 +1,9 @@
 import type { ReactNode } from 'react';
 import {
   ArrowLeftRight,
+  Bot,
   CalendarClock,
+  FileCheck2,
   ListChecks,
   FileText,
   History,
@@ -30,6 +32,10 @@ import { ClarityApplicationStep } from './ClarityApplicationStep';
 import { ClarityTeamStep } from './ClarityTeamStep';
 import { useClarityCertificationCopy } from './clarity-certification.copy';
 import { OpenDossierAnalysis } from '../verification/ClarityAnalysisLayout';
+import type { AgentReviewMessageKey } from '../agent-review/agent-review.copy';
+import { ClarityAgentPieces } from '../agent-review/ClarityAgentPieces';
+import { ClarityAgentProposals } from '../agent-review/ClarityAgentProposals';
+import type { AgentReviewAccess } from '../agent-review/use-agent-review-transport';
 
 /** What a step or register renderer receives: the Case owner and its read Case. */
 export type CaseStepContext = Readonly<{
@@ -38,6 +44,8 @@ export type CaseStepContext = Readonly<{
   busy: boolean;
   reload: () => void;
   projectSources: ReactNode;
+  /** The actor, identity and access recoveries App gave the Certification owner. */
+  access: AgentReviewAccess;
 }>;
 
 /**
@@ -252,7 +260,8 @@ export type CaseStepId = (typeof caseSteps)[number]['id'];
 export type CaseRegisterLabel =
   | { catalogue: 'certification'; key: CertificationMessageKey }
   | { catalogue: 'exchanges'; key: ExchangeMessageKey }
-  | { catalogue: 'consistency'; key: ConsistencyMessageKey };
+  | { catalogue: 'consistency'; key: ConsistencyMessageKey }
+  | { catalogue: 'agentReview'; key: AgentReviewMessageKey };
 
 /** A register of the whole Case, beside the steps. */
 export type CaseRegister = Readonly<{
@@ -312,6 +321,27 @@ export const caseRegisters = [
         })}
         {registry.documents.downloadFeedback()}
       </>
+    ),
+  },
+  {
+    id: 'agentProposals',
+    label: { catalogue: 'agentReview', key: 'registerTitle' },
+    icon: Bot,
+    render: ({ access, view, busy, reload }) => (
+      <ClarityAgentProposals
+        access={access}
+        caseId={view.caseDetail.id}
+        busy={busy}
+        onApplied={reload}
+      />
+    ),
+  },
+  {
+    id: 'agentPieces',
+    label: { catalogue: 'agentReview', key: 'piecesTitle' },
+    icon: FileCheck2,
+    render: ({ access, view }) => (
+      <ClarityAgentPieces access={access} caseId={view.caseDetail.id} />
     ),
   },
   {

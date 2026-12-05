@@ -1,0 +1,342 @@
+/* Agent proposals (Case register) and Agent improvement (Settings). Light only. */
+
+.clarity-agent-review,
+.clarity-agent-improvement {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+.clarity-agent-intro {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+}
+
+.clarity-agent-intro p,
+.clarity-agent-note,
+.clarity-agent-meta,
+.clarity-agent-difference,
+.clarity-agent-rationale,
+.clarity-agent-subtitle {
+  margin: 0;
+}
+
+.clarity-agent-note,
+.clarity-agent-meta,
+.clarity-agent-empty {
+  color: var(--clarity-muted);
+}
+
+.clarity-agent-layout {
+  display: grid;
+  grid-template-columns: minmax(200px, 260px) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.clarity-agent-drafts {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.clarity-agent-drafts button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: var(--clarity-touch-target, 40px);
+  padding: 8px 10px;
+  text-align: start;
+  color: var(--clarity-ink);
+  background: var(--clarity-surface);
+  border: 1px solid var(--clarity-line);
+  border-radius: var(--clarity-radius-md);
+}
+
+.clarity-agent-drafts button[aria-current='true'] {
+  border-color: var(--clarity-accent-line);
+  background: var(--clarity-accent-soft);
+}
+
+.clarity-agent-drafts button > span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.clarity-agent-drafts small {
+  display: block;
+  color: var(--clarity-muted);
+}
+
+.clarity-agent-draft {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.clarity-agent-draft-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.clarity-agent-draft-head h5 {
+  margin: 0 0 4px;
+}
+
+.clarity-agent-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  font-size: 0.875rem;
+}
+
+.clarity-agent-progress {
+  display: grid;
+  gap: 4px;
+  font-size: 0.875rem;
+}
+
+.clarity-agent-warning,
+.clarity-agent-alert,
+.clarity-agent-success {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--clarity-radius-sm);
+}
+
+.clarity-agent-warning {
+  background: var(--clarity-warning-soft);
+  border: 1px solid var(--clarity-warning);
+}
+
+.clarity-agent-alert {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+  background: var(--clarity-danger-soft);
+  border: 1px solid var(--clarity-danger);
+}
+
+.clarity-agent-alert p {
+  margin: 0;
+}
+
+.clarity-agent-success {
+  background: var(--clarity-success-soft);
+  border: 1px solid var(--clarity-success);
+}
+
+.clarity-agent-fields {
+  display: grid;
+  gap: 12px;
+}
+
+.clarity-agent-field {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  padding: 12px;
+  background: var(--clarity-surface);
+  border: 1px solid var(--clarity-line);
+  border-radius: var(--clarity-radius-md);
+  overflow-wrap: anywhere;
+}
+
+.clarity-agent-field[data-outcome='rejected'] {
+  border-left: 4px solid var(--clarity-danger);
+}
+
+.clarity-agent-field[data-outcome='flagged'] {
+  border-left: 4px solid var(--clarity-warning);
+}
+
+.clarity-agent-field[data-evidence='human'] {
+  background: var(--clarity-surface-muted);
+}
+
+.clarity-agent-field-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.clarity-agent-field-head h6 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.clarity-agent-field-decision {
+  margin-inline-start: auto;
+  color: var(--clarity-muted);
+  font-size: 0.875rem;
+}
+
+.clarity-agent-values {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+
+.clarity-agent-values > div {
+  padding: 8px 10px;
+  background: var(--clarity-surface-sunken);
+  border-radius: var(--clarity-radius-sm);
+}
+
+.clarity-agent-values dt {
+  color: var(--clarity-muted);
+  font-size: 0.8125rem;
+}
+
+.clarity-agent-values dd {
+  margin: 2px 0 0;
+}
+
+.clarity-agent-values del {
+  color: var(--clarity-danger);
+}
+
+.clarity-agent-values ins {
+  color: var(--clarity-success);
+  text-decoration-thickness: 2px;
+}
+
+.clarity-agent-values[data-differs] + .clarity-agent-difference {
+  color: var(--clarity-warning);
+  font-weight: 600;
+}
+
+.clarity-agent-codes ul,
+.clarity-agent-rules ul,
+.clarity-agent-history ol {
+  margin: 0;
+  padding-inline-start: 20px;
+}
+
+.clarity-agent-evidence {
+  display: grid;
+  gap: 8px;
+}
+
+.clarity-agent-subtitle {
+  font-weight: 600;
+}
+
+.clarity-agent-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.clarity-agent-form {
+  display: grid;
+  gap: 10px;
+  padding: 10px;
+  border: 1px solid var(--clarity-line-soft);
+  border-radius: var(--clarity-radius-sm);
+}
+
+.clarity-agent-scope {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.clarity-agent-scope legend {
+  padding: 0;
+  margin-bottom: 4px;
+  font-weight: 600;
+}
+
+.clarity-agent-scope label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.clarity-agent-apply {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--clarity-line);
+}
+
+.clarity-agent-apply p {
+  flex: 1 1 280px;
+  margin: 0;
+}
+
+.clarity-agent-group,
+.clarity-agent-rule {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--clarity-line);
+  border-radius: var(--clarity-radius-md);
+  background: var(--clarity-surface);
+}
+
+.clarity-agent-group-head,
+.clarity-agent-rule-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.clarity-agent-group-head label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+
+.clarity-agent-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+@media (max-width: 768px) {
+  .clarity-agent-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.clarity-agent-standing,
+.clarity-agent-native-step {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin: 0;
+}
+
+.clarity-agent-pieces {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.clarity-agent-piece {
+  display: grid;
+  gap: 6px;
+}

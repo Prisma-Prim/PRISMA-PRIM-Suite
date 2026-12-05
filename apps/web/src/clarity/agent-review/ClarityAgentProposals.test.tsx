@@ -1,0 +1,413 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { deterministicBrowserIdentity } from '../../access-composition';
+import type { ActorContext } from '../../access-types';
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '../../test/render-with-interface-locale';
+import { selectOption } from '../../test/select-option';
+import { ClarityAgentProposals } from './ClarityAgentProposals';
+
+// Fictional reviewer, Case, draft and pieces; no real Client data.
+const actor: ActorContext = {
+  internalUserId: '00000000-0000-4000-8000-000000002601',
+  workspaceMembershipId: '00000000-0000-4000-8000-000000003601',
+  workspaceId: '00000000-0000-4000-8000-000000004601',
+  workspaceName: 'Fictional Workspace',
+  displayName: 'Ana Fictiv',
+  email: 'ana@example.test',
+  active: true,
+  workspacePermissions: [],
+  activeCompany: {
+    id: '00000000-0000-4000-8000-000000001601',
+    displayName: 'Fictional Certification Body',
+    grants: [],
+  },
+};
+const CASE_ID = '00000000-0000-4000-8000-000000005601';
+const DRAFT_ID = '00000000-0000-4000-8000-000000006601';
+const COPY_PIECE = '00000000-0000-4000-8000-000000007601';
+const GENERATED_PIECE = '00000000-0000-4000-8000-000000007602';
+const REVIEWER = {
+  membershipId: '00000000-0000-4000-8000-000000003602',
+  displayName: 'Ion Fictiv',
+};
+const HASH = 'a'.repeat(64);
+
+function citation(input: {
+  pieceId: string;
+  provenance: string;
+  origin: string;
+  approval: string;
+  quote: string;
+}) {
+  return {
+    pieceId: input.pieceId,
+    documentTitle: 'Fictional questionnaire',
+    category: 'document:questionnaire',
+    sha256: HASH,
+    provenance: input.provenance,
+    origin: input.origin,
+    approval: input.approval,
+    locator: 'page:1',
+    quote: input.quote,
+    passage: { text: `Applicant: ${input.quote}.`, sha256: HASH },
+    original: {
+      documentId: '00000000-0000-4000-8000-000000008601',
+      versionId: '00000000-0000-4000-8000-000000009601',
+      representationId: '00000000-0000-4000-8000-00000000a601',
+      fileName: 'fictional-questionnaire.pdf',
+    },
+  };
+}
+
+function draft(overrides: Record<string, unknown> = {}) {
+  return {
+    draftId: DRAFT_ID,
+    family: 'certification-application',
+    modelVersion: 'prisma-iso22000-2018-application/v2',
+    status: 'in_review',
+    revision: 2,
+    createdAt: '2026-11-07T08:00:00.000Z',
+    declaredClient: 'fictional-client',
+    declaredModel: 'fictional-model',
+    ruleSetFingerprint: HASH,
+    caseRevision: 4,
+    currentCaseRevision: 4,
+    applied: null,
+    nativeStep: {
+      state: 'recorded',
+      validationAct: 'application_review_accepted',
+    },
+    fields: [
+      {
+        key: 'declaredLegalName',
+        labelKey: 'declaredLegalName',
+        evidence: 'cited',
+        status: 'proposed',
+        proposedValue: 'Lactis Demo SRL',
+        currentValue: 'Lactis Demo Old SRL',
+        outcome: 'flagged',
+        codes: ['technical_copy_evidence'],
+        rules: [],
+        rationale: null,
+        citations: [
+          citation({
+            pieceId: COPY_PIECE,
+            provenance: 'declared_technical_copy',
+            origin: 'received',
+            approval: 'official',
+            quote: 'Lactis Demo SRL',
+          }),
+        ],
+        reviews: [],
+      },
+      {
+        key: 'requestedScope',
+        labelKey: 'requestedScope',
+        evidence: 'cited',
+        status: 'proposed',
+        proposedValue: null,
+        currentValue: 'Pasteurised milk',
+        outcome: 'rejected',
+        codes: ['generated_source'],
+        rules: [],
+        rationale: null,
+        citations: [
+          citation({
+            pieceId: GENERATED_PIECE,
+            provenance: 'declared_generated',
+            origin: 'generated',
+            approval: 'draft',
+            quote: 'Pasteurised milk and yoghurt',
+          }),
+        ],
+        reviews: [],
+      },
+      {
+        key: 'totalHeadcount',
+        labelKey: 'totalHeadcount',
+        evidence: 'cited',
+        status: 'proposed',
+        proposedValue: '130',
+        currentValue: '120',
+        outcome: 'accepted',
+        codes: [],
+        rules: [],
+        rationale: null,
+        citations: [],
+        reviews: [
+          {
+            reviewId: '00000000-0000-4000-8000-00000000b601',
+            draftRevision: 1,
+            decision: 'accept',
+            replacementValue: null,
+            reasonCode: null,
+            scope: 'case_exception',
+            note: null,
+            actor: REVIEWER,
+            recordedAt: '2026-11-07T09:00:00.000Z',
+          },
+        ],
+      },
+      {
+        key: 'sites',
+        labelKey: 'sites',
+        evidence: 'human',
+        status: 'to_complete',
+        proposedValue: null,
+        currentValue: 'Str. Exemplu 1 — Dairy plant',
+        outcome: 'accepted',
+        codes: [],
+        rules: [],
+        rationale: null,
+        citations: [],
+        reviews: [],
+      },
+    ],
+    ...overrides,
+  };
+}
+
+type Route = (request: {
+  method: string;
+  body: unknown;
+  key: string | null;
+}) => Response;
+
+function stubServer(drafts: unknown[], writes: Record<string, Route> = {}) {
+  const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(input.toString(), window.location.origin);
+    const method = init?.method ?? 'GET';
+    if (method === 'GET' && url.pathname.endsWith(`/cases/${CASE_ID}/drafts`))
+      return Response.json({ caseId: CASE_ID, currentCaseRevision: 4, drafts });
+    const route = writes[url.pathname];
+    if (route && method === 'POST')
+      return route({
+        method,
+        body: JSON.parse(String(init?.body)),
+        key: new Headers(init?.headers).get('idempotency-key'),
+      });
+    return new Response(null, { status: 404 });
+  });
+  vi.stubGlobal('fetch', fetch);
+  return fetch;
+}
+
+function renderProposals() {
+  return render(
+    <ClarityAgentProposals
+      access={{ actor, identity: deterministicBrowserIdentity() }}
+      caseId={CASE_ID}
+      busy={false}
+      onApplied={vi.fn()}
+    />,
+  );
+}
+
+async function field(name: string) {
+  return within(await screen.findByRole('article', { name }));
+}
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe('Agent proposals of a Case', () => {
+  it('states provenance, origin, approval and a recorded-but-not-validated native step', async () => {
+    stubServer([draft()]);
+    renderProposals();
+    const legalName = await field('Legal name');
+    expect(legalName.getByText('Declared technical copy')).toBeTruthy();
+    expect(legalName.getByText('Received')).toBeTruthy();
+    expect(legalName.getByText('Official version')).toBeTruthy();
+    expect(
+      legalName.getByText(
+        'The cited source is declared a technical copy, not the original.',
+      ),
+    ).toBeTruthy();
+    const scope = await field('Requested scope');
+    expect(scope.getByText('Declared generated by PRISMA')).toBeTruthy();
+    expect(scope.getByText('Generated')).toBeTruthy();
+    expect(scope.getByText('Draft version, not approved')).toBeTruthy();
+    expect(
+      scope.getByText(
+        'The cited source is a document PRISMA generated: it never proves the fact it was derived from.',
+      ),
+    ).toBeTruthy();
+    expect(screen.getByText('Recorded, not validated')).toBeTruthy();
+    expect(
+      screen.getByText('Validation act: an accepted application review.'),
+    ).toBeTruthy();
+    expect(screen.queryByText('Validated')).toBeNull();
+    // The current value and the proposal are both shown, with the difference.
+    expect(legalName.getByText('Lactis Demo Old SRL').tagName).toBe('DEL');
+    expect(
+      legalName.getByText('Lactis Demo SRL', { selector: 'ins' }),
+    ).toBeTruthy();
+    // A rejected proposal cannot be accepted.
+    expect(
+      scope.getByRole('button', { name: 'Accept' }).hasAttribute('disabled'),
+    ).toBe(true);
+  });
+
+  it('accepts a field against the shown draft revision with an idempotency key', async () => {
+    const reviews = vi.fn<Route>(() =>
+      Response.json(
+        {
+          draftId: DRAFT_ID,
+          revision: 3,
+          reviewId: '00000000-0000-4000-8000-00000000c601',
+        },
+        { status: 201 },
+      ),
+    );
+    stubServer([draft()], {
+      [`/api/audit-assistance/drafts/${DRAFT_ID}/reviews`]: reviews,
+    });
+    renderProposals();
+    fireEvent.click(
+      (await field('Legal name')).getByRole('button', { name: 'Accept' }),
+    );
+    await waitFor(() => expect(reviews).toHaveBeenCalledTimes(1));
+    const [request] = reviews.mock.calls[0] ?? [];
+    expect(request?.body).toEqual({
+      expectedRevision: 2,
+      fieldKey: 'declaredLegalName',
+      decision: 'accept',
+      scope: 'case_exception',
+    });
+    expect(request?.key).toMatch(/^[0-9a-f-]{36}$/u);
+    expect(await screen.findByText('Decision recorded.')).toBeTruthy();
+  });
+
+  it('requires a reason before a rejection is sent', async () => {
+    const reviews = vi.fn<Route>(() =>
+      Response.json(
+        {
+          draftId: DRAFT_ID,
+          revision: 3,
+          reviewId: '00000000-0000-4000-8000-00000000c602',
+        },
+        { status: 201 },
+      ),
+    );
+    stubServer([draft()], {
+      [`/api/audit-assistance/drafts/${DRAFT_ID}/reviews`]: reviews,
+    });
+    renderProposals();
+    const legalName = await field('Legal name');
+    fireEvent.click(legalName.getByRole('button', { name: 'Reject' }));
+    fireEvent.click(
+      legalName.getByRole('button', { name: 'Record rejection' }),
+    );
+    expect(legalName.getByText('Choose a reason.')).toBeTruthy();
+    expect(reviews).not.toHaveBeenCalled();
+    selectOption(legalName.getByRole('combobox'), 'wrong_source');
+    fireEvent.click(legalName.getByLabelText('Recurring error'));
+    fireEvent.click(
+      legalName.getByRole('button', { name: 'Record rejection' }),
+    );
+    await waitFor(() => expect(reviews).toHaveBeenCalledTimes(1));
+    expect(reviews.mock.calls[0]?.[0].body).toEqual({
+      expectedRevision: 2,
+      fieldKey: 'declaredLegalName',
+      decision: 'reject',
+      reasonCode: 'wrong_source',
+      scope: 'recurring',
+    });
+  });
+
+  it('disables Apply with the reason when the Case changed since the draft', async () => {
+    stubServer([draft({ currentCaseRevision: 5 })]);
+    renderProposals();
+    const apply = await screen.findByRole('button', {
+      name: 'Apply reviewed values',
+    });
+    expect(apply.hasAttribute('disabled')).toBe(true);
+    expect(
+      screen.getByText(
+        'Apply is unavailable: the Case changed since this proposal was prepared.',
+      ),
+    ).toBeTruthy();
+  });
+
+  it('shows a stale Case refusal plainly', async () => {
+    stubServer([draft()], {
+      [`/api/audit-assistance/drafts/${DRAFT_ID}/apply`]: () =>
+        Response.json({ code: 'stale_case' }, { status: 409 }),
+    });
+    renderProposals();
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Apply reviewed values' }),
+    );
+    fireEvent.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', {
+        name: 'Apply',
+      }),
+    );
+    expect(
+      await screen.findByText(
+        'Refused: the Case changed since this proposal was prepared. Nothing was written.',
+      ),
+    ).toBeTruthy();
+  });
+
+  it('shows the native form’s own refusal reason', async () => {
+    const apply = vi.fn<Route>(() =>
+      Response.json(
+        {
+          code: 'native_refused',
+          failures: [
+            {
+              code: 'INVALID_CERTIFICATION_INPUT',
+              message: 'Sites are required.',
+            },
+          ],
+        },
+        { status: 409 },
+      ),
+    );
+    stubServer([draft()], {
+      [`/api/audit-assistance/drafts/${DRAFT_ID}/apply`]: apply,
+    });
+    renderProposals();
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Apply reviewed values' }),
+    );
+    fireEvent.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', {
+        name: 'Apply',
+      }),
+    );
+    expect(
+      await screen.findByText('The form’s reason: Sites are required.'),
+    ).toBeTruthy();
+    expect(apply.mock.calls[0]?.[0].body).toEqual({ expectedRevision: 2 });
+  });
+
+  it('never presents an applied draft as validated', async () => {
+    stubServer([
+      draft({
+        status: 'applied',
+        currentCaseRevision: 5,
+        applied: {
+          caseRevision: 5,
+          at: '2026-11-07T10:00:00.000Z',
+          by: REVIEWER,
+        },
+      }),
+    ]);
+    renderProposals();
+    expect(
+      await screen.findByText(
+        /Applying only records the values in the native form; it never validates them\./u,
+      ),
+    ).toBeTruthy();
+    expect(screen.getByText('Recorded, not validated')).toBeTruthy();
+    expect(
+      screen.queryByRole('button', { name: 'Apply reviewed values' }),
+    ).toBeNull();
+  });
+});

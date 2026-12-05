@@ -10,6 +10,7 @@ import { DossierInventoryService } from '../dossier-analysis/inventory.service.j
 import { DossierSourceAccess } from '../dossier-analysis/source-access.js';
 import { ProjectModule } from '../project/project.module.js';
 import { AuditAgentScope } from './audit-agent-scope.js';
+import { AUDIT_ASSISTANCE_WEB_PROVIDERS } from './audit-assistance-web.controller.js';
 import { AuditAgentService } from './audit-agent.service.js';
 import { AuditDossierPieces } from './dossier-pieces.js';
 import { AuditFormDrafts } from './form-drafts.service.js';
@@ -47,6 +48,7 @@ import { AuditRuleSet } from './rule-set.js';
     AuditAgentService,
     AuditReadingSteps,
     AuditFormDrafts,
+    ...AUDIT_ASSISTANCE_WEB_PROVIDERS,
   ],
   exports: [
     AuditAgentScope,
@@ -57,6 +59,7 @@ import { AuditRuleSet } from './rule-set.js';
     AuditAgentService,
     AuditReadingSteps,
     AuditFormDrafts,
+    ...AUDIT_ASSISTANCE_WEB_PROVIDERS,
   ],
 })
 export class AuditAssistanceModule {}
