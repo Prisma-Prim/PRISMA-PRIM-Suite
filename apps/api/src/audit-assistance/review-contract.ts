@@ -1,3 +1,7 @@
+import {
+  AUDIT_RULE_DECISION_CHANNELS,
+  type AuditRuleDecisionChannel,
+} from '../database/schema/audit-assistance.js';
 import type { PieceState } from './dossier-pieces.js';
 import type { RuleParameters as RuleDecoded } from './rule-parameters.js';
 
@@ -61,6 +65,10 @@ export const RULE_DECISIONS = [
   'enable',
 ] as const;
 export type RuleDecision = (typeof RULE_DECISIONS)[number];
+
+/** Where a member gave a rule decision: in PRISMA or in the agent conversation. */
+export const RULE_DECISION_CHANNELS = AUDIT_RULE_DECISION_CHANNELS;
+export type RuleDecisionChannel = AuditRuleDecisionChannel;
 
 export const RULE_SEVERITIES = ['block', 'flag'] as const;
 export type RuleSeverity = (typeof RULE_SEVERITIES)[number];
@@ -378,8 +386,12 @@ export type RuleOrigin = Readonly<{
 
 export type RuleHistoryEntry = Readonly<{
   decision: RuleDecision;
-  /** Where the answer was given, today human_channel; a new channel is a new value. */
-  channel: string;
+  /**
+   * Where the member gave the answer: `human_channel` in PRISMA,
+   * `agent_elicited` asked by their MCP client in the agent conversation,
+   * `agent_relayed` passed on by the agent from the conversation.
+   */
+  channel: RuleDecisionChannel;
   by: Person;
   at: string;
   /**
@@ -431,6 +443,8 @@ export type ProposedRule = Readonly<{
 
 export type RuleDecisionReceipt = Readonly<{
   decision: RuleDecision;
+  /** Where the member gave the answer, as the rule history records it. */
+  channel: RuleDecisionChannel;
   rules: readonly Readonly<{ ruleId: string; status: RuleStatus }>[];
 }>;
 
@@ -457,7 +471,11 @@ export type HumanChannelRefusal =
   | 'rule_state_changed'
   | 'newer_version_active'
   | 'idempotency_conflict'
-  | 'invalid_idempotency_key';
+  | 'invalid_idempotency_key'
+  // The rule questions of the agent channel, under the same rules.
+  | 'invalid_query'
+  | 'invalid_answer'
+  | 'question_changed';
 
 /* ---------------------------------------------------------------------------
  * Command and receipt decoders. Exact keys only; anything else is refused.
@@ -736,11 +754,13 @@ export function proposedRuleReceipt(value: unknown): ProposedRule | null {
 export function ruleDecisionReceipt(
   value: unknown,
 ): RuleDecisionReceipt | null {
-  const map = entries(value, ['decision', 'rules']);
+  const map = entries(value, ['decision', 'channel', 'rules']);
   if (!map) return null;
   const decision = member(RULE_DECISIONS, map.get('decision'));
+  const channel = member(RULE_DECISION_CHANNELS, map.get('channel'));
   const listed = map.get('rules');
-  if (decision === null || !Array.isArray(listed)) return null;
+  if (decision === null || channel === null || !Array.isArray(listed))
+    return null;
   const rules: { ruleId: string; status: RuleStatus }[] = [];
   for (const entry of listed) {
     const rule = entries(entry, ['ruleId', 'status']);
@@ -749,7 +769,7 @@ export function ruleDecisionReceipt(
     if (ruleId === null || status === null) return null;
     rules.push({ ruleId, status });
   }
-  return { decision, rules };
+  return { decision, channel, rules };
 }
 
 const SHA256 = /^[a-f0-9]{64}$/u;

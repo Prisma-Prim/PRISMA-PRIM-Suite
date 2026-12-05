@@ -14,7 +14,10 @@ import {
 
 /** Identifiers only: never a passage, value, query, token or file content. */
 export type TraceTargets = Partial<
-  Record<'selectionId' | 'jobId' | 'draftId' | 'pieceId' | 'family', string>
+  Record<
+    'selectionId' | 'jobId' | 'draftId' | 'pieceId' | 'family' | 'ruleId',
+    string
+  >
 >;
 
 /** One agent-channel operation in progress; it is traced exactly once. */
@@ -45,6 +48,7 @@ const NAMED_REFUSALS = [
   'not_draftable',
   'selection_expired',
   'invalid_cursor',
+  'question_changed',
 ] as const;
 
 /** The refusal outcome code of an error; the message is never stored. */

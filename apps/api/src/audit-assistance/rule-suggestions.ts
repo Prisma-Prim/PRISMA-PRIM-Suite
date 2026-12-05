@@ -374,7 +374,7 @@ export class AuditRuleSuggestions {
         companyId: target.companyId,
         ruleId: row.id,
         decision: 'dismiss' as const,
-        channel: 'human_channel',
+        channel: 'human_channel' as const,
         actorMembershipId: actor.workspaceMembershipId,
         recordedAt: now,
         replacedByRuleId: standing,

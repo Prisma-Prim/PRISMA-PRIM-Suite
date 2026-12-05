@@ -317,6 +317,7 @@ describe.skipIf(!databaseUrl)(
     it('flags a departing draft of the same Case once a member confirms it, never another Case', async () => {
       expect(await json(await decide(ruleId, 'confirm'), 201)).toEqual({
         decision: 'confirm',
+        channel: 'human_channel',
         rules: [{ ruleId, status: 'active' }],
       });
       const approved = await fingerprint(caseX);
@@ -355,6 +356,7 @@ describe.skipIf(!databaseUrl)(
     it('stops flagging once the rule is disabled', async () => {
       expect(await json(await decide(ruleId, 'disable'), 201)).toEqual({
         decision: 'disable',
+        channel: 'human_channel',
         rules: [{ ruleId, status: 'disabled' }],
       });
       expect((await draft(caseX, '130')).field).toEqual({
@@ -417,6 +419,7 @@ describe.skipIf(!databaseUrl)(
         await json(await decide(zRule, 'confirm', otherCompany), 201),
       ).toEqual({
         decision: 'confirm',
+        channel: 'human_channel',
         rules: [{ ruleId: zRule, status: 'active' }],
       });
 

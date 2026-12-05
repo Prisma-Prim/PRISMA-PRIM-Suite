@@ -974,10 +974,12 @@ describe.skipIf(!databaseUrl)(
       expect((await decide('confirm', CERTIFICATION_AUDITOR)).status).toBe(404);
       expect(await json(await decide('confirm', RULE_AUTHOR), 201)).toEqual({
         decision: 'confirm',
+        channel: 'human_channel',
         rules: [{ ruleId, status: 'active' }],
       });
       expect(await json(await decide('disable'), 201)).toEqual({
         decision: 'disable',
+        channel: 'human_channel',
         rules: [{ ruleId, status: 'disabled' }],
       });
       expect(await code(await decide('disable'), 409)).toBe(

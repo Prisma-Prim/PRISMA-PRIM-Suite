@@ -10701,6 +10701,99 @@ paths:
           description: Selection, Case or piece is missing, expired, of another actor or hidden; one identical refusal.
         '503':
           description: The audit agent capability is disabled.
+  /api/audit-agent/rule-questions:
+    get:
+      operationId: listAuditAgentRuleQuestions
+      tags:
+        - Agent Audit Assistance
+      summary: The rule questions this member may answer, each self-contained
+      description: Agent channel. The questions of `GET /api/audit-assistance/improvement/rules` under the same authority (the native authority of each rule's family; no family authority is 403), at most 20, postponed questions last. Each adds `text`, the whole question in the requested language from stored facts (form, field, number of corrections, dossiers by order reference, reasons and what each rule changes once confirmed; never a corrected value), and the three answers with their labels. Every call is traced without content.
+      security:
+        - PrismaAuditAgentBearer: []
+      parameters:
+        - $ref: '#/components/parameters/RequiredCompanyContextId'
+        - $ref: '#/components/parameters/AuditAgentClient'
+        - $ref: '#/components/parameters/AuditAgentModel'
+        - in: query
+          name: language
+          required: false
+          description: The language of `text` and of the answer labels; `en` when omitted.
+          schema:
+            type: string
+            enum: [en, fr, ro, ru]
+        - in: query
+          name: ruleId
+          required: false
+          description: Keeps only the question that holds this rule.
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Current authorized result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditAgentRuleQuestions'
+        '400':
+          description: '`invalid_query`: a language other than en, fr, ro or ru, a malformed ruleId or another parameter.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditAssistanceError'
+        '401':
+          description: Missing or invalid PRISMA identity or agent-audience credential.
+        '403':
+          description: No family authority is held.
+        '503':
+          description: The audit agent capability is disabled.
+  /api/audit-agent/rule-questions/answers:
+    post:
+      operationId: answerAuditAgentRuleQuestion
+      tags:
+        - Agent Audit Assistance
+      summary: Record a member's own answer to one rule question, given in the agent conversation
+      description: Agent channel. The answer of the member the agent token belongs to, asked by their MCP client (`elicited`) or passed on by the agent from the member (`relayed`); the agent never decides. It is recorded as that member's decision with channel `agent_elicited` or `agent_relayed`, under the authority of the human channel's decision route, rechecked in the transaction, with one `rule.decided` event in the same transaction. `confirm` makes the question's rules active, `not_now` postpones them, `never` dismisses them. The rules named must be exactly the `ruleIds` of one pending question as listed. A replay of the key returns the stored receipt while every named rule is still within the member's families, and otherwise the 404 a fresh answer gets. A refused, replayed or unchanged answer records no event.
+      security:
+        - PrismaAuditAgentBearer: []
+      parameters:
+        - $ref: '#/components/parameters/RequiredCompanyContextId'
+        - $ref: '#/components/parameters/AuditAgentClient'
+        - $ref: '#/components/parameters/AuditAgentModel'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuditAgentRuleAnswerRequest'
+      responses:
+        '201':
+          description: The decision recorded, its channel and the statuses it left the rules in.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditAssistanceRuleDecisionReceipt'
+        '400':
+          description: '`invalid_answer`; a missing, blank or overlong (over 200 characters) Idempotency-Key is `invalid_idempotency_key`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditAssistanceError'
+        '401':
+          description: Missing or invalid PRISMA identity or agent-audience credential.
+        '403':
+          description: No family authority is held.
+        '404':
+          description: A rule missing, of another Company, of a family without authority, or no longer suggested; one identical refusal.
+        '409':
+          description: '`question_changed` (the rules are not exactly one pending question: list the questions again) or `idempotency_conflict`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditAssistanceError'
+        '503':
+          description: The audit agent capability is disabled.
   /api/audit-assistance/cases/{caseId}/drafts:
     get:
       operationId: listAuditAssistanceCaseDrafts
@@ -11897,6 +11990,89 @@ components:
         nativePayloadPreview:
           type: object
           additionalProperties: { type: string }
+    AuditAgentRuleAnswer:
+      type: string
+      enum: [confirm, not_now, never]
+      description: A member's answer to a rule question; `not_now` is recorded as `postpone`, `never` as `dismiss`.
+    AuditAgentRuleAnswerRequest:
+      type: object
+      additionalProperties: false
+      required: [ruleIds, answer, channel]
+      properties:
+        ruleIds:
+          type: array
+          minItems: 1
+          maxItems: 20
+          uniqueItems: true
+          description: Exactly the ruleIds of one pending question, as listed.
+          items: { type: string, format: uuid }
+        answer: { $ref: '#/components/schemas/AuditAgentRuleAnswer' }
+        channel:
+          type: string
+          enum: [elicited, relayed]
+          description: "`elicited` when the MCP client asked the member, `relayed` when the agent passes on the member's own answer."
+    AuditAgentRuleQuestions:
+      type: object
+      additionalProperties: false
+      required: [language, questions, truncated]
+      properties:
+        language: { type: string, enum: [en, fr, ro, ru] }
+        truncated:
+          type: boolean
+          description: Whether pending questions were left out by the 20-question bound.
+        questions:
+          type: array
+          maxItems: 20
+          items:
+            type: object
+            additionalProperties: false
+            required:
+              [
+                family,
+                fieldKey,
+                ruleIds,
+                corrections,
+                orderReferences,
+                reasonCodes,
+                sourceCategory,
+                postponedAt,
+                text,
+                answers,
+              ]
+            properties:
+              family: { $ref: '#/components/schemas/AuditAssistanceFormFamily' }
+              fieldKey: { type: string }
+              ruleIds:
+                type: array
+                minItems: 1
+                maxItems: 20
+                items: { type: string, format: uuid }
+              corrections: { type: integer, minimum: 0 }
+              orderReferences:
+                type: array
+                items: { type: string }
+              reasonCodes:
+                type: array
+                items:
+                  { $ref: '#/components/schemas/AuditAssistanceReasonCode' }
+              sourceCategory: { type: [string, 'null'] }
+              postponedAt: { type: [string, 'null'], format: date-time }
+              text:
+                type: string
+                minLength: 1
+                description: The whole question in the requested language, to show the member word for word.
+              answers:
+                type: array
+                minItems: 3
+                maxItems: 3
+                items:
+                  type: object
+                  additionalProperties: false
+                  required: [answer, label]
+                  properties:
+                    answer:
+                      { $ref: '#/components/schemas/AuditAgentRuleAnswer' }
+                    label: { type: string, minLength: 1 }
     AuditAgentDraftList:
       type: object
       additionalProperties: false
@@ -25143,9 +25319,7 @@ components:
                         $ref: '#/components/schemas/AuditAssistanceRuleDecisionKind',
                       }
                     channel:
-                      type: string
-                      pattern: '^[a-z][a-z_]{0,39}$'
-                      description: Where the answer was given; today human_channel.
+                      $ref: '#/components/schemas/AuditAssistanceRuleDecisionChannel'
                     by: { $ref: '#/components/schemas/AuditAssistancePerson' }
                     at: { type: string, format: date-time }
                     replacedBy:
@@ -25230,13 +25404,19 @@ components:
           maxItems: 20
           uniqueItems: true
           items: { type: string, format: uuid }
+    AuditAssistanceRuleDecisionChannel:
+      type: string
+      enum: [human_channel, agent_elicited, agent_relayed]
+      description: Where the member gave the answer, always a member's own decision. `human_channel` in PRISMA; `agent_elicited` in the agent conversation, asked by the member's MCP client; `agent_relayed` in the agent conversation, passed on by the agent from the member.
     AuditAssistanceRuleDecisionReceipt:
       type: object
       additionalProperties: false
-      required: [decision, rules]
+      required: [decision, channel, rules]
       properties:
         decision:
           { $ref: '#/components/schemas/AuditAssistanceRuleDecisionKind' }
+        channel:
+          { $ref: '#/components/schemas/AuditAssistanceRuleDecisionChannel' }
         rules:
           type: array
           items:

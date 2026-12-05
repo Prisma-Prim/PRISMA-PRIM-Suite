@@ -18,9 +18,14 @@ import {
 } from './audit-agent-identity.js';
 import { AuditAgentService } from './audit-agent.service.js';
 import { AuditFormDrafts } from './form-drafts.service.js';
+import { AuditImprovement } from './improvement.service.js';
 import { AuditReadingSteps } from './reading-steps.service.js';
 
-/** The read-and-draft agent channel (PRD §5): no route here writes native data. */
+/**
+ * The read-and-draft agent channel (PRD §5): no route here writes native
+ * data. The one answer it records is a member's own answer to a rule
+ * question, given in the agent conversation (PRD §10).
+ */
 @Controller('audit-agent')
 @UseGuards(AuditAgentActorGuard)
 export class AuditAgentController {
@@ -28,6 +33,7 @@ export class AuditAgentController {
     private readonly agent: AuditAgentService,
     private readonly readings: AuditReadingSteps,
     private readonly drafts: AuditFormDrafts,
+    private readonly improvement: AuditImprovement,
   ) {}
 
   @Get('dossiers')
@@ -181,6 +187,29 @@ export class AuditAgentController {
       requireActorContext(request),
       requireDeclaredLabels(request),
       selectionId,
+    );
+  }
+
+  @Get('rule-questions')
+  ruleQuestions(@Req() request: AuditAgentRequest, @Query() query: unknown) {
+    return this.improvement.agentQuestions(
+      requireActorContext(request),
+      requireDeclaredLabels(request),
+      query,
+    );
+  }
+
+  @Post('rule-questions/answers')
+  answerRuleQuestion(
+    @Req() request: AuditAgentRequest,
+    @Body() body: unknown,
+    @Headers('idempotency-key') key: string | undefined,
+  ) {
+    return this.improvement.answerQuestion(
+      requireActorContext(request),
+      requireDeclaredLabels(request),
+      body,
+      key,
     );
   }
 }

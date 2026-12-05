@@ -113,7 +113,7 @@ CREATE TABLE "audit_improvement_rule_decisions" (
 	"actor_membership_id" uuid NOT NULL,
 	"recorded_at" timestamp with time zone NOT NULL,
 	"replaced_by_rule_id" uuid,
-	CONSTRAINT "audit_improvement_rule_decisions_shape_check" CHECK ("audit_improvement_rule_decisions"."channel" ~ '^[a-z][a-z_]{0,39}$' AND ("audit_improvement_rule_decisions"."replaced_by_rule_id" IS NULL OR ("audit_improvement_rule_decisions"."decision" IN ('disable', 'dismiss') AND "audit_improvement_rule_decisions"."replaced_by_rule_id" <> "audit_improvement_rule_decisions"."rule_id")))
+	CONSTRAINT "audit_improvement_rule_decisions_shape_check" CHECK ("audit_improvement_rule_decisions"."channel" IN ('human_channel', 'agent_elicited', 'agent_relayed') AND ("audit_improvement_rule_decisions"."replaced_by_rule_id" IS NULL OR ("audit_improvement_rule_decisions"."decision" IN ('disable', 'dismiss') AND "audit_improvement_rule_decisions"."replaced_by_rule_id" <> "audit_improvement_rule_decisions"."rule_id")))
 );
 --> statement-breakpoint
 CREATE TABLE "audit_improvement_rules" (

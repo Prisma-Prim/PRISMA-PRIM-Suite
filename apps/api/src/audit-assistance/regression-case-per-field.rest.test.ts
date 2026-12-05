@@ -182,6 +182,7 @@ describe.skipIf(!databaseUrl)(
       const receipt = await decide('confirm', [suggestion?.ruleId]);
       expect(receipt).toEqual({
         decision: 'confirm',
+        channel: 'human_channel',
         rules: [{ ruleId: suggestion?.ruleId, status: 'active' }],
       });
       expect((await regressions('active')).map(expected)).toEqual([

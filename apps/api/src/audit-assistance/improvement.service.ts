@@ -49,6 +49,8 @@ import {
   type ObservationGroups,
   type ProposedRule,
   type RuleDecision,
+  type RuleDecisionChannel,
+  type RuleDecisionCommand,
   type RuleDecisionReceipt,
   type RuleOrigin,
   type RuleProposal,
@@ -59,6 +61,16 @@ import {
 import { AuditAssistanceReceipts } from './review-receipts.js';
 import { conflict, idempotencyKey, refused } from './review-http.js';
 import { AuditDraftReviews } from './review.service.js';
+import type { DeclaredAgentLabels } from './audit-agent-identity.js';
+import {
+  AGENT_QUESTION_LIMIT,
+  parseQuestionQuery,
+  parseRuleAnswer,
+  ruleAnswers,
+  ruleQuestionText,
+  type AgentRuleQuestions,
+} from './improvement-questions.js';
+import { AuditAgentInteractions, InteractionTrace } from './interactions.js';
 
 const OBSERVATION_SOURCE_LIMIT = 2000;
 const RULE_LIST_LIMIT = 500;
@@ -91,6 +103,7 @@ export class AuditImprovement {
     private readonly authorization: CompanyContextAuthorization,
     private readonly reviews: AuditDraftReviews,
     private readonly receipts: AuditAssistanceReceipts,
+    private readonly interactions: AuditAgentInteractions,
     @Inject(SERVER_CLOCK) private readonly clock: ServerClock,
   ) {}
 
@@ -379,6 +392,90 @@ export class AuditImprovement {
           recordedAt: row.recordedAt.toISOString(),
         });
     return origins;
+  }
+
+  /**
+   * The questions of `rules`, for the agent channel: the same questions under
+   * the same authority, each with its whole text in the requested language
+   * and the three answers, at most AGENT_QUESTION_LIMIT; `ruleId` keeps only
+   * the question that holds it.
+   */
+  agentQuestions(
+    actor: ActorContext,
+    labels: DeclaredAgentLabels,
+    query: unknown,
+  ): Promise<AgentRuleQuestions> {
+    const trace = new InteractionTrace(actor, 'list_rule_questions', labels);
+    return this.interactions.traced(trace, async () => {
+      const parsed = parseQuestionQuery(query);
+      if (parsed === null)
+        throw refused(
+          'invalid_query',
+          'The questions accept only language=en, fr, ro or ru and a ruleId.',
+        );
+      const { language, ruleId } = parsed;
+      if (ruleId !== null) trace.targets = { ruleId };
+      const listed = await this.rules(actor);
+      const byId = new Map(listed.rules.map((rule) => [rule.ruleId, rule]));
+      const pending = listed.questions.filter(
+        (question) => ruleId === null || question.ruleIds.includes(ruleId),
+      );
+      return {
+        language,
+        questions: pending.slice(0, AGENT_QUESTION_LIMIT).map((question) => ({
+          ...question,
+          text: ruleQuestionText(
+            question,
+            question.ruleIds.flatMap((id) => {
+              const rule = byId.get(id);
+              return rule ? [rule] : [];
+            }),
+            language,
+          ),
+          answers: ruleAnswers(language),
+        })),
+        truncated: pending.length > AGENT_QUESTION_LIMIT,
+      };
+    });
+  }
+
+  /**
+   * A member's answer to one question, given in the agent conversation:
+   * asked by their MCP client (elicited) or passed on by the agent (relayed).
+   * It is recorded as the member's own decision with its channel, under the
+   * authority the human channel requires. The rules named must be exactly
+   * one pending question; a rule not suggested or not visible answers as
+   * missing.
+   */
+  answerQuestion(
+    actor: ActorContext,
+    labels: DeclaredAgentLabels,
+    body: unknown,
+    keyValue: string | undefined,
+  ): Promise<RuleDecisionReceipt> {
+    const trace = new InteractionTrace(actor, 'answer_rule_question', labels);
+    return this.interactions.traced(trace, async () => {
+      const key = idempotencyKey(keyValue);
+      const answer = parseRuleAnswer(body);
+      if (answer === null)
+        throw refused('invalid_answer', 'The answer is not well formed.');
+      const [first] = answer.ruleIds;
+      if (first !== undefined) trace.targets = { ruleId: first };
+      return this.database.transaction(async () => {
+        const result = await this.decideWithinTransaction(actor, {
+          command: { decision: answer.decision, ruleIds: answer.ruleIds },
+          key,
+          channel: answer.channel,
+          onReplay: () => {
+            trace.outcome = 'replayed';
+          },
+        });
+        await this.interactions.recordWithinTransaction(trace, {
+          companyId: result.companyId,
+        });
+        return result.receipt;
+      });
+    });
   }
 
   propose(
@@ -698,193 +795,280 @@ export class AuditImprovement {
     const command = parseRuleDecision(body);
     if (command === null)
       throw refused('invalid_decision', 'The decision is not well formed.');
+    return this.database.transaction(async () => {
+      const { receipt } = await this.decideWithinTransaction(actor, {
+        command,
+        key,
+        channel: 'human_channel',
+      });
+      return receipt;
+    });
+  }
+
+  /**
+   * One answer under the live authority of the rules' families, recorded
+   * with its channel. The agent channel answers one pending question only: a
+   * rule there that is not suggested answers as missing, and rules that are
+   * not exactly one question are refused (409 `question_changed`).
+   */
+  private async decideWithinTransaction(
+    actor: ActorContext,
+    input: Readonly<{
+      command: RuleDecisionCommand;
+      key: string;
+      channel: RuleDecisionChannel;
+      onReplay?: () => void;
+    }>,
+  ): Promise<{ companyId: string; receipt: RuleDecisionReceipt }> {
+    const { command, key, channel } = input;
     const fingerprint = commandFingerprint({
       operation: 'rule.decided',
       command,
+      channel,
     });
-    return this.database.transaction(async () => {
-      const { companyId, families } = await this.familiesOfAuthority(
-        actor,
-        true,
+    const { companyId, families } = await this.familiesOfAuthority(actor, true);
+    const event = {
+      companyId,
+      key,
+      fingerprint,
+      action: 'rule.decided',
+    } as const;
+    const replayed = await this.receipts.replayWithinTransaction(
+      actor,
+      event,
+      ruleDecisionReceipt,
+    );
+    if (replayed) {
+      // The stored receipt only while every named rule is still within the
+      // families of the member's authority, rechecked above under share
+      // locks; otherwise the refusal a fresh request gets. A rule's family
+      // never changes and rules are never deleted, so a plain read is
+      // enough, and their states are not rechecked, so a retry replays.
+      const visible = await this.database.connection
+        .select({ id: auditImprovementRules.id })
+        .from(auditImprovementRules)
+        .where(
+          and(
+            eq(auditImprovementRules.workspaceId, actor.workspaceId),
+            eq(auditImprovementRules.companyId, companyId),
+            inArray(auditImprovementRules.family, families),
+            inArray(auditImprovementRules.id, [...command.ruleIds]),
+          ),
+        );
+      if (visible.length !== command.ruleIds.length)
+        throw new NotFoundException();
+      input.onReplay?.();
+      return { companyId, receipt: replayed };
+    }
+    const named = await this.namedRulesWithinTransaction(
+      actor,
+      companyId,
+      families,
+      command.ruleIds,
+    );
+    if (named.length !== command.ruleIds.length) throw new NotFoundException();
+    if (channel !== 'human_channel')
+      await this.requireOneQuestion(actor, companyId, named);
+    const transition = TRANSITIONS[command.decision];
+    if (named.some((rule) => rule.status !== transition.from))
+      throw conflict(
+        'rule_state_changed',
+        'A rule changed since it was shown; reload the rules.',
       );
-      const event = {
-        companyId,
-        key,
-        fingerprint,
-        action: 'rule.decided',
-      } as const;
-      const replayed = await this.receipts.replayWithinTransaction(
-        actor,
-        event,
-        ruleDecisionReceipt,
+    const scoped = (id: string) =>
+      and(
+        eq(auditImprovementRules.workspaceId, actor.workspaceId),
+        eq(auditImprovementRules.companyId, companyId),
+        eq(auditImprovementRules.id, id),
       );
-      if (replayed) {
-        // The stored receipt only while every named rule is still within the
-        // families of the member's authority, rechecked above under share
-        // locks; otherwise the refusal a fresh request gets. A rule's family
-        // never changes and rules are never deleted, so a plain read is
-        // enough, and their states are not rechecked, so a retry replays.
-        const visible = await this.database.connection
-          .select({ id: auditImprovementRules.id })
+    const answered: {
+      ruleId: string;
+      decision: RuleDecision;
+      replacedBy: string | null;
+    }[] = [];
+    const statusAfter = new Map<string, RuleStatus>();
+    // One order whatever the request's: the oldest proposal first, so a
+    // newer version, or the latest regression case of a Case field, is the
+    // one left active when one answer activates several.
+    const ordered = [...named].sort(
+      (a, b) =>
+        a.proposedAt.getTime() - b.proposedAt.getTime() ||
+        a.version - b.version ||
+        a.id.localeCompare(b.id),
+    );
+    for (const rule of ordered) {
+      if (transition.to === 'active') {
+        // One active version per lineage. A newer active version is never
+        // overridden by an older one; an older active version is replaced.
+        const replaced = await this.database.connection
+          .select({
+            id: auditImprovementRules.id,
+            version: auditImprovementRules.version,
+          })
           .from(auditImprovementRules)
           .where(
             and(
               eq(auditImprovementRules.workspaceId, actor.workspaceId),
               eq(auditImprovementRules.companyId, companyId),
-              inArray(auditImprovementRules.family, families),
-              inArray(auditImprovementRules.id, [...command.ruleIds]),
+              eq(auditImprovementRules.lineageId, rule.lineageId),
+              eq(auditImprovementRules.status, 'active'),
+              ne(auditImprovementRules.id, rule.id),
             ),
+          )
+          .for('update');
+        if (replaced.some((other) => other.version > rule.version))
+          throw conflict(
+            'newer_version_active',
+            'A newer version of this rule is active; disable it first.',
           );
-        if (visible.length !== command.ruleIds.length)
-          throw new NotFoundException();
-        return replayed;
-      }
-      const named = await this.namedRulesWithinTransaction(
-        actor,
-        companyId,
-        families,
-        command.ruleIds,
-      );
-      if (named.length !== command.ruleIds.length)
-        throw new NotFoundException();
-      const transition = TRANSITIONS[command.decision];
-      if (named.some((rule) => rule.status !== transition.from))
-        throw conflict(
-          'rule_state_changed',
-          'A rule changed since it was shown; reload the rules.',
-        );
-      const scoped = (id: string) =>
-        and(
-          eq(auditImprovementRules.workspaceId, actor.workspaceId),
-          eq(auditImprovementRules.companyId, companyId),
-          eq(auditImprovementRules.id, id),
-        );
-      const answered: {
-        ruleId: string;
-        decision: RuleDecision;
-        replacedBy: string | null;
-      }[] = [];
-      const statusAfter = new Map<string, RuleStatus>();
-      // One order whatever the request's: the oldest proposal first, so a
-      // newer version, or the latest regression case of a Case field, is the
-      // one left active when one answer activates several.
-      const ordered = [...named].sort(
-        (a, b) =>
-          a.proposedAt.getTime() - b.proposedAt.getTime() ||
-          a.version - b.version ||
-          a.id.localeCompare(b.id),
-      );
-      for (const rule of ordered) {
-        if (transition.to === 'active') {
-          // One active version per lineage. A newer active version is never
-          // overridden by an older one; an older active version is replaced.
-          const replaced = await this.database.connection
-            .select({
-              id: auditImprovementRules.id,
-              version: auditImprovementRules.version,
-            })
-            .from(auditImprovementRules)
-            .where(
-              and(
-                eq(auditImprovementRules.workspaceId, actor.workspaceId),
-                eq(auditImprovementRules.companyId, companyId),
-                eq(auditImprovementRules.lineageId, rule.lineageId),
-                eq(auditImprovementRules.status, 'active'),
-                ne(auditImprovementRules.id, rule.id),
-              ),
-            )
-            .for('update');
-          if (replaced.some((other) => other.version > rule.version))
-            throw conflict(
-              'newer_version_active',
-              'A newer version of this rule is active; disable it first.',
-            );
-          // At most one active regression case per Case field: the one
-          // confirmed replaces the other.
-          const caseId = regressionCaseOf(rule);
-          const sameCase =
-            caseId === null
-              ? []
-              : await this.database.connection
-                  .select({ id: auditImprovementRules.id })
-                  .from(auditImprovementRules)
-                  .where(
-                    and(
-                      eq(auditImprovementRules.workspaceId, actor.workspaceId),
-                      eq(auditImprovementRules.companyId, companyId),
-                      eq(auditImprovementRules.family, rule.family),
-                      eq(auditImprovementRules.fieldKey, rule.fieldKey),
-                      eq(auditImprovementRules.kind, 'regression_case'),
-                      eq(auditImprovementRules.status, 'active'),
-                      ne(auditImprovementRules.id, rule.id),
-                      sql`${auditImprovementRules.parameters} ->> 'caseId' = ${caseId}`,
-                    ),
-                  )
-                  .for('update');
-          const previous = new Set([
-            ...replaced.map((other) => other.id),
-            ...sameCase.map((other) => other.id),
-          ]);
-          for (const id of previous) {
-            await this.database.connection
-              .update(auditImprovementRules)
-              .set({ status: 'disabled' })
-              .where(scoped(id));
-            answered.push({
-              ruleId: id,
-              decision: 'disable',
-              replacedBy: rule.id,
-            });
-            statusAfter.set(id, 'disabled');
-          }
-        }
-        if (transition.to !== rule.status)
+        // At most one active regression case per Case field: the one
+        // confirmed replaces the other.
+        const caseId = regressionCaseOf(rule);
+        const sameCase =
+          caseId === null
+            ? []
+            : await this.database.connection
+                .select({ id: auditImprovementRules.id })
+                .from(auditImprovementRules)
+                .where(
+                  and(
+                    eq(auditImprovementRules.workspaceId, actor.workspaceId),
+                    eq(auditImprovementRules.companyId, companyId),
+                    eq(auditImprovementRules.family, rule.family),
+                    eq(auditImprovementRules.fieldKey, rule.fieldKey),
+                    eq(auditImprovementRules.kind, 'regression_case'),
+                    eq(auditImprovementRules.status, 'active'),
+                    ne(auditImprovementRules.id, rule.id),
+                    sql`${auditImprovementRules.parameters} ->> 'caseId' = ${caseId}`,
+                  ),
+                )
+                .for('update');
+        const previous = new Set([
+          ...replaced.map((other) => other.id),
+          ...sameCase.map((other) => other.id),
+        ]);
+        for (const id of previous) {
           await this.database.connection
             .update(auditImprovementRules)
-            .set({ status: transition.to })
-            .where(scoped(rule.id));
-        answered.push({
-          ruleId: rule.id,
-          decision: command.decision,
-          replacedBy: null,
-        });
-        statusAfter.set(rule.id, transition.to);
+            .set({ status: 'disabled' })
+            .where(scoped(id));
+          answered.push({
+            ruleId: id,
+            decision: 'disable',
+            replacedBy: rule.id,
+          });
+          statusAfter.set(id, 'disabled');
+        }
       }
-      const now = this.clock.now();
-      await this.database.connection
-        .insert(auditImprovementRuleDecisions)
-        .values(
-          answered.map((entry) => ({
-            id: randomUUID(),
-            workspaceId: actor.workspaceId,
-            companyId,
-            ruleId: entry.ruleId,
-            decision: entry.decision,
-            channel: 'human_channel',
-            actorMembershipId: actor.workspaceMembershipId,
-            recordedAt: now,
-            replacedByRuleId: entry.replacedBy,
-          })),
-        );
-      // Each rule in the request's order, with the status the answer left it
-      // in: a version activated and then replaced by a newer one of the same
-      // answer is disabled.
-      const result: RuleDecisionReceipt = {
+      if (transition.to !== rule.status)
+        await this.database.connection
+          .update(auditImprovementRules)
+          .set({ status: transition.to })
+          .where(scoped(rule.id));
+      answered.push({
+        ruleId: rule.id,
         decision: command.decision,
-        rules: command.ruleIds.map((ruleId) => ({
-          ruleId,
-          status: statusAfter.get(ruleId) ?? transition.to,
-        })),
-      };
-      const [target] = command.ruleIds;
-      if (target === undefined) throw new NotFoundException();
-      await this.receipts.recordWithinTransaction(actor, {
-        ...event,
-        targetId: target,
-        receipt: result,
+        replacedBy: null,
       });
-      return result;
+      statusAfter.set(rule.id, transition.to);
+    }
+    const now = this.clock.now();
+    await this.database.connection.insert(auditImprovementRuleDecisions).values(
+      answered.map((entry) => ({
+        id: randomUUID(),
+        workspaceId: actor.workspaceId,
+        companyId,
+        ruleId: entry.ruleId,
+        decision: entry.decision,
+        channel,
+        actorMembershipId: actor.workspaceMembershipId,
+        recordedAt: now,
+        replacedByRuleId: entry.replacedBy,
+      })),
+    );
+    // Each rule in the request's order, with the status the answer left it
+    // in: a version activated and then replaced by a newer one of the same
+    // answer is disabled.
+    const result: RuleDecisionReceipt = {
+      decision: command.decision,
+      channel,
+      rules: command.ruleIds.map((ruleId) => ({
+        ruleId,
+        status: statusAfter.get(ruleId) ?? transition.to,
+      })),
+    };
+    const [target] = command.ruleIds;
+    if (target === undefined) throw new NotFoundException();
+    await this.receipts.recordWithinTransaction(actor, {
+      ...event,
+      targetId: target,
+      receipt: result,
     });
+    return { companyId, receipt: result };
+  }
+
+  /**
+   * Rules named in the agent conversation are exactly one question as the
+   * human channel asks it: every rule suggested (otherwise missing, 404), and
+   * all the suggested rules of one field in the order and the slices of
+   * `questionsOf` (otherwise 409 `question_changed`), so an answer never
+   * decides a rule its question did not show. The field is locked by
+   * `namedRulesWithinTransaction`.
+   */
+  private async requireOneQuestion(
+    actor: ActorContext,
+    companyId: string,
+    named: readonly RuleRow[],
+  ): Promise<void> {
+    const [first] = named;
+    if (!first || named.some((rule) => rule.status !== 'suggested'))
+      throw new NotFoundException();
+    const changed = () =>
+      conflict(
+        'question_changed',
+        'The question changed since it was listed; list the questions again.',
+      );
+    if (
+      named.some(
+        (rule) =>
+          rule.family !== first.family || rule.fieldKey !== first.fieldKey,
+      )
+    )
+      throw changed();
+    const suggested = (
+      await this.database.connection
+        .select()
+        .from(auditImprovementRules)
+        .where(
+          and(
+            eq(auditImprovementRules.workspaceId, actor.workspaceId),
+            eq(auditImprovementRules.companyId, companyId),
+            eq(auditImprovementRules.family, first.family),
+            eq(auditImprovementRules.fieldKey, first.fieldKey),
+            eq(auditImprovementRules.status, 'suggested'),
+          ),
+        )
+    )
+      .filter(
+        (rule) => parseRuleParameters(rule.kind, rule.parameters) !== null,
+      )
+      .sort(
+        (a, b) =>
+          RULE_KINDS.indexOf(a.kind) - RULE_KINDS.indexOf(b.kind) ||
+          a.proposedAt.getTime() - b.proposedAt.getTime() ||
+          a.id.localeCompare(b.id),
+      );
+    const ids = new Set(named.map((rule) => rule.id));
+    for (
+      let start = 0;
+      start < suggested.length;
+      start += RULE_DECISION_LIMIT
+    ) {
+      const slice = suggested.slice(start, start + RULE_DECISION_LIMIT);
+      if (slice.length === ids.size && slice.every((rule) => ids.has(rule.id)))
+        return;
+    }
+    throw changed();
   }
 }
 

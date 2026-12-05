@@ -145,7 +145,11 @@ describe.skipIf(!databaseUrl)(
         { ruleId: first.ruleId, status: 'disabled' },
         { ruleId: second.ruleId, status: 'active' },
       ]);
-      expect(receipt).toEqual({ decision: 'confirm', rules: statuses });
+      expect(receipt).toEqual({
+        decision: 'confirm',
+        channel: 'human_channel',
+        rules: statuses,
+      });
     });
 
     it('leaves the newest version active when the newest is named first', async () => {
@@ -163,6 +167,7 @@ describe.skipIf(!databaseUrl)(
       ]);
       expect(await response.json()).toEqual({
         decision: 'confirm',
+        channel: 'human_channel',
         rules: statuses,
       });
     });

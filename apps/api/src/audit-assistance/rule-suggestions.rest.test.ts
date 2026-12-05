@@ -518,6 +518,7 @@ describe.skipIf(!databaseUrl)(
       const confirmed = await json(await decide('confirm', ids), 201);
       expect(confirmed).toEqual({
         decision: 'confirm',
+        channel: 'human_channel',
         rules: ids.map((ruleId) => ({ ruleId, status: 'active' })),
       });
       const after = await improvement();
@@ -690,6 +691,7 @@ describe.skipIf(!databaseUrl)(
       const ruleId = text(check?.ruleId);
       expect(await json(await decide('disable', [ruleId]), 201)).toEqual({
         decision: 'disable',
+        channel: 'human_channel',
         rules: [{ ruleId, status: 'disabled' }],
       });
       expect(
@@ -697,6 +699,7 @@ describe.skipIf(!databaseUrl)(
       ).toBe('rule_state_changed');
       expect(await json(await decide('enable', [ruleId]), 201)).toEqual({
         decision: 'enable',
+        channel: 'human_channel',
         rules: [{ ruleId, status: 'active' }],
       });
       const history = record(

@@ -58,8 +58,23 @@ export const AUDIT_AGENT_OPERATIONS = [
   'get_form_model',
   'submit_draft',
   'get_drafts',
+  'list_rule_questions',
+  'answer_rule_question',
 ] as const;
 export type AuditAgentOperation = (typeof AUDIT_AGENT_OPERATIONS)[number];
+
+/**
+ * Where a rule decision was given: in PRISMA, or in the agent conversation,
+ * asked by the MCP client (elicited) or passed on by the agent (relayed).
+ * Every one is a member's own answer; an agent never decides.
+ */
+export const AUDIT_RULE_DECISION_CHANNELS = [
+  'human_channel',
+  'agent_elicited',
+  'agent_relayed',
+] as const;
+export type AuditRuleDecisionChannel =
+  (typeof AUDIT_RULE_DECISION_CHANNELS)[number];
 
 const FAMILY_CHECK = sql.raw(
   AUDIT_FORM_FAMILIES.map((family) => `'${family}'`).join(','),
@@ -665,8 +680,8 @@ export const auditImprovementRules = pgTable(
 
 /**
  * Every human answer to an improvement rule: confirm, postpone or dismiss a
- * suggestion, disable or re-enable a rule. The channel names where the answer
- * was given, so a second confirmation channel needs no schema change.
+ * suggestion, disable or re-enable a rule. The channel names where the
+ * member gave the answer (AUDIT_RULE_DECISION_CHANNELS).
  * Append-only; a rule's history reads in sequence order.
  */
 export const auditImprovementRuleDecisions = pgTable(
@@ -680,7 +695,7 @@ export const auditImprovementRuleDecisions = pgTable(
     decision: text('decision', {
       enum: ['confirm', 'postpone', 'dismiss', 'disable', 'enable'],
     }).notNull(),
-    channel: text('channel').notNull(),
+    channel: text('channel', { enum: AUDIT_RULE_DECISION_CHANNELS }).notNull(),
     actorMembershipId: uuid('actor_membership_id').notNull(),
     recordedAt: timestamp('recorded_at', { withTimezone: true }).notNull(),
     /** The rule whose confirmation or newer suggestion dismissed or disabled this one. */
@@ -721,7 +736,7 @@ export const auditImprovementRuleDecisions = pgTable(
     }),
     check(
       'audit_improvement_rule_decisions_shape_check',
-      sql`${t.channel} ~ '^[a-z][a-z_]{0,39}$' AND (${t.replacedByRuleId} IS NULL OR (${t.decision} IN ('disable', 'dismiss') AND ${t.replacedByRuleId} <> ${t.ruleId}))`,
+      sql`${t.channel} IN ('human_channel', 'agent_elicited', 'agent_relayed') AND (${t.replacedByRuleId} IS NULL OR (${t.decision} IN ('disable', 'dismiss') AND ${t.replacedByRuleId} <> ${t.ruleId}))`,
     ),
   ],
 );
