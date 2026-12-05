@@ -332,8 +332,9 @@ function validatedPdf(bytes: Buffer, fileName: string): ValidatedDocumentPdf {
   const size = bytes.length;
   if (size > MAXIMUM_DOCUMENT_PDF_BYTES)
     throw new PayloadTooLargeException('The Document PDF exceeds 5 MiB.');
+  // A PDF line ends with a carriage return, a line feed or both (ISO 32000-1, 7.2.2).
   if (
-    !/^%PDF-(?:1\.[0-7]|2\.0)\r?\n/u.test(
+    !/^%PDF-(?:1\.[0-7]|2\.0)[\r\n]/u.test(
       bytes.subarray(0, 12).toString('ascii'),
     ) ||
     !/%%EOF[\t\r\n ]*$/u.test(bytes.subarray(-1024).toString('ascii'))

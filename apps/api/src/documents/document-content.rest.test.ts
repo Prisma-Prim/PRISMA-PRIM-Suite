@@ -53,6 +53,21 @@ startxref
 `);
 const PDF_A_SHA256 =
   'ed5bbbd62e0a5d77042803266e0c679ceafde1a37d5566ccefe41d803bb8568d';
+/** PDF_A with another header line ending; its recorded byte offsets move with the ending's length. */
+function pdfWithHeaderLineEnding(ending: string): Buffer {
+  const moved = ending.length - 1;
+  return Buffer.from(
+    PDF_A.toString('latin1')
+      .replace('%PDF-1.4\n', `%PDF-1.4${ending}`)
+      .replace(/^\d{10}(?= 00000 n)/gmu, (offset) =>
+        String(Number(offset) + moved).padStart(10, '0'),
+      )
+      .replace(/(?<=startxref\n)\d+/u, (offset) =>
+        String(Number(offset) + moved),
+      ),
+    'latin1',
+  );
+}
 function record(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value))
     throw new Error('Expected record.');
@@ -1336,6 +1351,30 @@ withPostgres('Preserved questionnaire PDF content REST', () => {
       expect((await uploadPdf({ bytes })).status).toBe(400);
       await expectNoPdfWrites();
     }
+  });
+  it('preserves a PDF whose header line ends with a carriage return, alone or before a line feed, and returns the identical bytes', async () => {
+    await grant('/company-document-content-reader-assignments');
+    await grant('/company-document-content-uploader-assignments');
+    let revision = 1;
+    for (const ending of ['\r', '\r\n']) {
+      const bytes = pdfWithHeaderLineEnding(ending);
+      expect(
+        (await uploadPdf({ bytes, revision })).status,
+        JSON.stringify(ending),
+      ).toBe(201);
+      revision += 1;
+      const downloaded = await call(contentPath());
+      expect(downloaded.status).toBe(200);
+      expect(Buffer.from(await downloaded.arrayBuffer())).toEqual(bytes);
+    }
+  });
+  it('refuses a PDF whose header version is not followed by a line ending, without storing it', async () => {
+    await grant('/company-document-content-reader-assignments');
+    await grant('/company-document-content-uploader-assignments');
+    const refused = await uploadPdf({ bytes: pdfWithHeaderLineEnding(' ') });
+    expect(refused.status).toBe(400);
+    expect(await json(refused)).toMatchObject({ code: 'document_pdf_invalid' });
+    await expectNoPdfWrites();
   });
   it('rejects direct modification or deletion of already preserved bytes at the database boundary', async () => {
     await grant('/company-document-content-reader-assignments');
