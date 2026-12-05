@@ -193,7 +193,7 @@ describe('Agent improvement settings', () => {
     );
     const group = within(recurring.closest('li') ?? document.body);
     expect(group.getByText('Recurring')).toBeTruthy();
-    expect(group.getByText('2 decisions in 2 Cases')).toBeTruthy();
+    expect(group.getByText('Decisions: 2 · Cases: 2')).toBeTruthy();
     const single = screen.getByLabelText(
       'Stage 1 report · Report date · Wrong format',
     );
