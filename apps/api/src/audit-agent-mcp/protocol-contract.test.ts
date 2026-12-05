@@ -170,3 +170,44 @@ describe('item 8: stored validation codes', () => {
     );
   });
 });
+
+describe('item 9: lengths in the server unit (UTF-16 code units)', () => {
+  // 2001 emoji are 2001 code points but 4002 UTF-16 code units.
+  const astral = '😀'.repeat(2001);
+
+  it.each([
+    ['a quote', citedWith({ quote: astral })],
+    ['a value', { ...cited, value: astral }],
+  ])(
+    'refuses %s the server would count as too long, before any HTTP call',
+    async (_name, field) => {
+      await withBridge(
+        (response) => json(response, draftReply([])),
+        async (client, requests) => {
+          const result = await client.callTool({
+            name: 'submit_form_draft',
+            arguments: draft(field),
+          });
+          expect(errorOf(result)).toMatchObject({
+            error: 'invalid_arguments',
+          });
+          expect(requests).toHaveLength(0);
+        },
+      );
+    },
+  );
+
+  it('sends a quote of exactly the server limit', async () => {
+    await withBridge(
+      (response) => json(response, draftReply([])),
+      async (client, requests) => {
+        const result = await client.callTool({
+          name: 'submit_form_draft',
+          arguments: draft(citedWith({ quote: '😀'.repeat(2000) })),
+        });
+        expect(result.isError).not.toBe(true);
+        expect(requests).toHaveLength(1);
+      },
+    );
+  });
+});

@@ -39,8 +39,10 @@ function wellFormed(value: string): boolean {
 const NON_BLANK = '\\S';
 
 /**
- * Lengths count code points, as JSON Schema `maxLength` does. `nonBlank`
- * refuses text that is only white space, as PRISMA refuses it.
+ * Lengths count UTF-16 code units, as PRISMA does (`String.length`). JSON
+ * Schema `maxLength` counts code points, never more: the advertised bound
+ * accepts everything this reader accepts. `nonBlank` refuses text that is
+ * only white space, as PRISMA refuses it.
  */
 export function text({
   minLength = 1,
@@ -66,10 +68,9 @@ export function text({
     },
     read(value) {
       if (typeof value !== 'string' || !wellFormed(value)) invalidValue();
-      const length = Array.from(value).length;
       if (
-        length < minLength ||
-        length > maxLength ||
+        value.length < minLength ||
+        value.length > maxLength ||
         (expression !== null && !expression.test(value)) ||
         (nonBlank && !value.trim())
       )
