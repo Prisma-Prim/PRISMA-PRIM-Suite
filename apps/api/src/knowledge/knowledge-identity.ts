@@ -14,12 +14,12 @@ import type { IdentityRequest } from '../access/external-identity-verifier.js';
 import { VerifiedPrincipalAdapter } from '../access/verified-principal.adapter.js';
 import {
   ClerkIdentityAdapter,
-  clerkGateway,
+  resourceClerkGateway,
   type ClerkGateway,
 } from '../identity/clerk-identity.adapter.js';
 import { identityConfiguration } from '../identity/identity-configuration.js';
 
-type ClerkOwnerClient = Parameters<typeof clerkGateway>[0];
+type ClerkOwnerClient = Parameters<typeof resourceClerkGateway>[0];
 export interface KnowledgeClerkClient {
   authenticateRequest(
     request: Request,
@@ -39,7 +39,7 @@ export function knowledgeClerkGateway(
   client: KnowledgeClerkClient,
   configuration: { webOrigin: string; audience: string },
 ): ClerkGateway {
-  return clerkGateway(
+  return resourceClerkGateway(
     {
       authenticateRequest: async (request, options) => {
         const state = await client.authenticateRequest(request, {

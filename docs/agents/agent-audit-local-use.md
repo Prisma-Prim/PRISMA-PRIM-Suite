@@ -178,3 +178,4 @@ It measures scripted agents on fictional dossiers, not a real model or a real do
 - The MCP server stops waiting for the API after 30 seconds, while one reading step may work up to 40 seconds: on `timeout`, call `read_dossier_pieces` again with the same `idempotencyKey`.
 - Responses above 2 MiB are refused by the MCP server.
 - Interaction traces and logs carry no token, passage text, value or file content (PRD §12).
+- In the local demonstration mode (`ACCESS_IDENTITY_MODE=local-demo`), and in `test`, any local process can send the deterministic identity headers to any route, the human channel included: no token and no audience is checked there. Only Clerk mode confines an agent-audience token to `/api/audit-agent/*` (PRD §4). Keep that mode on a single development machine.

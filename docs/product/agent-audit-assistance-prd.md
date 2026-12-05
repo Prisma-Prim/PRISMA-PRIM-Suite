@@ -32,6 +32,7 @@ These working terms do not redefine Analysis, Extracted Field, Finding or Discre
 
 - **Agent channel** `/api/audit-agent/*`: Bearer token for the resource audience `AUDIT_AGENT_TOKEN_AUDIENCE`, verified by the existing Clerk adapter. The deterministic test identity is accepted only in `ACCESS_IDENTITY_MODE=test` with `NODE_ENV=test`, and in `local-demo` with `NODE_ENV=development`, as for every other route. `AUDIT_AGENT_ENABLED` defaults to off (503). Workspace and Company come from `x-workspace-context-id` and `x-company-context-id`; the server resolves the actor. The declared headers `x-agent-client` and `x-agent-model` (1–64 of `[A-Za-z0-9._:/-]`) are stored as declared labels and never grant anything.
 - **Human channel** `/api/audit-assistance/*`: ordinary web actor context. Reviews, application of values and rule decisions exist only here. A request that presents an agent-audience token is refused.
+- **Agent audience confinement.** An agent-audience token works only on the agent channel. The ordinary web identity, which every other route uses (native records, approvals and decisions included), refuses with 401 any Clerk-verified token whose `aud` names `AUDIT_AGENT_TOKEN_AUDIENCE`, whatever carries it: a `Bearer` or bare `Authorization` header or the session cookie. Conversely the agent channel accepts only tokens whose `aud` names that audience.
 - The agent channel has no route that reviews, applies, approves, signs, transmits, issues or decides.
 
 ## 5. Permissions
@@ -122,3 +123,5 @@ A fictional evaluation (`pnpm --filter @prisma-prim/api evaluate:agent-audit`) a
 ## 14. Limits
 
 No OCR, no certification body layouts, no remote MCP endpoint, tunnel or hosted OAuth for agents, no real account or model qualification, no private dossier. Iurie's GPT/Dot usage and the SALENT EXIM private replay remain separate qualification steps.
+
+The agent audience confinement of §4 rests on Clerk verification. In the documented development mode `ACCESS_IDENTITY_MODE=local-demo` (with `NODE_ENV=development`), and in `test`, the identity comes from the deterministic identity headers, which any local process can send to any route, human channel included; no token and no audience is checked there. That mode is unchanged and stays a single-machine development mode.

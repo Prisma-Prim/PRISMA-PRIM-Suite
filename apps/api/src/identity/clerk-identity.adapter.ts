@@ -21,14 +21,16 @@ interface ClerkClientGateway {
     options: { authorizedParties: string[] },
   ): Promise<{
     isAuthenticated: boolean;
-    toAuth(): { userId: string | null } | null;
+    // Clerk's verified payload; its audience decides which channel may use it.
+    toAuth(): { userId: string | null; sessionClaims?: unknown } | null;
   }>;
   users: { getUser(userId: string): Promise<ClerkUserProfile> };
 }
 
-export function clerkGateway(
+function verifiedGateway(
   client: ClerkClientGateway,
   webOrigin: string,
+  admits: (claims: unknown) => boolean,
 ): ClerkGateway {
   return {
     async authenticate(request) {
@@ -37,10 +39,56 @@ export function clerkGateway(
       });
       if (!state.isAuthenticated) return null;
       const auth = state.toAuth();
-      return auth?.userId ? { userId: auth.userId } : null;
+      return auth?.userId && admits(auth.sessionClaims)
+        ? { userId: auth.userId }
+        : null;
     },
     getUser: (userId) => client.users.getUser(userId),
   };
+}
+
+/**
+ * Whether verified claims name the agent resource audience. Without claims to
+ * read, an agent audience in force is assumed: the web identity fails closed.
+ */
+function namesAgentAudience(claims: unknown): boolean {
+  const audience = process.env.AUDIT_AGENT_TOKEN_AUDIENCE;
+  if (!audience?.trim()) return false;
+  if (!claims || typeof claims !== 'object') return true;
+  if (!('aud' in claims)) return false;
+  const aud = claims.aud;
+  return (
+    aud === audience ||
+    (Array.isArray(aud) && aud.some((entry) => entry === audience))
+  );
+}
+
+/**
+ * The ordinary web identity. A token minted for the agent audience
+ * (`AUDIT_AGENT_TOKEN_AUDIENCE`) is refused here whatever carries it (a
+ * Bearer or bare Authorization header, or the session cookie): it serves only
+ * the agent channel, whose own gateway requires that audience.
+ */
+export function clerkGateway(
+  client: ClerkClientGateway,
+  webOrigin: string,
+): ClerkGateway {
+  return verifiedGateway(
+    client,
+    webOrigin,
+    (claims) => !namesAgentAudience(claims),
+  );
+}
+
+/**
+ * Clerk verification for a resource gateway, which requires its own audience
+ * after authentication; the web audience policy above does not apply to it.
+ */
+export function resourceClerkGateway(
+  client: ClerkClientGateway,
+  webOrigin: string,
+): ClerkGateway {
+  return verifiedGateway(client, webOrigin, () => true);
 }
 
 function productionGateway(): ClerkGateway {
