@@ -16,7 +16,10 @@ export type ApiResult<T> =
   | {
       status: 'unauthorized' | 'forbidden' | 'notFound' | 'conflict' | 'error';
       reason?: undefined;
-      /** A conflict or service-unavailable machine code, when stated. */
+      /**
+       * A conflict, payload-too-large or service-unavailable machine code,
+       * when stated.
+       */
       code?: string;
       /**
        * A conflict's unparsed list of unmet conditions, when the server
@@ -194,7 +197,7 @@ export async function createAuthenticatedApiClient(
             ...(reason === undefined ? {} : { reason }),
           };
         }
-        if (response.status === 503) {
+        if (response.status === 413 || response.status === 503) {
           const code = codeFrom(await optionalJson(response));
           return code === undefined
             ? { status: 'error' }

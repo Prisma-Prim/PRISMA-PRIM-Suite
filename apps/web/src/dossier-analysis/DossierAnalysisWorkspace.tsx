@@ -27,6 +27,7 @@ import {
   useAnalysisIssue,
   useAnalysisInteractionCopy,
   useAnalysisHistoryCopy,
+  useAnalysisPdfTooLarge,
 } from './analysis-copy';
 import './analysis.css';
 import { DossierHarnessPanel } from './DossierHarnessPanel';
@@ -74,6 +75,20 @@ type DocumentChoice = {
   caseId: string | null;
   attachmentId: string | null;
 };
+/** A request the server answered without success; keeps what it stated. */
+class RequestFailure extends Error {
+  constructor(readonly result: ApiResult<unknown>) {
+    super(result.status);
+  }
+}
+/** The server refused a preserved PDF above the bound of one analysis source. */
+function statesPdfTooLarge(error: unknown): boolean {
+  return (
+    error instanceof RequestFailure &&
+    error.result.status === 'error' &&
+    error.result.code === 'dossier_analysis_pdf_too_large'
+  );
+}
 function record(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value))
     throw new Error('Invalid response');
@@ -170,6 +185,7 @@ function AnalysisOwner(
   const issue = useAnalysisIssue();
   const interaction = useAnalysisInteractionCopy();
   const historyCopy = useAnalysisHistoryCopy();
+  const pdfTooLargeCopy = useAnalysisPdfTooLarge();
   const historyCursors = useRef(new Set<string>());
   const historyGeneration = useRef(0);
   const recovery = useAccessRecovery({
@@ -196,7 +212,8 @@ function AnalysisOwner(
     [language, setLanguage] = useState('ro'),
     [file, setFile] = useState<File | null>(null);
   const [pending, setPending] = useState<readonly Command[]>([]),
-    [busy, setBusy] = useState(false);
+    [busy, setBusy] = useState(false),
+    [pdfTooLarge, setPdfTooLarge] = useState(false);
   const held = busy || intakeBusy;
   useLayoutEffect(() => {
     if (!held || !onWriteHold) return;
@@ -249,6 +266,7 @@ function AnalysisOwner(
     setOpeningRun(false);
     setPending([]);
     setBusy(false);
+    setPdfTooLarge(false);
     setIntakeBusy(false);
     setDenied(true);
     if (clarity) {
@@ -284,7 +302,7 @@ function AnalysisOwner(
         deny(result);
         return undefined;
       }
-      if (result.status !== 'ok') throw new Error(result.status);
+      if (result.status !== 'ok') throw new RequestFailure(result);
       return result.value;
     } catch (error) {
       if (op.signal.aborted || !group.isLive()) return undefined;
@@ -423,6 +441,7 @@ function AnalysisOwner(
     setPending(commands);
     setBusy(true);
     setMessage('');
+    setPdfTooLarge(false);
     let saved = false;
     try {
       for (const [index, command] of commands.entries()) {
@@ -438,7 +457,11 @@ function AnalysisOwner(
       setMessage(clarity ? t('saved') : c[49]);
     } catch (error) {
       if (!live()) return;
-      if (
+      if (statesPdfTooLarge(error)) {
+        // The same command can never succeed, so nothing stays to retry.
+        setPending([]);
+        setPdfTooLarge(true);
+      } else if (
         error instanceof Error &&
         ['validation', 'conflict'].includes(error.message)
       ) {
@@ -812,9 +835,10 @@ function AnalysisOwner(
               id={`${selectId}-document`}
               value={choice ? String(docs.indexOf(choice)) : ''}
               disabled={held || pending.length > 0}
-              onValueChange={(value) =>
-                setChoice(value === '' ? null : (docs[Number(value)] ?? null))
-              }
+              onValueChange={(value) => {
+                setPdfTooLarge(false);
+                setChoice(value === '' ? null : (docs[Number(value)] ?? null));
+              }}
               placeholder={c[45]}
               options={docs.map((d, index) => ({
                 value: String(index),
@@ -853,6 +877,7 @@ function AnalysisOwner(
           >
             {c[41]}
           </button>
+          {pdfTooLarge && <p role="alert">{pdfTooLargeCopy}</p>}
           <label>
             {c[60]}
             <input

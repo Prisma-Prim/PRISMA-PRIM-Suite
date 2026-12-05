@@ -278,6 +278,16 @@
   border-radius: var(--clarity-radius-md);
 }
 
+/* A refusal stated beside the control that caused it. */
+.clarity-analysis .clarity-card fieldset > [role='alert'] {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: var(--clarity-radius-sm);
+  color: var(--clarity-danger);
+  background: var(--clarity-danger-soft);
+  overflow-wrap: anywhere;
+}
+
 .clarity-source-passage .clarity-side-tag {
   display: inline-grid;
   flex-shrink: 0;

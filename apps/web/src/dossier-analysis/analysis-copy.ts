@@ -452,6 +452,23 @@ export function useAnalysisTruncation() {
   const { locale } = useInterfaceLocale();
   return truncation[locale];
 }
+
+/**
+ * The server's bound on one analysis source, in MiB (ADR 0008). No language
+ * writes the number itself, so none can state another.
+ */
+const sourceMebibytes = 5;
+/** Cause, what stays true, then what the user chooses instead. */
+const pdfTooLarge = {
+  en: `This PDF is larger than ${sourceMebibytes} MiB, the largest size the analysis accepts for one source. It stays preserved, but it was not added to the analysis. Choose a smaller copy of this PDF, or another document.`,
+  fr: `Ce PDF dépasse ${sourceMebibytes} Mio, la taille maximale acceptée par l’analyse pour une source. Il reste conservé, mais il n’a pas été ajouté à l’analyse. Choisissez une copie plus légère de ce PDF, ou un autre document.`,
+  ro: `Acest PDF depășește ${sourceMebibytes} MiB, dimensiunea maximă acceptată de analiză pentru o sursă. Rămâne păstrat, dar nu a fost adăugat la analiză. Alegeți o copie mai mică a acestui PDF sau un alt document.`,
+  ru: `Этот PDF больше ${sourceMebibytes} МиБ, максимального размера одного источника анализа. Он остаётся сохранённым, но в анализ не добавлен. Выберите копию этого PDF меньшего размера или другой документ.`,
+};
+export function useAnalysisPdfTooLarge() {
+  const { locale } = useInterfaceLocale();
+  return pdfTooLarge[locale];
+}
 const issueCopy = {
   en: {
     unreadable: 'This part could not be read.',
