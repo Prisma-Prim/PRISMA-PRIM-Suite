@@ -80,6 +80,7 @@ test('PDF metadata exposes details only in the explicitly granted state and reje
     { state: 'absent' },
     { state: 'stored', access: 'denied' },
     { ...pdf, state: 'stored', access: 'granted' },
+    { ...pdf, state: 'stored', access: 'granted', size: 10485760 },
   ])
     assert.equal(validate(value), true, ajv.errorsText(validate.errors));
   for (const value of [
@@ -90,7 +91,7 @@ test('PDF metadata exposes details only in the explicitly granted state and reje
       access: 'granted',
       scan: { ...pdf.scan, outcome: 'unknown' },
     },
-    { ...pdf, state: 'stored', access: 'granted', size: 5242881 },
+    { ...pdf, state: 'stored', access: 'granted', size: 10485761 },
     { state: 'stored', access: 'granted' },
   ])
     assert.equal(validate(value), false);
