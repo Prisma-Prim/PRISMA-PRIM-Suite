@@ -1,0 +1,434 @@
+import { randomUUID } from 'node:crypto';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { applicationFacts } from '../certification/certification.test-support.js';
+import {
+  CERTIFICATION_OWNER,
+  code,
+  fictionalPdf,
+  json,
+  openCoverageWorld,
+  rows,
+  text,
+  viewField,
+  type CoverageWorld,
+  type DraftFieldProposal,
+} from './audit-agent-coverage.test-support.js';
+
+/**
+ * A `regression_case` Improvement Rule through the real API on PostgreSQL
+ * (agent audit assistance PRD §10): one member proposes it from a human
+ * correction, another member approves it, and from then on an agent draft of
+ * the same Case that departs from the expected value is flagged `regression`.
+ * Another Case is never flagged, a revoked rule stops applying, and a rule of
+ * another Company never applies, even one stored directly in the database.
+ */
+
+const databaseUrl = process.env.TEST_DATABASE_URL;
+const WORKSPACE_ID = '00000000-0000-4000-8000-000000002501';
+const OWNER = CERTIFICATION_OWNER;
+const RULE_AUTHOR = 'audit-regression-rule-author';
+const FAMILY = 'certification-application';
+const FIELD = 'totalHeadcount';
+const DECLARED = 'Total headcount: 130 employees';
+const SEASONAL = 'Seasonal staff included: 131 people';
+const RULE_AUTHOR_GRANTS = [
+  '/company-context-assignments',
+  '/company-director-client-assignments',
+  '/company-project-assignments',
+  '/company-certification-reader-assignments',
+  '/company-certification-programme-manager-assignments',
+] as const;
+const OWNER_GRANTS = [
+  '/company-project-assignments',
+  '/company-director-client-assignments',
+  '/company-certification-reader-assignments',
+  '/company-certification-programme-manager-assignments',
+  '/company-document-registrar-assignments',
+  '/company-received-audit-source-access-assignments',
+  '/company-document-content-reader-assignments',
+  '/company-document-content-uploader-assignments',
+  '/company-document-approver-assignments',
+] as const;
+
+interface DossierCase {
+  caseId: string;
+  selectionId: string;
+  questionnaire: string;
+  company?: string;
+}
+
+describe.skipIf(!databaseUrl)(
+  'Agent audit assistance: regression_case Improvement Rule',
+  { timeout: 180_000 },
+  () => {
+    let world: CoverageWorld;
+    let caseX: DossierCase;
+    let caseY: DossierCase;
+    let caseZ: DossierCase;
+    let otherCompany = '';
+    let sourceReview = '';
+    let ruleId = '';
+    let baseline = '';
+
+    const questionnairePdf = () =>
+      fictionalPdf([
+        [
+          'FICTIONAL APPLICATION - no official value',
+          'Legal name: Lactis Demo SRL',
+          DECLARED,
+          SEASONAL,
+        ],
+      ]);
+
+    /** Selects and reads a Case's dossier; returns its questionnaire piece. */
+    async function readDossier(
+      caseId: string,
+      company?: string,
+    ): Promise<DossierCase> {
+      const options = { company };
+      const selectionId = await world.select(caseId, options);
+      await world.readAll(selectionId, options);
+      const pieces = rows((await world.pieces(selectionId, options)).pieces);
+      const questionnaire = text(
+        pieces.find((piece) => piece.category === 'case:questionnaire')
+          ?.pieceId,
+      );
+      return { caseId, selectionId, questionnaire, company };
+    }
+
+    function headcount(
+      dossier: DossierCase,
+      proposal: '130' | '131' | 'to_complete',
+    ): DraftFieldProposal {
+      if (proposal === 'to_complete')
+        return { key: FIELD, status: 'to_complete' };
+      return {
+        key: FIELD,
+        status: 'proposed',
+        value: proposal,
+        citations: [
+          {
+            pieceId: dossier.questionnaire,
+            locator: 'page:1',
+            quote: proposal === '130' ? DECLARED : SEASONAL,
+          },
+        ],
+      };
+    }
+
+    /** Submits a one-field draft; returns its id and the field's outcome. */
+    async function draft(
+      dossier: DossierCase,
+      proposal: '130' | '131' | 'to_complete',
+    ) {
+      const submitted = await world.drafted(
+        await world.submit({
+          selectionId: dossier.selectionId,
+          family: FAMILY,
+          fields: [headcount(dossier, proposal)],
+          company: dossier.company,
+        }),
+      );
+      return { draftId: submitted.draftId, field: submitted.fields[FIELD] };
+    }
+
+    async function fingerprint(dossier: DossierCase) {
+      return text(
+        (
+          await world.formModel(dossier.selectionId, FAMILY, {
+            company: dossier.company,
+          })
+        ).ruleSetFingerprint,
+      );
+    }
+
+    /** The owner corrects the headcount to 131; returns the review id. */
+    async function correct(dossier: DossierCase, draftId: string) {
+      return text(
+        (
+          await json(
+            await world.human(`/drafts/${draftId}/reviews`, {
+              method: 'POST',
+              company: dossier.company,
+              body: {
+                expectedRevision: 1,
+                fieldKey: FIELD,
+                decision: 'correct',
+                replacementValue: '131',
+                reasonCode: 'omission',
+                scope: 'case_exception',
+                note: 'Fictional: the form counts seasonal staff.',
+              },
+            }),
+            201,
+          )
+        ).reviewId,
+      );
+    }
+
+    function propose(input: {
+      caseId: string;
+      sources: string[];
+      company?: string;
+    }) {
+      return world.human('/improvement/rules', {
+        subject: RULE_AUTHOR,
+        method: 'POST',
+        company: input.company,
+        body: {
+          kind: 'regression_case',
+          family: FAMILY,
+          fieldKey: FIELD,
+          parameters: { caseId: input.caseId, expectedValue: '131' },
+          sourceReviewIds: input.sources,
+        },
+      });
+    }
+
+    function decide(
+      id: string,
+      decision: 'approve' | 'revoke',
+      company?: string,
+    ) {
+      return world.human(`/improvement/rules/${id}/decision`, {
+        method: 'POST',
+        company,
+        body: { decision },
+      });
+    }
+
+    async function grantIn(company: string, subject: string, path: string) {
+      await world.fixture.created(
+        await world.fixture.call(OWNER, path, {
+          method: 'POST',
+          company: null,
+          body: {
+            companyId: company,
+            workspaceMembershipId: world.fixture.membership(subject),
+          },
+        }),
+      );
+    }
+
+    beforeAll(async () => {
+      if (!databaseUrl) throw new Error('TEST_DATABASE_URL required');
+      world = await openCoverageWorld({
+        databaseUrl,
+        namePrefix: 'audit_regression_cov',
+        workspaceId: WORKSPACE_ID,
+        additionalSubjects: [RULE_AUTHOR],
+      });
+      for (const path of RULE_AUTHOR_GRANTS)
+        await world.fixture.grant(RULE_AUTHOR, path);
+      const cases: DossierCase[] = [];
+      for (const title of ['Case X', 'Case Y']) {
+        const caseId = await world.fixture.caseWithApplication();
+        await world.attachPdf({
+          caseId,
+          role: 'questionnaire',
+          title: `Fictional application form, ${title}`,
+          bytes: await questionnairePdf(),
+        });
+        cases.push(await readDossier(caseId));
+      }
+      const [x, y] = cases;
+      if (!x || !y) throw new Error('Expected two Cases.');
+      caseX = x;
+      caseY = y;
+    });
+
+    afterAll(async () => {
+      await world?.close();
+    });
+
+    it('accepts any cited value before a rule exists, and the correction becomes the source', async () => {
+      baseline = await fingerprint(caseX);
+      const { draftId, field } = await draft(caseX, '130');
+      expect(field).toEqual({ outcome: 'accepted', codes: [] });
+      sourceReview = await correct(caseX, draftId);
+      expect(await fingerprint(caseX)).toBe(baseline);
+    });
+
+    it('applies nothing while the rule is only proposed', async () => {
+      const proposed = await json(
+        await propose({ caseId: caseX.caseId, sources: [sourceReview] }),
+        201,
+      );
+      expect(proposed).toMatchObject({ version: 1, status: 'proposed' });
+      ruleId = text(proposed.ruleId);
+      expect((await draft(caseX, '130')).field).toEqual({
+        outcome: 'accepted',
+        codes: [],
+      });
+      expect(await fingerprint(caseX)).toBe(baseline);
+    });
+
+    it('flags a departing draft of the same Case once another member approves, never another Case', async () => {
+      expect(await json(await decide(ruleId, 'approve'), 201)).toEqual({
+        ruleId,
+        status: 'approved',
+      });
+      const approved = await fingerprint(caseX);
+      expect(approved).not.toBe(baseline);
+      expect(await fingerprint(caseY)).toBe(approved);
+
+      const departing = await draft(caseX, '130');
+      expect(departing.field).toEqual({
+        outcome: 'flagged',
+        codes: ['regression'],
+      });
+      expect(
+        viewField(
+          await world.draftView(caseX.caseId, departing.draftId),
+          FIELD,
+        ),
+      ).toMatchObject({
+        proposedValue: '130',
+        outcome: 'flagged',
+        codes: ['regression'],
+      });
+      expect((await draft(caseX, '131')).field).toEqual({
+        outcome: 'accepted',
+        codes: [],
+      });
+      expect((await draft(caseX, 'to_complete')).field).toEqual({
+        outcome: 'flagged',
+        codes: ['regression'],
+      });
+      expect((await draft(caseY, '130')).field).toEqual({
+        outcome: 'accepted',
+        codes: [],
+      });
+    });
+
+    it('stops flagging once the rule is revoked', async () => {
+      expect(await json(await decide(ruleId, 'revoke'), 201)).toEqual({
+        ruleId,
+        status: 'revoked',
+      });
+      expect((await draft(caseX, '130')).field).toEqual({
+        outcome: 'accepted',
+        codes: [],
+      });
+      expect(await fingerprint(caseX)).toBe(baseline);
+    });
+
+    it('never applies a rule of another Company, even one stored directly', async () => {
+      otherCompany = text(
+        (
+          await world.fixture.created(
+            await world.fixture.call(OWNER, '/companies', {
+              method: 'POST',
+              company: null,
+              body: { displayName: 'Synthetic Other Certification Body' },
+            }),
+          )
+        ).id,
+      );
+      for (const path of OWNER_GRANTS) await grantIn(otherCompany, OWNER, path);
+      for (const path of RULE_AUTHOR_GRANTS)
+        await grantIn(otherCompany, RULE_AUTHOR, path);
+      const other = await world.clientProject({
+        name: 'Fictional Other Dairy',
+        company: otherCompany,
+      });
+      const zId = await world.openCase({
+        projectId: other.projectId,
+        entityId: other.entityId,
+        facts: applicationFacts(),
+        company: otherCompany,
+      });
+      await world.attachPdf({
+        caseId: zId,
+        role: 'questionnaire',
+        title: 'Fictional application form, Case Z',
+        bytes: await questionnairePdf(),
+        clientId: other.clientId,
+        company: otherCompany,
+      });
+      caseZ = await readDossier(zId, otherCompany);
+      const zBaseline = await fingerprint(caseZ);
+      const zSource = await correct(caseZ, (await draft(caseZ, '130')).draftId);
+
+      // A rule of the other Company cannot name this Company's Case.
+      expect(
+        await code(
+          await propose({
+            caseId: caseX.caseId,
+            sources: [zSource],
+            company: otherCompany,
+          }),
+          400,
+        ),
+      ).toBe('invalid_rule');
+      const zRule = text(
+        (
+          await json(
+            await propose({
+              caseId: zId,
+              sources: [zSource],
+              company: otherCompany,
+            }),
+            201,
+          )
+        ).ruleId,
+      );
+      expect(
+        await json(await decide(zRule, 'approve', otherCompany), 201),
+      ).toEqual({ ruleId: zRule, status: 'approved' });
+
+      // A stored rule of the other Company naming Case X, approved by another member.
+      const forged = randomUUID();
+      await world.fixture.databasePool.query(
+        `INSERT INTO audit_improvement_rules
+           (id, workspace_id, company_id, lineage_id, version, kind, family,
+            field_key, parameters, status, source_review_ids, proposed_by,
+            proposed_at, decided_by, decided_at)
+         VALUES ($1, $2, $3, $4, 1, 'regression_case', $5, $6, $7::jsonb,
+                 'approved', ARRAY[$8::uuid], $9, now(), $10, now())`,
+        [
+          forged,
+          WORKSPACE_ID,
+          otherCompany,
+          randomUUID(),
+          FAMILY,
+          FIELD,
+          JSON.stringify({ caseId: caseX.caseId, expectedValue: '999' }),
+          zSource,
+          world.fixture.membership(RULE_AUTHOR),
+          world.fixture.membership(OWNER),
+        ],
+      );
+
+      expect((await draft(caseX, '130')).field).toEqual({
+        outcome: 'accepted',
+        codes: [],
+      });
+      expect(await fingerprint(caseX)).toBe(baseline);
+      const ownRules = rows(
+        (await json(await world.human('/improvement/rules'), 200)).rules,
+      ).map((rule) => rule.ruleId);
+      expect(ownRules).toEqual([ruleId]);
+      const otherRules = rows(
+        (
+          await json(
+            await world.human('/improvement/rules', { company: otherCompany }),
+            200,
+          )
+        ).rules,
+      ).map((rule) => rule.ruleId);
+      expect(otherRules.sort()).toEqual([zRule, forged].sort());
+
+      // The other Company's own rule applies to its own Case only.
+      expect(await fingerprint(caseZ)).not.toBe(zBaseline);
+      expect((await draft(caseZ, '130')).field).toEqual({
+        outcome: 'flagged',
+        codes: ['regression'],
+      });
+      expect((await draft(caseZ, '131')).field).toEqual({
+        outcome: 'accepted',
+        codes: [],
+      });
+    });
+  },
+);
