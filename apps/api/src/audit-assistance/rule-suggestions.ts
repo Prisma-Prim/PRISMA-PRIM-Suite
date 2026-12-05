@@ -458,7 +458,11 @@ export class AuditRuleSuggestions {
   }
 }
 
-/** The stored rule equal to the derived one, compared on its decoded parameters. */
+/**
+ * The stored rule equal to the derived one: the same decoded parameters,
+ * severity and instruction, so a guidance is never confused with another
+ * that prefers the same categories for another reason.
+ */
 function identical(
   existing: readonly RuleRow[],
   rule: DerivedRule,
@@ -467,6 +471,7 @@ function identical(
   return existing.find(
     (row) =>
       row.severity === rule.severity &&
+      row.instruction === rule.instruction &&
       stableJson(parseRuleParameters(row.kind, row.parameters)?.parameters) ===
         identity,
   );
