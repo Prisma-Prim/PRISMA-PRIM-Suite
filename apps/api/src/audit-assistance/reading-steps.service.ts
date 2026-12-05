@@ -1,12 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { performance } from 'node:perf_hooks';
 import {
   BadRequestException,
   ConflictException,
   Inject,
   Injectable,
 } from '@nestjs/common';
-import { and, eq, sql } from 'drizzle-orm';
+import { DrizzleQueryError, and, eq, sql } from 'drizzle-orm';
 import {
   requireBoundedIdempotencyKey,
   requireUuid,
@@ -21,10 +20,7 @@ import {
   auditReadingJobs,
   auditReadingStepReceipts,
 } from '../database/schema/audit-assistance.js';
-import {
-  extractDocumentText,
-  type TextExtraction,
-} from '../document-text-extraction/index.js';
+import type { TextExtraction } from '../document-text-extraction/index.js';
 import type { DeclaredAgentLabels } from './audit-agent-identity.js';
 import {
   AuditAgentScope,
@@ -39,6 +35,7 @@ import {
   type PieceState,
 } from './dossier-pieces.js';
 import { AuditAgentInteractions, InteractionTrace } from './interactions.js';
+import { READING_RUNTIME, type ReadingRuntime } from './reading-runtime.js';
 import {
   PIECE_TIME_LIMIT_MS,
   READING_LEASE_MS,
@@ -75,6 +72,31 @@ function readingState(extraction: TextExtraction) {
   }
 }
 
+/** The blocking reason of a piece whose extracted content the database refused. */
+const NOT_STORABLE = 'text_not_storable';
+
+/**
+ * PostgreSQL refused the values themselves: a data exception (class 22, such
+ * as U+0000 in `jsonb`), a check violation or a program limit. Storing the
+ * same reading again would fail the same way, unlike a lock or connection
+ * error, which leaves the step to be retried.
+ */
+function refusedValues(error: unknown): boolean {
+  const cause = error instanceof DrizzleQueryError ? error.cause : error;
+  if (
+    typeof cause !== 'object' ||
+    cause === null ||
+    !('code' in cause) ||
+    typeof cause.code !== 'string'
+  )
+    return false;
+  return (
+    cause.code.startsWith('22') ||
+    cause.code === '23514' ||
+    cause.code.startsWith('54')
+  );
+}
+
 /** Bounded, leased, resumable reading of a selected dossier (PRD §6). */
 @Injectable()
 export class AuditReadingSteps {
@@ -84,6 +106,7 @@ export class AuditReadingSteps {
     private readonly dossierPieces: AuditDossierPieces,
     private readonly interactions: AuditAgentInteractions,
     @Inject(SERVER_CLOCK) private readonly clock: ServerClock,
+    @Inject(READING_RUNTIME) private readonly runtime: ReadingRuntime,
   ) {}
 
   private write<T>(work: () => Promise<T>) {
@@ -172,7 +195,7 @@ export class AuditReadingSteps {
     keyValue: string | undefined,
   ): Promise<unknown> {
     const { actor } = trace;
-    const started = performance.now();
+    const started = this.runtime.now();
     const selectionId = requireUuid(selectionIdValue);
     const key = requireBoundedIdempotencyKey(keyValue, 200);
     const maxPieces = stepSize(body);
@@ -248,13 +271,13 @@ export class AuditReadingSteps {
     try {
       const results: { piece: DossierPiece; extraction: TextExtraction }[] = [];
       for (const { piece, bytes, kind } of first.loaded) {
-        const remaining = started + READING_STEP_BUDGET_MS - performance.now();
+        const remaining = started + READING_STEP_BUDGET_MS - this.runtime.now();
         if (remaining < MINIMUM_PIECE_BUDGET_MS) break;
         const timeoutMs = Math.min(
           PIECE_TIME_LIMIT_MS,
           Math.floor(remaining - MINIMUM_PIECE_BUDGET_MS / 2),
         );
-        const extraction = await extractDocumentText({
+        const extraction = await this.runtime.extract({
           bytes,
           kind,
           timeoutMs,
@@ -300,35 +323,49 @@ export class AuditReadingSteps {
           // A piece that changed or vanished meanwhile is not recorded.
           if (!target || target.source.kind === 'none') continue;
           const source = target.source;
+          const reading = {
+            id: target.pieceId,
+            workspaceId: actor.workspaceId,
+            companyId: scope.companyId,
+            projectId: scope.project.id,
+            documentId: target.documentId,
+            versionId: target.versionId,
+            representationId:
+              source.kind === 'pdf' ? source.representationId : null,
+            docxSourceId: source.kind === 'docx' ? source.docxSourceId : null,
+            sha256: source.sha256,
+            parserVersion: extraction.parserVersion,
+            unitsTotal: extraction.unitsTotal,
+            readAt: now,
+          };
           const state = readingState(extraction);
-          await this.database.connection
-            .insert(auditPieceReadings)
-            .values({
-              id: target.pieceId,
-              workspaceId: actor.workspaceId,
-              companyId: scope.companyId,
-              projectId: scope.project.id,
-              documentId: target.documentId,
-              versionId: target.versionId,
-              representationId:
-                source.kind === 'pdf' ? source.representationId : null,
-              docxSourceId: source.kind === 'docx' ? source.docxSourceId : null,
-              sha256: source.sha256,
-              parserVersion: extraction.parserVersion,
-              state,
-              unitsTotal: extraction.unitsTotal,
-              unitsReadable: extraction.unitsReadable,
-              issues: extraction.issues,
-              passages: extraction.passages.map((passage) => ({
-                locator: passage.locator,
-                page: passage.page,
-                text: passage.text,
-                sha256: passage.sha256,
-              })),
-              readAt: now,
-            })
-            .onConflictDoNothing();
-          processed.push({ pieceId: target.pieceId, state });
+          const stored = await this.storeReading({
+            ...reading,
+            state,
+            unitsReadable: extraction.unitsReadable,
+            issues: extraction.issues,
+            passages: extraction.passages.map((passage) => ({
+              locator: passage.locator,
+              page: passage.page,
+              text: passage.text,
+              sha256: passage.sha256,
+            })),
+          });
+          if (stored) processed.push({ pieceId: target.pieceId, state });
+          else {
+            // Recorded as a visible blocker, so the piece is never pending again.
+            await this.database.connection
+              .insert(auditPieceReadings)
+              .values({
+                ...reading,
+                state: 'failed',
+                unitsReadable: 0,
+                issues: [{ code: NOT_STORABLE, locator: null }],
+                passages: [],
+              })
+              .onConflictDoNothing();
+            processed.push({ pieceId: target.pieceId, state: 'failed' });
+          }
         }
         // Authority and locks are already held: the lighter read inventory suffices.
         const after = await this.dossierPieces.listWithinTransaction(
@@ -380,6 +417,30 @@ export class AuditReadingSteps {
       if (!completed && first.loaded.length)
         await this.release(first.jobId, leaseId);
     }
+  }
+
+  /**
+   * Stores one piece's reading behind a savepoint of the step's transaction.
+   * False when PostgreSQL refuses the extracted content itself: the savepoint
+   * is rolled back, so the step's other pieces and its receipt still commit.
+   */
+  private async storeReading(
+    reading: typeof auditPieceReadings.$inferInsert,
+  ): Promise<boolean> {
+    const connection = this.database.connection;
+    await connection.execute(sql`SAVEPOINT audit_piece_reading`);
+    try {
+      await connection
+        .insert(auditPieceReadings)
+        .values(reading)
+        .onConflictDoNothing();
+    } catch (error) {
+      if (!refusedValues(error)) throw error;
+      await connection.execute(sql`ROLLBACK TO SAVEPOINT audit_piece_reading`);
+      return false;
+    }
+    await connection.execute(sql`RELEASE SAVEPOINT audit_piece_reading`);
+    return true;
   }
 
   /** Best-effort release of this step's own lease after a failure. */

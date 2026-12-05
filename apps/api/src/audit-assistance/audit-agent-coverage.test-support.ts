@@ -8,6 +8,7 @@ import {
   record,
   text,
 } from '../certification/certification.test-support.js';
+import type { ReadingRuntime } from './reading-runtime.js';
 
 /**
  * Shared world of the agent audit assistance coverage tests: one isolated
@@ -137,6 +138,7 @@ export async function openCoverageWorld(input: {
   namePrefix: string;
   workspaceId: string;
   additionalSubjects?: readonly string[];
+  readingRuntime?: ReadingRuntime;
 }) {
   process.env.AUDIT_AGENT_ENABLED = 'true';
   const fixture = await openCertificationFixture({
@@ -144,6 +146,7 @@ export async function openCoverageWorld(input: {
     namePrefix: input.namePrefix,
     workspaceId: input.workspaceId,
     additionalSubjects: input.additionalSubjects,
+    readingRuntime: input.readingRuntime,
   });
   const probe = await fixture.call(
     CERTIFICATION_OWNER,

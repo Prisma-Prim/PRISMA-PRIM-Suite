@@ -16,6 +16,7 @@ import { AuditDossierPieces } from './dossier-pieces.js';
 import { AuditFormDrafts } from './form-drafts.service.js';
 import { AuditAgentInteractions } from './interactions.js';
 import { AuditNativeRecords } from './native-records.js';
+import { READING_RUNTIME, SYSTEM_READING_RUNTIME } from './reading-runtime.js';
 import { AuditReadingSteps } from './reading-steps.service.js';
 import { AuditRuleSet } from './rule-set.js';
 
@@ -47,6 +48,7 @@ import { AuditRuleSet } from './rule-set.js';
     AuditRuleSet,
     AuditAgentService,
     AuditReadingSteps,
+    { provide: READING_RUNTIME, useValue: SYSTEM_READING_RUNTIME },
     AuditFormDrafts,
     ...AUDIT_ASSISTANCE_WEB_PROVIDERS,
   ],

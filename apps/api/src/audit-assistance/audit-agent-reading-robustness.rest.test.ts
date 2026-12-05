@@ -1,8 +1,13 @@
+import { createHash } from 'node:crypto';
+import { performance } from 'node:perf_hooks';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { pdfWithNulGlyph } from '../document-text-extraction/hostile-text.test-support.js';
 import {
   DOCUMENT_TEXT_MAX_PASSAGES_JSON_BYTES,
+  DOCUMENT_TEXT_PARSER_VERSION,
+  extractDocumentText,
   passagesJsonBytes,
+  type TextExtraction,
 } from '../document-text-extraction/index.js';
 import {
   CERTIFICATION_OWNER,
@@ -15,6 +20,7 @@ import {
   text,
   type CoverageWorld,
 } from './audit-agent-coverage.test-support.js';
+import type { ReadingRuntime } from './reading-runtime.js';
 
 /**
  * A slow or failing piece degrades into saved, resumable reading progress and
@@ -26,11 +32,60 @@ const databaseUrl = process.env.TEST_DATABASE_URL;
 const WORKSPACE_ID = '00000000-0000-4000-8000-000000002701';
 const REGISTER_ROWS = 25_000;
 
+/** The sha256 of a piece's bytes, which scripts its extraction. */
+function bytesKey(bytes: Uint8Array): string {
+  return createHash('sha256').update(bytes).digest('hex');
+}
+
+/** A complete one-page reading of this text, as a parser could return it. */
+function scriptedReading(passage: string): TextExtraction {
+  return {
+    state: 'complete',
+    parserVersion: DOCUMENT_TEXT_PARSER_VERSION,
+    passages: [
+      {
+        locator: 'page:1',
+        page: 1,
+        text: passage,
+        sha256: createHash('sha256').update(passage).digest('hex'),
+      },
+    ],
+    issues: [],
+    unitsTotal: 1,
+    unitsReadable: 1,
+  };
+}
+
+/**
+ * The reading runtime of this test wiring: real extraction, except for the
+ * pieces whose exact bytes a test scripted. Production always uses the system
+ * runtime; nothing here is reachable from configuration.
+ */
+class ScriptedReadingRuntime implements ReadingRuntime {
+  private readonly answers = new Map<string, TextExtraction>();
+
+  /** The extraction of these exact bytes returns this result. */
+  answer(bytes: Uint8Array, extraction: TextExtraction) {
+    this.answers.set(bytesKey(bytes), extraction);
+  }
+
+  now() {
+    return performance.now();
+  }
+
+  extract(input: Parameters<ReadingRuntime['extract']>[0]) {
+    return (
+      this.answers.get(bytesKey(input.bytes)) ?? extractDocumentText(input)
+    );
+  }
+}
+
 describe.skipIf(!databaseUrl)(
   'Agent audit assistance: reading robustness',
   { timeout: 300_000 },
   () => {
     let world: CoverageWorld;
+    const runtime = new ScriptedReadingRuntime();
     let selectionId = '';
     const piece = new Map<string, string>();
     const TITLES = {
@@ -53,6 +108,7 @@ describe.skipIf(!databaseUrl)(
         databaseUrl,
         namePrefix: 'audit_reading_robust',
         workspaceId: WORKSPACE_ID,
+        readingRuntime: runtime,
       });
       await world.fixture.grant(
         CERTIFICATION_OWNER,
@@ -154,6 +210,58 @@ describe.skipIf(!databaseUrl)(
       expect(row.bytes).toBeLessThanOrEqual(
         DOCUMENT_TEXT_MAX_PASSAGES_JSON_BYTES,
       );
+    });
+
+    it('records a piece whose reading the database refuses as failed and stores the rest of its step', async () => {
+      const { clientId, entityId, projectId } = await world.clientProject({
+        name: 'Fictional Refused Dairy',
+      });
+      const caseId = await world.openCase({ projectId, entityId, facts: null });
+      const pieces = {
+        nul: await fictionalPdf([['FICTIONAL PIECE A - no official value']]),
+        surrogate: await fictionalPdf([
+          ['FICTIONAL PIECE B - no official value'],
+        ]),
+        clean: await fictionalPdf([['FICTIONAL PIECE C - no official value']]),
+      };
+      // Content the extractor no longer returns, as any other parser could.
+      runtime.answer(pieces.nul, scriptedReading('Lactis\u0000Demo'));
+      runtime.answer(pieces.surrogate, scriptedReading('Lactis\ud800Demo'));
+      for (const [name, bytes] of Object.entries(pieces))
+        await world.projectSource({
+          projectId,
+          clientId,
+          title: `Fictional ${name} piece`,
+          bytes,
+        });
+      const selection = await world.select(caseId);
+      const step = () =>
+        world.agent(`/selections/${selection}/reading-steps`, {
+          method: 'POST',
+          body: { maxPieces: 5 },
+        });
+
+      expect(await json(await step(), 200)).toMatchObject({
+        remaining: 0,
+        counts: { pending: 0, readable: 1, failed: 2 },
+      });
+      const listedPieces = rows((await world.pieces(selection)).pieces);
+      const named = (name: keyof typeof pieces) =>
+        listedPieces.find(
+          (entry) => entry.documentTitle === `Fictional ${name} piece`,
+        );
+      for (const refused of ['nul', 'surrogate'] as const)
+        expect(named(refused)).toMatchObject({
+          state: 'failed',
+          reason: 'text_not_storable',
+          unitsReadable: 0,
+        });
+      expect(named('clean')).toMatchObject({ state: 'readable' });
+      // Nothing stays pending at the head of later steps.
+      expect(await json(await step(), 200)).toMatchObject({
+        processed: [],
+        remaining: 0,
+      });
     });
   },
 );
