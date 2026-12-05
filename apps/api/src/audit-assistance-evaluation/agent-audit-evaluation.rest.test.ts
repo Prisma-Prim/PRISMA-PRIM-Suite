@@ -603,27 +603,28 @@ describe.skipIf(!databaseUrl)(
       });
       // Pin the step at its last write so the client dies mid-step.
       const hold = await fixture.holdTable('audit_agent_interactions', 'SHARE');
-      let interrupted = 'not observed';
-      try {
-        const pending = reader
-          .read({
-            selectionId: selection.selectionId,
-            maxPieces: 2,
-            key: interruptedKey,
-          })
-          .then(
-            (result) => (result.ok ? 'answered' : result.error),
-            () => 'client closed',
+      const interrupted = await (async () => {
+        try {
+          const pending = reader
+            .read({
+              selectionId: selection.selectionId,
+              maxPieces: 2,
+              key: interruptedKey,
+            })
+            .then(
+              (result) => (result.ok ? 'answered' : result.error),
+              () => 'client closed',
+            );
+          await until(
+            () => hold.waiting(),
+            'the reading step to reach its last write',
           );
-        await until(
-          () => hold.waiting(),
-          'the reading step to reach its last write',
-        );
-        await close(reader);
-        interrupted = await pending;
-      } finally {
-        await hold.release();
-      }
+          await close(reader);
+          return await pending;
+        } finally {
+          await hold.release();
+        }
+      })();
       judge(
         'resume',
         'C: the killed client never received the step answer',
