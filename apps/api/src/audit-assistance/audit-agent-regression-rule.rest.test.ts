@@ -270,6 +270,34 @@ describe.skipIf(!databaseUrl)(
       expect(await fingerprint(caseX)).toBe(baseline);
     });
 
+    it('refuses a regression case that no source correction of its Case supports', async () => {
+      for (const parameters of [
+        // Another Case than the correction's.
+        { caseId: caseY.caseId, expectedValue: '131' },
+        // Another value than the correction's.
+        { caseId: caseX.caseId, expectedValue: '999' },
+        // A field left to complete, from a correction rather than a rejection.
+        { caseId: caseX.caseId, expectedState: 'to_complete' },
+      ])
+        expect(
+          await code(
+            await world.human('/improvement/rules', {
+              subject: RULE_AUTHOR,
+              method: 'POST',
+              body: {
+                kind: 'regression_case',
+                family: FAMILY,
+                fieldKey: FIELD,
+                parameters,
+                sourceReviewIds: [sourceReview],
+              },
+            }),
+            400,
+          ),
+          JSON.stringify(parameters),
+        ).toBe('invalid_sources');
+    });
+
     it('applies nothing while the rule PRISMA derived is only suggested', async () => {
       const proposed = await suggested(caseX);
       expect(proposed).toMatchObject({

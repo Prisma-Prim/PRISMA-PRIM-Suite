@@ -474,7 +474,12 @@ export class AuditImprovement {
     }
   }
 
-  /** Every source is a reject or correct of this family and field in the Company. */
+  /**
+   * Every source is a reject or correct of this family and field in the
+   * Company, and a regression case states only what a source decision of its
+   * own Case supports: that correction's normalized value, or `to_complete`
+   * for a rejection.
+   */
   private async requireSources(
     actor: ActorContext,
     companyId: string,
@@ -484,8 +489,10 @@ export class AuditImprovement {
       .select({
         id: auditDraftFieldReviews.id,
         decision: auditDraftFieldReviews.decision,
+        replacementValue: auditDraftFieldReviews.replacementValue,
         fieldKey: auditDraftFieldReviews.fieldKey,
         family: auditFormDrafts.family,
+        caseId: auditFormDrafts.caseId,
       })
       .from(auditDraftFieldReviews)
       .innerJoin(
@@ -515,6 +522,11 @@ export class AuditImprovement {
       throw refused(
         'invalid_sources',
         'Every source is a rejected or corrected review of this field.',
+      );
+    if (!regressionSupported(proposal, sources))
+      throw refused(
+        'invalid_sources',
+        'A regression case needs a source decision of its own Case with the same value.',
       );
   }
 
@@ -747,6 +759,41 @@ export class AuditImprovement {
       return result;
     });
   }
+}
+
+/**
+ * Whether a regression case states what a source decision of its own Case
+ * says: a correction with the same value, compared as validation compares
+ * it, or a rejection for `to_complete`. Other kinds need no such support.
+ */
+function regressionSupported(
+  proposal: RuleProposal,
+  sources: readonly Readonly<{
+    decision: 'accept' | 'reject' | 'correct';
+    replacementValue: string | null;
+    caseId: string;
+  }>[],
+): boolean {
+  const parsed = parseRuleParameters(proposal.kind, proposal.parameters);
+  if (parsed?.kind !== 'regression_case') return true;
+  const regression = parsed.parameters;
+  const ownCase = sources.filter(
+    (source) => source.caseId === regression.caseId,
+  );
+  if (!('expectedValue' in regression))
+    return ownCase.some((source) => source.decision === 'reject');
+  const field = currentFormModel(proposal.family).fields.find(
+    (entry) => entry.key === proposal.fieldKey,
+  );
+  if (!field) return false;
+  const expected = normalizeValue(field, regression.expectedValue);
+  return ownCase.some(
+    (source) =>
+      source.decision === 'correct' &&
+      source.replacementValue !== null &&
+      expected !== null &&
+      normalizeValue(field, source.replacementValue) === expected,
+  );
 }
 
 /** The rule's corrections PRISMA still knows, newest first. */
