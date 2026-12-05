@@ -10673,7 +10673,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/AuditAssistanceProvenanceReceipt'
         '400':
-          description: '`invalid_provenance` for a malformed body, `piece_not_declarable` when the piece has no preserved source; a missing or overlong Idempotency-Key is refused too.'
+          description: '`invalid_provenance` for a malformed body, `piece_not_declarable` when the piece has no preserved source; a missing, blank or overlong (over 200 characters) Idempotency-Key is `invalid_idempotency_key`.'
           content:
             application/json:
               schema:
@@ -10765,7 +10765,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/AuditAssistanceReviewReceipt'
         '400':
-          description: '`invalid_review`, `field_not_reviewable`, `not_acceptable`, `reason_required`, `replacement_required` or `invalid_value`.'
+          description: '`invalid_review`, `field_not_reviewable`, `not_acceptable`, `reason_required`, `replacement_required` or `invalid_value`; a missing, blank or overlong (over 200 characters) Idempotency-Key is `invalid_idempotency_key`.'
           content:
             application/json:
               schema:
@@ -10810,7 +10810,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/AuditAssistanceApplyReceipt'
         '400':
-          description: '`invalid_apply` for a malformed body; a missing or overlong Idempotency-Key is refused too.'
+          description: '`invalid_apply` for a malformed body; a missing, blank or overlong (over 200 characters) Idempotency-Key is `invalid_idempotency_key`.'
           content:
             application/json:
               schema:
@@ -10898,7 +10898,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/AuditAssistanceProposedRule'
         '400':
-          description: '`invalid_rule`, or `invalid_sources` (a source that is not a rejected or corrected review of this family and field in the Company; for a regression case, no source of the named Case with the same normalized value, or no rejection for `to_complete`).'
+          description: '`invalid_rule`, or `invalid_sources` (a source that is not a rejected or corrected review of this family and field in the Company; for a regression case, no source of the named Case with the same normalized value, or no rejection for `to_complete`); a missing, blank or overlong (over 200 characters) Idempotency-Key is `invalid_idempotency_key`.'
           content:
             application/json:
               schema:
@@ -10939,7 +10939,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/AuditAssistanceRuleDecisionReceipt'
         '400':
-          description: '`invalid_decision`.'
+          description: '`invalid_decision`; a missing, blank or overlong (over 200 characters) Idempotency-Key is `invalid_idempotency_key`.'
           content:
             application/json:
               schema:

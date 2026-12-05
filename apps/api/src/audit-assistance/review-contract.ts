@@ -371,7 +371,8 @@ export type HumanChannelRefusal =
   | 'invalid_sources'
   | 'rule_state_changed'
   | 'newer_version_active'
-  | 'idempotency_conflict';
+  | 'idempotency_conflict'
+  | 'invalid_idempotency_key';
 
 /* ---------------------------------------------------------------------------
  * Command and receipt decoders. Exact keys only; anything else is refused.
