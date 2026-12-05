@@ -268,5 +268,16 @@ describe.skipIf(!databaseUrl)(
       ).toMatchObject({ outcome: 'accepted', codes: [] });
       expect(record(submitted).draftId).toEqual(expect.any(String));
     });
+
+    it('says whether the family is draftable', async () => {
+      const model = await agent.value('get_form_model', {
+        selectionId,
+        family: 'certification-application',
+      });
+      expect(model).toMatchObject({
+        draftable: true,
+        notDraftableReason: null,
+      });
+    });
   },
 );

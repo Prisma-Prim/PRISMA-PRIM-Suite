@@ -938,10 +938,15 @@ const NATIVE_STEP = record(
   DROP,
 );
 
+// Why the member cannot draft this family for the Case now, or null.
+const NOT_DRAFTABLE_REASON = nullable(
+  oneOf(['no_family_authority', 'not_at_case_step']),
+);
+
 const getFormModel = defineTool({
   name: 'get_form_model',
   description:
-    "Return PRISMA's current model of one native certification form family for the selected dossier: each field with its type, limits and whether the agent may propose it with citations or must leave it to a human, the current native values and whether the native step is recorded or validated by a human, the Case revision, the reading snapshot, the active rule set and any human-approved guidance. PRISMA chooses the model version; follow this model rather than assumptions about the form.",
+    "Return PRISMA's current model of one native certification form family for the selected dossier: whether the member may draft it for the Case now (draftable, else notDraftableReason: no_family_authority or not_at_case_step; never submit a family that is not draftable), each field with its type, limits and whether the agent may propose it with citations or must leave it to a human, the current native values and whether the native step is recorded or validated by a human, the Case revision, the reading snapshot, the active rule set and any human-approved guidance. PRISMA chooses the model version; follow this model rather than assumptions about the form.",
   annotations: READ_ONLY,
   input: record(
     { selectionId: uuid, family: FAMILY },
@@ -955,6 +960,8 @@ const getFormModel = defineTool({
     {
       family: FAMILY,
       modelVersion: MODEL_VERSION,
+      draftable: boolean,
+      notDraftableReason: NOT_DRAFTABLE_REASON,
       certificationBodyLayout: oneOf(['unqualified']),
       caseRevision: REVISION,
       readingSnapshotHash: SHA256,
@@ -967,6 +974,11 @@ const getFormModel = defineTool({
     (row) => ({
       family: row.required('family', FAMILY),
       modelVersion: row.required('modelVersion', MODEL_VERSION),
+      draftable: row.required('draftable', boolean),
+      notDraftableReason: row.required(
+        'notDraftableReason',
+        NOT_DRAFTABLE_REASON,
+      ),
       certificationBodyLayout: row.required(
         'certificationBodyLayout',
         oneOf(['unqualified']),
@@ -986,7 +998,9 @@ const getFormModel = defineTool({
     path: selectionPath(selectionId, 'form-models', family),
     query: [],
   }),
-  answers: (input, output) => output.family === input.family,
+  answers: (input, output) =>
+    output.family === input.family &&
+    output.draftable === (output.notDraftableReason === null),
 });
 
 // Draft text PRISMA refuses when it is only white space.

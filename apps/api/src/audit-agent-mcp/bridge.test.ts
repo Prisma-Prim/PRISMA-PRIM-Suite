@@ -427,6 +427,8 @@ const toolCases = [
     reply: {
       family: 'certification-application',
       modelVersion,
+      draftable: true,
+      notDraftableReason: null,
       certificationBodyLayout: 'unqualified',
       caseRevision: 7,
       readingSnapshotHash: snapshot,
@@ -788,6 +790,16 @@ describe('real MCP client to the fixed-origin agent channel', () => {
       'search_dossier_text',
       { selectionId, query: 'fictivă' },
       { ...toolCases[10]?.reply, nextCursor: null },
+    ],
+    [
+      'a form model draftable despite a reason not to be',
+      'get_form_model',
+      { selectionId, family: 'certification-application' },
+      {
+        ...toolCases[6]?.reply,
+        draftable: true,
+        notDraftableReason: 'not_at_case_step',
+      },
     ],
     [
       'findings for another field than the one requested',
