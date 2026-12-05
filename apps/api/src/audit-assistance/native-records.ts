@@ -5,6 +5,7 @@ import {
   applicationVersion,
   certificateDataVersion,
   certificateDraftApprovalVersion,
+  clientOpinionVersion,
   latest,
   reviewVersion,
   stage1Version,
@@ -12,6 +13,7 @@ import {
   stagePlanVersion,
   type StepRow,
 } from '../certification/certification-case-versions.js';
+import { approvalNeedsRenewal } from '../certification/certification-release.js';
 import { DatabaseContext } from '../database/database-context.js';
 import { certificationStepVersions } from '../database/schema/certification.js';
 import {
@@ -117,14 +119,22 @@ export function nativeStep(
       const data = latest(steps, 'certificate_data');
       if (!data) return { state: 'not_recorded', validationAct };
       const draft = latest(steps, 'certificate_draft');
-      const approval = latest(steps, 'certificate_draft_approval');
+      const row = latest(steps, 'certificate_draft_approval');
+      const approval = row ? certificateDraftApprovalVersion(row) : undefined;
+      // The latest client opinion on the current draft, as the native release
+      // view reads it: one recorded after the approval needs a new approval.
+      const opinion = steps
+        .filter((step) => step.step === 'client_opinion')
+        .map(clientOpinionVersion)
+        .filter((entry) => entry.value.draftVersionId === draft?.id)
+        .at(-1);
       // The approval of the current draft, itself made after the latest data.
       const validated =
         draft !== undefined &&
         approval !== undefined &&
         draft.caseRevision > data.caseRevision &&
-        certificateDraftApprovalVersion(approval).value.draftVersionId ===
-          draft.id;
+        approval.value.draftVersionId === draft.id &&
+        !approvalNeedsRenewal({ approval, opinion });
       return { state: validated ? 'validated' : 'recorded', validationAct };
     }
   }

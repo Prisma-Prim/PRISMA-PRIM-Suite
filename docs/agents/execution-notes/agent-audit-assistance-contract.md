@@ -211,7 +211,7 @@ type NativeStepView = {
   validationAct:
     | 'application_review_accepted' // validated: the latest application review is accepted and newer than the latest application
     | 'stage_report_certification_body_approval' // validated: the latest report version carries the approval
-    | 'certificate_draft_approved' // validated: the latest certificate draft approval is newer than the latest certificate data
+    | 'certificate_draft_approved' // validated: the latest certificate draft approval is of the current draft, newer than the latest certificate data, and not in need of renewal (`approvalNeedsRenewal`, as the release view)
     | 'no_validation_act'; // plans: recorded at most
 };
 ```
