@@ -217,6 +217,12 @@ async function field(name: string) {
   return within(await screen.findByRole('article', { name }));
 }
 
+/** The element holding focus; null when focus fell back to the page. */
+function focusedElement(): Element | null {
+  const focused = document.activeElement;
+  return focused === document.body ? null : focused;
+}
+
 afterEach(() => vi.unstubAllGlobals());
 
 describe('Agent proposals of a Case', () => {
@@ -559,6 +565,77 @@ describe('Agent proposals of a Case', () => {
         screen.getByRole('button', { name: 'Apply reviewed values' }),
       ),
     ).toBe(true);
+  });
+
+  it('moves focus to the refusal next to Apply once the confirmation closes', async () => {
+    stubServer([draft()], {
+      [`/api/audit-assistance/drafts/${DRAFT_ID}/apply`]: () =>
+        Response.json({ code: 'stale_case' }, { status: 409 }),
+    });
+    renderProposals();
+    const apply = await screen.findByRole('button', {
+      name: 'Apply reviewed values',
+    });
+    apply.focus();
+    fireEvent.click(apply);
+    fireEvent.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', {
+        name: 'Apply',
+      }),
+    );
+    // The dialog closes while Apply is disabled by the write: focus would
+    // fall back to the page instead of the outcome.
+    const refusal = await screen.findByText(
+      'Refused: the Case changed since this proposal was prepared. Nothing was written.',
+    );
+    await waitFor(() => expect(focusedElement()?.contains(refusal)).toBe(true));
+  });
+
+  it('moves focus to the applied outcome when the Case reloads after Apply and mounts the register again', async () => {
+    stubServer([
+      draft({
+        status: 'applied',
+        applied: {
+          caseRevision: 4,
+          at: '2026-11-07T10:00:00.000Z',
+          by: REVIEWER,
+        },
+      }),
+    ]);
+    // The reload unmounted the register, so focus fell back to the page.
+    renderProposals();
+    const shown = await screen.findByRole('article', {
+      name: /^Certification application · model /u,
+    });
+    const outcome = within(shown).getByText(
+      /Applied .* by Ion Fictiv as Case revision 4\./u,
+    );
+    await waitFor(() => expect(focusedElement()?.contains(outcome)).toBe(true));
+  });
+
+  it('never takes focus from a control the reviewer is on', async () => {
+    stubServer([
+      draft({
+        status: 'applied',
+        applied: {
+          caseRevision: 4,
+          at: '2026-11-07T10:00:00.000Z',
+          by: REVIEWER,
+        },
+      }),
+    ]);
+    const elsewhere = document.createElement('button');
+    document.body.append(elsewhere);
+    elsewhere.focus();
+    try {
+      renderProposals();
+      await screen.findByRole('article', {
+        name: /^Certification application · model /u,
+      });
+      expect(document.activeElement).toBe(elsewhere);
+    } finally {
+      elsewhere.remove();
+    }
   });
 
   it('shows the native form’s own refusal reason', async () => {

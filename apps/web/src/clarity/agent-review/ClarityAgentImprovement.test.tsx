@@ -182,6 +182,12 @@ function renderImprovement() {
   );
 }
 
+/** The element holding focus; null when focus fell back to the page. */
+function focusedElement(): Element | null {
+  const focused = document.activeElement;
+  return focused === document.body ? null : focused;
+}
+
 afterEach(() => vi.unstubAllGlobals());
 
 describe('Agent improvement settings', () => {
@@ -275,6 +281,63 @@ describe('Agent improvement settings', () => {
         'Recurring corrections of agent proposals and the rules approved from them.',
       ),
     ).toBeNull();
+  });
+
+  it('moves focus to the outcome on the rule once a confirmed decision closes its dialog', async () => {
+    stubServer();
+    renderImprovement();
+    const revoke = await screen.findByRole('button', { name: 'Revoke' });
+    revoke.focus();
+    fireEvent.click(revoke);
+    fireEvent.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', {
+        name: 'Revoke',
+      }),
+    );
+    // The dialog closes while its opener is disabled by the write: focus
+    // would fall back to the page instead of the outcome.
+    const done = await screen.findByText('Rule revoked.');
+    await waitFor(() => expect(focusedElement()?.contains(done)).toBe(true));
+    expect(done.closest('li')).toBe(revoke.closest('li'));
+  });
+
+  it('moves focus to a refusal shown on the rule after confirmation', async () => {
+    stubServer();
+    renderImprovement();
+    const approve = await screen.findByRole('button', { name: 'Approve' });
+    approve.focus();
+    fireEvent.click(approve);
+    fireEvent.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', {
+        name: 'Approve',
+      }),
+    );
+    const refusal = await screen.findByText(
+      /^Refused: the member who proposed a rule cannot approve it\./u,
+    );
+    await waitFor(() => expect(focusedElement()?.contains(refusal)).toBe(true));
+  });
+
+  it('moves focus to the proposal outcome once the proposed form closes', async () => {
+    stubServer();
+    renderImprovement();
+    fireEvent.click(
+      await screen.findByLabelText(
+        'Certification application · Legal name · Wrong source',
+      ),
+    );
+    const form = within(screen.getByRole('form', { name: 'Propose a rule' }));
+    fireEvent.click(form.getByRole('radio', { name: 'Agent guidance' }));
+    fireEvent.change(form.getByLabelText('Instruction to the agent'), {
+      target: { value: 'Fictional: compare with the questionnaire.' },
+    });
+    const submit = form.getByRole('button', { name: 'Propose rule' });
+    submit.focus();
+    fireEvent.click(submit);
+    const done = await screen.findByText(
+      'Rule proposed. Another member must approve it.',
+    );
+    await waitFor(() => expect(focusedElement()?.contains(done)).toBe(true));
   });
 
   it('revokes an approved rule after confirmation', async () => {

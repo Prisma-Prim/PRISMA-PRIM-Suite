@@ -1,5 +1,5 @@
 import { Bot, FileDown, RefreshCw } from 'lucide-react';
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import {
   conflictCode,
   conflictFailures,
@@ -38,6 +38,7 @@ import {
   type Draft,
 } from './agent-review-response';
 import { AgentProposalField, type FieldDecision } from './AgentProposalField';
+import { focusFellToPage } from './outcome-focus';
 import {
   useAgentReviewTransport,
   type AgentReviewAccess,
@@ -502,16 +503,36 @@ function DraftDetail({
       : feedback.status === 'idle'
         ? undefined
         : feedback.draftId) === draft.draftId;
-  // An Apply outcome stays next to Apply, where the reviewer acted, rather
-  // than at the head of a long draft scrolled out of view.
-  const atApply =
+  const ownApply =
     own &&
-    draft.status === 'in_review' &&
     (feedback.status === 'sending' || feedback.status === 'uncertain'
       ? feedback.command.kind
       : feedback.status === 'idle'
         ? undefined
         : feedback.kind) === 'apply';
+  // An Apply outcome stays next to Apply, where the reviewer acted, rather
+  // than at the head of a long draft scrolled out of view.
+  const atApply = ownApply && draft.status === 'in_review';
+  // Apply reloads the Case, which mounts this register again on the draft it
+  // applied: that draft states its outcome in its applied notice.
+  const justApplied =
+    draft.applied !== null &&
+    draft.applied.caseRevision === draft.currentCaseRevision;
+  const outcome = useRef<HTMLDivElement>(null);
+  const appliedNotice = useRef<HTMLParagraphElement>(null);
+  // The confirmation closes while the write disables Apply, and the reload
+  // after Apply remounts the register: focus would fall back to the page. It
+  // lands on the outcome of Apply instead.
+  useEffect(() => {
+    if (!focusFellToPage()) return;
+    if (ownApply) outcome.current?.focus();
+    else if (justApplied) appliedNotice.current?.focus();
+  }, [feedback, draft]);
+  const outcomeLine = own ? (
+    <div ref={outcome} tabIndex={-1} className="clarity-agent-outcome">
+      <FeedbackLine feedback={feedback} onRetry={onRetry} />
+    </div>
+  ) : null;
   return (
     <article className="clarity-agent-draft" aria-labelledby={heading}>
       <header className="clarity-agent-draft-head">
@@ -578,7 +599,12 @@ function DraftDetail({
         <span>{validationActLabel(t, draft.nativeStep)}</span>
       </p>
       {draft.applied && (
-        <p className="clarity-agent-note" role="note">
+        <p
+          ref={appliedNotice}
+          tabIndex={-1}
+          className="clarity-agent-note clarity-agent-outcome"
+          role="note"
+        >
           {formatMessage(t('appliedNotice'), {
             date: formatDateTime(draft.applied.at),
             name: draft.applied.by.displayName,
@@ -587,9 +613,7 @@ function DraftDetail({
           {t('appliedNotValidated')}
         </p>
       )}
-      {own && !atApply && (
-        <FeedbackLine feedback={feedback} onRetry={onRetry} />
-      )}
+      {!atApply && outcomeLine}
       {originalFailed && <p role="alert">{t('originalFailed')}</p>}
       <div className="clarity-agent-fields">
         {draft.fields.map((field) => (
@@ -603,7 +627,7 @@ function DraftDetail({
           />
         ))}
       </div>
-      {atApply && <FeedbackLine feedback={feedback} onRetry={onRetry} />}
+      {atApply && outcomeLine}
       {draft.status === 'in_review' &&
         (draft.nativeStep.state === 'not_recorded' ? (
           // Apply never writes the human-only fields a first record needs.

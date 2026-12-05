@@ -90,11 +90,13 @@ async function capture(
   // A section taller than the viewport is captured in stitched parts; the
   // sticky top bar and the phone bottom bar would otherwise be painted over
   // its middle. The top bar keeps its place in the flow and the bottom bar
-  // follows the content, so the section itself does not move.
+  // follows the content, so the section itself does not move. The skip link
+  // waits fixed just above the viewport: on a scrolled page it would be
+  // painted over the section too, though no one sees it until it has focus.
   await target.screenshot({
     path: info.outputPath(`${name}-${width}.png`),
     style:
-      '.clarity-topbar, .clarity-bottom-bar { position: static !important; }',
+      '.clarity-topbar, .clarity-bottom-bar { position: static !important; } .clarity-skip-link:not(:focus) { visibility: hidden !important; }',
   });
 }
 
@@ -579,6 +581,11 @@ test('agent proposals are reviewed, corrected, applied, refused when stale and i
         })
         .filter({ has: page.getByText('Applied', { exact: true }) });
       await expect(applied).toContainText('Recorded, not validated');
+      // The Case reloads and mounts the register again: focus lands on the
+      // applied draft's outcome rather than falling back to the page.
+      await expect(page.locator(':focus')).toContainText(
+        /^Applied .* as Case revision \d+\./u,
+      );
       const after = record(await journey.read(manager, journey.base));
       expect(record(record(after.application).value).declaredAddress).toBe(
         REGISTERED_ADDRESS,
@@ -654,6 +661,11 @@ test('agent proposals are reviewed, corrected, applied, refused when stale and i
         .click();
       await expect(application.getByRole('alert')).toContainText(
         'Refused: the Case changed since this proposal was prepared. Nothing was written.',
+      );
+      // The confirmation closed while Apply was disabled: focus lands on the
+      // refusal next to Apply, never back on the page.
+      await expect(page.locator(':focus')).toContainText(
+        'Refused: the Case changed since this proposal was prepared.',
       );
       await capture(page, info, 'proposal-stale-refused', application);
       const unchanged = record(await journey.read(manager, journey.base));
@@ -752,6 +764,7 @@ test('agent proposals are reviewed, corrected, applied, refused when stale and i
       await expect(section.getByRole('status')).toContainText(
         'Rule proposed. Another member must approve it.',
       );
+      await expect(page.locator(':focus')).toContainText('Rule proposed.');
 
       const rule = (instruction: string) =>
         section.locator('.clarity-agent-rule').filter({ hasText: instruction });
@@ -770,6 +783,12 @@ test('agent proposals are reviewed, corrected, applied, refused when stale and i
         'Refused: the member who proposed a rule cannot approve it.',
       );
       await expect(rule(ownInstruction)).toContainText('Proposed');
+      // Each confirmation closes while its opener is disabled: focus lands on
+      // the outcome shown on the rule, never back on the page.
+      const focused = page.locator(':focus');
+      await expect(focused).toContainText(
+        'Refused: the member who proposed a rule cannot approve it.',
+      );
       await capture(page, info, 'improvement-proposer-refused', section);
 
       const adaInstruction =
@@ -777,9 +796,12 @@ test('agent proposals are reviewed, corrected, applied, refused when stale and i
       await decide(adaInstruction, 'Approve');
       await expect(rule(adaInstruction)).toContainText('Approved');
       await expect(rule(adaInstruction)).toContainText('Workspace Owner');
+      await expect(focused).toHaveText('Rule approved.');
+      await expect(rule(adaInstruction).locator(':focus')).toHaveCount(1);
       await capture(page, info, 'improvement-approved', section);
       await decide(adaInstruction, 'Revoke');
       await expect(rule(adaInstruction)).toContainText('Revoked');
+      await expect(focused).toHaveText('Rule revoked.');
       await capture(page, info, 'improvement-revoked', section);
     });
 

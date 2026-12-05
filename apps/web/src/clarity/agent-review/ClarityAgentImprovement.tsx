@@ -1,5 +1,5 @@
 import { RefreshCw } from 'lucide-react';
-import { useEffect, useId, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import {
   conflictCode,
   type ApiResult,
@@ -50,6 +50,7 @@ import {
   useAgentReviewTransport,
   type AgentReviewAccess,
 } from './use-agent-review-transport';
+import { focusFellToPage } from './outcome-focus';
 import { usePieceLabels } from './use-piece-labels';
 import './agent-review.css';
 
@@ -205,6 +206,14 @@ export function ClarityAgentImprovement(access: AgentReviewAccess) {
     Readonly<{ rule: Rule; decision: 'approve' | 'revoke' }> | undefined
   >();
   const formId = useId();
+  const outcome = useRef<HTMLDivElement>(null);
+
+  // A confirmation closes while the write disables its opener, the proposal
+  // form leaves once sent, and the reload can move the decided rule: focus
+  // would fall back to the page. It lands on the outcome where the member acted.
+  useEffect(() => {
+    if (focusFellToPage()) outcome.current?.focus();
+  }, [feedback, view]);
 
   async function load() {
     const signal = reads.begin();
@@ -443,7 +452,7 @@ export function ClarityAgentImprovement(access: AgentReviewAccess) {
     });
   }
 
-  const message = (() => {
+  const outcomeText = (() => {
     switch (feedback.status) {
       case 'idle':
         return null;
@@ -476,6 +485,13 @@ export function ClarityAgentImprovement(access: AgentReviewAccess) {
     }
     return null;
   })();
+  // One place takes focus when it falls back to the page; only one is shown.
+  const message =
+    outcomeText === null ? null : (
+      <div ref={outcome} tabIndex={-1} className="clarity-agent-outcome">
+        {outcomeText}
+      </div>
+    );
 
   // An outcome is shown where the member acted: on the proposal form or on
   // the rule decided on; a rule no longer listed answers at the top.
