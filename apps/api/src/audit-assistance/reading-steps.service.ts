@@ -32,6 +32,7 @@ import {
   AuditDossierPieces,
   pieceReason,
   type DossierPiece,
+  type PieceBytes,
   type DossierView,
   type PieceState,
 } from './dossier-pieces.js';
@@ -100,6 +101,18 @@ function readingState(extraction: TextExtraction) {
 
 /** The blocking reason of a piece whose extracted content the database refused. */
 const NOT_STORABLE = 'text_not_storable';
+
+/** The failed reading of a piece whose preserved bytes are missing or damaged. */
+function unavailableSource(parserVersion: string): TextExtraction {
+  return {
+    state: 'failed',
+    parserVersion,
+    passages: [],
+    issues: [{ code: 'source_unavailable', locator: null }],
+    unitsTotal: 0,
+    unitsReadable: 0,
+  };
+}
 
 /**
  * PostgreSQL refused the values themselves: a data exception (class 22, such
@@ -263,17 +276,13 @@ export class AuditReadingSteps {
       const pending = view.pieces
         .filter((piece) => piece.state === 'pending')
         .slice(0, maxPieces);
-      const loaded: {
-        piece: DossierPiece;
-        bytes: Uint8Array;
-        kind: 'pdf' | 'docx';
-      }[] = [];
+      const loaded: { piece: DossierPiece; bytes: PieceBytes }[] = [];
       for (const piece of pending)
         loaded.push({
           piece,
-          ...(await hidden(() =>
+          bytes: await hidden(() =>
             this.dossierPieces.bytesWithinTransaction(actor, scope, piece),
-          )),
+          ),
         });
       // An expired lease is taken over: reading is local and deterministic.
       await this.database.connection
@@ -305,7 +314,15 @@ export class AuditReadingSteps {
       const budgetStarted = this.runtime.now();
       let timeBudgetReached = false;
       const results: { piece: DossierPiece; extraction: TextExtraction }[] = [];
-      for (const { piece, bytes, kind } of first.loaded) {
+      for (const { piece, bytes } of first.loaded) {
+        // Damaged bytes are recorded as such, without an extraction.
+        if (!bytes.available) {
+          results.push({
+            piece,
+            extraction: unavailableSource(this.runtime.parserVersion()),
+          });
+          continue;
+        }
         // A piece starts only with its whole time limit left in the budget, so
         // a `time_limit` is always the piece's own; the first always starts.
         if (
@@ -318,8 +335,8 @@ export class AuditReadingSteps {
         results.push({
           piece,
           extraction: await this.runtime.extract({
-            bytes,
-            kind,
+            bytes: bytes.bytes,
+            kind: bytes.kind,
             timeoutMs: PIECE_TIME_LIMIT_MS,
           }),
         });

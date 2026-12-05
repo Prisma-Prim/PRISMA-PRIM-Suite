@@ -1,5 +1,10 @@
 import { createHash } from 'node:crypto';
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  Inject,
+  Injectable,
+  NotFoundException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import type { ActorContext } from '../access/access.types.js';
 import { DatabaseContext } from '../database/database-context.js';
@@ -360,6 +365,16 @@ export function pieceReason(piece: DossierPiece): string | null {
   }
 }
 
+/**
+ * A piece's exact preserved bytes, or `unavailable` when they are missing or
+ * no longer match their recorded checksum (storage damage, a bad restore).
+ */
+export type PieceBytes =
+  | { available: true; bytes: Uint8Array; kind: 'pdf' | 'docx' }
+  | { available: false };
+
+const UNAVAILABLE: PieceBytes = { available: false };
+
 /** Dossier Pieces of a selected Case: native inventory, exact representations and readings. */
 @Injectable()
 export class AuditDossierPieces {
@@ -644,29 +659,39 @@ export class AuditDossierPieces {
     return piece;
   }
 
-  /** Exact verified bytes of a piece, through native visibility, in the caller's transaction. */
+  /**
+   * Exact verified bytes of a piece, through native visibility, in the
+   * caller's transaction. A hidden piece is refused as missing; damaged bytes
+   * of a visible one are `unavailable`, for the step to record and go on.
+   */
   async bytesWithinTransaction(
     actor: ActorContext,
     scope: CaseScope,
     piece: DossierPiece,
-  ): Promise<{ bytes: Uint8Array; kind: 'pdf' | 'docx' }> {
+  ): Promise<PieceBytes> {
     const source = piece.source;
     switch (source.kind) {
       case 'none':
         throw new NotFoundException();
       case 'pdf': {
-        const live = await this.access.direct(actor, {
-          projectId: scope.project.id,
-          documentId: piece.documentId,
-          versionId: piece.versionId,
-          representationId: source.representationId,
-          caseId: source.caseId,
-          attachmentId: source.attachmentId,
-          write: true,
-        });
-        if (!live.pdf || live.pdf.sha256 !== source.sha256)
-          throw new NotFoundException();
-        return { bytes: live.pdf.bytes, kind: 'pdf' };
+        let live: Awaited<ReturnType<DossierSourceAccess['direct']>>;
+        try {
+          live = await this.access.direct(actor, {
+            projectId: scope.project.id,
+            documentId: piece.documentId,
+            versionId: piece.versionId,
+            representationId: source.representationId,
+            caseId: source.caseId,
+            attachmentId: source.attachmentId,
+            write: true,
+          });
+        } catch (error) {
+          // Native content refuses bytes that no longer match their checksum.
+          if (error instanceof ServiceUnavailableException) return UNAVAILABLE;
+          throw error;
+        }
+        if (!live.pdf || live.pdf.sha256 !== source.sha256) return UNAVAILABLE;
+        return { available: true, bytes: live.pdf.bytes, kind: 'pdf' };
       }
       case 'docx': {
         await this.access.direct(actor, {
@@ -700,8 +725,8 @@ export class AuditDossierPieces {
           createHash('sha256').update(row.original).digest('hex') !==
             source.sha256
         )
-          throw new NotFoundException();
-        return { bytes: row.original, kind: 'docx' };
+          return UNAVAILABLE;
+        return { available: true, bytes: row.original, kind: 'docx' };
       }
     }
   }
