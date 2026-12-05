@@ -92,7 +92,11 @@ const observations = {
   ],
 };
 
-function rule(ruleId: string, status: 'proposed' | 'approved') {
+function rule(
+  ruleId: string,
+  status: 'proposed' | 'approved',
+  parameters: Record<string, unknown> = { check: 'leave_empty_on_conflict' },
+) {
   return {
     ruleId,
     lineageId: ruleId,
@@ -100,7 +104,7 @@ function rule(ruleId: string, status: 'proposed' | 'approved') {
     kind: 'automatic_check',
     family: 'certification-application',
     fieldKey: 'declaredLegalName',
-    parameters: { check: 'leave_empty_on_conflict' },
+    parameters,
     instruction: null,
     severity: 'flag',
     status,
@@ -127,7 +131,10 @@ function stubServer() {
         return Response.json({
           rules: [
             rule(PROPOSED_RULE, 'proposed'),
-            rule(APPROVED_RULE, 'approved'),
+            rule(APPROVED_RULE, 'approved', {
+              check: 'cite_piece_category',
+              categories: ['case:questionnaire', 'document:questionnaire'],
+            }),
           ],
         });
       return new Response(null, { status: 404 });
@@ -243,6 +250,20 @@ describe('Agent improvement settings', () => {
       screen.getByRole('button', { name: 'Approve' }).closest('li'),
     );
     expect(writes[0]?.body).toEqual({ decision: 'approve' });
+  });
+
+  it('names the piece categories of a rule in words, never as codes', async () => {
+    stubServer();
+    renderImprovement();
+    const revoke = await screen.findByRole('button', { name: 'Revoke' });
+    const approved = within(revoke.closest('li') ?? document.body);
+    expect(
+      approved.getByText(
+        /Case attachment: Application questionnaire, Project document: Questionnaire reference/u,
+      ),
+    ).toBeTruthy();
+    expect(approved.queryByText(/case:questionnaire/u)).toBeNull();
+    expect(approved.queryByText(/document:questionnaire/u)).toBeNull();
   });
 
   it('revokes an approved rule after confirmation', async () => {

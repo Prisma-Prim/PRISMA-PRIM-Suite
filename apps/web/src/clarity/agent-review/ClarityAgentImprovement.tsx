@@ -50,6 +50,7 @@ import {
   useAgentReviewTransport,
   type AgentReviewAccess,
 } from './use-agent-review-transport';
+import { usePieceLabels } from './use-piece-labels';
 import './agent-review.css';
 
 type View =
@@ -920,6 +921,7 @@ function RuleRow({
   onDecide: (decision: 'approve' | 'revoke') => void;
 }>) {
   const t = useAgentReviewCopy();
+  const labels = usePieceLabels();
   const { formatDateTime } = useInterfaceLocale();
   return (
     <li className="clarity-agent-rule">
@@ -943,7 +945,9 @@ function RuleRow({
           </ClarityBadge>
         )}
       </div>
-      <p className="clarity-agent-meta">{parametersText(t, rule)}</p>
+      <p className="clarity-agent-meta">
+        {parametersText(t, rule, labels.category)}
+      </p>
       {rule.instruction !== null && <p>{rule.instruction}</p>}
       <p className="clarity-agent-meta">
         <span>
@@ -1000,13 +1004,14 @@ function RuleRow({
 function parametersText(
   t: (key: AgentReviewMessageKey) => string,
   rule: Rule,
+  category: (value: string) => string,
 ): string {
   const parameters = rule.parameters;
   if ('check' in parameters) {
     switch (parameters.check) {
       case 'cite_piece_category':
         return formatMessage(t('parametersCategories'), {
-          list: parameters.categories.join(', '),
+          list: parameters.categories.map(category).join(', '),
         });
       case 'leave_empty_on_conflict':
         return t('parametersConflict');
@@ -1018,7 +1023,9 @@ function parametersText(
   }
   if ('preferPieceCategories' in parameters)
     return formatMessage(t('parametersPrefer'), {
-      list: parameters.preferPieceCategories.join(', ') || t('noValue'),
+      list:
+        parameters.preferPieceCategories.map(category).join(', ') ||
+        t('noValue'),
     });
   return formatMessage(t('parametersRegression'), {
     value:
