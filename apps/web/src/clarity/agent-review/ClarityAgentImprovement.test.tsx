@@ -266,6 +266,17 @@ describe('Agent improvement settings', () => {
     expect(approved.queryByText(/document:questionnaire/u)).toBeNull();
   });
 
+  it('leaves the section description to the Settings page heading', async () => {
+    stubServer();
+    renderImprovement();
+    await screen.findByRole('button', { name: 'Revoke' });
+    expect(
+      screen.queryByText(
+        'Recurring corrections of agent proposals and the rules approved from them.',
+      ),
+    ).toBeNull();
+  });
+
   it('revokes an approved rule after confirmation', async () => {
     const writes = stubServer();
     renderImprovement();

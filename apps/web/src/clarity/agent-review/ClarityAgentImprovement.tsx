@@ -496,8 +496,8 @@ export function ClarityAgentImprovement(access: AgentReviewAccess) {
 
   return (
     <div className="clarity-agent-improvement">
+      {/* The Settings page heading already describes the section. */}
       <div className="clarity-agent-intro">
-        <p>{t('settingsDescription')}</p>
         <ClarityButton
           size="small"
           variant="quiet"
