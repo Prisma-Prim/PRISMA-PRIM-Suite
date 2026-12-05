@@ -129,7 +129,7 @@ export function dossierCursor(
 const bytes = (value: unknown) =>
   Buffer.byteLength(JSON.stringify(value), 'utf8') + 1;
 
-export type PagedFinding = FieldFinding & {
+export type PagedFinding<F extends FieldFinding = FieldFinding> = F & {
   candidatesTruncated: boolean;
   comparisonsTruncated: boolean;
 };
@@ -139,14 +139,14 @@ export type PagedFinding = FieldFinding & {
  * field cut by count or by the byte budget ends the page; the next page
  * continues that field where this one stopped. Every page shows something.
  */
-export function findingsPage(
-  fields: readonly FieldFinding[],
+export function findingsPage<F extends FieldFinding>(
+  fields: readonly F[],
   start: readonly number[] | null,
-): { fields: PagedFinding[]; next: number[] | null } {
+): { fields: PagedFinding<F>[]; next: number[] | null } {
   const [firstField = 0, firstCandidate = 0, firstComparison = 0] = start ?? [];
   if (firstField > fields.length) throw invalidCursor();
   let budget: number = AGENT_READ_LIMITS.findingPageBytes;
-  const page: PagedFinding[] = [];
+  const page: PagedFinding<F>[] = [];
   for (let index = firstField; index < fields.length; index += 1) {
     const finding = fields[index];
     if (!finding) break;

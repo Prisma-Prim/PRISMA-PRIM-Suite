@@ -18,7 +18,10 @@ import type { CertificationCaseSummary } from '../certification/certification.ty
 import { SERVER_CLOCK, type ServerClock } from '../clock/server-clock.js';
 import { commandFingerprint } from '../command/idempotent-command.js';
 import { DatabaseContext } from '../database/database-context.js';
-import { auditAgentSelections } from '../database/schema/audit-assistance.js';
+import {
+  auditAgentSelections,
+  type AuditFormFamily,
+} from '../database/schema/audit-assistance.js';
 import { certificationCases } from '../database/schema/certification.js';
 import { FIELDS } from '../dossier-analysis-engine/index.js';
 import { DossierSourceAccess } from '../dossier-analysis/source-access.js';
@@ -34,6 +37,7 @@ import {
   type DossierView,
 } from './dossier-pieces.js';
 import { dossierFindings, pieceFacts } from './findings.js';
+import { currentFormModel, formFamily } from './form-models.js';
 import {
   AGENT_READ_LIMITS,
   dossierCursor,
@@ -411,19 +415,23 @@ export class AuditAgentService {
   ) {
     const trace = new InteractionTrace(actor, 'get_findings', labels);
     return this.interactions.traced(trace, () => {
-      const parameters = queryObject(query, ['field', 'cursor']);
+      const parameters = queryObject(query, ['field', 'family', 'cursor']);
       const fieldValue = parameters.get('field');
       const field =
         fieldValue === undefined
           ? null
           : (FIELDS.find((entry) => entry === fieldValue) ?? undefined);
       if (field === undefined) throw new BadRequestException('Invalid field.');
+      const familyValue = parameters.get('family');
+      const family = familyValue === undefined ? null : formFamily(familyValue);
+      if (familyValue !== undefined && family === null)
+        throw new BadRequestException('Invalid family.');
       // A cursor continues the same request only.
-      const shape = `findings:${field ?? '*'}`;
+      const shape = `findings:${field ?? '*'}:${family ?? '*'}`;
       return this.dossier(trace, selectionId, (view) => {
         const findings = dossierFindings(view, field);
         const page = findingsPage(
-          findings.fields,
+          withFormKeys(findings.fields, family),
           readingCursor(
             parameters.get('cursor'),
             view.readingSnapshotHash,
@@ -482,6 +490,25 @@ export class AuditAgentService {
       });
     });
   }
+}
+
+/**
+ * Findings with the keys of the form fields each one informs; with a family,
+ * only the fields that family's current form draws on.
+ */
+function withFormKeys<F extends { field: string }>(
+  fields: readonly F[],
+  family: AuditFormFamily | null,
+): (F & { formKeys: string[] | null })[] {
+  if (family === null)
+    return fields.map((finding) => ({ ...finding, formKeys: null }));
+  const formFields = currentFormModel(family).fields;
+  return fields.flatMap((finding) => {
+    const formKeys = formFields
+      .filter((entry) => entry.engineField === finding.field)
+      .map((entry) => entry.key);
+    return formKeys.length === 0 ? [] : [{ ...finding, formKeys }];
+  });
 }
 
 /**

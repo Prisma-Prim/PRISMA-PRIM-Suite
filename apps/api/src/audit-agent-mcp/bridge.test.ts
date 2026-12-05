@@ -366,6 +366,7 @@ const toolCases = [
       fields: [
         {
           field: 'legalName',
+          formKeys: null,
           evidence: 'found',
           candidates: [
             {
@@ -657,6 +658,7 @@ describe('real MCP client to the fixed-origin agent channel', () => {
           fields: [
             {
               field: 'taxId',
+              formKeys: null,
               evidence: 'none_in_readable',
               candidates: [],
               candidatesTruncated: false,

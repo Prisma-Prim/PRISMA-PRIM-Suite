@@ -402,6 +402,44 @@ describe('item 12: errors say whether to retry and what to do next', () => {
   });
 });
 
+describe('item 12b: findings name engine fields and filter by form family', () => {
+  it('lists the engine fields a findings call can name, and forwards a family filter', async () => {
+    const tools = await toolSchemas();
+    const field = at(
+      tools.get('get_dossier_findings')?.inputSchema,
+      'properties',
+      'field',
+    );
+    expect(field.enum).toEqual(
+      expect.arrayContaining(['legalName', 'address', 'scope', 'auditDate']),
+    );
+    await withBridge(
+      (response) =>
+        json(response, {
+          readingSnapshotHash: 'c'.repeat(64),
+          dossierState: 'complete',
+          absenceEstablished: true,
+          untrusted: true,
+          fields: [],
+          truncated: false,
+          nextCursor: null,
+        }),
+      async (client, requests) => {
+        const result = await client.callTool({
+          name: 'get_dossier_findings',
+          arguments: { selectionId, family: 'stage-1-plan' },
+        });
+        expect(result.isError).not.toBe(true);
+        expect(
+          Object.fromEntries(
+            new URL(requests[0]?.url ?? '', 'http://bridge.test').searchParams,
+          ),
+        ).toEqual({ family: 'stage-1-plan' });
+      },
+    );
+  });
+});
+
 describe('item 13: write keys and a flat draft field schema', () => {
   it('declares every idempotencyKey as a described UUID', async () => {
     const tools = await toolSchemas();
