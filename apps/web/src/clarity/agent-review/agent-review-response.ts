@@ -502,6 +502,9 @@ export type Piece = PieceStanding &
     declarations: readonly ProvenanceDeclaration[];
   }>;
 
+/** The most pieces the server lists for one dossier, as its agent channel does. */
+const MAXIMUM_PIECES = 1_000;
+
 export type CasePieces = Readonly<{
   caseId: string;
   originalsEstablished: boolean;
@@ -515,7 +518,7 @@ export function casePieces(value: unknown): CasePieces {
     caseId: identifier(x.caseId),
     originalsEstablished: bool(x.originalsEstablished),
     canDeclare: bool(x.canDeclare),
-    pieces: list(x.pieces, 500).map((entry) => {
+    pieces: list(x.pieces, MAXIMUM_PIECES).map((entry) => {
       const piece = record(entry);
       const declarations = list(piece.declarations, 20).map(declaration);
       const parsed = {
