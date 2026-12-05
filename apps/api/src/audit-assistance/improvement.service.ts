@@ -32,6 +32,7 @@ import {
   type ObservationSource,
 } from './improvement-observations.js';
 import { parseRuleParameters } from './rule-parameters.js';
+import { generatedGuidanceInstruction } from './rule-suggestions.js';
 import {
   REASON_CODES,
   RULE_DECISION_LIMIT,
@@ -40,6 +41,7 @@ import {
   parseRuleProposal,
   proposedRuleReceipt,
   ruleDecisionReceipt,
+  type GeneratedInstruction,
   type ImprovementRules,
   type ObservationGroups,
   type ProposedRule,
@@ -290,6 +292,7 @@ export class AuditImprovement {
               by: person(entry.actorMembershipId),
               at: entry.recordedAt.toISOString(),
             })),
+            generatedInstruction: generatedInstructionOf(row, parsed),
           });
         }
         return { questions: questionsOf(rules, history), rules };
@@ -816,6 +819,31 @@ function regressionSupported(
       expected !== null &&
       normalizeValue(field, source.replacementValue) === expected,
   );
+}
+
+/**
+ * The facts of a guidance PRISMA generated: one preferred category and the
+ * instruction it writes for them, word for word. A member's own instruction
+ * states none.
+ */
+function generatedInstructionOf(
+  row: RuleRow,
+  parsed: NonNullable<ReturnType<typeof parseRuleParameters>>,
+): GeneratedInstruction | null {
+  if (parsed.kind !== 'agent_guidance') return null;
+  const categories = parsed.parameters.preferPieceCategories;
+  const [category] = categories;
+  if (
+    categories.length !== 1 ||
+    category === undefined ||
+    row.instruction !== generatedGuidanceInstruction(row.fieldKey, category)
+  )
+    return null;
+  return {
+    template: 'take_field_from_category',
+    fieldKey: row.fieldKey,
+    categories: [category],
+  };
 }
 
 /** The rule's corrections PRISMA still knows, newest first. */

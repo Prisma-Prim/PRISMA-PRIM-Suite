@@ -24678,6 +24678,7 @@ components:
                 proposed,
                 origin,
                 history,
+                generatedInstruction,
               ]
             properties:
               ruleId: { type: string, format: uuid }
@@ -24730,6 +24731,18 @@ components:
                       description: Where the answer was given; today human_channel.
                     by: { $ref: '#/components/schemas/AuditAssistancePerson' }
                     at: { type: string, format: date-time }
+              generatedInstruction:
+                type: [object, 'null']
+                additionalProperties: false
+                description: The facts of an agent guidance PRISMA generated, so Clarity renders it in the reader's language; `instruction` stays the English text agents read. Null for a member's own instruction and for the other kinds.
+                required: [template, fieldKey, categories]
+                properties:
+                  template: { const: take_field_from_category }
+                  fieldKey: { type: string }
+                  categories:
+                    type: array
+                    minItems: 1
+                    items: { type: string }
     AuditAssistanceRuleAct:
       type: object
       additionalProperties: false

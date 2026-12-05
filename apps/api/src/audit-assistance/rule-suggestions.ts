@@ -35,6 +35,18 @@ import { parseRuleParameters } from './rule-parameters.js';
 const REVIEW_SOURCE_LIMIT = 2000;
 const MAXIMUM_SOURCES = 100;
 
+/**
+ * The English agent guidance PRISMA generates from a recurring correction
+ * whose value one piece category writes; agents read it as generated.
+ */
+export function generatedGuidanceInstruction(
+  fieldKey: string,
+  category: string,
+): string {
+  const english = REVIEW_EXPORT_LABELS.en;
+  return `Take ${english.field[fieldKey] ?? fieldKey} from ${pieceCategoryText(english, category)}; a recurring correction showed other sources were wrong.`;
+}
+
 type RuleKind = (typeof auditImprovementRules.$inferSelect)['kind'];
 
 /** The field review just recorded, in the review's own transaction. */
@@ -137,7 +149,6 @@ export class AuditRuleSuggestions {
       const category = await this.sourceCategory(actor, scope, field, value);
       if (category !== null) {
         const sourceReviewIds = support.map((entry) => entry.id);
-        const english = REVIEW_EXPORT_LABELS.en;
         derived.push(
           {
             kind: 'automatic_check',
@@ -152,7 +163,7 @@ export class AuditRuleSuggestions {
           {
             kind: 'agent_guidance',
             parameters: { preferPieceCategories: [category] },
-            instruction: `Take ${english.field[field.key] ?? field.key} from ${pieceCategoryText(english, category)}; a recurring correction showed other sources were wrong.`,
+            instruction: generatedGuidanceInstruction(field.key, category),
             severity: null,
             sourceReviewIds,
           },

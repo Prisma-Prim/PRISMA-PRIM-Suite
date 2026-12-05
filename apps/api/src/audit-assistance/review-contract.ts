@@ -311,6 +311,19 @@ export type RuleView = Readonly<{
   origin: readonly RuleOrigin[];
   /** Every human answer to the rule, oldest first. */
   history: readonly RuleHistoryEntry[];
+  /**
+   * The facts of an instruction PRISMA generated, so Clarity renders it in
+   * the reader's language; the English `instruction` is what agents read.
+   * Null for a member's own instruction and for the other kinds.
+   */
+  generatedInstruction: GeneratedInstruction | null;
+}>;
+
+/** A generated agent guidance: take the field from pieces of these categories. */
+export type GeneratedInstruction = Readonly<{
+  template: 'take_field_from_category';
+  fieldKey: string;
+  categories: readonly string[];
 }>;
 
 export type RuleOrigin = Readonly<{
