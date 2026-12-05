@@ -187,7 +187,12 @@ function retryFailure(code: string, seconds: number, next: string) {
     content: [
       {
         type: 'text',
-        text: JSON.stringify({ error: code, retryAfterSeconds: seconds, next }),
+        text: JSON.stringify({
+          error: code,
+          retryable: true,
+          retryAfterSeconds: seconds,
+          next,
+        }),
       },
     ],
   };

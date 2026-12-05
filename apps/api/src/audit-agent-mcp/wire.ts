@@ -12,14 +12,39 @@ export type ObjectSchema = {
   additionalProperties: false;
 };
 
+/** An invalid value, with the path of keys and indexes that leads to it. */
 export class InvalidAuditAgentValue extends Error {
-  constructor() {
+  constructor(readonly path: readonly string[] = []) {
     super('The audit agent protocol value is invalid.');
+  }
+
+  /** The same failure, one level further from the value. */
+  within(segment: string): InvalidAuditAgentValue {
+    return new InvalidAuditAgentValue([segment, ...this.path]);
+  }
+
+  /** The RFC 6901 JSON Pointer of the invalid value; '' is the whole value. */
+  get pointer(): string {
+    return this.path
+      .map(
+        (segment) => `/${segment.replace(/~/gu, '~0').replace(/\//gu, '~1')}`,
+      )
+      .join('');
   }
 }
 
 export function invalidValue(): never {
   throw new InvalidAuditAgentValue();
+}
+
+/** Reads one member, naming it in any failure underneath it. */
+function member<T>(segment: string, read: () => T): T {
+  try {
+    return read();
+  } catch (error) {
+    if (error instanceof InvalidAuditAgentValue) throw error.within(segment);
+    throw error;
+  }
 }
 
 export interface Codec<T> {
@@ -160,7 +185,9 @@ export function array<T>(
         value.length > maxItems
       )
         invalidValue();
-      return value.map((entry: unknown) => item.read(entry));
+      return value.map((entry: unknown, index) =>
+        member(String(index), () => item.read(entry)),
+      );
     },
   };
 }
@@ -231,11 +258,15 @@ export function record<P extends Record<string, Codec<unknown>>, T>(
       const fields = entries(value);
       if (unknownKeys === 'reject')
         for (const key of fields.keys())
-          if (!Object.hasOwn(properties, key)) invalidValue();
+          if (!Object.hasOwn(properties, key))
+            throw new InvalidAuditAgentValue([key]);
       return build({
-        required: (key, codec) => codec.read(fields.get(key)),
+        required: (key, codec) =>
+          member(key, () => codec.read(fields.get(key))),
         optional: (key, codec) =>
-          fields.has(key) ? codec.read(fields.get(key)) : undefined,
+          fields.has(key)
+            ? member(key, () => codec.read(fields.get(key)))
+            : undefined,
       });
     },
   };
@@ -257,10 +288,9 @@ export function dictionary<T>(
       const fields = entries(value);
       if (fields.size > maxProperties) invalidValue();
       return Object.fromEntries(
-        Array.from(fields, ([name, entry]): [string, T] => [
-          key.read(name),
-          item.read(entry),
-        ]),
+        Array.from(fields, ([name, entry]): [string, T] =>
+          member(name, () => [key.read(name), item.read(entry)]),
+        ),
       );
     },
   };
@@ -278,7 +308,7 @@ export function eitherOf<A, B>(
       const tag = entries(value).get(discriminator);
       if (tag === first.tag) return first.codec.read(value);
       if (tag === second.tag) return second.codec.read(value);
-      return invalidValue();
+      throw new InvalidAuditAgentValue([discriminator]);
     },
   };
 }

@@ -27,9 +27,17 @@ const CONFLICT_CODES = [
   'not_draftable',
   'selection_expired',
 ] as const;
+/** The agent channel's 400 codes passed to an agent; any other 400 is invalid_request. */
+const BAD_REQUEST_CODES = ['invalid_draft', 'invalid_cursor'] as const;
+/**
+ * The draft refusal reason PRISMA writes names keys and positions only. It is
+ * passed on only as one line of printable ASCII, bounded, or not at all.
+ */
+const DETAIL = /^[\x20-\x7e]{1,300}$/u;
 
 export type AuditAgentRestErrorCode =
   | (typeof CONFLICT_CODES)[number]
+  | (typeof BAD_REQUEST_CODES)[number]
   | 'not_found_or_not_permitted'
   | 'invalid_request'
   | 'unauthenticated'
@@ -44,6 +52,8 @@ export class AuditAgentRestFailure extends Error {
     readonly code: AuditAgentRestErrorCode,
     /** For `busy` and `timeout`: seconds to wait before the same call. */
     readonly retryAfterSeconds: number | null = null,
+    /** For `invalid_draft`: PRISMA's bounded reason. */
+    readonly detail: string | null = null,
   ) {
     super('The audit agent request could not be completed.');
   }
@@ -175,6 +185,30 @@ async function conflict(response: Response): Promise<AuditAgentRestFailure> {
   );
 }
 
+/** A 400 with a code the agent can act on; any other 400 is invalid_request. */
+async function badRequest(response: Response): Promise<AuditAgentRestFailure> {
+  let value: unknown;
+  try {
+    value = await readJson(response);
+  } catch {
+    return new AuditAgentRestFailure('invalid_request');
+  }
+  if (!value || typeof value !== 'object' || !('code' in value))
+    return new AuditAgentRestFailure('invalid_request');
+  const code = BAD_REQUEST_CODES.find((candidate) => candidate === value.code);
+  if (!code) return new AuditAgentRestFailure('invalid_request');
+  const message = 'message' in value ? value.message : undefined;
+  return new AuditAgentRestFailure(
+    code,
+    null,
+    code === 'invalid_draft' &&
+      typeof message === 'string' &&
+      DETAIL.test(message)
+      ? message
+      : null,
+  );
+}
+
 /**
  * This adapter transports agent requests; NestJS remains the live authority
  * for identity, grants, the selected dossier and every validation.
@@ -210,6 +244,7 @@ export async function callAuditAgentRest({
     });
     if (response.ok) return await readJson(response);
     if (response.status === 409) throw await conflict(response);
+    if (response.status === 400) throw await badRequest(response);
     await response.body?.cancel();
     throw new AuditAgentRestFailure(statusCode(response.status));
   } catch (error) {

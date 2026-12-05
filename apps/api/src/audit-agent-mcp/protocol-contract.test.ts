@@ -283,3 +283,121 @@ describe('item 11: a write whose outcome is unknown', () => {
     },
   );
 });
+
+describe('item 12: errors say whether to retry and what to do next', () => {
+  it.each([
+    [409, { code: 'stale_case' }, 'stale_case', false, 'get_form_model'],
+    [409, { code: 'stale_model' }, 'stale_model', false, 'get_form_model'],
+    [
+      409,
+      { code: 'stale_reading' },
+      'stale_reading',
+      false,
+      'get_dossier_findings',
+    ],
+    [409, { code: 'not_draftable' }, 'not_draftable', false, 'draftable'],
+    [
+      409,
+      { code: 'idempotency_conflict' },
+      'idempotency_conflict',
+      false,
+      'new idempotencyKey',
+    ],
+    [404, {}, 'not_found_or_not_permitted', false, 'list_audit_dossiers'],
+    [503, {}, 'unavailable', true, 'AUDIT_AGENT_ENABLED'],
+    [
+      400,
+      { message: 'Invalid request.' },
+      'invalid_request',
+      false,
+      'arguments',
+    ],
+  ])(
+    'status %s %o answers %s, retryable %s, with a next step',
+    async (status, body, code, retryable, hint) => {
+      await withBridge(
+        (response) => json(response, body, status),
+        async (client) => {
+          const error = errorOf(
+            await client.callTool({
+              name: 'submit_form_draft',
+              arguments: draft(cited),
+            }),
+          );
+          expect(error).toMatchObject({ error: code, retryable });
+          expect(String(error.next)).toContain(hint);
+        },
+      );
+    },
+  );
+
+  it('passes the invalid_draft code and its message through as detail', async () => {
+    await withBridge(
+      (response) =>
+        json(
+          response,
+          {
+            code: 'invalid_draft',
+            message: 'Blank citation quote at fields[0].citations[1].quote.',
+          },
+          400,
+        ),
+      async (client) => {
+        const error = errorOf(
+          await client.callTool({
+            name: 'submit_form_draft',
+            arguments: draft(cited),
+          }),
+        );
+        expect(error).toMatchObject({
+          error: 'invalid_draft',
+          retryable: false,
+          detail: 'Blank citation quote at fields[0].citations[1].quote.',
+        });
+        expect(String(error.next)).toContain('new idempotencyKey');
+      },
+    );
+  });
+
+  it('names the failing argument with a JSON pointer', async () => {
+    await withBridge(
+      (response) => json(response, draftReply([])),
+      async (client, requests) => {
+        const error = errorOf(
+          await client.callTool({
+            name: 'submit_form_draft',
+            arguments: draft(citedWith({ quote: 'x'.repeat(4001) })),
+          }),
+        );
+        expect(error).toMatchObject({
+          error: 'invalid_arguments',
+          argument: '/fields/0/citations/0/quote',
+          retryable: false,
+        });
+        expect(String(error.next)).toContain('/fields/0/citations/0/quote');
+        expect(requests).toHaveLength(0);
+      },
+    );
+  });
+
+  it.each([
+    ['an unknown argument', { selectionId, extra: true }, '/extra'],
+    ['a missing argument', {}, '/selectionId'],
+  ])('points at %s', async (_name, args, pointer) => {
+    await withBridge(
+      (response) => json(response, {}),
+      async (client) => {
+        const error = errorOf(
+          await client.callTool({
+            name: 'get_dossier_pieces',
+            arguments: args,
+          }),
+        );
+        expect(error).toMatchObject({
+          error: 'invalid_arguments',
+          argument: pointer,
+        });
+      },
+    );
+  });
+});
