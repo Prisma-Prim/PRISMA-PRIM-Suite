@@ -1044,4 +1044,29 @@ describe('spelling of grounded text', () => {
       ),
     ).toMatchObject({ outcome: 'flagged', codes: ['value_spelling_differs'] });
   });
+
+  it('flags a consultant name when the quote cuts off its combining accent', () => {
+    const quote = 'Consultant: Studio Q';
+    const pieces = new Map<string, CitablePiece>([
+      [
+        piece,
+        {
+          pieceId: piece,
+          category: 'case:questionnaire',
+          provenance: 'as_uploaded',
+          passages: new Map([['page:1', `${quote}\u0301`]]),
+        },
+      ],
+    ]);
+    const citations = [{ pieceId: piece, locator: 'page:1', quote }];
+    expect(
+      only(
+        validateDraft(
+          input([proposed('consultantName', 'Studio Q', citations)], {
+            pieces,
+          }),
+        ),
+      ),
+    ).toMatchObject({ outcome: 'flagged', codes: ['value_spelling_differs'] });
+  });
 });

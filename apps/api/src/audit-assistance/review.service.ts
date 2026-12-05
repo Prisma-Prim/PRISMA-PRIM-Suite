@@ -25,7 +25,7 @@ import {
 } from './audit-agent-scope.js';
 import { renderRegisterPdf } from '../certification/certification-register-pdf.js';
 import { appliedValues, type FieldDecision } from './apply-payload.js';
-import { normalizeValue } from './draft-validation.js';
+import { groundingQuoteStart, normalizeValue } from './draft-validation.js';
 import {
   AUDIT_FORM_FAMILIES,
   FAMILY_NATIVE_PERMISSION,
@@ -83,19 +83,27 @@ function splitsPair(text: string, index: number): boolean {
 }
 
 /**
- * The window of a passage shown with a citation: the first exact occurrence
- * of the quote with at most PASSAGE_MARGIN characters on each side, cut after
- * a space before it and before a space after it, so it starts and ends on
- * whole words; without such a space the cut keeps surrogate pairs whole. A
- * quote the passage does not hold shows the passage's beginning. The hash
- * stays the whole passage's.
+ * The window of a passage shown with a citation: the grounding occurrence
+ * of the quote or its first exact match, with at most PASSAGE_MARGIN characters
+ * on each side. Cuts preserve whole words where possible and always preserve
+ * surrogate pairs. A missing quote opens the passage's beginning. The hash
+ * covers the whole passage.
  */
 export function passageWindow(
   passage: Readonly<{ text: string; sha256: string }>,
   quote: string,
+  proposal?: { field: FormField; value: string },
 ): PassageWindow {
   const { text } = passage;
-  const at = text.indexOf(quote);
+  const first = text.indexOf(quote);
+  const grounding =
+    proposal && first >= 0 && text.indexOf(quote, first + 1) >= 0
+      ? groundingQuoteStart(proposal.field, proposal.value, {
+          quote,
+          passage: text,
+        })
+      : -1;
+  const at = grounding >= 0 ? grounding : first;
   const from = at < 0 ? 0 : at;
   const to = at < 0 ? Math.min(text.length, PASSAGE_MARGIN) : at + quote.length;
   let start = Math.max(0, from - PASSAGE_MARGIN);
@@ -799,7 +807,9 @@ function fieldView(input: {
   rules: ReadonlyMap<string, typeof auditImprovementRules.$inferSelect>;
   person: (membershipId: string) => Person;
 }): DraftFieldView {
-  const { row } = input;
+  const { row, field } = input;
+  const proposal =
+    field && row.value !== null ? { field, value: row.value } : undefined;
   const rules: FieldRuleView[] = [];
   for (const named of ruleCodes(row.codes)) {
     const rule = input.rules.get(named.ruleId);
@@ -828,7 +838,9 @@ function fieldView(input: {
       ...standing,
       locator: citation.locator,
       quote: citation.quote,
-      passage: passage ? passageWindow(passage, citation.quote) : null,
+      passage: passage
+        ? passageWindow(passage, citation.quote, proposal)
+        : null,
       original:
         piece.source.kind === 'pdf'
           ? {

@@ -24,6 +24,8 @@ const databaseUrl = process.env.TEST_DATABASE_URL;
 const WORKSPACE_ID = '00000000-0000-4000-8000-000000004001';
 const LEGAL_LINE = 'Legal name: Lactis Demo SRL';
 const SCOPE_LINE = 'Scope: Production of pasteurised milk and yoghurt';
+const ARCHIVE_HEADCOUNT = 'Archive headcount: 1 250 workers.';
+const CURRENT_HEADCOUNT = 'Current headcount: 250 workers.';
 /** The most the Clarity decoder reads of one passage. */
 const CLARITY_PASSAGE_LIMIT = 200_000;
 const FILLER_LINES = 2100;
@@ -36,11 +38,15 @@ async function oversizedPagePdf(): Promise<Uint8Array<ArrayBuffer>> {
   pdf.setCreationDate(instant);
   pdf.setModificationDate(instant);
   const page = pdf.addPage([595, 842]);
+  const citedLines = new Map([
+    [0, ARCHIVE_HEADCOUNT],
+    [50, CURRENT_HEADCOUNT],
+    [FILLER_LINES / 2, LEGAL_LINE],
+  ]);
   for (let index = 0; index < FILLER_LINES; index += 1) {
     const line =
-      index === FILLER_LINES / 2
-        ? LEGAL_LINE
-        : `Fictional filler line ${String(index).padStart(4, '0')} of an oversized questionnaire page, without any official value at all.`;
+      citedLines.get(index) ??
+      `Fictional filler line ${String(index).padStart(4, '0')} of an oversized questionnaire page, without any official value at all.`;
     page.drawText(line, { x: 10, y: 835 - index * 0.39, size: 1, font });
   }
   return new Uint8Array(await pdf.save({ useObjectStreams: false }));
@@ -170,6 +176,38 @@ describe.skipIf(!databaseUrl)(
         end: text(full.text).length,
         truncated: false,
       });
+    });
+
+    it('shows the occurrence that grounds a repeated numeric quote', async () => {
+      const submitted = await world.drafted(
+        await world.submit({
+          selectionId,
+          family: 'certification-application',
+          fields: [
+            {
+              key: 'totalHeadcount',
+              status: 'proposed',
+              value: '250',
+              citations: [
+                { pieceId: longPiece, locator: 'page:1', quote: '250' },
+              ],
+            },
+          ],
+        }),
+      );
+      expect(submitted.fields).toMatchObject({
+        totalHeadcount: { outcome: 'accepted', codes: [] },
+      });
+      const field = viewField(
+        await world.draftView(caseId, submitted.draftId),
+        'totalHeadcount',
+      );
+      const [citation] = rows(field.citations);
+      const window = text(record(citation?.passage).text);
+      expect({
+        archive: window.includes(ARCHIVE_HEADCOUNT),
+        current: window.includes(CURRENT_HEADCOUNT),
+      }).toEqual({ archive: false, current: true });
     });
   },
 );

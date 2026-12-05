@@ -627,20 +627,67 @@ interface CitedPassage {
   passage: string;
 }
 
-function containsCitedToken<Value>(
+function wholeQuoteStart(
   { quote, passage }: CitedPassage,
+  range?: { start: number; end: number },
+): number {
+  if (quote.length === 0) return -1;
+  const start = range?.start ?? 0;
+  const search = passage.slice(start, range?.end);
+  const first = search.indexOf(quote);
+  if (first === -1) return -1;
+  const graphemes = SOURCE_GRAPHEMES.segment(passage);
+  for (
+    let offset = first;
+    offset !== -1;
+    offset = search.indexOf(quote, offset + 1)
+  ) {
+    const at = start + offset;
+    const end = at + quote.length;
+    if (
+      graphemes.containing(at)?.index === at &&
+      (end === passage.length || graphemes.containing(end)?.index === end)
+    )
+      return at;
+  }
+  return -1;
+}
+
+function citedTokenStart<Value>(
+  citation: CitedPassage,
   tokens: readonly ValueToken<Value>[],
   value: Value,
-): boolean {
-  return tokens.some((token) => {
-    if (token.value !== value) return false;
+): number {
+  let first = -1;
+  for (const token of tokens) {
+    if (token.value !== value) continue;
     // Only search where an occurrence could cover both ends of the token.
-    const earliest = Math.max(0, token.end - quote.length);
-    return (
-      earliest <= token.start &&
-      passage.slice(earliest, token.start + quote.length).includes(quote)
+    const start = Math.max(0, token.end - citation.quote.length);
+    if (start > token.start || (first !== -1 && start >= first)) continue;
+    const at = wholeQuoteStart(citation, {
+      start,
+      end: token.start + citation.quote.length,
+    });
+    if (at !== -1 && (first === -1 || at < first)) first = at;
+  }
+  return first;
+}
+
+/** The first exact quote, covering a whole matching number or date for those fields. */
+export function groundingQuoteStart(
+  field: FormField,
+  value: string,
+  citation: CitedPassage,
+): number {
+  if (field.type === 'date')
+    return citedTokenStart(citation, dateTokens(citation.passage), value);
+  if (field.type === 'integer' || field.type === 'decimal')
+    return citedTokenStart(
+      citation,
+      numberTokens(citation.passage),
+      Number(value),
     );
-  });
+  return citation.passage.indexOf(citation.quote);
 }
 
 function groundedInCitations(
@@ -648,20 +695,23 @@ function groundedInCitations(
   value: string,
   citations: readonly CitedPassage[],
 ): boolean {
-  if (field.type === 'date')
-    return citations.some((citation) =>
-      containsCitedToken(citation, dateTokens(citation.passage), value),
+  if (
+    field.type === 'date' ||
+    field.type === 'integer' ||
+    field.type === 'decimal'
+  )
+    return citations.some(
+      (citation) => groundingQuoteStart(field, value, citation) !== -1,
     );
-  if (field.type === 'integer' || field.type === 'decimal') {
-    const number = Number(value);
-    return citations.some((citation) =>
-      containsCitedToken(citation, numberTokens(citation.passage), number),
-    );
-  }
+  // Keep a clipped text match for the spelling flag below.
+  const eligible =
+    field.type === 'text' || field.type === 'multiline'
+      ? citations
+      : citations.filter((citation) => wholeQuoteStart(citation) !== -1);
   return grounded(
     field,
     value,
-    citations.map(({ quote }) => quote),
+    eligible.map(({ quote }) => quote),
   );
 }
 
@@ -826,7 +876,11 @@ function validateField(
         // Folding finds the text; a reviewer checks a spelling it changed.
         else if (
           (field.type === 'text' || field.type === 'multiline') &&
-          !valid.some(({ quote }) => spelledIn(quote, normalized))
+          !valid.some(
+            (citation) =>
+              spelledIn(citation.quote, normalized) &&
+              wholeQuoteStart(citation) !== -1,
+          )
         )
           flagged.push('value_spelling_differs');
       }
