@@ -214,12 +214,24 @@ jobs:
         run: |
           if [ "$API_TEST_PART" = serial ]; then
             pnpm --filter @prisma-prim/api test:postgres:serial
+          elif [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            pnpm --filter @prisma-prim/api test:parallel --shard="$API_TEST_PART" --config vitest.api-shard-pilot.config.ts
           else
             pnpm --filter @prisma-prim/api test:parallel --shard="$API_TEST_PART"
           fi
 
       - name: Upload API test results
         if: ${{ always() && github.event_name == 'pull_request' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-test-results-api-${{ strategy.job-index }}-${{ github.run_id }}
+          overwrite: true
+          path: ${{ runner.temp }}/ci-test-results/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Upload API scheduling pilot results
+        if: ${{ always() && github.event_name == 'workflow_dispatch' }}
         uses: actions/upload-artifact@v4
         with:
           name: ci-test-results-api-${{ strategy.job-index }}-${{ github.run_id }}
