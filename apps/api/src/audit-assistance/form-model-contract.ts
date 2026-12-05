@@ -82,7 +82,11 @@ function checks(field: FormField): FieldCheck[] {
       : []),
     ...(field.engineField === null
       ? []
-      : (['contradiction', 'comparison_incomplete', 'possible_omission'] as const)),
+      : ([
+          'contradiction',
+          'comparison_incomplete',
+          'possible_omission',
+        ] as const)),
     ...(field.concordanceKey === null
       ? []
       : (['cross_form_mismatch'] as const)),

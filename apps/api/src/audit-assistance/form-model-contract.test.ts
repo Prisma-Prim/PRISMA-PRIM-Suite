@@ -67,8 +67,10 @@ describe('form model field contract', () => {
       if (maxItems === null || itemMaxLength === null)
         throw new Error('No bounds.');
       const languages = (count: number, length: number) =>
-        Array.from({ length: count }, (_, index) =>
-          `${String.fromCharCode(65 + index)}${'a'.repeat(length - 1)}`,
+        Array.from(
+          { length: count },
+          (_, index) =>
+            `${String.fromCharCode(65 + index)}${'a'.repeat(length - 1)}`,
         ).join(', ');
       expect(accepts(field, languages(maxItems, itemMaxLength))).toBe(true);
       expect(accepts(field, languages(maxItems + 1, 2))).toBe(false);
