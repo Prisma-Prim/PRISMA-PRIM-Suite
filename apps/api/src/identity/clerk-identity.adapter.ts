@@ -48,26 +48,39 @@ function verifiedGateway(
 }
 
 /**
- * Whether verified claims name the agent resource audience. Without claims to
- * read, an agent audience in force is assumed: the web identity fails closed.
+ * The resource audiences in force: a token minted for one serves only that
+ * resource's own routes, never the ordinary web identity.
  */
-function namesAgentAudience(claims: unknown): boolean {
-  const audience = process.env.AUDIT_AGENT_TOKEN_AUDIENCE;
-  if (!audience?.trim()) return false;
+const RESOURCE_AUDIENCE_SETTINGS = [
+  'AUDIT_AGENT_TOKEN_AUDIENCE',
+  'KNOWLEDGE_TOKEN_AUDIENCE',
+] as const;
+
+/**
+ * Whether verified claims name a resource audience in force. Without claims
+ * to read, a resource audience in force is assumed: the web identity fails
+ * closed.
+ */
+function namesResourceAudience(claims: unknown): boolean {
+  const audiences = RESOURCE_AUDIENCE_SETTINGS.map(
+    (setting) => process.env[setting],
+  ).filter((audience) => audience !== undefined && audience.trim() !== '');
+  if (!audiences.length) return false;
   if (!claims || typeof claims !== 'object') return true;
   if (!('aud' in claims)) return false;
   const aud = claims.aud;
-  return (
-    aud === audience ||
-    (Array.isArray(aud) && aud.some((entry) => entry === audience))
+  const named: unknown[] = Array.isArray(aud) ? aud : [aud];
+  return named.some((entry) =>
+    audiences.some((audience) => entry === audience),
   );
 }
 
 /**
- * The ordinary web identity. A token minted for the agent audience
- * (`AUDIT_AGENT_TOKEN_AUDIENCE`) is refused here whatever carries it (a
+ * The ordinary web identity. A token minted for a resource audience, the
+ * agent channel's (`AUDIT_AGENT_TOKEN_AUDIENCE`) or the Knowledge resource
+ * reads' (`KNOWLEDGE_TOKEN_AUDIENCE`), is refused here whatever carries it (a
  * Bearer or bare Authorization header, or the session cookie): it serves only
- * the agent channel, whose own gateway requires that audience.
+ * that resource's routes, whose own gateway requires that audience.
  */
 export function clerkGateway(
   client: ClerkClientGateway,
@@ -76,7 +89,7 @@ export function clerkGateway(
   return verifiedGateway(
     client,
     webOrigin,
-    (claims) => !namesAgentAudience(claims),
+    (claims) => !namesResourceAudience(claims),
   );
 }
 

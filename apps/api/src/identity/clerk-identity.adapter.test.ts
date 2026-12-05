@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { knowledgeClerkGateway } from '../knowledge/knowledge-identity.js';
 import {
   createSignedKnowledgeIdentityFixture,
+  resourceAudience,
   resourceWebOrigin,
 } from '../knowledge/knowledge-resource-identity.test-support.js';
 import {
@@ -77,28 +78,43 @@ describe('ClerkIdentityAdapter', () => {
     );
   });
 
-  describe('agent audience', () => {
-    const agentAudience = 'https://prisma.example.test/api/audit-agent';
-    const signed = createSignedKnowledgeIdentityFixture();
-    const web = clerkGateway(signed.client, resourceWebOrigin);
+  // One signing fixture for every audience: the Clerk SDK caches the first
+  // local verification key it is given, so a second fixture's tokens fail.
+  const signed = createSignedKnowledgeIdentityFixture();
+  const web = clerkGateway(signed.client, resourceWebOrigin);
+
+  describe.each([
+    [
+      'agent',
+      'AUDIT_AGENT_TOKEN_AUDIENCE',
+      'https://prisma.example.test/api/audit-agent',
+    ],
+    ['Knowledge', 'KNOWLEDGE_TOKEN_AUDIENCE', resourceAudience],
+  ] as const)('%s resource audience', (_name, setting, audience) => {
     const presented = (token: string, transport: 'header' | 'bare') =>
       new Request('https://prisma.example.test/api/access/current-actor', {
         headers: {
           authorization: transport === 'header' ? `Bearer ${token}` : token,
         },
       });
+    /** Only this resource audience in force. */
+    const configure = (value: string) => {
+      vi.stubEnv('AUDIT_AGENT_TOKEN_AUDIENCE', '');
+      vi.stubEnv('KNOWLEDGE_TOKEN_AUDIENCE', '');
+      vi.stubEnv(setting, value);
+    };
     afterEach(() => vi.unstubAllEnvs());
 
     it.each([
-      ['the agent audience', agentAudience],
+      ['the resource audience', audience],
       [
-        'the agent audience among others',
-        ['https://x.example.test', agentAudience],
+        'the resource audience among others',
+        ['https://x.example.test', audience],
       ],
     ])(
       'refuses a verified web token naming %s, in any header form',
       async (_case, aud) => {
-        vi.stubEnv('AUDIT_AGENT_TOKEN_AUDIENCE', agentAudience);
+        configure(audience);
         for (const transport of ['header', 'bare'] as const)
           await expect(
             web.authenticate(presented(signed.token({ aud }), transport)),
@@ -107,24 +123,33 @@ describe('ClerkIdentityAdapter', () => {
     );
 
     it('keeps admitting ordinary and other-audience web tokens', async () => {
-      vi.stubEnv('AUDIT_AGENT_TOKEN_AUDIENCE', agentAudience);
-      for (const aud of [undefined, `${agentAudience}/other`])
+      configure(audience);
+      for (const aud of [undefined, `${audience}/other`])
         await expect(
           web.authenticate(presented(signed.token({ aud }), 'header')),
         ).resolves.toEqual({ userId: 'user_fixture' });
     });
 
-    it('refuses nothing while no agent audience is configured', async () => {
-      vi.stubEnv('AUDIT_AGENT_TOKEN_AUDIENCE', '');
+    it('refuses nothing while no resource audience is configured', async () => {
+      configure('');
       await expect(
-        web.authenticate(
-          presented(signed.token({ aud: agentAudience }), 'header'),
-        ),
+        web.authenticate(presented(signed.token({ aud: audience }), 'header')),
       ).resolves.toEqual({ userId: 'user_fixture' });
     });
 
+    it('refuses it while the other resource audience is configured too', async () => {
+      vi.stubEnv(
+        'AUDIT_AGENT_TOKEN_AUDIENCE',
+        'https://prisma.example.test/api/audit-agent',
+      );
+      vi.stubEnv('KNOWLEDGE_TOKEN_AUDIENCE', resourceAudience);
+      await expect(
+        web.authenticate(presented(signed.token({ aud: audience }), 'header')),
+      ).resolves.toBeNull();
+    });
+
     it('fails closed when Clerk exposes no claims to check', async () => {
-      vi.stubEnv('AUDIT_AGENT_TOKEN_AUDIENCE', agentAudience);
+      configure(audience);
       const blind = clerkGateway(
         {
           authenticateRequest: vi.fn().mockResolvedValue({
@@ -140,15 +165,15 @@ describe('ClerkIdentityAdapter', () => {
       ).resolves.toBeNull();
     });
 
-    it('still admits the agent audience on the agent resource gateway', async () => {
-      vi.stubEnv('AUDIT_AGENT_TOKEN_AUDIENCE', agentAudience);
-      const agent = knowledgeClerkGateway(signed.client, {
+    it('still admits the audience on its own resource gateway', async () => {
+      configure(audience);
+      const resource = knowledgeClerkGateway(signed.client, {
         webOrigin: resourceWebOrigin,
-        audience: agentAudience,
+        audience,
       });
       await expect(
-        agent.authenticate(
-          presented(signed.token({ aud: agentAudience }), 'header'),
+        resource.authenticate(
+          presented(signed.token({ aud: audience }), 'header'),
         ),
       ).resolves.toEqual({ userId: 'user_fixture' });
     });
