@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "runId": "codex-cloud-1631-proof-1721",
+  "date": "2026-12-05",
+  "runType": "pull-request-proof",
+  "issue": 1631,
+  "pullRequest": 1721,
+  "harness": "codex-cloud",
+  "figuresSource": "self-reported",
+  "time": {
+    "start": "2026-12-05T09:11:01.000Z",
+    "end": "2026-12-05T09:19:03.000Z",
+    "durationSeconds": 482
+  },
+  "tokens": {
+    "input": "not reported",
+    "output": "not reported",
+    "cacheCreation": "not reported",
+    "cacheRead": "not reported"
+  },
+  "models": [],
+  "price": {
+    "estimatedUsd": "not reported",
+    "priceTable": "2026-11-11"
+  },
+  "outcome": {
+    "result": "pass",
+    "findings": {
+      "P0": 0,
+      "P1": 0,
+      "P2": 0,
+      "P3": 0
+    },
+    "notes": "Local proof contracts, format, lint and type-check passed. Replayed eight historical Clarity CI runs. GitHub required quality is verified separately."
+  }
+}

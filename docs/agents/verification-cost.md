@@ -21,6 +21,8 @@ Record each run of these types:
 
 The ledger is the directory [`verification-cost/records/`](verification-cost/records/), with one file per run: `<run id>.json`, where a `:` of the run identifier becomes `~` because Windows refuses it in a file name. The same pull request adds the file, or the audit report's pull request does. A new run only ever adds a new file, so pull requests open at the same time never conflict on their cost records. Name the run with `--run-id` when the session holds several runs, and narrow the source with `--from` and `--to`.
 
+CI verifies ledger records in the required script suite. Regular JSON files directly in the records directory are reporting inputs, so the API proof comparison ignores them. Keep API code and tests independent of those records.
+
 ## Building the record
 
 The harness's own usage data comes first. `record` prints the record on one line; `--append` also writes it as its new file in the ledger, and refuses a run identifier already there. Build it once the pull request exists, so the record carries its number. Commit the new file with the pull request.
