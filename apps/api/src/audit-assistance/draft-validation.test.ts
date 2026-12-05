@@ -69,6 +69,7 @@ function input(
       candidates: 0,
       conflict: false,
       contradiction: false,
+      analysisComplete: true,
     }),
     concordance: [],
     nativeValue: () => null,
@@ -582,6 +583,7 @@ describe('validateDraft', () => {
       candidates: 2,
       conflict: true,
       contradiction: true,
+      analysisComplete: true,
     });
     expect(
       only(
@@ -616,6 +618,28 @@ describe('validateDraft', () => {
       value: null,
     });
     expect(omitted.nativePayloadPreview).toEqual({});
+  });
+
+  it('flags, never refuses, a proposal whose field the engine could not finish comparing', () => {
+    const engine = (): EngineFieldEvidence => ({
+      candidates: 2,
+      conflict: false,
+      contradiction: false,
+      analysisComplete: false,
+    });
+    const field = proposed(
+      'declaredLegalName',
+      'Fictive Dairy Cooperative SA',
+      [legalNameCitation],
+    );
+    const validated = validateDraft(input([field], { engine }));
+    expect(only(validated)).toMatchObject({
+      outcome: 'flagged',
+      codes: ['comparison_incomplete'],
+    });
+    expect(validated.nativePayloadPreview).toEqual({
+      declaredLegalName: 'Fictive Dairy Cooperative SA',
+    });
   });
 
   it('flags a cross-form mismatch but not its own family field', () => {
@@ -799,6 +823,7 @@ describe('validateDraft', () => {
               candidates: 2,
               conflict: true,
               contradiction: true,
+              analysisComplete: true,
             }),
             nativeValue: ({ family, fieldKey }) =>
               family === 'certificate-data' && fieldKey === 'holderName'

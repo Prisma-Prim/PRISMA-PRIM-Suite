@@ -594,6 +594,11 @@ export interface EngineFieldEvidence {
   conflict: boolean;
   /** The engine recorded a `conflict` or `clarify` comparison for the field. */
   contradiction: boolean;
+  /**
+   * False when the engine's output bounds stopped it before it finished the
+   * field: a contradiction may then exist that it never recorded.
+   */
+  analysisComplete: boolean;
 }
 
 /** A value with a concordance key: a recorded native value or another current draft's value. */
@@ -657,6 +662,7 @@ const NO_EVIDENCE: EngineFieldEvidence = {
   candidates: 0,
   conflict: false,
   contradiction: false,
+  analysisComplete: true,
 };
 
 /** Per-field outcomes and the native payload preview of accepted and flagged proposals. */
@@ -778,6 +784,8 @@ function validateField(
       }
 
       if (evidence.contradiction) flagged.push('contradiction');
+      // No recorded contradiction proves none when the engine stopped early.
+      if (!evidence.analysisComplete) flagged.push('comparison_incomplete');
       const comparable = value;
       if (
         field.concordanceKey !== null &&

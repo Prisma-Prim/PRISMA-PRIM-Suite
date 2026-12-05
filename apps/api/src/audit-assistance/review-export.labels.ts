@@ -272,6 +272,8 @@ export const REVIEW_EXPORT_LABELS: Readonly<
       citation_not_found:
         'The cited source was not found: a piece outside the dossier, unreadable, or a missing location.',
       contradiction: 'The dossier pieces contradict each other for this field.',
+      comparison_incomplete:
+        'The dossier was too large for PRISMA to finish comparing this field: a contradiction may exist that it did not record.',
       cross_form_mismatch:
         'The value differs from the same information in another form.',
       generated_source:
@@ -457,6 +459,8 @@ export const REVIEW_EXPORT_LABELS: Readonly<
       citation_not_found:
         'Source citée introuvable : pièce hors du dossier, illisible ou emplacement absent.',
       contradiction: 'Les pièces du dossier se contredisent pour ce champ.',
+      comparison_incomplete:
+        'Le dossier était trop volumineux pour que PRISMA termine la comparaison de ce champ : une contradiction non relevée peut exister.',
       cross_form_mismatch:
         'La valeur diffère de la même information dans un autre formulaire.',
       generated_source:
@@ -644,6 +648,8 @@ export const REVIEW_EXPORT_LABELS: Readonly<
       citation_not_found:
         'Sursa citată nu a fost găsită: document în afara dosarului, ilizibil sau loc inexistent.',
       contradiction: 'Documentele dosarului se contrazic pentru acest câmp.',
+      comparison_incomplete:
+        'Dosarul a fost prea mare pentru ca PRISMA să termine compararea acestui câmp: poate exista o contradicție pe care nu a înregistrat-o.',
       cross_form_mismatch:
         'Valoarea diferă de aceeași informație dintr-un alt formular.',
       generated_source:
@@ -829,6 +835,8 @@ export const REVIEW_EXPORT_LABELS: Readonly<
       citation_not_found:
         'Цитируемый источник не найден: документ вне досье, нечитаемый или место отсутствует.',
       contradiction: 'Документы досье противоречат друг другу по этому полю.',
+      comparison_incomplete:
+        'Досье оказалось слишком большим, чтобы PRISMA завершила сравнение по этому полю: противоречие могло остаться незамеченным.',
       cross_form_mismatch:
         'Значение отличается от тех же сведений в другой форме.',
       generated_source:
