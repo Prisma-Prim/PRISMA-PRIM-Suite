@@ -14,6 +14,7 @@ import type {
   PieceReadingState,
   ReasonCode,
   ReviewDecision,
+  RuleDecision,
   RuleKind,
   RuleStatus,
 } from './agent-review-response';
@@ -70,15 +71,24 @@ export function ruleStatusLabel(copy: Copy, status: RuleStatus): string {
 
 export function ruleStatusTone(status: RuleStatus): ClarityTone {
   switch (status) {
-    case 'proposed':
+    case 'suggested':
       return 'info';
-    case 'approved':
+    case 'active':
       return 'success';
-    case 'revoked':
-    case 'superseded':
+    case 'disabled':
+    case 'dismissed':
       return 'neutral';
   }
   return unexpected(status);
+}
+
+export function ruleDecisionLabel(copy: Copy, decision: RuleDecision): string {
+  return copy(`ruleDecision_${decision}`);
+}
+
+/** Where an answer was given; a channel this screen does not name yet is shown as recorded. */
+export function channelLabel(copy: Copy, channel: string): string {
+  return channel === 'human_channel' ? copy('channel_human_channel') : channel;
 }
 
 export function outcomeTone(outcome: DraftField['outcome']): ClarityTone {

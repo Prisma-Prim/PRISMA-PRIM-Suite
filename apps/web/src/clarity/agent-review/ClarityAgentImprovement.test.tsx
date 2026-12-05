@@ -8,6 +8,7 @@ import {
   waitFor,
   within,
 } from '../../test/render-with-interface-locale';
+import { selectOption } from '../../test/select-option';
 import { ClarityAgentImprovement } from './ClarityAgentImprovement';
 
 // Fictional members, Cases and rules; no real Client data.
@@ -26,18 +27,18 @@ const actor: ActorContext = {
     grants: [],
   },
 };
-const ANA = {
-  membershipId: actor.workspaceMembershipId,
-  displayName: 'Ana Fictiv',
-};
 const ION = {
   membershipId: '00000000-0000-4000-8000-000000003802',
   displayName: 'Ion Fictiv',
 };
+const CASE_1 = '00000000-0000-4000-8000-000000005801';
+const CASE_2 = '00000000-0000-4000-8000-000000005802';
 const REVIEW_1 = '00000000-0000-4000-8000-00000000a801';
 const REVIEW_2 = '00000000-0000-4000-8000-00000000a802';
-const PROPOSED_RULE = '00000000-0000-4000-8000-00000000c801';
-const APPROVED_RULE = '00000000-0000-4000-8000-00000000c802';
+const SUGGESTED_CHECK = '00000000-0000-4000-8000-00000000c801';
+const SUGGESTED_REGRESSION = '00000000-0000-4000-8000-00000000c802';
+const ACTIVE_RULE = '00000000-0000-4000-8000-00000000c803';
+const DISABLED_RULE = '00000000-0000-4000-8000-00000000c804';
 
 function observation(reviewId: string, caseId: string) {
   return {
@@ -67,10 +68,11 @@ const observations = {
       reviewCount: 2,
       recurring: true,
       markedRecurring: false,
+      sourceRule: 'derived',
       lastRecordedAt: '2026-11-05T10:00:00.000Z',
       observations: [
-        observation(REVIEW_1, '00000000-0000-4000-8000-000000005801'),
-        observation(REVIEW_2, '00000000-0000-4000-8000-000000005802'),
+        observation(REVIEW_1, CASE_1),
+        observation(REVIEW_2, CASE_2),
       ],
     },
     {
@@ -81,6 +83,7 @@ const observations = {
       reviewCount: 1,
       recurring: false,
       markedRecurring: false,
+      sourceRule: null,
       lastRecordedAt: '2026-11-04T10:00:00.000Z',
       observations: [
         observation(
@@ -92,81 +95,175 @@ const observations = {
   ],
 };
 
+const ORIGIN = [
+  {
+    reviewId: REVIEW_2,
+    caseId: CASE_2,
+    orderReference: 'FICT-2026-002',
+    reasonCode: 'wrong_source',
+    recordedAt: '2026-11-05T10:00:00.000Z',
+  },
+  {
+    reviewId: REVIEW_1,
+    caseId: CASE_1,
+    orderReference: 'FICT-2026-001',
+    reasonCode: 'wrong_source',
+    recordedAt: '2026-11-05T09:00:00.000Z',
+  },
+];
+
 function rule(
   ruleId: string,
-  status: 'proposed' | 'approved',
-  parameters: Record<string, unknown> = { check: 'leave_empty_on_conflict' },
+  input: Readonly<{
+    status: 'suggested' | 'active' | 'disabled';
+    kind?: string;
+    parameters?: Record<string, unknown>;
+    severity?: string | null;
+    instruction?: string | null;
+    history?: readonly Readonly<{ decision: string; at: string }>[];
+  }>,
 ) {
   return {
     ruleId,
     lineageId: ruleId,
     version: 1,
-    kind: 'automatic_check',
+    kind: input.kind ?? 'automatic_check',
     family: 'certification-application',
     fieldKey: 'declaredLegalName',
-    parameters,
-    instruction: null,
-    severity: 'flag',
-    status,
-    sourceReviewIds: [REVIEW_1],
-    proposed: { by: ANA, at: '2026-11-06T09:00:00.000Z' },
-    decided:
-      status === 'approved'
-        ? { by: ION, at: '2026-11-06T10:00:00.000Z' }
-        : null,
-    revoked: null,
+    parameters: input.parameters ?? { check: 'leave_empty_on_conflict' },
+    instruction: input.instruction ?? null,
+    severity: input.severity === undefined ? 'flag' : input.severity,
+    status: input.status,
+    sourceReviewIds: [REVIEW_1, REVIEW_2],
+    proposed: { by: ION, at: '2026-11-05T10:00:00.000Z' },
+    origin: ORIGIN,
+    history: (input.history ?? []).map((entry) => ({
+      ...entry,
+      channel: 'human_channel',
+      by: ION,
+    })),
   };
 }
 
+const rules = {
+  questions: [
+    {
+      family: 'certification-application',
+      fieldKey: 'declaredLegalName',
+      ruleIds: [SUGGESTED_CHECK, SUGGESTED_REGRESSION],
+      corrections: 2,
+      orderReferences: ['FICT-2026-001', 'FICT-2026-002'],
+      reasonCodes: ['wrong_source'],
+      sourceCategory: 'case:questionnaire',
+      postponedAt: null,
+    },
+  ],
+  rules: [
+    rule(SUGGESTED_CHECK, {
+      status: 'suggested',
+      parameters: {
+        check: 'cite_piece_category',
+        categories: ['case:questionnaire'],
+      },
+      severity: 'block',
+    }),
+    rule(SUGGESTED_REGRESSION, {
+      status: 'suggested',
+      kind: 'regression_case',
+      parameters: { caseId: CASE_1, expectedValue: 'Lactis Demo SRL' },
+      severity: null,
+    }),
+    rule(ACTIVE_RULE, {
+      status: 'active',
+      parameters: {
+        check: 'cite_piece_category',
+        categories: ['case:questionnaire', 'document:questionnaire'],
+      },
+      history: [{ decision: 'confirm', at: '2026-11-06T10:00:00.000Z' }],
+    }),
+    rule(DISABLED_RULE, {
+      status: 'disabled',
+      kind: 'agent_guidance',
+      parameters: { preferPieceCategories: ['case:questionnaire'] },
+      severity: null,
+      instruction: 'Fictional: take the legal name from the questionnaire.',
+      history: [
+        { decision: 'confirm', at: '2026-11-06T10:00:00.000Z' },
+        { decision: 'disable', at: '2026-11-06T11:00:00.000Z' },
+      ],
+    }),
+  ],
+};
+
 type Write = Readonly<{ path: string; body: unknown; key: string | null }>;
 
-function stubServer() {
+const STATUS_AFTER: Readonly<Record<string, string>> = {
+  confirm: 'active',
+  postpone: 'suggested',
+  dismiss: 'dismissed',
+  disable: 'disabled',
+  enable: 'active',
+};
+
+/** The answer to a rule decision; by default every rule moves as asked. */
+function decided(body: unknown): Response {
+  const decision =
+    body && typeof body === 'object' && 'decision' in body
+      ? String(body.decision)
+      : '';
+  const ruleIds =
+    body &&
+    typeof body === 'object' &&
+    'ruleIds' in body &&
+    Array.isArray(body.ruleIds)
+      ? body.ruleIds.map(String)
+      : [];
+  return Response.json(
+    {
+      decision,
+      rules: ruleIds.map((ruleId) => ({
+        ruleId,
+        status: STATUS_AFTER[decision],
+      })),
+    },
+    { status: 201 },
+  );
+}
+
+function stubServer(
+  options: Readonly<{
+    observations?: unknown;
+    decide?: (body: unknown) => Response;
+  }> = {},
+) {
   const writes: Write[] = [];
   const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const { pathname } = new URL(input.toString(), window.location.origin);
     if ((init?.method ?? 'GET') === 'GET') {
       if (pathname.endsWith('/audit-assistance/improvement/observations'))
-        return Response.json(observations);
+        return Response.json(options.observations ?? observations);
       if (pathname.endsWith('/audit-assistance/improvement/rules'))
-        return Response.json({
-          rules: [
-            rule(PROPOSED_RULE, 'proposed'),
-            rule(APPROVED_RULE, 'approved', {
-              check: 'cite_piece_category',
-              categories: ['case:questionnaire', 'document:questionnaire'],
-            }),
-          ],
-        });
+        return Response.json(rules);
       return new Response(null, { status: 404 });
     }
+    const body: unknown = JSON.parse(String(init?.body));
     writes.push({
       path: pathname,
-      body: JSON.parse(String(init?.body)),
+      body,
       key: new Headers(init?.headers).get('idempotency-key'),
     });
     if (pathname.endsWith('/audit-assistance/improvement/rules'))
       return Response.json(
         {
-          ruleId: '00000000-0000-4000-8000-00000000c803',
-          lineageId: '00000000-0000-4000-8000-00000000c803',
+          ruleId: '00000000-0000-4000-8000-00000000c805',
+          lineageId: '00000000-0000-4000-8000-00000000c805',
           version: 1,
-          status: 'proposed',
+          status: 'suggested',
         },
         { status: 201 },
       );
-    if (pathname.endsWith(`/rules/${PROPOSED_RULE}/decision`))
-      return Response.json(
-        {
-          code: 'approver_is_proposer',
-          message: 'Another member approves the rule you proposed.',
-        },
-        { status: 409 },
-      );
-    if (pathname.endsWith(`/rules/${APPROVED_RULE}/decision`))
-      return Response.json(
-        { ruleId: APPROVED_RULE, status: 'revoked' },
-        { status: 201 },
-      );
+    if (pathname.endsWith('/audit-assistance/improvement/rules/decisions'))
+      return (options.decide ?? decided)(body);
     return new Response(null, { status: 404 });
   });
   vi.stubGlobal('fetch', fetch);
@@ -182,6 +279,21 @@ function renderImprovement() {
   );
 }
 
+async function showRules() {
+  fireEvent.click(await screen.findByRole('button', { name: /^Show rules/u }));
+}
+
+async function showCorrections() {
+  fireEvent.click(
+    await screen.findByRole('button', { name: /^Show corrections/u }),
+  );
+}
+
+/** The question's own answers, by the field it asks about. */
+async function question(title: string) {
+  return within(await screen.findByRole('group', { name: title }));
+}
+
 /** The element holding focus; null when focus fell back to the page. */
 function focusedElement(): Element | null {
   const focused = document.activeElement;
@@ -191,15 +303,199 @@ function focusedElement(): Element | null {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('Agent improvement settings', () => {
+  it('asks each question with the corrections behind it and what confirming changes', async () => {
+    stubServer();
+    renderImprovement();
+    const answers = await question('Certification application · Legal name');
+    const item = within(
+      answers.getByRole('button', { name: 'Confirm' }).closest('li') ??
+        document.body,
+    );
+    expect(
+      item.getByText(
+        'Corrections: 2 · Dossiers: FICT-2026-001, FICT-2026-002 · Reasons: Wrong source',
+      ),
+    ).toBeTruthy();
+    expect(
+      item.getByText(
+        'Automatic check: Categories: Case attachment: Application questionnaire · Block the value',
+      ),
+    ).toBeTruthy();
+    expect(
+      item.getByText('Regression case: Expected value: Lactis Demo SRL'),
+    ).toBeTruthy();
+    expect(answers.getByRole('button', { name: 'Not now' })).toBeTruthy();
+    expect(answers.getByRole('button', { name: 'Never' })).toBeTruthy();
+  });
+
+  it('confirms every rule of a question in one answer', async () => {
+    const writes = stubServer();
+    renderImprovement();
+    const answers = await question('Certification application · Legal name');
+    fireEvent.click(answers.getByRole('button', { name: 'Confirm' }));
+    expect(
+      await screen.findByText('Confirmed: the rules now apply.'),
+    ).toBeTruthy();
+    expect(writes).toHaveLength(1);
+    expect(writes[0]?.path).toMatch(
+      /\/audit-assistance\/improvement\/rules\/decisions$/u,
+    );
+    expect(writes[0]?.body).toEqual({
+      decision: 'confirm',
+      ruleIds: [SUGGESTED_CHECK, SUGGESTED_REGRESSION],
+    });
+    expect(writes[0]?.key).toMatch(/^[0-9a-f-]{36}$/u);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('postpones a question with Not now and dismisses it with Never', async () => {
+    const writes = stubServer();
+    renderImprovement();
+    const answers = await question('Certification application · Legal name');
+    fireEvent.click(answers.getByRole('button', { name: 'Not now' }));
+    expect(
+      await screen.findByText(
+        'Postponed: the question moves to the end of the list.',
+      ),
+    ).toBeTruthy();
+    await waitFor(() =>
+      expect(
+        answers.getByRole<HTMLButtonElement>('button', { name: 'Never' })
+          .disabled,
+      ).toBe(false),
+    );
+    fireEvent.click(answers.getByRole('button', { name: 'Never' }));
+    expect(
+      await screen.findByText('Dismissed: these rules will not apply.'),
+    ).toBeTruthy();
+    expect(writes.map((write) => write.body)).toEqual([
+      {
+        decision: 'postpone',
+        ruleIds: [SUGGESTED_CHECK, SUGGESTED_REGRESSION],
+      },
+      {
+        decision: 'dismiss',
+        ruleIds: [SUGGESTED_CHECK, SUGGESTED_REGRESSION],
+      },
+    ]);
+  });
+
+  it('says on the question when its rules changed meanwhile', async () => {
+    stubServer({
+      decide: () =>
+        Response.json(
+          { code: 'rule_state_changed', message: 'The rule changed.' },
+          { status: 409 },
+        ),
+    });
+    renderImprovement();
+    const answers = await question('Certification application · Legal name');
+    const confirm = answers.getByRole('button', { name: 'Confirm' });
+    fireEvent.click(confirm);
+    const refusal = await screen.findByText(
+      /^Refused: the rule changed since this page was loaded\./u,
+    );
+    expect(refusal.closest('li')).toBe(confirm.closest('li'));
+  });
+
+  it('keeps the rules and the corrections collapsed until asked', async () => {
+    stubServer();
+    renderImprovement();
+    const toggle = await screen.findByRole('button', {
+      name: 'Show rules (4)',
+    });
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByRole('button', { name: 'Disable' })).toBeNull();
+    expect(
+      screen.queryByLabelText(
+        'Certification application · Legal name · Wrong source',
+      ),
+    ).toBeNull();
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Disable' })).toBeTruthy();
+    await showCorrections();
+    expect(
+      screen.getByLabelText(
+        'Certification application · Legal name · Wrong source',
+      ),
+    ).toBeTruthy();
+  });
+
+  it('disables an active rule in one step', async () => {
+    const writes = stubServer();
+    renderImprovement();
+    await showRules();
+    const disable = screen.getByRole('button', { name: 'Disable' });
+    fireEvent.click(disable);
+    const done = await screen.findByText('Rule disabled.');
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(done.closest('li')).toBe(disable.closest('li'));
+    expect(writes[0]?.body).toEqual({
+      decision: 'disable',
+      ruleIds: [ACTIVE_RULE],
+    });
+  });
+
+  it('re-enables a disabled rule in one step', async () => {
+    const writes = stubServer();
+    renderImprovement();
+    await showRules();
+    fireEvent.click(screen.getByRole('button', { name: 'Re-enable' }));
+    expect(await screen.findByText('Rule re-enabled.')).toBeTruthy();
+    expect(writes[0]?.body).toEqual({
+      decision: 'enable',
+      ruleIds: [DISABLED_RULE],
+    });
+  });
+
+  it('states plainly that a newer version of the rule is active', async () => {
+    stubServer({
+      decide: () =>
+        Response.json(
+          { code: 'newer_version_active', message: 'A newer version.' },
+          { status: 409 },
+        ),
+    });
+    renderImprovement();
+    await showRules();
+    fireEvent.click(screen.getByRole('button', { name: 'Re-enable' }));
+    expect(
+      await screen.findByText(
+        'Refused: a newer version of this rule is active.',
+      ),
+    ).toBeTruthy();
+  });
+
+  it('shows who answered each rule, where and when', async () => {
+    stubServer();
+    renderImprovement();
+    await showRules();
+    const disabled = within(
+      screen.getByRole('button', { name: 'Re-enable' }).closest('li') ??
+        document.body,
+    );
+    expect(
+      disabled.getAllByText(
+        / · Ion Fictiv · (?:Confirmed|Disabled) · In PRISMA$/u,
+      ),
+    ).toHaveLength(2);
+    expect(
+      disabled.getByText('From corrections in: FICT-2026-002, FICT-2026-001'),
+    ).toBeTruthy();
+  });
+
   it('groups observations by form, field and reason with their recurrence', async () => {
     stubServer();
     renderImprovement();
-    const recurring = await screen.findByLabelText(
+    await showCorrections();
+    const recurring = screen.getByLabelText(
       'Certification application · Legal name · Wrong source',
     );
     const group = within(recurring.closest('li') ?? document.body);
     expect(group.getByText('Recurring')).toBeTruthy();
     expect(group.getByText('Decisions: 2 · Cases: 2')).toBeTruthy();
+    expect(group.getByText('Source rule suggested')).toBeTruthy();
     const single = screen.getByLabelText(
       'Stage 1 report · Report date · Wrong format',
     );
@@ -208,11 +504,25 @@ describe('Agent improvement settings', () => {
     ).toBeTruthy();
   });
 
-  it('proposes an automatic check from the selected observations', async () => {
+  it('says when no source rule could be derived from a recurring correction', async () => {
+    stubServer({
+      observations: {
+        groups: [{ ...observations.groups[0], sourceRule: 'not_derived' }],
+      },
+    });
+    renderImprovement();
+    await showCorrections();
+    expect(
+      screen.getByText('Recurring, no source rule could be derived'),
+    ).toBeTruthy();
+  });
+
+  it('proposes an automatic check from the selected observations, as a suggestion', async () => {
     const writes = stubServer();
     renderImprovement();
+    await showCorrections();
     fireEvent.click(
-      await screen.findByLabelText(
+      screen.getByLabelText(
         'Certification application · Legal name · Wrong source',
       ),
     );
@@ -226,7 +536,9 @@ describe('Agent improvement settings', () => {
     );
     fireEvent.click(form.getByRole('button', { name: 'Propose rule' }));
     expect(
-      await screen.findByText('Rule proposed. Another member must approve it.'),
+      await screen.findByText(
+        'Rule suggested. It applies once confirmed under Questions.',
+      ),
     ).toBeTruthy();
     expect(writes).toHaveLength(1);
     expect(writes[0]?.path).toMatch(/\/audit-assistance\/improvement\/rules$/u);
@@ -247,8 +559,9 @@ describe('Agent improvement settings', () => {
   it('offers the piece categories in words, never as codes to type', async () => {
     const writes = stubServer();
     renderImprovement();
+    await showCorrections();
     fireEvent.click(
-      await screen.findByLabelText(
+      screen.getByLabelText(
         'Certification application · Legal name · Wrong source',
       ),
     );
@@ -280,7 +593,9 @@ describe('Agent improvement settings', () => {
     });
     fireEvent.click(form.getByRole('button', { name: 'Propose rule' }));
     expect(
-      await screen.findByText('Rule proposed. Another member must approve it.'),
+      await screen.findByText(
+        'Rule suggested. It applies once confirmed under Questions.',
+      ),
     ).toBeTruthy();
     expect(writes[0]?.body).toEqual({
       kind: 'agent_guidance',
@@ -294,11 +609,87 @@ describe('Agent improvement settings', () => {
     });
   });
 
+  /** Three reasons for one field, each group listing its 20 newest decisions, all selected. */
+  async function selectSixtyDecisions() {
+    const ids = Array.from(
+      { length: 60 },
+      (_, index) =>
+        `00000000-0000-4000-8000-0000000a${String(index).padStart(4, '0')}`,
+    );
+    const entry = (reviewId: string) => ({
+      ...observation(reviewId, CASE_1),
+      recordedAt: new Date(
+        Date.UTC(2026, 10, 1, 0, ids.indexOf(reviewId)),
+      ).toISOString(),
+    });
+    const group = (reasonCode: string, slice: readonly string[]) => ({
+      family: 'certification-application',
+      fieldKey: 'declaredLegalName',
+      reasonCode,
+      caseCount: 1,
+      reviewCount: slice.length,
+      recurring: true,
+      markedRecurring: true,
+      sourceRule: 'derived',
+      lastRecordedAt: '2026-11-05T10:00:00.000Z',
+      observations: slice.map(entry),
+    });
+    const writes = stubServer({
+      observations: {
+        groups: [
+          group('wrong_source', ids.slice(0, 20)),
+          group('omission', ids.slice(20, 40)),
+          group('wrong_format', ids.slice(40)),
+        ],
+      },
+    });
+    renderImprovement();
+    await showCorrections();
+    for (const reason of ['Wrong source', 'Omission', 'Wrong format'])
+      fireEvent.click(
+        screen.getByLabelText(
+          `Certification application · Legal name · ${reason}`,
+        ),
+      );
+    const form = within(screen.getByRole('form', { name: 'Propose a rule' }));
+    return { writes, ids, form };
+  }
+
+  it('says when the selection holds more decisions than a rule keeps', async () => {
+    const { form } = await selectSixtyDecisions();
+    expect(
+      form.getByText(
+        'The rule keeps the 50 most recent of the 60 selected decisions as its sources.',
+      ),
+    ).toBeTruthy();
+  });
+
+  it('sends at most the 50 most recent distinct decisions as the rule sources', async () => {
+    const { writes, ids, form } = await selectSixtyDecisions();
+    fireEvent.click(
+      within(
+        form.getByRole('group', { name: 'Document categories' }),
+      ).getByRole('checkbox', {
+        name: 'Case attachment: Application questionnaire',
+      }),
+    );
+    fireEvent.click(form.getByRole('button', { name: 'Propose rule' }));
+    await waitFor(() => expect(writes).toHaveLength(1));
+    const body = writes[0]?.body;
+    const sources =
+      body && typeof body === 'object' && 'sourceReviewIds' in body
+        ? body.sourceReviewIds
+        : [];
+    // The newest first, each once.
+    expect(sources).toEqual(ids.slice(10).reverse());
+  });
+
   it('asks for at least one category before proposing an automatic check', async () => {
     const writes = stubServer();
     renderImprovement();
+    await showCorrections();
     fireEvent.click(
-      await screen.findByLabelText(
+      screen.getByLabelText(
         'Certification application · Legal name · Wrong source',
       ),
     );
@@ -312,45 +703,30 @@ describe('Agent improvement settings', () => {
     expect(writes).toHaveLength(0);
   });
 
-  it('states plainly that the proposer cannot approve their own rule', async () => {
-    const writes = stubServer();
-    renderImprovement();
-    fireEvent.click(await screen.findByRole('button', { name: 'Approve' }));
-    const dialog = within(screen.getByRole('alertdialog'));
-    fireEvent.click(dialog.getByRole('button', { name: 'Approve' }));
-    const refusal = (
-      await screen.findByText(
-        'Refused: the member who proposed a rule cannot approve it. Another member must approve it.',
-      )
-    ).closest('[role="alert"]');
-    // Shown on the rule the member acted on, not at the head of the page.
-    expect(refusal?.closest('li')).toBe(
-      screen.getByRole('button', { name: 'Approve' }).closest('li'),
-    );
-    expect(writes[0]?.body).toEqual({ decision: 'approve' });
-  });
-
   it('names the piece categories of a rule in words, never as codes', async () => {
     stubServer();
     renderImprovement();
-    const revoke = await screen.findByRole('button', { name: 'Revoke' });
-    const approved = within(revoke.closest('li') ?? document.body);
+    await showRules();
+    const active = within(
+      screen.getByRole('button', { name: 'Disable' }).closest('li') ??
+        document.body,
+    );
     expect(
-      approved.getByText(
+      active.getByText(
         /Case attachment: Application questionnaire, Project document: Questionnaire reference/u,
       ),
     ).toBeTruthy();
-    expect(approved.queryByText(/case:questionnaire/u)).toBeNull();
-    expect(approved.queryByText(/document:questionnaire/u)).toBeNull();
+    expect(active.queryByText(/case:questionnaire/u)).toBeNull();
+    expect(active.queryByText(/document:questionnaire/u)).toBeNull();
   });
 
   it('leaves the section description to the Settings page heading', async () => {
     stubServer();
     renderImprovement();
-    await screen.findByRole('button', { name: 'Revoke' });
+    await question('Certification application · Legal name');
     expect(
       screen.queryByText(
-        'Recurring corrections of agent proposals and the rules approved from them.',
+        'Recurring corrections of agent proposals, the rules PRISMA suggests from them, and the questions it asks.',
       ),
     ).toBeNull();
   });
@@ -358,54 +734,43 @@ describe('Agent improvement settings', () => {
   it('says once how to propose a rule', async () => {
     stubServer();
     renderImprovement();
-    const card = within(
-      await screen.findByRole('region', { name: 'Propose a rule' }),
-    );
+    await showCorrections();
+    const card = within(screen.getByRole('region', { name: 'Propose a rule' }));
     expect(
       card.getAllByText(/Select the observations of one field/u),
     ).toHaveLength(1);
   });
 
-  it('moves focus to the outcome on the rule once a confirmed decision closes its dialog', async () => {
+  it('moves focus to the outcome on the rule once its one-step decision is recorded', async () => {
     stubServer();
     renderImprovement();
-    const revoke = await screen.findByRole('button', { name: 'Revoke' });
-    revoke.focus();
-    fireEvent.click(revoke);
-    fireEvent.click(
-      within(screen.getByRole('alertdialog')).getByRole('button', {
-        name: 'Revoke',
-      }),
-    );
-    // The dialog closes while its opener is disabled by the write: focus
-    // would fall back to the page instead of the outcome.
-    const done = await screen.findByText('Rule revoked.');
+    await showRules();
+    const disable = screen.getByRole('button', { name: 'Disable' });
+    disable.focus();
+    fireEvent.click(disable);
+    // The write disables the button that sent it: focus would fall back to
+    // the page instead of the outcome.
+    const done = await screen.findByText('Rule disabled.');
     await waitFor(() => expect(focusedElement()?.contains(done)).toBe(true));
-    expect(done.closest('li')).toBe(revoke.closest('li'));
   });
 
-  it('moves focus to a refusal shown on the rule after confirmation', async () => {
+  it('moves focus to the outcome on the question once answered', async () => {
     stubServer();
     renderImprovement();
-    const approve = await screen.findByRole('button', { name: 'Approve' });
-    approve.focus();
-    fireEvent.click(approve);
-    fireEvent.click(
-      within(screen.getByRole('alertdialog')).getByRole('button', {
-        name: 'Approve',
-      }),
-    );
-    const refusal = await screen.findByText(
-      /^Refused: the member who proposed a rule cannot approve it\./u,
-    );
-    await waitFor(() => expect(focusedElement()?.contains(refusal)).toBe(true));
+    const answers = await question('Certification application · Legal name');
+    const confirm = answers.getByRole('button', { name: 'Confirm' });
+    confirm.focus();
+    fireEvent.click(confirm);
+    const done = await screen.findByText('Confirmed: the rules now apply.');
+    await waitFor(() => expect(focusedElement()?.contains(done)).toBe(true));
   });
 
   it('moves focus to the proposal outcome once the proposed form closes', async () => {
     stubServer();
     renderImprovement();
+    await showCorrections();
     fireEvent.click(
-      await screen.findByLabelText(
+      screen.getByLabelText(
         'Certification application · Legal name · Wrong source',
       ),
     );
@@ -418,23 +783,75 @@ describe('Agent improvement settings', () => {
     submit.focus();
     fireEvent.click(submit);
     const done = await screen.findByText(
-      'Rule proposed. Another member must approve it.',
+      'Rule suggested. It applies once confirmed under Questions.',
     );
     await waitFor(() => expect(focusedElement()?.contains(done)).toBe(true));
   });
 
-  it('revokes an approved rule after confirmation', async () => {
+  it('keeps an unsent proposal when a decision on a rule succeeds', async () => {
+    stubServer();
+    renderImprovement();
+    await showCorrections();
+    fireEvent.click(
+      screen.getByLabelText(
+        'Certification application · Legal name · Wrong source',
+      ),
+    );
+    fireEvent.click(
+      within(
+        screen.getByRole('group', { name: 'Document categories' }),
+      ).getByRole('checkbox', {
+        name: 'Case attachment: Application questionnaire',
+      }),
+    );
+    await showRules();
+    fireEvent.click(screen.getByRole('button', { name: 'Disable' }));
+    expect(await screen.findByText('Rule disabled.')).toBeTruthy();
+    expect(
+      screen.getByLabelText<HTMLInputElement>(
+        'Certification application · Legal name · Wrong source',
+      ).checked,
+    ).toBe(true);
+    expect(
+      within(
+        screen.getByRole('group', { name: 'Document categories' }),
+      ).getByRole<HTMLInputElement>('checkbox', {
+        name: 'Case attachment: Application questionnaire',
+      }).checked,
+    ).toBe(true);
+  });
+
+  it('never sends a rule version chosen for another field', async () => {
     const writes = stubServer();
     renderImprovement();
-    fireEvent.click(await screen.findByRole('button', { name: 'Revoke' }));
-    const dialog = within(screen.getByRole('alertdialog'));
-    expect(dialog.getByText('Revoke this rule version?')).toBeTruthy();
-    fireEvent.click(dialog.getByRole('button', { name: 'Revoke' }));
-    expect(await screen.findByText('Rule revoked.')).toBeTruthy();
-    await waitFor(() => expect(writes).toHaveLength(1));
-    expect(writes[0]?.path).toMatch(
-      new RegExp(`/rules/${APPROVED_RULE}/decision$`, 'u'),
+    await showCorrections();
+    fireEvent.click(
+      screen.getByLabelText(
+        'Certification application · Legal name · Wrong source',
+      ),
     );
-    expect(writes[0]?.body).toEqual({ decision: 'revoke' });
+    const form = within(screen.getByRole('form', { name: 'Propose a rule' }));
+    selectOption(
+      within(
+        form.getByText('Version').closest('.clarity-field') ?? document.body,
+      ).getByRole('combobox'),
+      ACTIVE_RULE,
+    );
+    // Another field: the legal name's rule versions no longer apply.
+    fireEvent.click(
+      screen.getByLabelText(
+        'Certification application · Legal name · Wrong source',
+      ),
+    );
+    fireEvent.click(
+      screen.getByLabelText('Stage 1 report · Report date · Wrong format'),
+    );
+    const other = within(screen.getByRole('form', { name: 'Propose a rule' }));
+    const [check] = other.getAllByRole('combobox');
+    if (!check) throw new Error('No check choice.');
+    selectOption(check, 'leave_empty_on_conflict');
+    fireEvent.click(other.getByRole('button', { name: 'Propose rule' }));
+    await waitFor(() => expect(writes).toHaveLength(1));
+    expect(writes[0]?.body).not.toHaveProperty('lineageId');
   });
 });

@@ -114,6 +114,7 @@ import { ClarityPricing } from './clarity/settings-config/ClarityPricing';
 import { ClarityProcedureDeadlines } from './clarity/settings-config/ClarityProcedureDeadlines';
 import { ClarityAgentImprovement } from './clarity/agent-review/ClarityAgentImprovement';
 import { useAgentReviewCopy } from './clarity/agent-review/agent-review.copy';
+import { certificationAuthority } from './certification/certification-access';
 import { ClarityProjectTemplates } from './clarity/settings-config/ClarityProjectTemplates';
 import { ClaritySalesStages } from './clarity/settings-config/ClaritySalesStages';
 import { ClarityServiceCatalogue } from './clarity/settings-config/ClarityServiceCatalogue';
@@ -1105,11 +1106,15 @@ export function App({ identity }: { identity: BrowserIdentity }) {
       mountWhenSelected: true,
       retainAfterSelection: true,
     });
-  // Agent improvement: observations and Company rules of agent audit
-  // assistance; approval and revocation are this right's (PRD §5).
+  // Agent improvement: the questions, rules and observations of agent audit
+  // assistance. The server answers them for a member holding the native
+  // authority of at least one form family (PRD §5), which the captured
+  // Certification grants project; anyone else would only meet a refusal.
+  const improvementAuthority = certificationAuthority(access.actor);
   if (
     access.actor.activeCompany &&
-    access.actor.workspacePermissions.includes('company.assignment.manage')
+    improvementAuthority.read &&
+    (improvementAuthority.manage || improvementAuthority.audit)
   )
     sections.push({
       id: 'agent-improvement',

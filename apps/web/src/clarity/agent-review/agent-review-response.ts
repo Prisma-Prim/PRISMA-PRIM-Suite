@@ -38,13 +38,21 @@ export const RULE_KINDS = [
 ] as const;
 export type RuleKind = (typeof RULE_KINDS)[number];
 
-const RULE_STATUSES = [
-  'proposed',
-  'approved',
-  'revoked',
-  'superseded',
-] as const;
+/**
+ * A rule is suggested from human corrections, applies once a member confirms
+ * it, and can be disabled and re-enabled; "never" dismisses a suggestion.
+ */
+const RULE_STATUSES = ['suggested', 'active', 'disabled', 'dismissed'] as const;
 export type RuleStatus = (typeof RULE_STATUSES)[number];
+
+export const RULE_DECISIONS = [
+  'confirm',
+  'postpone',
+  'dismiss',
+  'disable',
+  'enable',
+] as const;
+export type RuleDecision = (typeof RULE_DECISIONS)[number];
 
 export const RULE_SEVERITIES = ['block', 'flag'] as const;
 export type RuleSeverity = (typeof RULE_SEVERITIES)[number];
@@ -567,6 +575,8 @@ export type ObservationGroup = Readonly<{
   reviewCount: number;
   recurring: boolean;
   markedRecurring: boolean;
+  /** For a recurring group: whether PRISMA derived a source rule from it. */
+  sourceRule: 'derived' | 'not_derived' | null;
   lastRecordedAt: string;
   observations: readonly Observation[];
 }>;
@@ -582,6 +592,10 @@ export function observationGroups(value: unknown): readonly ObservationGroup[] {
       reviewCount: revision(x.reviewCount),
       recurring: bool(x.recurring),
       markedRecurring: bool(x.markedRecurring),
+      sourceRule:
+        x.sourceRule === null
+          ? null
+          : choice(x.sourceRule, ['derived', 'not_derived'] as const),
       lastRecordedAt: instant(x.lastRecordedAt),
       observations: list(x.observations, 20).map(observation),
     };
@@ -658,39 +672,149 @@ export type Rule = Readonly<{
   severity: RuleSeverity | null;
   status: RuleStatus;
   sourceReviewIds: readonly string[];
+  /** The member whose correction, or proposal, the suggestion came from. */
   proposed: Readonly<{ by: Person; at: string }>;
-  decided: Readonly<{ by: Person; at: string }> | null;
-  revoked: Readonly<{ by: Person; at: string }> | null;
+  /** The corrections the rule rests on, newest first. */
+  origin: readonly RuleOrigin[];
+  /** Every human answer to the rule, oldest first. */
+  history: readonly RuleHistoryEntry[];
 }>;
 
-export function improvementRules(value: unknown): readonly Rule[] {
-  return list(record(value).rules, 1_000).map((entry) => {
-    const x = record(entry);
-    const kind = choice(x.kind, RULE_KINDS);
-    const proposed = act(x.proposed);
-    if (proposed === null) throw new Error(LIMIT);
-    return {
-      ruleId: identifier(x.ruleId),
-      lineageId: identifier(x.lineageId),
-      version: revision(x.version),
-      kind,
-      family: choice(x.family, FORM_FAMILIES),
-      fieldKey: filled(x.fieldKey, 100),
-      parameters: parameters(kind, x.parameters),
-      instruction: optionalText(x.instruction, 600),
-      severity:
-        x.severity === null ? null : choice(x.severity, RULE_SEVERITIES),
-      status: choice(x.status, RULE_STATUSES),
-      sourceReviewIds: list(x.sourceReviewIds, 100).map(identifier),
-      proposed,
-      decided: act(x.decided),
-      revoked: act(x.revoked),
-    };
-  });
+export type RuleOrigin = Readonly<{
+  reviewId: string;
+  caseId: string;
+  orderReference: string;
+  reasonCode: ReasonCode;
+  recordedAt: string;
+}>;
+
+export type RuleHistoryEntry = Readonly<{
+  decision: RuleDecision;
+  channel: string;
+  by: Person;
+  at: string;
+}>;
+
+/** One question PRISMA asks about the suggested rules of a field. */
+export type RuleQuestion = Readonly<{
+  family: FormFamily;
+  fieldKey: string;
+  /** The suggested rules one answer decides, all listed among the rules. */
+  ruleIds: readonly string[];
+  corrections: number;
+  orderReferences: readonly string[];
+  reasonCodes: readonly ReasonCode[];
+  sourceCategory: string | null;
+  postponedAt: string | null;
+}>;
+
+export type ImprovementRules = Readonly<{
+  questions: readonly RuleQuestion[];
+  rules: readonly Rule[];
+}>;
+
+function rule(value: unknown): Rule {
+  const x = record(value);
+  const kind = choice(x.kind, RULE_KINDS);
+  const proposed = act(x.proposed);
+  if (proposed === null) throw new Error(LIMIT);
+  return {
+    ruleId: identifier(x.ruleId),
+    lineageId: identifier(x.lineageId),
+    version: revision(x.version),
+    kind,
+    family: choice(x.family, FORM_FAMILIES),
+    fieldKey: filled(x.fieldKey, 100),
+    parameters: parameters(kind, x.parameters),
+    instruction: optionalText(x.instruction, 600),
+    severity: x.severity === null ? null : choice(x.severity, RULE_SEVERITIES),
+    status: choice(x.status, RULE_STATUSES),
+    sourceReviewIds: list(x.sourceReviewIds, 100).map(identifier),
+    proposed,
+    origin: list(x.origin, 100).map((entry) => {
+      const origin = record(entry);
+      return {
+        reviewId: identifier(origin.reviewId),
+        caseId: identifier(origin.caseId),
+        orderReference: filled(origin.orderReference, 200),
+        reasonCode: choice(origin.reasonCode, REASON_CODES),
+        recordedAt: instant(origin.recordedAt),
+      };
+    }),
+    history: list(x.history, 1_000).map((entry) => {
+      const answer = record(entry);
+      return {
+        decision: choice(answer.decision, RULE_DECISIONS),
+        channel: filled(answer.channel, 40),
+        by: person(answer.by),
+        at: instant(answer.at),
+      };
+    }),
+  };
+}
+
+function question(value: unknown, rules: readonly Rule[]): RuleQuestion {
+  const x = record(value);
+  const ruleIds = list(x.ruleIds, 20).map(identifier);
+  // A question answers for suggested rules this screen shows, never others.
+  if (
+    ruleIds.length === 0 ||
+    ruleIds.some(
+      (id) =>
+        !rules.some(
+          (entry) => entry.ruleId === id && entry.status === 'suggested',
+        ),
+    )
+  )
+    throw new Error(LIMIT);
+  const sourceCategory = optionalText(x.sourceCategory, 70);
+  if (sourceCategory !== null && !PIECE_CATEGORY.test(sourceCategory))
+    throw new Error(LIMIT);
+  return {
+    family: choice(x.family, FORM_FAMILIES),
+    fieldKey: filled(x.fieldKey, 100),
+    ruleIds,
+    corrections: revision(x.corrections),
+    orderReferences: list(x.orderReferences, 100).map((entry) =>
+      filled(entry, 200),
+    ),
+    reasonCodes: list(x.reasonCodes, REASON_CODES.length).map((entry) =>
+      choice(entry, REASON_CODES),
+    ),
+    sourceCategory,
+    postponedAt: x.postponedAt === null ? null : instant(x.postponedAt),
+  };
+}
+
+export function improvementRules(value: unknown): ImprovementRules {
+  const x = record(value);
+  const rules = list(x.rules, 500).map(rule);
+  return {
+    questions: list(x.questions, 500).map((entry) => question(entry, rules)),
+    rules,
+  };
 }
 
 export function ruleReceipt(value: unknown): Readonly<{ ruleId: string }> {
   return { ruleId: identifier(record(value).ruleId) };
+}
+
+/** The statuses one answer left its rules in. */
+export function ruleDecisionReceipt(value: unknown): Readonly<{
+  decision: RuleDecision;
+  rules: readonly Readonly<{ ruleId: string; status: RuleStatus }>[];
+}> {
+  const x = record(value);
+  return {
+    decision: choice(x.decision, RULE_DECISIONS),
+    rules: list(x.rules, 20).map((entry) => {
+      const answered = record(entry);
+      return {
+        ruleId: identifier(answered.ruleId),
+        status: choice(answered.status, RULE_STATUSES),
+      };
+    }),
+  };
 }
 
 /** The rule a `rule_violation:` or `rule_flag:` code names, if it is one. */

@@ -341,6 +341,50 @@ afterEach(() => {
   window.history.replaceState(null, '', '/');
 });
 
+/** A programme manager of the Company, who reviews application drafts, without any Workspace right. */
+const programmeManager = (): ActorContext => ({
+  ...actor([]),
+  activeCompany: {
+    ...prismaPrim,
+    grants: companyGrants(
+      {
+        bundle: 'company_director_client_access',
+        version: 'v1',
+        assignmentId: 'client-access',
+      },
+      {
+        bundle: 'company_project_access',
+        version: 'v1',
+        assignmentId: 'project-access',
+      },
+      {
+        bundle: 'company_certification_reader',
+        version: 'v1',
+        assignmentId: 'certification-reader',
+      },
+      {
+        bundle: 'company_certification_programme_manager',
+        version: 'v1',
+        assignmentId: 'programme-manager',
+      },
+    ),
+  },
+});
+
+describe('Agent improvement in the Settings console', () => {
+  it('is offered to a member whose family authority the server checks, without the administration right', async () => {
+    installServer({ actorFor: programmeManager });
+    await openSettings();
+    expect(linkNames(sectionList())).toContain('Agent improvement');
+  });
+
+  it('is never offered on the administration right alone', async () => {
+    installServer({ actorFor: administrator });
+    await openSettings();
+    expect(linkNames(sectionList())).not.toContain('Agent improvement');
+  });
+});
+
 describe('Settings console sections', () => {
   it('lists every access section for a Workspace administrator, grouped, and each opens beside the list', async () => {
     installServer();
@@ -358,7 +402,6 @@ describe('Settings console sections', () => {
       'Team & access',
       'Invitations',
       'Procedure deadlines',
-      'Agent improvement',
       'Activity Log',
     ]);
     expect(
@@ -375,7 +418,6 @@ describe('Settings console sections', () => {
       'Team & access',
       'Invitations',
       'Procedure deadlines',
-      'Agent improvement',
       'Activity Log',
     ]);
     expect(

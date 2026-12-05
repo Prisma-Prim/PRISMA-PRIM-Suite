@@ -367,8 +367,14 @@ export function AgentProposalField({
               />
             )}
           </ClarityField>
-          <fieldset className="clarity-agent-scope">
+          <fieldset
+            className="clarity-agent-scope"
+            aria-describedby={`${heading}-scope-hint`}
+          >
             <legend>{t('scope')}</legend>
+            <p id={`${heading}-scope-hint`} className="clarity-field-hint">
+              {t('recurringHint')}
+            </p>
             {REVIEW_SCOPES.map((scope) => (
               <label key={scope}>
                 <input

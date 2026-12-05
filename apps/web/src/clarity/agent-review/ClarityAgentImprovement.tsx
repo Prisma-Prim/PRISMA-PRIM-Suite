@@ -11,7 +11,6 @@ import { Select } from '../../presentation/Select';
 import { ClarityBadge } from '../components/ClarityBadge';
 import { ClarityButton } from '../components/ClarityButton';
 import { ClarityCard } from '../components/ClarityCard';
-import { ClarityConfirmDialog } from '../components/ClarityConfirmDialog';
 import { ClarityField } from '../components/ClarityField';
 import {
   ClarityEmptyState,
@@ -23,10 +22,12 @@ import {
   type AgentReviewMessageKey,
 } from './agent-review.copy';
 import {
+  channelLabel,
   decisionLabel,
   familyLabel,
   fieldLabel,
   reasonLabel,
+  ruleDecisionLabel,
   ruleKindLabel,
   ruleStatusLabel,
   ruleStatusTone,
@@ -37,12 +38,16 @@ import {
   RULE_SEVERITIES,
   improvementRules,
   observationGroups,
+  ruleDecisionReceipt,
   ruleReceipt,
   type FormFamily,
+  type Observation,
   type ObservationGroup,
   type Rule,
+  type RuleDecision,
   type RuleKind,
   type RuleParameters,
+  type RuleQuestion,
   type RuleSeverity,
 } from './agent-review-response';
 import {
@@ -58,14 +63,18 @@ type View =
   | Readonly<{
       status: 'ready';
       groups: readonly ObservationGroup[];
+      questions: readonly RuleQuestion[];
       rules: readonly Rule[];
     }>
   | Readonly<{ status: 'denied' | 'error' }>;
 
+/** Where the member acted: the proposal, a question, or a rule. */
+type Place =
+  'proposal' | Readonly<{ question: string }> | Readonly<{ ruleId: string }>;
+
 /** One write as sent, kept whole with its reading so a retry repeats it exactly. */
 type Command = Readonly<{
-  /** Where the member acted: the rule proposal, or the rule decided on. */
-  at: 'proposal' | Readonly<{ ruleId: string }>;
+  at: Place;
   path: string;
   body: string;
   key: string;
@@ -79,7 +88,7 @@ type Outcome =
 type Feedback =
   | Readonly<{ status: 'idle' }>
   | Readonly<{ status: 'sending'; command: Command }>
-  | (Outcome & Readonly<{ at: Command['at'] }>)
+  | (Outcome & Readonly<{ at: Place }>)
   | Readonly<{ status: 'uncertain'; command: Command }>;
 
 const CHECKS = [
@@ -91,6 +100,9 @@ type Check = (typeof CHECKS)[number];
 
 /** The server's bound on the piece categories of one rule. */
 const MAXIMUM_CATEGORIES = 20;
+
+/** The server's bound on the source decisions of one proposed rule. */
+const MAXIMUM_SOURCES = 50;
 
 type Draft = Readonly<{
   kind: RuleKind;
@@ -124,7 +136,10 @@ type Target =
       status: 'one';
       family: FormFamily;
       fieldKey: string;
+      /** The most recent distinct decisions, as many as a rule keeps. */
       reviewIds: readonly string[];
+      /** How many distinct decisions the selection holds. */
+      selectedCount: number;
     }>
   | Readonly<{ status: 'none' | 'mixed' }>;
 
@@ -142,22 +157,29 @@ function target(
     )
   )
     return { status: 'mixed' };
+  const decisions = new Map<string, Observation>();
+  for (const group of chosen)
+    for (const entry of group.observations)
+      decisions.set(entry.reviewId, entry);
+  // Newest first; decisions recorded at the same instant keep the server order.
+  const newest = [...decisions.values()].sort((a, b) =>
+    b.recordedAt.localeCompare(a.recordedAt),
+  );
   return {
     status: 'one',
     family: first.family,
     fieldKey: first.fieldKey,
-    reviewIds: [
-      ...new Set(
-        chosen.flatMap((group) =>
-          group.observations.map((entry) => entry.reviewId),
-        ),
-      ),
-    ],
+    reviewIds: newest.slice(0, MAXIMUM_SOURCES).map((entry) => entry.reviewId),
+    selectedCount: newest.length,
   };
 }
 
 function groupKey(group: ObservationGroup): string {
   return `${group.family}/${group.fieldKey}/${group.reasonCode}`;
+}
+
+function questionKey(question: RuleQuestion): string {
+  return question.ruleIds.join(' ');
 }
 
 /** The chosen categories once each, in the order the choice lists them. */
@@ -181,12 +203,36 @@ function regressionSource(
     .sort((a, b) => b.recordedAt.localeCompare(a.recordedAt))[0];
 }
 
+/** The lineages a new version of this kind may follow for the target's field. */
+function lineagesFor(
+  rules: readonly Rule[],
+  kind: RuleKind,
+  chosen: Target,
+): readonly Rule[] {
+  if (chosen.status !== 'one') return [];
+  return latestPerLineage(rules).filter(
+    (rule) =>
+      rule.kind === kind &&
+      rule.family === chosen.family &&
+      rule.fieldKey === chosen.fieldKey,
+  );
+}
+
+const DONE: Readonly<Record<RuleDecision, AgentReviewMessageKey>> = {
+  confirm: 'confirmedDone',
+  postpone: 'postponedDone',
+  dismiss: 'dismissedDone',
+  disable: 'disabledDone',
+  enable: 'enabledDone',
+};
+
 /**
  * Agent improvement in the Settings console (agent audit assistance §10):
- * the Company's observations grouped by form, field and reason with their
- * recurrence, a rule proposed from selected observations, and the rule
- * versions with approval and revocation. Only the server decides who may
- * propose, approve or revoke; its refusals are shown as they come.
+ * first the questions PRISMA asks about the rules it suggested from recurring
+ * corrections, answered once (Confirm, Not now, Never); then, collapsed, the
+ * rules with their history, disabled or re-enabled in one step; then,
+ * collapsed, the observations and a manual proposal. Only the server decides
+ * who may answer or propose; its refusals are shown as they come.
  */
 export function ClarityAgentImprovement(access: AgentReviewAccess) {
   const t = useAgentReviewCopy();
@@ -198,17 +244,28 @@ export function ClarityAgentImprovement(access: AgentReviewAccess) {
   const [feedback, setFeedback] = useState<Feedback>({ status: 'idle' });
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
-  const [deciding, setDeciding] = useState<
-    Readonly<{ rule: Rule; decision: 'approve' | 'revoke' }> | undefined
-  >();
+  const [showRules, setShowRules] = useState(false);
+  const [showObservations, setShowObservations] = useState(false);
   const formId = useId();
+  const rulesId = useId();
+  const observationsId = useId();
   const outcome = useRef<HTMLDivElement>(null);
+  // The control that sent the write in progress, while it may still hold
+  // focus: a one-step answer keeps its button on screen.
+  const sender = useRef<Element | null>(null);
 
-  // A confirmation closes while the write disables its opener, the proposal
-  // form leaves once sent, and the reload can move the decided rule: focus
-  // would fall back to the page. It lands on the outcome where the member acted.
+  // A write disables the button that sent it, and the reload can move or
+  // remove the question or rule answered: focus would fall back to the page,
+  // or stay on a button that no longer answers anything. It lands on the
+  // outcome where the member acted; focus moved elsewhere is never taken.
   useEffect(() => {
-    if (focusFellToPage()) outcome.current?.focus();
+    const focused = document.activeElement;
+    if (
+      focusFellToPage() ||
+      (sender.current !== null && focused === sender.current)
+    )
+      outcome.current?.focus();
+    if (feedback.status !== 'sending') sender.current = null;
   }, [feedback, view]);
 
   async function load() {
@@ -220,13 +277,15 @@ export function ClarityAgentImprovement(access: AgentReviewAccess) {
         transport.read(signal, '/audit-assistance/improvement/rules'),
       ]);
       if (signal.aborted) return;
-      if (observations.status === 'ok' && rules.status === 'ok')
+      if (observations.status === 'ok' && rules.status === 'ok') {
+        const improvement = improvementRules(rules.value);
         setView({
           status: 'ready',
           groups: observationGroups(observations.value),
-          rules: improvementRules(rules.value),
+          questions: improvement.questions,
+          rules: improvement.rules,
         });
-      else
+      } else
         setView({
           status: [observations, rules].some(
             (result) =>
@@ -250,6 +309,7 @@ export function ClarityAgentImprovement(access: AgentReviewAccess) {
   async function send(command: Command) {
     const signal = writes.begin();
     if (!signal) return;
+    sender.current = document.activeElement;
     setFeedback({ status: 'sending', command });
     try {
       const result = await transport.write(signal, command.path, command);
@@ -259,7 +319,9 @@ export function ClarityAgentImprovement(access: AgentReviewAccess) {
           ? { status: 'uncertain', command }
           : { ...command.settle(result), at: command.at };
       setFeedback(next);
-      if (next.status === 'done') {
+      // Only a recorded proposal consumes the selection and the form; an
+      // answer on a question or a rule leaves an unsent proposal intact.
+      if (next.status === 'done' && command.at === 'proposal') {
         setSelected(new Set());
         setDraft(EMPTY_DRAFT);
       }
@@ -297,35 +359,29 @@ export function ClarityAgentImprovement(access: AgentReviewAccess) {
   }
 
   function settleDecision(
-    decision: 'approve' | 'revoke',
+    decision: RuleDecision,
   ): (result: ApiResult<unknown>) => Outcome {
     return (result) => {
       switch (result.status) {
         case 'ok':
           try {
-            ruleReceipt(result.value);
-            return {
-              status: 'done',
-              message: t(
-                decision === 'approve' ? 'approvedDone' : 'revokedDone',
-              ),
-            };
+            ruleDecisionReceipt(result.value);
+            return { status: 'done', message: t(DONE[decision]) };
           } catch {
             return refused('writeFailed');
           }
         case 'conflict':
           switch (conflictCode(result)) {
-            case 'approver_is_proposer':
-              return refused('approverIsProposer');
-            case 'not_proposed':
-              return refused('notProposed');
-            case 'not_approved':
-              return refused('notApproved');
+            case 'rule_state_changed':
+              return refused('ruleStateChanged');
+            case 'newer_version_active':
+              return refused('newerVersionActive');
             default:
               return refused('writeFailed');
           }
         case 'unauthorized':
         case 'forbidden':
+        case 'notFound':
           return refused('decisionDenied');
         default:
           return refused('writeFailed');
@@ -349,19 +405,29 @@ export function ClarityAgentImprovement(access: AgentReviewAccess) {
       />
     );
 
-  const { groups, rules } = view;
+  const { groups, questions, rules } = view;
   const sending = feedback.status === 'sending';
   const chosen = target(groups, selected);
   const regression = regressionSource(groups, selected);
-  const lineages =
-    chosen.status === 'one'
-      ? latestPerLineage(rules).filter(
-          (rule) =>
-            rule.kind === draft.kind &&
-            rule.family === chosen.family &&
-            rule.fieldKey === chosen.fieldKey,
-        )
-      : [];
+  const lineages = lineagesFor(rules, draft.kind, chosen);
+  // A version chosen for another field or kind never reaches the server.
+  const lineageId = lineages.some((rule) => rule.lineageId === draft.lineageId)
+    ? draft.lineageId
+    : '';
+
+  function select(key: string, checked: boolean) {
+    const next = new Set(selected);
+    if (checked) next.add(key);
+    else next.delete(key);
+    setSelected(next);
+    if (
+      draft.lineageId &&
+      !lineagesFor(rules, draft.kind, target(groups, next)).some(
+        (rule) => rule.lineageId === draft.lineageId,
+      )
+    )
+      setDraft({ ...draft, lineageId: '' });
+  }
 
   function parametersOf(): RuleParameters | null {
     switch (draft.kind) {
@@ -428,19 +494,22 @@ export function ClarityAgentImprovement(access: AgentReviewAccess) {
           ? { severity: draft.severity }
           : {}),
         sourceReviewIds: chosen.reviewIds,
-        ...(draft.lineageId ? { lineageId: draft.lineageId } : {}),
+        ...(lineageId ? { lineageId } : {}),
       }),
       key: crypto.randomUUID(),
       settle: settleProposal,
     });
   }
 
-  function decide(rule: Rule, decision: 'approve' | 'revoke') {
-    setDeciding(undefined);
+  function decide(
+    at: Place,
+    decision: RuleDecision,
+    ruleIds: readonly string[],
+  ) {
     void send({
-      at: { ruleId: rule.ruleId },
-      path: `/audit-assistance/improvement/rules/${encodeURIComponent(rule.ruleId)}/decision`,
-      body: JSON.stringify({ decision }),
+      at,
+      path: '/audit-assistance/improvement/rules/decisions',
+      body: JSON.stringify({ decision, ruleIds }),
       key: crypto.randomUUID(),
       settle: settleDecision(decision),
     });
@@ -487,16 +556,30 @@ export function ClarityAgentImprovement(access: AgentReviewAccess) {
       </div>
     );
 
-  // An outcome is shown where the member acted: on the proposal form or on
-  // the rule decided on; a rule no longer listed answers at the top.
+  // An outcome is shown where the member acted: on the proposal form, the
+  // question or the rule; one no longer shown answers at the top.
   const at =
     feedback.status === 'idle'
       ? undefined
       : 'command' in feedback
         ? feedback.command.at
         : feedback.at;
-  const atRule = at === undefined || at === 'proposal' ? undefined : at.ruleId;
-  const listed = rules.some((rule) => rule.ruleId === atRule);
+  const atQuestion =
+    at !== undefined && at !== 'proposal' && 'question' in at
+      ? at.question
+      : undefined;
+  const atRule =
+    at !== undefined && at !== 'proposal' && 'ruleId' in at
+      ? at.ruleId
+      : undefined;
+  const shown =
+    at === undefined ||
+    (at === 'proposal' && showObservations) ||
+    (atQuestion !== undefined &&
+      questions.some((question) => questionKey(question) === atQuestion)) ||
+    (atRule !== undefined &&
+      showRules &&
+      rules.some((rule) => rule.ruleId === atRule));
 
   const invalidParameters = draft.attempted && parametersOf() === null;
   const invalidInstruction =
@@ -518,165 +601,334 @@ export function ClarityAgentImprovement(access: AgentReviewAccess) {
           {t('reload')}
         </ClarityButton>
       </div>
-      {atRule !== undefined && !listed && message}
-      <ClarityCard title={t('observationsTitle')}>
-        <p className="clarity-agent-note">{t('observationsHelp')}</p>
-        {groups.length === 0 ? (
-          <ClarityEmptyState title={t('observationsEmpty')} />
+      {!shown && message}
+      <ClarityCard title={t('questionsTitle')}>
+        <p className="clarity-agent-note">{t('questionsHelp')}</p>
+        {questions.length === 0 ? (
+          <ClarityEmptyState title={t('questionsEmpty')} />
         ) : (
           <ul className="clarity-agent-list">
-            {groups.map((group) => {
-              const key = groupKey(group);
-              const title = formatMessage(t('groupTitle'), {
-                family: familyLabel(t, group.family),
-                field: fieldLabel(t, group.fieldKey),
-                reason: reasonLabel(t, group.reasonCode),
-              });
+            {questions.map((question) => {
+              const key = questionKey(question);
               return (
-                <li key={key} className="clarity-agent-group">
-                  <div className="clarity-agent-group-head">
-                    <label>
-                      <input
-                        type="checkbox"
-                        checked={selected.has(key)}
-                        disabled={sending}
-                        aria-describedby={`${formId}-${key}`}
-                        onChange={(event) => {
-                          const next = new Set(selected);
-                          if (event.target.checked) next.add(key);
-                          else next.delete(key);
-                          setSelected(next);
-                        }}
-                      />
-                      {title}
-                    </label>
-                    <ClarityBadge
-                      tone={group.recurring ? 'warning' : 'neutral'}
-                    >
-                      {t(group.recurring ? 'recurring' : 'singleCase')}
-                    </ClarityBadge>
-                  </div>
-                  <p className="clarity-agent-meta" id={`${formId}-${key}`}>
-                    <span>
-                      {formatMessage(t('groupCounts'), {
-                        reviews: group.reviewCount,
-                        cases: group.caseCount,
-                      })}
-                    </span>
-                    {group.markedRecurring && (
-                      <span>{t('markedRecurring')}</span>
-                    )}
-                    <span>
-                      {formatMessage(t('lastSeen'), {
-                        date: formatDateTime(group.lastRecordedAt),
-                      })}
-                    </span>
-                  </p>
-                  <details>
-                    <summary>{t('history')}</summary>
-                    <ul>
-                      {group.observations.map((entry) => (
-                        <li key={entry.reviewId}>
-                          {formatMessage(t('observationLine'), {
-                            date: formatDateTime(entry.recordedAt),
-                            name: entry.actor.displayName,
-                            decision: decisionLabel(t, entry.decision),
-                          })}
-                          {entry.replacementValue !== null &&
-                            ` · ${entry.replacementValue}`}
-                          {` · ${t(`scope_${entry.scope}`)}`}
-                          {entry.note !== null && ` · ${entry.note}`}
-                          {` · ${entry.modelVersion}`}
-                          {` · ${formatMessage(t('declared'), {
-                            client: entry.declaredClient ?? t('notDeclared'),
-                            model: entry.declaredModel ?? t('notDeclared'),
-                          })}`}
-                        </li>
-                      ))}
-                    </ul>
-                  </details>
-                </li>
+                <QuestionRow
+                  key={key}
+                  question={question}
+                  rules={rules}
+                  outcome={key === atQuestion ? message : null}
+                  disabled={sending}
+                  onAnswer={(decision) =>
+                    decide({ question: key }, decision, question.ruleIds)
+                  }
+                />
               );
             })}
           </ul>
         )}
       </ClarityCard>
-      <ClarityCard title={t('proposeTitle')}>
-        <p className="clarity-agent-note">{t('proposeHelp')}</p>
-        {at === 'proposal' && message}
-        {chosen.status === 'mixed' && (
-          <p role="alert" className="clarity-agent-alert">
-            {t('proposeMixed')}
-          </p>
-        )}
-        {chosen.status === 'one' && (
-          <form
-            className="clarity-agent-form"
-            aria-label={t('proposeTitle')}
-            noValidate
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (!sending) propose();
-            }}
+      <ClarityCard
+        title={t('rulesListTitle')}
+        actions={
+          <ClarityButton
+            size="small"
+            variant="quiet"
+            aria-expanded={showRules}
+            aria-controls={rulesId}
+            onClick={() => setShowRules((shownNow) => !shownNow)}
           >
-            <p>
-              {formatMessage(t('proposeFor'), {
-                family: familyLabel(t, chosen.family),
-                field: fieldLabel(t, chosen.fieldKey),
-              })}
-            </p>
-            <fieldset className="clarity-agent-scope">
-              <legend>{t('ruleKind')}</legend>
-              {RULE_KINDS.map((kind) => (
-                <label key={kind}>
-                  <input
-                    type="radio"
-                    name={`${formId}-kind`}
-                    checked={draft.kind === kind}
+            {showRules
+              ? t('hideRules')
+              : formatMessage(t('showRules'), { count: rules.length })}
+          </ClarityButton>
+        }
+      >
+        {showRules && (
+          <div id={rulesId}>
+            {rules.length === 0 ? (
+              <ClarityEmptyState title={t('rulesEmpty')} />
+            ) : (
+              <ul className="clarity-agent-list">
+                {rules.map((rule) => (
+                  <RuleRow
+                    key={rule.ruleId}
+                    rule={rule}
+                    outcome={rule.ruleId === atRule ? message : null}
                     disabled={sending}
-                    onChange={() =>
-                      setDraft({
-                        ...draft,
-                        kind,
-                        lineageId: '',
-                        expectedValue:
-                          kind === 'regression_case'
-                            ? (regression?.replacementValue ?? '')
-                            : draft.expectedValue,
-                      })
+                    onDecide={(decision) =>
+                      decide({ ruleId: rule.ruleId }, decision, [rule.ruleId])
                     }
                   />
-                  {ruleKindLabel(t, kind)}
-                </label>
-              ))}
-            </fieldset>
-            {draft.kind === 'automatic_check' && (
-              <>
-                <ClarityField label={t('check')}>
-                  {(control) => (
-                    <Select
-                      id={control.id}
-                      value={draft.check}
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
+      </ClarityCard>
+      <ClarityCard
+        title={t('observationsTitle')}
+        actions={
+          <ClarityButton
+            size="small"
+            variant="quiet"
+            aria-expanded={showObservations}
+            aria-controls={observationsId}
+            onClick={() => setShowObservations((shownNow) => !shownNow)}
+          >
+            {showObservations
+              ? t('hideObservations')
+              : formatMessage(t('showObservations'), {
+                  count: groups.length,
+                })}
+          </ClarityButton>
+        }
+      >
+        {showObservations && (
+          <div id={observationsId}>
+            <p className="clarity-agent-note">{t('observationsHelp')}</p>
+            {groups.length === 0 ? (
+              <ClarityEmptyState title={t('observationsEmpty')} />
+            ) : (
+              <ul className="clarity-agent-list">
+                {groups.map((group) => {
+                  const key = groupKey(group);
+                  const title = formatMessage(t('groupTitle'), {
+                    family: familyLabel(t, group.family),
+                    field: fieldLabel(t, group.fieldKey),
+                    reason: reasonLabel(t, group.reasonCode),
+                  });
+                  return (
+                    <li key={key} className="clarity-agent-group">
+                      <div className="clarity-agent-group-head">
+                        <label>
+                          <input
+                            type="checkbox"
+                            checked={selected.has(key)}
+                            disabled={sending}
+                            aria-describedby={`${formId}-${key}`}
+                            onChange={(event) =>
+                              select(key, event.target.checked)
+                            }
+                          />
+                          {title}
+                        </label>
+                        <ClarityBadge
+                          tone={group.recurring ? 'warning' : 'neutral'}
+                        >
+                          {t(group.recurring ? 'recurring' : 'singleCase')}
+                        </ClarityBadge>
+                      </div>
+                      <p className="clarity-agent-meta" id={`${formId}-${key}`}>
+                        <span>
+                          {formatMessage(t('groupCounts'), {
+                            reviews: group.reviewCount,
+                            cases: group.caseCount,
+                          })}
+                        </span>
+                        {group.markedRecurring && (
+                          <span>{t('markedRecurring')}</span>
+                        )}
+                        {group.sourceRule !== null && (
+                          <span>{t(`sourceRule_${group.sourceRule}`)}</span>
+                        )}
+                        <span>
+                          {formatMessage(t('lastSeen'), {
+                            date: formatDateTime(group.lastRecordedAt),
+                          })}
+                        </span>
+                      </p>
+                      <details>
+                        <summary>{t('history')}</summary>
+                        <ul>
+                          {group.observations.map((entry) => (
+                            <li key={entry.reviewId}>
+                              {formatMessage(t('observationLine'), {
+                                date: formatDateTime(entry.recordedAt),
+                                name: entry.actor.displayName,
+                                decision: decisionLabel(t, entry.decision),
+                              })}
+                              {entry.replacementValue !== null &&
+                                ` · ${entry.replacementValue}`}
+                              {` · ${t(`scope_${entry.scope}`)}`}
+                              {entry.note !== null && ` · ${entry.note}`}
+                              {` · ${entry.modelVersion}`}
+                              {` · ${formatMessage(t('declared'), {
+                                client:
+                                  entry.declaredClient ?? t('notDeclared'),
+                                model: entry.declaredModel ?? t('notDeclared'),
+                              })}`}
+                            </li>
+                          ))}
+                        </ul>
+                      </details>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+        )}
+      </ClarityCard>
+      {showObservations && (
+        <ClarityCard title={t('proposeTitle')}>
+          <p className="clarity-agent-note">{t('proposeHelp')}</p>
+          {at === 'proposal' && message}
+          {chosen.status === 'mixed' && (
+            <p role="alert" className="clarity-agent-alert">
+              {t('proposeMixed')}
+            </p>
+          )}
+          {chosen.status === 'one' && (
+            <form
+              className="clarity-agent-form"
+              aria-label={t('proposeTitle')}
+              noValidate
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (!sending) propose();
+              }}
+            >
+              <p>
+                {formatMessage(t('proposeFor'), {
+                  family: familyLabel(t, chosen.family),
+                  field: fieldLabel(t, chosen.fieldKey),
+                })}
+              </p>
+              {chosen.selectedCount > chosen.reviewIds.length && (
+                <p className="clarity-agent-note">
+                  {formatMessage(t('sourceCap'), {
+                    kept: chosen.reviewIds.length,
+                    total: chosen.selectedCount,
+                  })}
+                </p>
+              )}
+              <fieldset className="clarity-agent-scope">
+                <legend>{t('ruleKind')}</legend>
+                {RULE_KINDS.map((kind) => (
+                  <label key={kind}>
+                    <input
+                      type="radio"
+                      name={`${formId}-kind`}
+                      checked={draft.kind === kind}
                       disabled={sending}
-                      options={CHECKS.map((check) => ({
-                        value: check,
-                        label: t(`check_${check}`),
-                      }))}
-                      onValueChange={(value) =>
+                      onChange={() =>
                         setDraft({
                           ...draft,
-                          check:
-                            CHECKS.find((check) => check === value) ??
-                            draft.check,
+                          kind,
+                          lineageId: '',
+                          expectedValue:
+                            kind === 'regression_case'
+                              ? (regression?.replacementValue ?? '')
+                              : draft.expectedValue,
                         })
                       }
                     />
+                    {ruleKindLabel(t, kind)}
+                  </label>
+                ))}
+              </fieldset>
+              {draft.kind === 'automatic_check' && (
+                <>
+                  <ClarityField label={t('check')}>
+                    {(control) => (
+                      <Select
+                        id={control.id}
+                        value={draft.check}
+                        disabled={sending}
+                        options={CHECKS.map((check) => ({
+                          value: check,
+                          label: t(`check_${check}`),
+                        }))}
+                        onValueChange={(value) =>
+                          setDraft({
+                            ...draft,
+                            check:
+                              CHECKS.find((check) => check === value) ??
+                              draft.check,
+                          })
+                        }
+                      />
+                    )}
+                  </ClarityField>
+                  {draft.check === 'cite_piece_category' && (
+                    <CategoriesField
+                      label={t('categories')}
+                      hint={t('categoriesHint')}
+                      value={draft.categories}
+                      invalid={invalidParameters}
+                      disabled={sending}
+                      onChange={(categories) =>
+                        setDraft({ ...draft, categories })
+                      }
+                    />
                   )}
-                </ClarityField>
-                {draft.check === 'cite_piece_category' && (
+                  {draft.check === 'match_native_field' && (
+                    <>
+                      <ClarityField label={t('matchFamily')}>
+                        {(control) => (
+                          <Select
+                            id={control.id}
+                            value={draft.matchFamily}
+                            disabled={sending}
+                            options={FORM_FAMILIES.map((family) => ({
+                              value: family,
+                              label: familyLabel(t, family),
+                            }))}
+                            onValueChange={(value) =>
+                              setDraft({
+                                ...draft,
+                                matchFamily:
+                                  FORM_FAMILIES.find(
+                                    (family) => family === value,
+                                  ) ?? draft.matchFamily,
+                              })
+                            }
+                          />
+                        )}
+                      </ClarityField>
+                      <ClarityField
+                        label={t('nativeField')}
+                        error={invalidParameters ? t('invalidRule') : undefined}
+                      >
+                        {(control) => (
+                          <input
+                            {...control}
+                            className="clarity-input"
+                            value={draft.matchField}
+                            maxLength={64}
+                            disabled={sending}
+                            onChange={(event) =>
+                              setDraft({
+                                ...draft,
+                                matchField: event.target.value,
+                              })
+                            }
+                          />
+                        )}
+                      </ClarityField>
+                    </>
+                  )}
+                  <fieldset className="clarity-agent-scope">
+                    <legend>{t('severity')}</legend>
+                    {RULE_SEVERITIES.map((severity) => (
+                      <label key={severity}>
+                        <input
+                          type="radio"
+                          name={`${formId}-severity`}
+                          checked={draft.severity === severity}
+                          disabled={sending}
+                          onChange={() => setDraft({ ...draft, severity })}
+                        />
+                        {t(`severity_${severity}`)}
+                      </label>
+                    ))}
+                  </fieldset>
+                </>
+              )}
+              {draft.kind === 'agent_guidance' && (
+                <>
                   <CategoriesField
-                    label={t('categories')}
-                    hint={t('categoriesHint')}
+                    label={t('preferCategories')}
+                    hint={t('preferCategoriesHint')}
                     value={draft.categories}
                     invalid={invalidParameters}
                     disabled={sending}
@@ -684,200 +936,96 @@ export function ClarityAgentImprovement(access: AgentReviewAccess) {
                       setDraft({ ...draft, categories })
                     }
                   />
-                )}
-                {draft.check === 'match_native_field' && (
-                  <>
-                    <ClarityField label={t('matchFamily')}>
-                      {(control) => (
-                        <Select
-                          id={control.id}
-                          value={draft.matchFamily}
-                          disabled={sending}
-                          options={FORM_FAMILIES.map((family) => ({
-                            value: family,
-                            label: familyLabel(t, family),
-                          }))}
-                          onValueChange={(value) =>
-                            setDraft({
-                              ...draft,
-                              matchFamily:
-                                FORM_FAMILIES.find(
-                                  (family) => family === value,
-                                ) ?? draft.matchFamily,
-                            })
-                          }
-                        />
-                      )}
-                    </ClarityField>
-                    <ClarityField
-                      label={t('nativeField')}
-                      error={invalidParameters ? t('invalidRule') : undefined}
-                    >
-                      {(control) => (
-                        <input
-                          {...control}
-                          className="clarity-input"
-                          value={draft.matchField}
-                          maxLength={64}
-                          disabled={sending}
-                          onChange={(event) =>
-                            setDraft({
-                              ...draft,
-                              matchField: event.target.value,
-                            })
-                          }
-                        />
-                      )}
-                    </ClarityField>
-                  </>
-                )}
-                <fieldset className="clarity-agent-scope">
-                  <legend>{t('severity')}</legend>
-                  {RULE_SEVERITIES.map((severity) => (
-                    <label key={severity}>
-                      <input
-                        type="radio"
-                        name={`${formId}-severity`}
-                        checked={draft.severity === severity}
+                  <ClarityField
+                    label={t('instruction')}
+                    hint={t('instructionHint')}
+                    error={invalidInstruction ? t('invalidRule') : undefined}
+                  >
+                    {(control) => (
+                      <textarea
+                        {...control}
+                        className="clarity-input"
+                        value={draft.instruction}
+                        maxLength={600}
+                        rows={3}
                         disabled={sending}
-                        onChange={() => setDraft({ ...draft, severity })}
+                        onChange={(event) =>
+                          setDraft({
+                            ...draft,
+                            instruction: event.target.value,
+                          })
+                        }
                       />
-                      {t(`severity_${severity}`)}
-                    </label>
-                  ))}
-                </fieldset>
-              </>
-            )}
-            {draft.kind === 'agent_guidance' && (
-              <>
-                <CategoriesField
-                  label={t('preferCategories')}
-                  hint={t('preferCategoriesHint')}
-                  value={draft.categories}
-                  invalid={invalidParameters}
-                  disabled={sending}
-                  onChange={(categories) => setDraft({ ...draft, categories })}
-                />
-                <ClarityField
-                  label={t('instruction')}
-                  hint={t('instructionHint')}
-                  error={invalidInstruction ? t('invalidRule') : undefined}
-                >
+                    )}
+                  </ClarityField>
+                </>
+              )}
+              {draft.kind === 'regression_case' &&
+                (regression ? (
+                  <ClarityField
+                    label={t('regressionValue')}
+                    error={invalidParameters ? t('invalidRule') : undefined}
+                  >
+                    {(control) => (
+                      <input
+                        {...control}
+                        className="clarity-input"
+                        value={draft.expectedValue}
+                        maxLength={4000}
+                        disabled={sending}
+                        onChange={(event) =>
+                          setDraft({
+                            ...draft,
+                            expectedValue: event.target.value,
+                          })
+                        }
+                      />
+                    )}
+                  </ClarityField>
+                ) : (
+                  <p role="alert" className="clarity-agent-alert">
+                    {t('regressionNeedsCorrection')}
+                  </p>
+                ))}
+              {lineages.length > 0 && (
+                <ClarityField label={t('lineage')}>
                   {(control) => (
-                    <textarea
-                      {...control}
-                      className="clarity-input"
-                      value={draft.instruction}
-                      maxLength={600}
-                      rows={3}
+                    <Select
+                      id={control.id}
+                      value={lineageId}
                       disabled={sending}
-                      onChange={(event) =>
-                        setDraft({ ...draft, instruction: event.target.value })
+                      options={[
+                        { value: '', label: t('newLineage') },
+                        ...lineages.map((rule) => ({
+                          value: rule.lineageId,
+                          label: formatMessage(t('lineageVersion'), {
+                            title: `${ruleKindLabel(t, rule.kind)} v${rule.version}`,
+                          }),
+                        })),
+                      ]}
+                      onValueChange={(value) =>
+                        setDraft({ ...draft, lineageId: value })
                       }
                     />
                   )}
                 </ClarityField>
-              </>
-            )}
-            {draft.kind === 'regression_case' &&
-              (regression ? (
-                <ClarityField
-                  label={t('regressionValue')}
-                  error={invalidParameters ? t('invalidRule') : undefined}
+              )}
+              <div className="clarity-agent-actions">
+                <ClarityButton
+                  type="submit"
+                  variant="primary"
+                  disabled={
+                    sending ||
+                    (draft.kind === 'regression_case' &&
+                      regression === undefined)
+                  }
                 >
-                  {(control) => (
-                    <input
-                      {...control}
-                      className="clarity-input"
-                      value={draft.expectedValue}
-                      maxLength={4000}
-                      disabled={sending}
-                      onChange={(event) =>
-                        setDraft({
-                          ...draft,
-                          expectedValue: event.target.value,
-                        })
-                      }
-                    />
-                  )}
-                </ClarityField>
-              ) : (
-                <p role="alert" className="clarity-agent-alert">
-                  {t('regressionNeedsCorrection')}
-                </p>
-              ))}
-            {lineages.length > 0 && (
-              <ClarityField label={t('lineage')}>
-                {(control) => (
-                  <Select
-                    id={control.id}
-                    value={draft.lineageId}
-                    disabled={sending}
-                    options={[
-                      { value: '', label: t('newLineage') },
-                      ...lineages.map((rule) => ({
-                        value: rule.lineageId,
-                        label: formatMessage(t('lineageVersion'), {
-                          title: `${ruleKindLabel(t, rule.kind)} v${rule.version}`,
-                        }),
-                      })),
-                    ]}
-                    onValueChange={(value) =>
-                      setDraft({ ...draft, lineageId: value })
-                    }
-                  />
-                )}
-              </ClarityField>
-            )}
-            <div className="clarity-agent-actions">
-              <ClarityButton
-                type="submit"
-                variant="primary"
-                disabled={
-                  sending ||
-                  (draft.kind === 'regression_case' && regression === undefined)
-                }
-              >
-                {t(sending ? 'proposing' : 'submitProposal')}
-              </ClarityButton>
-            </div>
-          </form>
-        )}
-      </ClarityCard>
-      <ClarityCard title={t('rulesListTitle')}>
-        {rules.length === 0 ? (
-          <ClarityEmptyState title={t('rulesEmpty')} />
-        ) : (
-          <ul className="clarity-agent-list">
-            {rules.map((rule) => (
-              <RuleRow
-                key={rule.ruleId}
-                rule={rule}
-                outcome={rule.ruleId === atRule ? message : null}
-                disabled={sending}
-                onDecide={(decision) => setDeciding({ rule, decision })}
-              />
-            ))}
-          </ul>
-        )}
-      </ClarityCard>
-      {deciding && (
-        <ClarityConfirmDialog
-          title={t(
-            deciding.decision === 'approve'
-              ? 'approveConfirmTitle'
-              : 'revokeConfirmTitle',
+                  {t(sending ? 'proposing' : 'submitProposal')}
+                </ClarityButton>
+              </div>
+            </form>
           )}
-          description={t('decisionConfirmBody')}
-          confirmLabel={t(
-            deciding.decision === 'approve' ? 'approve' : 'revoke',
-          )}
-          cancelLabel={t('cancel')}
-          tone={deciding.decision === 'revoke' ? 'danger' : 'primary'}
-          busy={sending}
-          onConfirm={() => decide(deciding.rule, deciding.decision)}
-          onCancel={() => setDeciding(undefined)}
-        />
+        </ClarityCard>
       )}
     </div>
   );
@@ -943,6 +1091,99 @@ function CategoriesField({
   );
 }
 
+/**
+ * One question about the suggested rules of a field, rendered from the facts
+ * the server stored: the corrections behind it, the dossiers, the reasons and
+ * what each rule changes once confirmed.
+ */
+function QuestionRow({
+  question,
+  rules,
+  outcome,
+  disabled,
+  onAnswer,
+}: Readonly<{
+  question: RuleQuestion;
+  rules: readonly Rule[];
+  /** The outcome of an answer to this question, shown where it was given. */
+  outcome: ReactNode;
+  disabled: boolean;
+  onAnswer: (decision: 'confirm' | 'postpone' | 'dismiss') => void;
+}>) {
+  const t = useAgentReviewCopy();
+  const labels = usePieceLabels();
+  const { formatDateTime } = useInterfaceLocale();
+  const titleId = useId();
+  const suggested = question.ruleIds.flatMap((id) =>
+    rules.filter((rule) => rule.ruleId === id),
+  );
+  return (
+    <li className="clarity-agent-rule">
+      <div className="clarity-agent-rule-head">
+        <strong id={titleId}>
+          {formatMessage(t('questionTitle'), {
+            family: familyLabel(t, question.family),
+            field: fieldLabel(t, question.fieldKey),
+          })}
+        </strong>
+        {question.postponedAt !== null && (
+          <ClarityBadge tone="neutral">
+            {formatMessage(t('questionPostponed'), {
+              date: formatDateTime(question.postponedAt),
+            })}
+          </ClarityBadge>
+        )}
+      </div>
+      <p className="clarity-agent-meta">
+        {formatMessage(t('questionFacts'), {
+          count: question.corrections,
+          dossiers: question.orderReferences.join(', ') || t('noValue'),
+          reasons:
+            question.reasonCodes
+              .map((code) => reasonLabel(t, code))
+              .join(', ') || t('noValue'),
+        })}
+      </p>
+      <p>{t('questionEffects')}</p>
+      <ul className="clarity-agent-effects">
+        {suggested.map((rule) => (
+          <li key={rule.ruleId}>{effectText(t, rule, labels.category)}</li>
+        ))}
+      </ul>
+      <div
+        className="clarity-agent-actions"
+        role="group"
+        aria-labelledby={titleId}
+      >
+        <ClarityButton
+          size="small"
+          variant="soft"
+          disabled={disabled}
+          onClick={() => onAnswer('confirm')}
+        >
+          {t('confirm')}
+        </ClarityButton>
+        <ClarityButton
+          size="small"
+          disabled={disabled}
+          onClick={() => onAnswer('postpone')}
+        >
+          {t('notNow')}
+        </ClarityButton>
+        <ClarityButton
+          size="small"
+          variant="quiet"
+          disabled={disabled}
+          onClick={() => onAnswer('dismiss')}
+        >
+          {t('never')}
+        </ClarityButton>
+      </div>
+      {outcome}
+    </li>
+  );
+}
+
 function RuleRow({
   rule,
   outcome,
@@ -953,11 +1194,14 @@ function RuleRow({
   /** The outcome of a decision on this rule, shown where it was taken. */
   outcome: ReactNode;
   disabled: boolean;
-  onDecide: (decision: 'approve' | 'revoke') => void;
+  onDecide: (decision: 'disable' | 'enable') => void;
 }>) {
   const t = useAgentReviewCopy();
   const labels = usePieceLabels();
   const { formatDateTime } = useInterfaceLocale();
+  const dossiers = [
+    ...new Set(rule.origin.map((entry) => entry.orderReference)),
+  ];
   return (
     <li className="clarity-agent-rule">
       <div className="clarity-agent-rule-head">
@@ -991,42 +1235,45 @@ function RuleRow({
             name: rule.proposed.by.displayName,
           })}
         </span>
-        {rule.decided && (
+        {dossiers.length > 0 && (
           <span>
-            {formatMessage(t('approvedBy'), {
-              date: formatDateTime(rule.decided.at),
-              name: rule.decided.by.displayName,
-            })}
-          </span>
-        )}
-        {rule.revoked && (
-          <span>
-            {formatMessage(t('revokedBy'), {
-              date: formatDateTime(rule.revoked.at),
-              name: rule.revoked.by.displayName,
-            })}
+            {formatMessage(t('ruleOrigin'), { list: dossiers.join(', ') })}
           </span>
         )}
       </p>
-      {(rule.status === 'proposed' || rule.status === 'approved') && (
+      {rule.history.length > 0 && (
+        <ul className="clarity-agent-effects">
+          {rule.history.map((entry, index) => (
+            <li key={index}>
+              {formatMessage(t('ruleHistoryLine'), {
+                date: formatDateTime(entry.at),
+                name: entry.by.displayName,
+                decision: ruleDecisionLabel(t, entry.decision),
+                channel: channelLabel(t, entry.channel),
+              })}
+            </li>
+          ))}
+        </ul>
+      )}
+      {(rule.status === 'active' || rule.status === 'disabled') && (
         <div className="clarity-agent-actions">
-          {rule.status === 'proposed' ? (
-            <ClarityButton
-              size="small"
-              variant="soft"
-              disabled={disabled}
-              onClick={() => onDecide('approve')}
-            >
-              {t('approve')}
-            </ClarityButton>
-          ) : (
+          {rule.status === 'active' ? (
             <ClarityButton
               size="small"
               variant="danger"
               disabled={disabled}
-              onClick={() => onDecide('revoke')}
+              onClick={() => onDecide('disable')}
             >
-              {t('revoke')}
+              {t('disable')}
+            </ClarityButton>
+          ) : (
+            <ClarityButton
+              size="small"
+              variant="soft"
+              disabled={disabled}
+              onClick={() => onDecide('enable')}
+            >
+              {t('enable')}
             </ClarityButton>
           )}
         </div>
@@ -1034,6 +1281,21 @@ function RuleRow({
       {outcome}
     </li>
   );
+}
+
+/** What one suggested rule changes once confirmed, in words. */
+function effectText(
+  t: (key: AgentReviewMessageKey) => string,
+  rule: Rule,
+  category: (value: string) => string,
+): string {
+  return [
+    `${ruleKindLabel(t, rule.kind)}: ${parametersText(t, rule, category)}`,
+    rule.severity === null ? null : t(`severity_${rule.severity}`),
+    rule.instruction,
+  ]
+    .filter((part) => part !== null)
+    .join(' · ');
 }
 
 function parametersText(

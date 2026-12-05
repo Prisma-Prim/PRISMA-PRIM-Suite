@@ -261,6 +261,20 @@
   font-weight: 600;
 }
 
+/* The scope's hint takes its own line above the choices. */
+.clarity-agent-scope > .clarity-field-hint {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+/* What confirming a question changes, one effect per line. */
+.clarity-agent-effects {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding-left: 18px;
+}
+
 .clarity-agent-scope label {
   display: inline-flex;
   align-items: center;
