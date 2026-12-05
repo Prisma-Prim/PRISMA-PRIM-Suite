@@ -533,11 +533,32 @@ describe('Agent proposals of a Case', () => {
         name: 'Apply',
       }),
     );
-    expect(
+    const refusal = (
       await screen.findByText(
         'Refused: the Case changed since this proposal was prepared. Nothing was written.',
+      )
+    ).closest('[role="alert"]');
+    if (!refusal) throw new Error('The refusal is an alert.');
+    // Shown where the reviewer acted: after every field, right above Apply,
+    // never at the head of a long draft scrolled out of view.
+    const following = (earlier: Node, later: Node) =>
+      (earlier.compareDocumentPosition(later) &
+        Node.DOCUMENT_POSITION_FOLLOWING) !==
+      0;
+    const fields = screen
+      .getAllByRole('article')
+      .filter((article) =>
+        article.parentElement?.closest('.clarity-agent-fields'),
+      );
+    expect(fields.length).toBeGreaterThan(0);
+    for (const article of fields)
+      expect(following(article, refusal)).toBe(true);
+    expect(
+      following(
+        refusal,
+        screen.getByRole('button', { name: 'Apply reviewed values' }),
       ),
-    ).toBeTruthy();
+    ).toBe(true);
   });
 
   it('shows the native form’s own refusal reason', async () => {

@@ -61,10 +61,16 @@ type Command = Readonly<{
 type Feedback =
   | Readonly<{ status: 'idle' }>
   | Readonly<{ status: 'sending'; command: Command }>
-  | Readonly<{ status: 'done'; draftId: string; message: string }>
+  | Readonly<{
+      status: 'done';
+      draftId: string;
+      kind: Command['kind'];
+      message: string;
+    }>
   | Readonly<{
       status: 'refused';
       draftId: string;
+      kind: Command['kind'];
       message: string;
       detail?: string;
     }>
@@ -190,21 +196,22 @@ export function ClarityAgentProposals({
   }
 
   function settle(command: Command, result: ApiResult<unknown>): Feedback {
-    const { draftId } = command;
+    const { draftId, kind } = command;
     const refused = (key: AgentReviewMessageKey, detail?: string): Feedback =>
       detail === undefined
-        ? { status: 'refused', draftId, message: t(key) }
-        : { status: 'refused', draftId, message: t(key), detail };
+        ? { status: 'refused', draftId, kind, message: t(key) }
+        : { status: 'refused', draftId, kind, message: t(key), detail };
     try {
       switch (result.status) {
         case 'ok':
           if (command.kind === 'review') {
             reviewReceipt(result.value);
-            return { status: 'done', draftId, message: t('recorded') };
+            return { status: 'done', draftId, kind, message: t('recorded') };
           }
           return {
             status: 'done',
             draftId,
+            kind,
             message: `${formatMessage(t('applied'), {
               revision: applyReceipt(result.value).appliedCaseRevision,
             })} ${t('appliedNotValidated')}`,
@@ -495,6 +502,16 @@ function DraftDetail({
       : feedback.status === 'idle'
         ? undefined
         : feedback.draftId) === draft.draftId;
+  // An Apply outcome stays next to Apply, where the reviewer acted, rather
+  // than at the head of a long draft scrolled out of view.
+  const atApply =
+    own &&
+    draft.status === 'in_review' &&
+    (feedback.status === 'sending' || feedback.status === 'uncertain'
+      ? feedback.command.kind
+      : feedback.status === 'idle'
+        ? undefined
+        : feedback.kind) === 'apply';
   return (
     <article className="clarity-agent-draft" aria-labelledby={heading}>
       <header className="clarity-agent-draft-head">
@@ -570,7 +587,9 @@ function DraftDetail({
           {t('appliedNotValidated')}
         </p>
       )}
-      {own && <FeedbackLine feedback={feedback} onRetry={onRetry} />}
+      {own && !atApply && (
+        <FeedbackLine feedback={feedback} onRetry={onRetry} />
+      )}
       {originalFailed && <p role="alert">{t('originalFailed')}</p>}
       <div className="clarity-agent-fields">
         {draft.fields.map((field) => (
@@ -584,6 +603,7 @@ function DraftDetail({
           />
         ))}
       </div>
+      {atApply && <FeedbackLine feedback={feedback} onRetry={onRetry} />}
       {draft.status === 'in_review' &&
         (draft.nativeStep.state === 'not_recorded' ? (
           // Apply never writes the human-only fields a first record needs.
