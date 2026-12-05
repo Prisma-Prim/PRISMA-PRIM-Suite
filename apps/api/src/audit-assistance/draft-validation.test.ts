@@ -513,6 +513,63 @@ describe('validateDraft', () => {
     ).toEqual(['value_not_in_citation']);
   });
 
+  it.each([
+    ['grouped number', 'totalHeadcount', '250', 'Headcount: 1 250', '250'],
+    ['negative decimal', 'effectiveFte', '38.5', 'FTE: -38,5', '38,5'],
+    [
+      'positive decimal with a plus sign',
+      'effectiveFte',
+      '38.5',
+      'FTE: +38,5',
+      '38,5',
+    ],
+    [
+      'numeric date',
+      'submittedOn',
+      '2024-05-02',
+      'Signed 12.05.2024',
+      '2.05.2024',
+    ],
+    [
+      'named date',
+      'submittedOn',
+      '2024-05-02',
+      'Signed 12 May 2024',
+      '2 May 2024',
+    ],
+    [
+      'numeric date with only month and year left',
+      'submittedOn',
+      '2024-05-12',
+      'Signed 12.05.2024',
+      '05.2024',
+    ],
+  ])(
+    'rejects a citation cut from a %s',
+    (_case, key, value, passage, quote) => {
+      const pieces = new Map<string, CitablePiece>([
+        [
+          PIECE,
+          {
+            pieceId: PIECE,
+            category: 'case:application',
+            provenance: 'as_uploaded',
+            passages: new Map([['page:1', passage]]),
+          },
+        ],
+      ]);
+      const citations = [{ pieceId: PIECE, locator: 'page:1', quote }];
+      expect(
+        only(
+          validateDraft(input([proposed(key, value, citations)], { pieces })),
+        ),
+      ).toMatchObject({
+        outcome: 'rejected',
+        codes: ['value_not_in_citation'],
+      });
+    },
+  );
+
   it('grounds numbers and dates in their written forms', () => {
     const numbers = { pieceId: PIECE, locator: 'page:2', quote: 'FTE 38,5' };
     expect(
@@ -961,5 +1018,30 @@ describe('spelling of grounded text', () => {
   it('accepts when any occurrence in the quote is spelled as the value', () => {
     for (const value of ['fictiv', 'Fictiv'])
       expect(outcome(value)).toMatchObject({ outcome: 'accepted', codes: [] });
+  });
+
+  it('flags a consultant name missing its final combining accent', () => {
+    const quote = 'Consultant: Studio Q\u0301';
+    const pieces = new Map<string, CitablePiece>([
+      [
+        piece,
+        {
+          pieceId: piece,
+          category: 'case:questionnaire',
+          provenance: 'as_uploaded',
+          passages: new Map([['page:1', quote]]),
+        },
+      ],
+    ]);
+    const citations = [{ pieceId: piece, locator: 'page:1', quote }];
+    expect(
+      only(
+        validateDraft(
+          input([proposed('consultantName', 'Studio Q', citations)], {
+            pieces,
+          }),
+        ),
+      ),
+    ).toMatchObject({ outcome: 'flagged', codes: ['value_spelling_differs'] });
   });
 });

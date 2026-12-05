@@ -263,6 +263,35 @@ function spelling(value: string): string {
   );
 }
 
+const SOURCE_GRAPHEMES = new Intl.Segmenter(undefined, {
+  granularity: 'grapheme',
+});
+
+function foldedSource(source: string) {
+  let folded = '';
+  // Every folded code unit retains the entire source grapheme.
+  const starts: number[] = [];
+  const ends: number[] = [];
+  for (const { segment, index } of SOURCE_GRAPHEMES.segment(source)) {
+    const end = index + segment.length;
+    const pieces = segment
+      .normalize('NFKD')
+      .replace(/\p{M}/gu, '')
+      .toLowerCase();
+    for (const character of pieces) {
+      const space = /\s/u.test(character);
+      if (space && (folded === '' || folded.endsWith(' '))) continue;
+      const emitted = space ? ' ' : character;
+      folded += emitted;
+      for (let unit = 0; unit < emitted.length; unit++) {
+        starts.push(index);
+        ends.push(end);
+      }
+    }
+  }
+  return { folded, starts, ends };
+}
+
 /**
  * Whether a quote writes the value as spelled, not only once folded: the
  * folded match finds each candidate span of the quote, which must then equal
@@ -270,26 +299,7 @@ function spelling(value: string): string {
  */
 export function spelledIn(quote: string, value: string): boolean {
   const source = quote.normalize('NFC');
-  let folded = '';
-  // The source span of the code point behind each folded code unit.
-  const starts: number[] = [];
-  const ends: number[] = [];
-  let offset = 0;
-  for (const point of source) {
-    const end = offset + point.length;
-    const pieces = point.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
-    for (const character of pieces) {
-      const space = /\s/u.test(character);
-      if (space && (folded === '' || folded.endsWith(' '))) continue;
-      const emitted = space ? ' ' : character;
-      folded += emitted;
-      for (let unit = 0; unit < emitted.length; unit++) {
-        starts.push(offset);
-        ends.push(end);
-      }
-    }
-    offset = end;
-  }
+  const { folded, starts, ends } = foldedSource(source);
   const needle = fold(value);
   if (!needle) return false;
   const expected = spelling(value);
@@ -458,26 +468,50 @@ function isoDate(year: string, month: number, day: number): string | null {
  * is always read day, month, year; a two-digit year is never read.
  */
 export function quotedDates(quote: string): string[] {
-  const dates: string[] = [];
-  const add = (date: string | null) => {
-    if (date !== null) dates.push(date);
+  return dateTokens(quote).map(({ value }) => value);
+}
+
+interface ValueToken<Value> {
+  value: Value;
+  start: number;
+  end: number;
+}
+
+function dateTokens(text: string): ValueToken<string>[] {
+  const dates: ValueToken<string>[] = [];
+  const add = (value: string | null, start: number, end: number) => {
+    if (value !== null) dates.push({ value, start, end });
   };
-  for (const match of quote.matchAll(
+  for (const match of text.matchAll(
     /(?<![\d.\-/])(\d{4})-(\d{2})-(\d{2})(?![\d\-/])/gu,
   )) {
     const [, year = '', month = '', day = ''] = match;
-    add(isoDate(year, Number(month), Number(day)));
+    add(
+      isoDate(year, Number(month), Number(day)),
+      match.index,
+      match.index + match[0].length,
+    );
   }
-  for (const match of quote.matchAll(
+  for (const match of text.matchAll(
     /(?<![\d.\-/])(\d{1,2})([./-])(\d{1,2})\2(\d{4})(?!\d)(?![.\-/]\d)/gu,
   )) {
     const [, day = '', , month = '', year = ''] = match;
-    add(isoDate(year, Number(month), Number(day)));
+    add(
+      isoDate(year, Number(month), Number(day)),
+      match.index,
+      match.index + match[0].length,
+    );
   }
-  for (const match of fold(quote).matchAll(NAMED_DATE)) {
+  const named = [...fold(text).matchAll(NAMED_DATE)];
+  if (named.length === 0) return dates;
+  const { starts, ends } = foldedSource(text);
+  for (const match of named) {
     const [, day = '', name = '', year = ''] = match;
     const month = MONTH_NAMES.get(name);
-    if (month !== undefined) add(isoDate(year, month, Number(day)));
+    const start = starts[match.index];
+    const end = ends[match.index + match[0].length - 1];
+    if (month !== undefined && start !== undefined && end !== undefined)
+      add(isoDate(year, month, Number(day)), start, end);
   }
   return dates;
 }
@@ -519,16 +553,23 @@ function compactReadings(token: string): number[] {
  * date, makes it negative: `-38.5` never grounds 38.5.
  */
 export function quotedNumbers(quote: string): number[] {
-  const numbers: number[] = [];
-  const runs = quote.matchAll(
-    /(?:(?<![\p{L}\p{N}.,])([-\u2212]))?(?<![\d.,])(\d+(?:[.,]\d+)*(?:[ \u00a0\u202f\u2009]\d+(?:[.,]\d+)*)*)/gu,
+  return numberTokens(quote).map(({ value }) => value);
+}
+
+function numberTokens(text: string): ValueToken<number>[] {
+  const numbers: ValueToken<number>[] = [];
+  const runs = text.matchAll(
+    /(?:(?<![\p{L}\p{N}.,])([+\u2212-]))?(?<![\d.,])(\d+(?:[.,]\d+)*(?:[ \u00a0\u202f\u2009]\d+(?:[.,]\d+)*)*)/gu,
   );
-  for (const [, minus, run = ''] of runs) {
+  for (const match of runs) {
+    const [, writtenSign, run = ''] = match;
     const parts = run.split(GROUP_SPACE);
+    let start = match.index;
     let index = 0;
     while (index < parts.length) {
       // The sign belongs to the run's first number only.
-      const sign = minus !== undefined && index === 0 ? -1 : 1;
+      const sign = index === 0 ? (writtenSign ?? '') : '';
+      const multiplier = sign === '-' || sign === '\u2212' ? -1 : 1;
       const first = parts[index] ?? '';
       // The longest run of space-separated groups after this part.
       let last = index;
@@ -538,14 +579,16 @@ export function quotedNumbers(quote: string): number[] {
           if (/^\d{3}(?:[.,]\d+)?$/u.test(part)) last = next;
           if (!/^\d{3}$/u.test(part)) break;
         }
-      if (last > index) {
-        const tail = (parts[last] ?? '').replace(',', '.');
-        numbers.push(sign * Number(parts.slice(index, last).join('') + tail));
-        index = last + 1;
-      } else {
-        numbers.push(...compactReadings(first).map((number) => sign * number));
-        index += 1;
-      }
+      const groups = parts.slice(index, last + 1);
+      const end = start + sign.length + groups.join(' ').length;
+      const readings =
+        last > index
+          ? [Number(groups.join('').replace(',', '.'))]
+          : compactReadings(first);
+      for (const reading of readings)
+        numbers.push({ value: multiplier * reading, start, end });
+      start = end + 1;
+      index = last + 1;
     }
   }
   return numbers;
@@ -577,6 +620,49 @@ export function grounded(
         return quotes.some((quote) => fold(quote).includes(needle));
       });
   }
+}
+
+interface CitedPassage {
+  quote: string;
+  passage: string;
+}
+
+function containsCitedToken<Value>(
+  { quote, passage }: CitedPassage,
+  tokens: readonly ValueToken<Value>[],
+  value: Value,
+): boolean {
+  return tokens.some((token) => {
+    if (token.value !== value) return false;
+    // Only search where an occurrence could cover both ends of the token.
+    const earliest = Math.max(0, token.end - quote.length);
+    return (
+      earliest <= token.start &&
+      passage.slice(earliest, token.start + quote.length).includes(quote)
+    );
+  });
+}
+
+function groundedInCitations(
+  field: FormField,
+  value: string,
+  citations: readonly CitedPassage[],
+): boolean {
+  if (field.type === 'date')
+    return citations.some((citation) =>
+      containsCitedToken(citation, dateTokens(citation.passage), value),
+    );
+  if (field.type === 'integer' || field.type === 'decimal') {
+    const number = Number(value);
+    return citations.some((citation) =>
+      containsCitedToken(citation, numberTokens(citation.passage), number),
+    );
+  }
+  return grounded(
+    field,
+    value,
+    citations.map(({ quote }) => quote),
+  );
 }
 
 /** A readable or partial piece of the selection, with its exact passages by locator. */
@@ -714,7 +800,7 @@ function validateField(
     else {
       if (normalized === null) rejected.push('invalid_value');
       if (entry.citations.length === 0) rejected.push('missing_citation');
-      const valid: { citation: DraftCitation; piece: CitablePiece }[] = [];
+      const valid: (CitedPassage & { piece: CitablePiece })[] = [];
       let notFound = false;
       let mismatch = false;
       for (const citation of entry.citations) {
@@ -722,7 +808,7 @@ function validateField(
         const passage = piece?.passages.get(citation.locator);
         if (piece === undefined || passage === undefined) notFound = true;
         else if (!passage.includes(citation.quote)) mismatch = true;
-        else valid.push({ citation, piece });
+        else valid.push({ quote: citation.quote, passage, piece });
       }
       if (notFound) rejected.push('citation_not_found');
       if (mismatch) rejected.push('quote_mismatch');
@@ -734,14 +820,13 @@ function validateField(
         rejected.push('generated_source');
       if (cited.some((piece) => piece.provenance === 'declared_technical_copy'))
         flagged.push('technical_copy_evidence');
-      const quotes = valid.map(({ citation }) => citation.quote);
       if (normalized !== null && valid.length > 0) {
-        if (!grounded(field, normalized, quotes))
+        if (!groundedInCitations(field, normalized, valid))
           rejected.push('value_not_in_citation');
         // Folding finds the text; a reviewer checks a spelling it changed.
         else if (
           (field.type === 'text' || field.type === 'multiline') &&
-          !quotes.some((quote) => spelledIn(quote, normalized))
+          !valid.some(({ quote }) => spelledIn(quote, normalized))
         )
           flagged.push('value_spelling_differs');
       }
