@@ -39,6 +39,7 @@ import {
   type ConcordanceValue,
 } from './draft-validation.js';
 import { dossierFindings, engineEvidence } from './findings.js';
+import { fieldContract } from './form-model-contract.js';
 import {
   FAMILY_NATIVE_PERMISSION,
   currentFormModel,
@@ -200,6 +201,9 @@ export class AuditFormDrafts {
             evidence: field.evidence,
             enumValues: field.type === 'enum' ? field.enumValues : null,
             engineField: field.engineField,
+            // The format, bounds and validation codes to write a value PRISMA
+            // accepts, from the definition the draft is validated against.
+            ...fieldContract(field),
           })),
           nativeValues: natives.values.get(family) ?? {},
           nativeStep: natives.steps.get(family) ?? null,

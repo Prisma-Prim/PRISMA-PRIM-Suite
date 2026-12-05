@@ -124,6 +124,8 @@ Hard limits: the agent never signs, transmits, issues or takes a certification d
 
 ## 8. Draft validation
 
+The form model gives each field its writing contract, derived from the field definition PRISMA validates against: the value `format`, `minLength`, the inclusive numeric `minimum` and `maximum`, `maxDecimals`, whether zero is allowed (`zeroAllowed`), a language list's `maxItems` and `itemMaxLength`, and the `checks` (validation codes) a proposal of that field can receive.
+
 Per field the agent sends `{key, status: 'proposed' | 'to_complete', value?, citations?, rationale?}`. PRISMA:
 
 1. refuses the whole draft (409) when the model version is not current, the Case revision differs, the reading snapshot differs, or the family is not draftable at the Case step (the form model says beforehand whether it is, and why not: `no_family_authority` or `not_at_case_step`);

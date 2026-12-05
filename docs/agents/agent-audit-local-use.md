@@ -51,7 +51,7 @@ The tools, in workflow order (the server also returns this order in its instruct
 4. `read_dossier_pieces`: one bounded reading step (at most 5 pieces); repeat with a new `idempotencyKey` until `remaining` is 0.
 5. `get_dossier_findings`: cited candidates, contradictions and fields without evidence.
 6. `read_dossier_passage`: the exact text behind a citation, by `pieceId` and `locator`.
-7. `get_form_model`: fields, `modelVersion`, `caseRevision`, `readingSnapshotHash` and active guidance of a form family.
+7. `get_form_model`: fields with their writing contract (format, bounds, validation codes), `modelVersion`, `caseRevision`, `readingSnapshotHash` and active guidance of a form family.
 8. `submit_form_draft`: a draft bound to those three values, with exact quotes.
 9. `get_draft_reviews`: the human decisions on the drafts.
 

@@ -11380,7 +11380,24 @@ components:
           items:
             type: object
             additionalProperties: false
-            required: [key, type, maxLength, evidence, enumValues, engineField]
+            required:
+              [
+                key,
+                type,
+                maxLength,
+                evidence,
+                enumValues,
+                engineField,
+                format,
+                minLength,
+                minimum,
+                maximum,
+                maxDecimals,
+                zeroAllowed,
+                maxItems,
+                itemMaxLength,
+                checks,
+              ]
             properties:
               key: { type: string }
               type:
@@ -11403,6 +11420,67 @@ components:
                 type: [array, 'null']
                 items: { type: string }
               engineField: { type: [string, 'null'] }
+              format:
+                type: string
+                enum:
+                  [
+                    single_line_text,
+                    multiline_text,
+                    iso_date,
+                    integer,
+                    decimal,
+                    enum,
+                    language_list,
+                  ]
+              minLength:
+                const: 1
+                description: Characters of the proposed value, counted in UTF-16 code units.
+              minimum:
+                type: [number, 'null']
+                description: Inclusive lower bound of an integer or decimal, else null.
+              maximum:
+                type: [number, 'null']
+                description: Inclusive upper bound of an integer or decimal, else null.
+              maxDecimals:
+                type: [integer, 'null']
+                minimum: 0
+                description: Decimals a decimal keeps after dropping trailing zeros, else null.
+              zeroAllowed:
+                type: [boolean, 'null']
+                description: Whether a decimal may be zero, else null.
+              maxItems:
+                type: [integer, 'null']
+                minimum: 1
+                description: Distinct comma-separated entries of a language list, else null.
+              itemMaxLength:
+                type: [integer, 'null']
+                minimum: 1
+                description: Characters of one language list entry, else null.
+              checks:
+                type: array
+                uniqueItems: true
+                description: Validation codes a proposal of this field may receive.
+                items:
+                  type: string
+                  enum:
+                    [
+                      human_judgement_field,
+                      invalid_value,
+                      missing_citation,
+                      citation_not_found,
+                      quote_mismatch,
+                      value_not_in_citation,
+                      generated_source,
+                      technical_copy_evidence,
+                      value_spelling_differs,
+                      contradiction,
+                      comparison_incomplete,
+                      possible_omission,
+                      cross_form_mismatch,
+                      regression,
+                      rule_violation,
+                      rule_flag,
+                    ]
         nativeValues:
           type: object
           additionalProperties:
