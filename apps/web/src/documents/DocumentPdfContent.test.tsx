@@ -20,6 +20,7 @@ import {
   type BrowserIdentity,
 } from '../access-composition';
 import { DocumentVersions } from './DocumentVersions';
+import { MAXIMUM_DOCUMENT_PDF_BYTES } from './document-pdf-bound';
 import { documentGrants } from './document-grants.test-fixture';
 import {
   withCompanyGrants,
@@ -1360,6 +1361,59 @@ describe('Refused questionnaire PDF through Document Versions', () => {
       const preserve = await openUpload(locale, labels);
       preserve(pdfNamed('questionnaire.txt'));
       expect(screen.getByRole('alert').textContent).toBe(text);
+    },
+  );
+
+  it.each([
+    [
+      'ro',
+      { file: 'Alege fișierul PDF', save: 'Păstrează PDF-ul' },
+      'PDF de cel mult 10 MiB. Fișierul este verificat înainte de păstrare.',
+      'Fișierul depășește 10 MiB, dimensiunea maximă acceptată. Alege un PDF mai mic.',
+      'Alege un PDF de cel mult 10 MiB, cu un nume de fișier valid.',
+    ],
+    [
+      'ru',
+      { file: 'Выберите файл PDF', save: 'Сохранить PDF' },
+      'PDF размером не более 10 МиБ. Файл проверяется перед сохранением.',
+      'Файл больше 10 МиБ, максимального допустимого размера. Выберите PDF меньшего размера.',
+      'Выберите PDF размером не более 10 МиБ с допустимым именем файла.',
+    ],
+    [
+      'fr',
+      { file: 'Choisir le fichier PDF', save: 'Conserver le PDF' },
+      'PDF de 10 Mio maximum. Le fichier est contrôlé avant sa conservation.',
+      'Ce fichier dépasse 10 Mio, la taille maximale acceptée. Choisissez un PDF plus léger.',
+      'Choisissez un PDF de 10 Mio maximum avec un nom de fichier valide.',
+    ],
+    [
+      'en',
+      english,
+      'PDF up to 10 MiB. The file is checked before preservation.',
+      'This file is larger than 10 MiB, the largest size accepted. Choose a smaller PDF.',
+      general,
+    ],
+  ] as const)(
+    'states the native 10 MiB bound in the help, the too-large refusal and the general refusal of the %s interface language',
+    async (locale, labels, help, tooLarge, unspecified) => {
+      const uploads = serveRefusals([
+        { code: 'document_pdf_invalid', message: 'Server wording DEMO.' },
+      ]);
+      const preserve = await openUpload(locale, labels);
+      expect(screen.getByText(help).tagName).toBe('P');
+      preserve(
+        new File(
+          [new Uint8Array(MAXIMUM_DOCUMENT_PDF_BYTES + 1)],
+          'large.pdf',
+          { type: 'application/pdf' },
+        ),
+      );
+      expect(screen.getByRole('alert').textContent).toBe(tooLarge);
+      expect(uploads).toEqual([]);
+      preserve(pdfNamed('questionnaire.pdf'));
+      await waitFor(() =>
+        expect(screen.getByRole('alert').textContent).toBe(unspecified),
+      );
     },
   );
 
