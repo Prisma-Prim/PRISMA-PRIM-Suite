@@ -16,6 +16,8 @@ export interface TextExtraction {
   unitsReadable: number;
 }
 export const DOCUMENT_TEXT_PARSER_VERSION = 'native-text.v2';
+/** The longest, and default, time one extraction may run before its worker is terminated. */
+export const DOCUMENT_TEXT_MAX_TIMEOUT_MS = 20_000;
 const parserVersion = DOCUMENT_TEXT_PARSER_VERSION;
 function failure(code: string): TextExtraction {
   return {
@@ -33,8 +35,12 @@ export async function extractDocumentText(input: {
   kind: 'pdf' | 'docx';
   timeoutMs?: number;
 }): Promise<TextExtraction> {
-  const timeoutMs = input.timeoutMs ?? 20_000;
-  if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 20_000)
+  const timeoutMs = input.timeoutMs ?? DOCUMENT_TEXT_MAX_TIMEOUT_MS;
+  if (
+    !Number.isSafeInteger(timeoutMs) ||
+    timeoutMs < 1 ||
+    timeoutMs > DOCUMENT_TEXT_MAX_TIMEOUT_MS
+  )
     return failure('time_limit');
   if (!input.bytes.byteLength || input.bytes.byteLength > 5 * 1024 * 1024)
     return failure('source_size_limit');

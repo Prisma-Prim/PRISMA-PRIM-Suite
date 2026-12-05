@@ -39,12 +39,14 @@ import {
   type PieceState,
 } from './dossier-pieces.js';
 import { AuditAgentInteractions, InteractionTrace } from './interactions.js';
+import {
+  PIECE_TIME_LIMIT_MS,
+  READING_LEASE_MS,
+  READING_STEP_BUDGET_MS,
+} from './reading-time-bounds.js';
 
-const LEASE_MS = 2 * 60 * 1000;
-/** A step stops before 40 seconds; a piece is not started without enough time left. */
-const STEP_BUDGET_MS = 40_000;
+/** A piece is not started with less than this left of the step budget. */
 const MINIMUM_PIECE_BUDGET_MS = 2_000;
-const PIECE_TIMEOUT_MS = 20_000;
 
 type JobRow = typeof auditReadingJobs.$inferSelect;
 
@@ -233,7 +235,7 @@ export class AuditReadingSteps {
         .set({
           leaseId: loaded.length ? leaseId : null,
           leaseExpiresAt: loaded.length
-            ? new Date(now.getTime() + LEASE_MS)
+            ? new Date(now.getTime() + READING_LEASE_MS)
             : null,
           updatedAt: now,
         })
@@ -246,10 +248,10 @@ export class AuditReadingSteps {
     try {
       const results: { piece: DossierPiece; extraction: TextExtraction }[] = [];
       for (const { piece, bytes, kind } of first.loaded) {
-        const remaining = started + STEP_BUDGET_MS - performance.now();
+        const remaining = started + READING_STEP_BUDGET_MS - performance.now();
         if (remaining < MINIMUM_PIECE_BUDGET_MS) break;
         const timeoutMs = Math.min(
-          PIECE_TIMEOUT_MS,
+          PIECE_TIME_LIMIT_MS,
           Math.floor(remaining - MINIMUM_PIECE_BUDGET_MS / 2),
         );
         const extraction = await extractDocumentText({
@@ -259,7 +261,7 @@ export class AuditReadingSteps {
         });
         // Cut short by the step budget, not by the piece itself: stays pending.
         if (
-          timeoutMs < PIECE_TIMEOUT_MS &&
+          timeoutMs < PIECE_TIME_LIMIT_MS &&
           extraction.state === 'failed' &&
           extraction.issues.some((issue) => issue.code === 'time_limit')
         )
@@ -395,7 +397,7 @@ export class AuditReadingSteps {
           ),
       );
     } catch {
-      // The lease expires by itself after two minutes.
+      // The lease expires by itself (READING_LEASE_MS).
     }
   }
 }

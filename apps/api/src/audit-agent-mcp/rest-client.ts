@@ -5,7 +5,13 @@ import type {
 import type { AuditAgentRestCall } from './protocol.js';
 
 const MAXIMUM_RESPONSE_BYTES = 2 * 1024 * 1024;
-const REQUEST_TIMEOUT_MS = 30_000;
+/**
+ * How long this server waits for the agent channel before answering `timeout`.
+ * Its place in the chain of reading time bounds, between a reading step's
+ * budget and the client's tool-call timeout, is set and tested in
+ * `audit-assistance/reading-time-bounds.ts`.
+ */
+export const AGENT_REST_DEADLINE_MS = 45_000;
 
 /** The agent channel's 409 codes, the only upstream detail passed to an agent. */
 const CONFLICT_CODES = [
@@ -155,7 +161,7 @@ export async function callAuditAgentRest({
     throw new AuditAgentRestFailure('failed');
   if (call.method === 'GET')
     for (const [name, value] of call.query) url.searchParams.set(name, value);
-  const deadline = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+  const deadline = AbortSignal.timeout(AGENT_REST_DEADLINE_MS);
   try {
     const response = await fetch(url, {
       method: call.method,
