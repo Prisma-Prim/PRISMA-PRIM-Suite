@@ -143,7 +143,6 @@ const keys = [
   'observationLine',
   'proposeTitle',
   'proposeHelp',
-  'proposeNeedsSelection',
   'proposeMixed',
   'proposeFor',
   'ruleKind',
@@ -475,8 +474,6 @@ export const agentReviewMessages = defineMessages(keys, {
     proposeTitle: 'Propuneți o regulă',
     proposeHelp:
       'Selectați observațiile unui câmp, apoi descrieți regula. Un alt membru o aprobă înainte să se aplice.',
-    proposeNeedsSelection:
-      'Selectați observațiile unui câmp pentru a propune o regulă.',
     proposeMixed:
       'Observațiile selectate privesc câmpuri diferite; selectați un singur câmp.',
     proposeFor: 'Pentru {family} · {field}',
@@ -825,8 +822,6 @@ export const agentReviewMessages = defineMessages(keys, {
     proposeTitle: 'Предложить правило',
     proposeHelp:
       'Выберите наблюдения по одному полю и опишите правило. Другой участник утверждает его до применения.',
-    proposeNeedsSelection:
-      'Выберите наблюдения по одному полю, чтобы предложить правило.',
     proposeMixed:
       'Выбранные наблюдения относятся к разным полям; выберите одно поле.',
     proposeFor: 'Для {family} · {field}',
@@ -1178,8 +1173,6 @@ export const agentReviewMessages = defineMessages(keys, {
     proposeTitle: 'Proposer une règle',
     proposeHelp:
       'Sélectionnez les observations d’un champ, puis décrivez la règle. Un autre membre l’approuve avant qu’elle s’applique.',
-    proposeNeedsSelection:
-      'Sélectionnez les observations d’un champ pour proposer une règle.',
     proposeMixed:
       'Les observations sélectionnées concernent des champs différents ; sélectionnez un seul champ.',
     proposeFor: 'Pour {family} · {field}',
@@ -1530,8 +1523,6 @@ export const agentReviewMessages = defineMessages(keys, {
     proposeTitle: 'Propose a rule',
     proposeHelp:
       'Select the observations of one field, then describe the rule. Another member approves it before it applies.',
-    proposeNeedsSelection:
-      'Select the observations of one field to propose a rule.',
     proposeMixed:
       'The selected observations concern different fields; select one field.',
     proposeFor: 'For {family} · {field}',

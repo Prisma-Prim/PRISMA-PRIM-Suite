@@ -604,9 +604,6 @@ export function ClarityAgentImprovement(access: AgentReviewAccess) {
       <ClarityCard title={t('proposeTitle')}>
         <p className="clarity-agent-note">{t('proposeHelp')}</p>
         {at === 'proposal' && message}
-        {chosen.status === 'none' && (
-          <p className="clarity-agent-note">{t('proposeNeedsSelection')}</p>
-        )}
         {chosen.status === 'mixed' && (
           <p role="alert" className="clarity-agent-alert">
             {t('proposeMixed')}

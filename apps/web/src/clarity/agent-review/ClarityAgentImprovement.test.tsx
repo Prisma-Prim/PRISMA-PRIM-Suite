@@ -355,6 +355,17 @@ describe('Agent improvement settings', () => {
     ).toBeNull();
   });
 
+  it('says once how to propose a rule', async () => {
+    stubServer();
+    renderImprovement();
+    const card = within(
+      await screen.findByRole('region', { name: 'Propose a rule' }),
+    );
+    expect(
+      card.getAllByText(/Select the observations of one field/u),
+    ).toHaveLength(1);
+  });
+
   it('moves focus to the outcome on the rule once a confirmed decision closes its dialog', async () => {
     stubServer();
     renderImprovement();
