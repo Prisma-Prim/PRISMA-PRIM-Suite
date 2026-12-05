@@ -520,7 +520,8 @@ export class AuditFormDrafts {
    * Values that carry a concordance key in the latest draft of each other
    * family, when that draft is still in review: an older draft is superseded,
    * an applied one is compared through its native record. A field a person
-   * rejected is skipped, and a corrected field compares the person's value.
+   * rejected is skipped, and a corrected field compares the person's value,
+   * also when the agent left it to complete.
    */
   private async draftConcordance(
     actor: ActorContext,
@@ -561,19 +562,20 @@ export class AuditFormDrafts {
         reviews.filter((review) => review.draftId === draft.id),
       );
       for (const field of fields) {
-        if (
-          field.draftId !== draft.id ||
-          field.status !== 'proposed' ||
-          field.outcome === 'rejected' ||
-          field.value === null
-        )
-          continue;
+        if (field.draftId !== draft.id) continue;
+        // The person's latest decision first: a rejection drops the field and
+        // a correction gives its value, even for a field the agent left to
+        // complete or PRISMA rejected. Otherwise the agent's proposal counts
+        // unless PRISMA rejected it.
         const review = decided.get(field.fieldKey);
         if (review?.decision === 'reject') continue;
         const value =
           review?.decision === 'correct' && review.replacementValue !== null
             ? review.replacementValue
-            : field.value;
+            : field.status === 'proposed' && field.outcome !== 'rejected'
+              ? field.value
+              : null;
+        if (value === null) continue;
         const concordanceKey =
           model?.fields.find((entry) => entry.key === field.fieldKey)
             ?.concordanceKey ?? null;
