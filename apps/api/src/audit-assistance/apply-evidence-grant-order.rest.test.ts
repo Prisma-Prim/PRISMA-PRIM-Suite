@@ -16,9 +16,10 @@ import {
  * recheck: a withdrawal that comes first refuses the apply with nothing
  * written; one that comes while the apply is open waits for its commit, so
  * the Activity Log never records an apply after the withdrawal of a grant its
- * evidence relied on. The withdrawal is made by another member, an
- * administrator: requests of the applying member would queue behind its own
- * share locks at actor resolution and hide the effect.
+ * evidence relied on. A draft submission validates its citations against the
+ * pieces its actor sees and is ordered the same way. The withdrawal is made
+ * by another member, an administrator: requests of the applying member would
+ * queue behind its own share locks at actor resolution and hide the effect.
  */
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
@@ -48,7 +49,7 @@ async function answer(response: Promise<Response>): Promise<Answer> {
 }
 
 describe.skipIf(!databaseUrl)(
-  'Agent audit assistance: apply evidence ordered against a grant withdrawal',
+  'Agent audit assistance: draft and apply evidence ordered against a grant withdrawal',
   { timeout: 180_000 },
   () => {
     let world: CoverageWorld;
@@ -405,6 +406,161 @@ describe.skipIf(!databaseUrl)(
       expect(await written(caseId)).toEqual(before);
       const view = await world.draftView(caseId, draftId);
       expect(view.status).toBe('in_review');
+    });
+
+    /** The applier's own selection of a read Case, with the model to draft. */
+    async function applierSelection() {
+      const { caseId, piece } = await readCase();
+      const selectionId = await world.select(caseId, { subject: APPLIER });
+      const model = await world.formModel(
+        selectionId,
+        'certification-application',
+        { subject: APPLIER },
+      );
+      return { caseId, piece, selectionId, model };
+    }
+
+    /** The applier's agent submits a draft citing the received questionnaire. */
+    function submit(input: {
+      selectionId: string;
+      piece: string;
+      model: Record<string, unknown>;
+    }) {
+      return answer(
+        world.agent(`/selections/${input.selectionId}/drafts`, {
+          subject: APPLIER,
+          method: 'POST',
+          body: {
+            family: 'certification-application',
+            modelVersion: input.model.modelVersion,
+            caseRevision: input.model.caseRevision,
+            readingSnapshotHash: input.model.readingSnapshotHash,
+            fields: [
+              {
+                key: 'totalHeadcount',
+                status: 'proposed',
+                value: '131',
+                citations: [
+                  { pieceId: input.piece, locator: 'page:1', quote: PASSAGE },
+                ],
+              },
+            ],
+          },
+        }),
+      );
+    }
+
+    /**
+     * The committed drafts of the Case and the withdrawal, as another
+     * connection sees them now, by name: the timeline gives their order.
+     */
+    async function committedSubmission(input: {
+      caseId: string;
+      assignmentId: string;
+    }): Promise<string[]> {
+      const result = await world.fixture.databasePool.query<{
+        event: string;
+      }>(
+        `SELECT 'draft.submitted' AS event FROM audit_form_drafts
+          WHERE case_id = $1
+         UNION ALL
+         SELECT action::text FROM activity_log_events
+          WHERE target_company_role_assignment_id = $2 AND action::text = $3
+         ORDER BY 1`,
+        [input.caseId, input.assignmentId, WITHDRAWN],
+      );
+      return result.rows.map((row) => row.event);
+    }
+
+    it('makes a withdrawal wait for an open draft submission that relied on the grant, so the draft is recorded first', async () => {
+      await world.fixture.grant(APPLIER, SOURCE_GRANT);
+      const { caseId, piece, selectionId, model } = await applierSelection();
+      const observed = { caseId, assignmentId: await sourceAssignment() };
+      const timeline: unknown[] = [];
+
+      // The submission is held at its draft insert, after its evidence read.
+      const draftWrites = await holdWrites('audit_form_drafts');
+      let activityWrites: Awaited<ReturnType<typeof holdWrites>> | undefined;
+      let submitted: Answer | undefined;
+      try {
+        const submission = submit({ selectionId, piece, model });
+        const submitting = await waiterOn(draftWrites.pid);
+        if (!submitting)
+          throw new Error('The submission never reached its insert.');
+        expect(submitting.statement).toMatch(
+          /^insert into "audit_form_drafts"/u,
+        );
+        timeline.push('submission held after its evidence read');
+
+        let withdrawalSettled = false;
+        const withdrawal = withdraw().then((result) => {
+          withdrawalSettled = true;
+          return result;
+        });
+        const withdrawing = await waiterOn(
+          submitting.pid,
+          () => withdrawalSettled,
+        );
+        if (withdrawing) {
+          expect(withdrawing.statement).toMatch(
+            /^update "company_role_assignments"/u,
+          );
+          timeline.push('withdrawal waits for the submission');
+          activityWrites = await holdWrites('activity_log_events');
+        } else
+          timeline.push(
+            `withdrawal answered ${(await withdrawal).status} while the submission was held`,
+          );
+        timeline.push({ committed: await committedSubmission(observed) });
+
+        await draftWrites.release();
+        submitted = await submission;
+        timeline.push(`submission answered ${submitted.status}`);
+        if (activityWrites) {
+          const held = await waiterOn(activityWrites.pid);
+          if (!held) throw new Error('The withdrawal was not held.');
+          expect(held.pid).toBe(withdrawing?.pid);
+          timeline.push({ committed: await committedSubmission(observed) });
+          await activityWrites.release();
+          timeline.push(`withdrawal answered ${(await withdrawal).status}`);
+        }
+        timeline.push({ committed: await committedSubmission(observed) });
+      } finally {
+        await draftWrites.release();
+        await activityWrites?.release();
+      }
+
+      expect(timeline).toEqual([
+        'submission held after its evidence read',
+        'withdrawal waits for the submission',
+        { committed: [] },
+        'submission answered 201',
+        { committed: ['draft.submitted'] },
+        'withdrawal answered 200',
+        { committed: [WITHDRAWN, 'draft.submitted'] },
+      ]);
+      expect(rows(submitted?.body.fields)).toEqual([
+        expect.objectContaining({
+          key: 'totalHeadcount',
+          outcome: 'accepted',
+          codes: [],
+        }),
+      ]);
+    });
+
+    it('refuses a draft whose cited piece a withdrawal hid first, recording nothing', async () => {
+      await world.fixture.grant(APPLIER, SOURCE_GRANT);
+      const { caseId, piece, selectionId, model } = await applierSelection();
+      const observed = { caseId, assignmentId: await sourceAssignment() };
+      expect((await withdraw()).status).toBe(200);
+
+      // The hidden piece leaves the dossier the agent read: its reading
+      // snapshot no longer holds, and no draft is recorded.
+      expect(await submit({ selectionId, piece, model })).toEqual({
+        status: 409,
+        body: expect.objectContaining({ code: 'stale_reading' }),
+      });
+      expect(await committedSubmission(observed)).toEqual([WITHDRAWN]);
     });
   },
 );

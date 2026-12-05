@@ -326,8 +326,12 @@ export class AuditFormDrafts {
             'stale_case',
             'The Case changed; reload the form model.',
           );
+        // The draft records outcomes validated against these pieces. The read
+        // share-locks the grants that show them, so their withdrawal either
+        // precedes it or waits for this transaction. It locks grant rows only,
+        // never another Case of the Project, after this Case.
         const view = await hidden(() =>
-          this.dossierPieces.listWithinTransaction(actor, scope, false),
+          this.dossierPieces.listUnder(actor, scope, 'locked-read'),
         );
         if (view.readingSnapshotHash !== submission.readingSnapshotHash)
           throw conflict(
