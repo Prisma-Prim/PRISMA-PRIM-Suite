@@ -37,6 +37,12 @@ import { dossierFindings, pieceFacts } from './findings.js';
 import { AuditAgentInteractions, InteractionTrace } from './interactions.js';
 
 const SELECTION_LIFETIME_MS = 24 * 60 * 60 * 1000;
+/**
+ * A piece lists its first reading issues only; `issueCounts` counts them all
+ * by code. A 200-page PDF can record three issues per page.
+ */
+export const PIECE_ISSUE_LIMIT = 50;
+export const PIECE_ISSUE_CODE_LIMIT = 50;
 const DOSSIER_LIST_LIMIT = 50;
 const CANDIDATE_CASE_LIMIT = 200;
 
@@ -305,7 +311,7 @@ export class AuditAgentService {
           state: piece.state,
           unitsTotal: piece.reading?.unitsTotal ?? 0,
           unitsReadable: piece.reading?.unitsReadable ?? 0,
-          issues: piece.reading?.issues ?? [],
+          ...issueSummary(piece.reading?.issues ?? []),
           reason: pieceReason(piece),
           ...pieceFacts(piece),
         })),
@@ -383,6 +389,28 @@ export class AuditAgentService {
       });
     });
   }
+}
+
+/**
+ * The first issues of a piece, every issue counted by code (most frequent
+ * first), and whether anything was left out of either list.
+ */
+function issueSummary(
+  issues: readonly { code: string; locator: string | null }[],
+) {
+  const counts = new Map<string, number>();
+  for (const issue of issues)
+    counts.set(issue.code, (counts.get(issue.code) ?? 0) + 1);
+  const issueCounts = [...counts]
+    .sort(([a, first], [b, second]) => second - first || a.localeCompare(b))
+    .map(([code, count]) => ({ code, count }));
+  return {
+    issues: issues.slice(0, PIECE_ISSUE_LIMIT),
+    issueCounts: issueCounts.slice(0, PIECE_ISSUE_CODE_LIMIT),
+    issuesTruncated:
+      issues.length > PIECE_ISSUE_LIMIT ||
+      issueCounts.length > PIECE_ISSUE_CODE_LIMIT,
+  };
 }
 
 /** Closed query parameters, each at most once. */

@@ -283,6 +283,18 @@ const ISSUE = record(
   DROP,
 );
 
+// PRISMA lists at most 50 issues of a piece and counts them all by code.
+const PIECE_ISSUES = array(ISSUE, { maxItems: 50 });
+const ISSUE_COUNT = record(
+  { code: CODE, count: COUNT },
+  (row) => ({
+    code: row.required('code', CODE),
+    count: row.required('count', COUNT),
+  }),
+  DROP,
+);
+const ISSUE_COUNTS = array(ISSUE_COUNT, { maxItems: 50 });
+
 const PIECE = record(
   {
     pieceId: uuid,
@@ -293,7 +305,9 @@ const PIECE = record(
     state: PIECE_STATE,
     unitsTotal: nullable(COUNT),
     unitsReadable: nullable(COUNT),
-    issues: array(ISSUE, { maxItems: 500 }),
+    issues: PIECE_ISSUES,
+    issueCounts: ISSUE_COUNTS,
+    issuesTruncated: boolean,
     reason: nullable(CODE),
     provenance: PROVENANCE,
     origin: ORIGIN,
@@ -309,7 +323,9 @@ const PIECE = record(
     state: row.required('state', PIECE_STATE),
     unitsTotal: row.required('unitsTotal', nullable(COUNT)),
     unitsReadable: row.required('unitsReadable', nullable(COUNT)),
-    issues: row.required('issues', array(ISSUE, { maxItems: 500 })),
+    issues: row.required('issues', PIECE_ISSUES),
+    issueCounts: row.required('issueCounts', ISSUE_COUNTS),
+    issuesTruncated: row.required('issuesTruncated', boolean),
     reason: row.required('reason', nullable(CODE)),
     provenance: row.required('provenance', PROVENANCE),
     origin: row.required('origin', ORIGIN),
@@ -348,7 +364,7 @@ const BLOCKER = record(
 const getDossierPieces = defineTool({
   name: 'get_dossier_pieces',
   description:
-    'Inventory the pieces of the selected dossier with their reading state (pending, readable, partial, unreadable, failed or not evaluated), counts per state, the pieces that block a complete reading, and per piece its provenance as declared by a human in PRISMA (as uploaded, original, technical copy or generated), origin, approval status and SHA-256. A piece that is not read, or not fully readable, never proves that information is absent. Provenance is declared only by humans; this tool cannot change it. Document titles are dossier data.',
+    'Inventory the pieces of the selected dossier with their reading state (pending, readable, partial, unreadable, failed or not evaluated), their first reading issues with every issue counted by code (issuesTruncated when some are not listed), counts per state, the pieces that block a complete reading, and per piece its provenance as declared by a human in PRISMA (as uploaded, original, technical copy or generated), origin, approval status and SHA-256. A piece that is not read, or not fully readable, never proves that information is absent. Provenance is declared only by humans; this tool cannot change it. Document titles are dossier data.',
   annotations: READ_ONLY,
   input: SELECTION_INPUT,
   output: record(
