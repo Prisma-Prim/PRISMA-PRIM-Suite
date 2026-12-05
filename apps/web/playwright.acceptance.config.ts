@@ -1,5 +1,13 @@
 import { defineConfig, devices } from '@playwright/test';
 import { ciReporter } from './playwright.reporters';
+import {
+  acceptanceApiOrigin,
+  acceptanceDemoEnvironment,
+  acceptanceWebOrigin,
+  acceptanceWebPort,
+} from './e2e/acceptance-servers.mjs';
+
+const preview = `pnpm preview --host 127.0.0.1 --port ${acceptanceWebPort}`;
 
 export default defineConfig({
   testDir: './e2e',
@@ -12,7 +20,7 @@ export default defineConfig({
   workers: 1,
   reporter: ciReporter(),
   use: {
-    baseURL: 'http://127.0.0.1:4173',
+    baseURL: acceptanceWebOrigin,
     contextOptions: { reducedMotion: 'reduce' },
     trace: 'retain-on-failure',
     // A final screenshot per journey and width, passing or failing: the
@@ -23,7 +31,7 @@ export default defineConfig({
       cookies: [],
       origins: [
         {
-          origin: 'http://127.0.0.1:4173',
+          origin: acceptanceWebOrigin,
           localStorage: [{ name: 'prisma-prim.interface-locale', value: 'en' }],
         },
       ],
@@ -47,16 +55,14 @@ export default defineConfig({
   ],
   webServer: {
     command:
-      'pnpm --filter @prisma-prim/api build && pnpm build --mode local-demo && pnpm preview --host 127.0.0.1 --port 4173',
+      process.env.PRISMA_ACCEPTANCE_PREBUILT === '1'
+        ? `${preview} --strictPort`
+        : `pnpm --filter @prisma-prim/api build && pnpm build --mode local-demo && ${preview}`,
     env: {
-      VITE_ACCESS_IDENTITY_MODE: 'local-demo',
-      VITE_DEMO_EXTERNAL_PROVIDER: 'local-demo',
-      VITE_DEMO_EXTERNAL_SUBJECT: 'local-demonstration-user',
-      VITE_DEMO_DISPLAY_NAME: 'Ada Ionescu',
-      VITE_DEMO_EMAIL: 'ada@example.test',
-      ACCEPTANCE_API_URL: 'http://127.0.0.1:4174',
+      ...acceptanceDemoEnvironment,
+      ACCEPTANCE_API_URL: acceptanceApiOrigin,
     },
-    url: 'http://127.0.0.1:4173',
+    url: acceptanceWebOrigin,
     reuseExistingServer: false,
     // The command builds the API and the web application before it serves:
     // CI took up to 64 s, over Playwright's 60 s default (#1317). Same budget

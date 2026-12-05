@@ -1,3 +1,4 @@
+import { acceptanceApiOrigin } from './acceptance-servers.mjs';
 import {
   type ContractInterface,
   openInInterface,
@@ -81,7 +82,7 @@ type Phase =
   | { kind: 'editing'; draft: Draft | null }
   | { kind: 'uncertain'; intent: DeclarationIntent | LinkIntent }
   | { kind: 'declared' | 'linked' };
-const origin = 'http://127.0.0.1:4174/api';
+const origin = `${acceptanceApiOrigin}/api`;
 const warnings = ['ANNEX_SCOPE_REVIEWED', 'MODEL_WORDING_REVIEWED'];
 
 /** The native recipe is the existing reported-signing journey, not a second business implementation. */

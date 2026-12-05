@@ -1,3 +1,4 @@
+import { acceptanceApiOrigin } from './acceptance-servers.mjs';
 import {
   commercialInterfaces,
   openCommercialApp,
@@ -32,7 +33,7 @@ import {
   formatDateTimeLocalValue,
 } from '../src/pricing-configuration/datetime-local-test-helper';
 
-const apiOrigin = 'http://127.0.0.1:4174';
+const apiOrigin = acceptanceApiOrigin;
 const apiAdministratorHeaders = {
   'x-test-external-provider': 'local-demo',
   'x-test-external-subject': 'workspace-owner',

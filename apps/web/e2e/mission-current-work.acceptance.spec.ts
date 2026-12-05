@@ -1,3 +1,4 @@
+import { acceptanceApiOrigin } from './acceptance-servers.mjs';
 import {
   chooseMissionCompany,
   missionInterfaces,
@@ -10,7 +11,7 @@ import {
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
-const origin = 'http://127.0.0.1:4174/api';
+const origin = `${acceptanceApiOrigin}/api`;
 const actor = {
   'x-test-external-provider': 'local-demo',
   'x-test-external-subject': 'local-demonstration-user',

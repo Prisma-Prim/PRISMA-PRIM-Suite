@@ -1,3 +1,4 @@
+import { acceptanceApiOrigin } from './acceptance-servers.mjs';
 import {
   contractInterfaces,
   grantClarityContractBundles,
@@ -21,7 +22,7 @@ import {
 } from './received-contract.acceptance.fixture';
 import { selectOption } from './select-option';
 
-const apiOrigin = 'http://127.0.0.1:4174/api';
+const apiOrigin = `${acceptanceApiOrigin}/api`;
 for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
   test(`records reported signing through exact uncertain retries, literal locale/frame continuity, independent PDF denial and the existing thirteen-Task Project${interfaceSuffix}`, async ({
     page,

@@ -1,3 +1,4 @@
+import { acceptanceApiOrigin } from './acceptance-servers.mjs';
 import {
   contractInterfaces,
   type ContractInterface,
@@ -29,7 +30,7 @@ async function closeSidePanel(page: Page) {
   }
 }
 
-const apiOrigin = 'http://127.0.0.1:4174';
+const apiOrigin = acceptanceApiOrigin;
 const owner = {
   'x-test-external-provider': 'local-demo',
   'x-test-external-subject': 'workspace-owner',

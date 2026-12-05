@@ -250,11 +250,24 @@ test('each shard keeps its own Playwright run metadata in the merged evidence', 
       body,
       /if: \$\{\{ always\(\) && \(github\.event_name == 'pull_request' \|\| github\.event_name == 'workflow_dispatch'\) \}\}/u,
     );
-    assert.ok(
-      body.includes(`apps/web/test-results/${family}/.last-run.json`) &&
+    if (family === 'acceptance') {
+      assert.ok(
         body.includes(
-          `apps/web/test-results/${family}/last-run-shard-\${{ matrix.shard }}.json`,
+          'for directory in apps/web/test-results/acceptance/shard-*; do',
         ),
-    );
+      );
+      assert.ok(
+        body.includes(
+          'mv "$directory/.last-run.json" "$directory/last-run.json"',
+        ),
+      );
+    } else {
+      assert.ok(body.includes('apps/web/test-results/browser/.last-run.json'));
+      assert.ok(
+        body.includes(
+          'apps/web/test-results/browser/last-run-shard-${{ matrix.shard }}.json',
+        ),
+      );
+    }
   }
 });

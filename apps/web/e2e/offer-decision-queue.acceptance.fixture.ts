@@ -1,7 +1,8 @@
+import { acceptanceApiOrigin } from './acceptance-servers.mjs';
 import { randomUUID } from 'node:crypto';
 import { readFile, writeFile, rename, rm } from 'node:fs/promises';
 import { expect, type Page } from '@playwright/test';
-const origin = 'http://127.0.0.1:4174/api';
+const origin = `${acceptanceApiOrigin}/api`;
 function identity(subject: string) {
   return {
     'x-test-external-provider': 'local-demo',

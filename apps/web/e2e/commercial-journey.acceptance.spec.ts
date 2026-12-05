@@ -1,4 +1,8 @@
 import {
+  acceptanceWebOrigin,
+  acceptanceApiOrigin,
+} from './acceptance-servers.mjs';
+import {
   commercialInterfaces,
   commercialWorkspace,
   openCommercialApp,
@@ -39,8 +43,8 @@ import { findConfidentialCommercialValues } from './commercial-journey-confident
 // Configuration and authority are prepared through the API, as in the
 // per-slice specs; the commercial case itself goes through the interface.
 
-const apiOrigin = 'http://127.0.0.1:4174';
-const webOrigin = 'http://127.0.0.1:4173';
+const apiOrigin = acceptanceApiOrigin;
+const webOrigin = acceptanceWebOrigin;
 
 const identities = {
   owner: {

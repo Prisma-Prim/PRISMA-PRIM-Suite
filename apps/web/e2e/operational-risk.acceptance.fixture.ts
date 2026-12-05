@@ -1,7 +1,8 @@
+import { acceptanceApiOrigin } from './acceptance-servers.mjs';
 import { randomUUID } from 'node:crypto';
 import { expect, type APIRequestContext } from '@playwright/test';
 
-export const apiOrigin = 'http://127.0.0.1:4174';
+export const apiOrigin = acceptanceApiOrigin;
 export const owner = {
   'x-test-external-provider': 'local-demo',
   'x-test-external-subject': 'workspace-owner',

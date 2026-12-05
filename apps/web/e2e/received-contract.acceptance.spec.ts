@@ -1,3 +1,4 @@
+import { acceptanceApiOrigin } from './acceptance-servers.mjs';
 import {
   contractInterfaces,
   grantClarityContractBundles,
@@ -338,7 +339,7 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
       }),
     ).toHaveCount(0);
     const denied = await page.request.get(
-      `http://127.0.0.1:4174/api/documents/${documentId}`,
+      `${acceptanceApiOrigin}/api/documents/${documentId}`,
       { headers: { ...identity, 'x-company-context-id': ready.companyId } },
     );
     expect(denied.status()).toBe(404);

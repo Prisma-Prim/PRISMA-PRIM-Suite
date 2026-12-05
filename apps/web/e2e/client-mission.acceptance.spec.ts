@@ -1,3 +1,4 @@
+import { acceptanceApiOrigin } from './acceptance-servers.mjs';
 import type { BrowserInterface } from './clarity.fixture';
 import type { Page, TestInfo } from '@playwright/test';
 import { openClientApp } from './client-interface.fixture';
@@ -10,7 +11,7 @@ import {
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 
-const origin = 'http://127.0.0.1:4174/api';
+const origin = `${acceptanceApiOrigin}/api`;
 const owner = {
   'x-test-external-provider': 'local-demo',
   'x-test-external-subject': 'workspace-owner',

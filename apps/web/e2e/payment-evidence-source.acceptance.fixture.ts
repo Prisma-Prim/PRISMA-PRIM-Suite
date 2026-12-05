@@ -1,3 +1,4 @@
+import { acceptanceApiOrigin } from './acceptance-servers.mjs';
 import type { FinanceBrowser } from './finance-browser.fixture';
 import { bundleLabel } from '../src/access/assignment-bundles';
 import { createHash, randomUUID } from 'node:crypto';
@@ -13,7 +14,7 @@ import {
 } from '@playwright/test';
 import { selectOption } from './select-option';
 
-export const paymentApiOrigin = 'http://127.0.0.1:4174/api';
+export const paymentApiOrigin = `${acceptanceApiOrigin}/api`;
 function identity(subject: string, name: string, email: string) {
   return {
     'x-test-external-provider': 'local-demo',

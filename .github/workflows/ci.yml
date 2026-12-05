@@ -184,7 +184,7 @@ jobs:
           key: ${{ steps.postgres_image.outputs.key }}
 
   api:
-    needs: [checks, scope, postgres_image]
+    needs: [scope, postgres_image]
     if: ${{ needs.scope.outputs.docs_only != 'true' && needs.scope.outputs.reuse_api != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -229,7 +229,7 @@ jobs:
           retention-days: 14
 
   web_unit:
-    needs: [checks, scope]
+    needs: scope
     if: ${{ needs.scope.outputs.docs_only != 'true' && needs.scope.outputs.reuse_all != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -344,11 +344,22 @@ jobs:
       - name: Test acceptance
         id: repository_tests
         env:
+          ACCEPTANCE_SHARD: ${{ matrix.shard }}
           CI_TEST_RESULTS_FILE: ${{ runner.temp }}/ci-test-results/acceptance-${{ matrix.shard }}.json
-        run: pnpm --filter @prisma-prim/web test:browser:acceptance --shard=${{ matrix.shard }}/4
+        run: node scripts/run-acceptance-pair.mjs "$ACCEPTANCE_SHARD"
 
       - name: Upload acceptance test results
         if: ${{ always() && github.event_name == 'pull_request' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-test-results-acceptance-${{ matrix.shard }}-${{ github.run_id }}
+          overwrite: true
+          path: ${{ runner.temp }}/ci-test-results/
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload acceptance timing results
+        if: ${{ always() && github.event_name == 'workflow_dispatch' }}
         uses: actions/upload-artifact@v4
         with:
           name: ci-test-results-acceptance-${{ matrix.shard }}-${{ github.run_id }}
@@ -365,13 +376,12 @@ jobs:
 
       - name: Namespace acceptance run metadata
         if: ${{ always() && (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch') }}
-        # Every shard writes Playwright's acceptance/.last-run.json; keep one visible
-        # per shard so the merged evidence does not keep only the last writer.
         run: |
-          if [ -f apps/web/test-results/acceptance/.last-run.json ]; then
-            mv apps/web/test-results/acceptance/.last-run.json \
-              "apps/web/test-results/acceptance/last-run-shard-${{ matrix.shard }}.json"
-          fi
+          for directory in apps/web/test-results/acceptance/shard-*; do
+            if [ -f "$directory/.last-run.json" ]; then
+              mv "$directory/.last-run.json" "$directory/last-run.json"
+            fi
+          done
 
       - name: Upload acceptance evidence
         if: ${{ always() && (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch') }}

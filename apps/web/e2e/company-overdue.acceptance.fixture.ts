@@ -1,3 +1,4 @@
+import { acceptanceWebOrigin } from './acceptance-servers.mjs';
 import { randomUUID } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import { test as base, expect, type APIRequestContext } from '@playwright/test';
@@ -178,7 +179,7 @@ export const test = base.extend<
       if (typeof decoded !== 'number' || !Number.isSafeInteger(decoded))
         throw new Error('Invalid acceptance clock fixture');
       const request = await playwright.request.newContext({
-        baseURL: 'http://127.0.0.1:4173',
+        baseURL: acceptanceWebOrigin,
       });
       try {
         await writeFile(

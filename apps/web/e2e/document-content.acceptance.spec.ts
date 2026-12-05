@@ -1,3 +1,4 @@
+import { acceptanceApiOrigin } from './acceptance-servers.mjs';
 import {
   documentBrowser,
   documentInterfaces,
@@ -14,7 +15,7 @@ import {
   type Page,
 } from '@playwright/test';
 
-const origin = 'http://127.0.0.1:4174';
+const origin = acceptanceApiOrigin;
 const ada = {
   'x-test-external-provider': 'local-demo',
   'x-test-external-subject': 'local-demonstration-user',

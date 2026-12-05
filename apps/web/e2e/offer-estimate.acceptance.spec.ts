@@ -1,3 +1,4 @@
+import { acceptanceApiOrigin } from './acceptance-servers.mjs';
 import {
   commercialInterfaces,
   openCommercialApp,
@@ -10,7 +11,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { selectOption } from './select-option';
 
-const origin = 'http://127.0.0.1:4174/api';
+const origin = `${acceptanceApiOrigin}/api`;
 const identities = {
   owner: headers('workspace-owner', 'Workspace Owner'),
   preparer: headers('local-demonstration-user', 'Ada Ionescu'),

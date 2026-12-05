@@ -1,3 +1,4 @@
+import { acceptanceApiOrigin } from './acceptance-servers.mjs';
 import {
   commercialInterfaces,
   openCommercialApp,
@@ -5,7 +6,7 @@ import {
 } from './commercial-browser.fixture';
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
-const origin = 'http://127.0.0.1:4174/api';
+const origin = `${acceptanceApiOrigin}/api`;
 function headers(subject: string) {
   return {
     'x-test-external-provider': 'local-demo',

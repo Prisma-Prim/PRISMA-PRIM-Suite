@@ -202,7 +202,7 @@ test('application CI uses Ubuntu 24.04 and isolated worktree proof uses native W
 });
 
 // The literal graph is the issue's required coverage, independent of the gate implementation.
-test('acceptance starts after its image is ready while quality still requires all checks', async () => {
+test('API, acceptance and Web unit suites start after their own prerequisites while quality still requires all checks', async () => {
   const jobs = jobsIn(await readWorkflow());
   assert.deepEqual(Object.keys(jobs), [
     'checks',
@@ -231,10 +231,14 @@ test('acceptance starts after its image is ready while quality still requires al
     jobs.postgres_image,
     /^ {4}if: \$\{\{ needs\.scope\.outputs\.docs_only != 'true' \}\}$/m,
   );
-  assert.match(jobs.acceptance, /^ {4}needs: \[scope, postgres_image\]$/m);
-  for (const job of ['api', 'packaging'])
-    assert.match(jobs[job], /^ {4}needs: \[checks, scope, postgres_image\]$/m);
-  for (const job of ['web_unit', 'browser', 'build'])
+  for (const job of ['api', 'acceptance'])
+    assert.match(jobs[job], /^ {4}needs: \[scope, postgres_image\]$/m);
+  assert.match(jobs.web_unit, /^ {4}needs: scope$/m);
+  assert.match(
+    jobs.packaging,
+    /^ {4}needs: \[checks, scope, postgres_image\]$/m,
+  );
+  for (const job of ['browser', 'build'])
     assert.match(jobs[job], /^ {4}needs: \[checks, scope\]$/m);
   // Packaging loads the run's cached image instead of pulling it again.
   assert.match(
@@ -618,7 +622,7 @@ test('every test family, host build and production packaging remains uncondition
     [
       'acceptance',
       'Test acceptance',
-      'pnpm --filter @prisma-prim/web test:browser:acceptance --shard=${{ matrix.shard }}/4',
+      'node scripts/run-acceptance-pair.mjs "$ACCEPTANCE_SHARD"',
     ],
     ['build', 'Build', 'pnpm build'],
     [

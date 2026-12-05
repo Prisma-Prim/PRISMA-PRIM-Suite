@@ -1,3 +1,4 @@
+import { acceptanceApiOrigin } from './acceptance-servers.mjs';
 import { certificationCaseName } from './certification-case-name';
 import { clarityCertificationMessages } from '../src/clarity/certification/clarity-certification.copy';
 import { consistencyMessages } from '../src/certification/certification-consistency.copy';
@@ -414,7 +415,7 @@ export async function qualifyCombinedAudit(input: AuditProofInput) {
   expect(newVersionId).not.toBe(fixture.source.documentVersionId);
   const newerPdf = await combinedAuditPdf('RO11111111');
   const upload = await page.request.post(
-    `http://127.0.0.1:4174/api/documents/${fixture.source.documentId}/versions/${newVersionId}/content?expectedRevision=${String(version.workingRevision)}&fileName=newer-source.pdf`,
+    `${acceptanceApiOrigin}/api/documents/${fixture.source.documentId}/versions/${newVersionId}/content?expectedRevision=${String(version.workingRevision)}&fileName=newer-source.pdf`,
     {
       headers: {
         ...fixture.headers(manager),
@@ -475,7 +476,7 @@ export async function qualifyCombinedAudit(input: AuditProofInput) {
   expect(staleCase.status()).toBe(409);
   expect((await fixture.read(manager, fixture.base)).team).toBeNull();
   const exact = await page.request.get(
-    `http://127.0.0.1:4174/api/documents/${fixture.source.documentId}/versions/${fixture.source.documentVersionId}/content`,
+    `${acceptanceApiOrigin}/api/documents/${fixture.source.documentId}/versions/${fixture.source.documentVersionId}/content`,
     { headers: fixture.headers(manager) },
   );
   expect(exact.status()).toBe(200);
@@ -781,7 +782,7 @@ export async function qualifyCombinedAudit(input: AuditProofInput) {
 
   const assignment = `/company-certification-reader-assignments/${membership}/${fixture.companyId}`;
   const revoked = await page.request.delete(
-    `http://127.0.0.1:4174/api${assignment}`,
+    `${acceptanceApiOrigin}/api${assignment}`,
     { headers: { ...approver, 'idempotency-key': randomUUID() } },
   );
   expect(revoked.status()).toBe(200);
@@ -790,7 +791,7 @@ export async function qualifyCombinedAudit(input: AuditProofInput) {
     `${fixture.prefix}/runs/${runId}/context`,
     `${fixture.prefix}/runs/${randomUUID()}/context`,
   ]) {
-    const denied = await page.request.get(`http://127.0.0.1:4174/api${path}`, {
+    const denied = await page.request.get(`${acceptanceApiOrigin}/api${path}`, {
       headers: fixture.headers(manager),
     });
     expect([403, 404]).toContain(denied.status());

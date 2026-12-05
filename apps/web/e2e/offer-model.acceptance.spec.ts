@@ -1,3 +1,4 @@
+import { acceptanceApiOrigin } from './acceptance-servers.mjs';
 import {
   commercialInterfaces,
   openCommercialApp,
@@ -10,7 +11,7 @@ import { expect, test } from '@playwright/test';
 import { selectOption } from './select-option';
 import { syntheticContent } from '../src/offer-model/offer-model.fixture';
 
-const apiOrigin = 'http://127.0.0.1:4174/api';
+const apiOrigin = `${acceptanceApiOrigin}/api`;
 function identity(subject: string, name: string) {
   return {
     'x-test-external-provider': 'local-demo',

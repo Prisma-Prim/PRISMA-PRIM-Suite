@@ -1,3 +1,4 @@
+import { acceptanceApiOrigin } from './acceptance-servers.mjs';
 import type { BrowserInterface } from './clarity.fixture';
 import { openClientApp } from './client-interface.fixture';
 import {
@@ -17,7 +18,7 @@ import {
   type TestInfo,
 } from '@playwright/test';
 
-const apiOrigin = 'http://127.0.0.1:4174';
+const apiOrigin = acceptanceApiOrigin;
 const apiIdentityHeaders = {
   'x-test-external-provider': 'local-demo',
   'x-test-external-subject': 'local-demonstration-user',

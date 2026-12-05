@@ -1,3 +1,4 @@
+import { acceptanceApiOrigin } from './acceptance-servers.mjs';
 import {
   chooseMissionCompany,
   missionProjectRows,
@@ -28,7 +29,7 @@ import {
 } from './ui-chaos.fixture';
 import { removeRoute } from './route-removal';
 
-const origin = 'http://127.0.0.1:4174';
+const origin = acceptanceApiOrigin;
 const identity = (subject: string, displayName: string, email: string) => ({
   'x-test-external-provider': 'local-demo',
   'x-test-external-subject': subject,

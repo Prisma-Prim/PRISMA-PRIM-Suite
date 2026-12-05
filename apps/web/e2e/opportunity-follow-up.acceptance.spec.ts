@@ -1,3 +1,4 @@
+import { acceptanceApiOrigin } from './acceptance-servers.mjs';
 import {
   changeCommercialLocale,
   commercialInterfaces,
@@ -33,7 +34,7 @@ import {
   type FollowUpCurrent,
 } from '../src/opportunity-follow-up/follow-up-contract';
 
-const origin = 'http://127.0.0.1:4174/api';
+const origin = `${acceptanceApiOrigin}/api`;
 const ada = {
   'x-test-external-provider': 'local-demo',
   'x-test-external-subject': 'local-demonstration-user',

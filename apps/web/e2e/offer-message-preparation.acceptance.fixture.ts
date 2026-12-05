@@ -1,8 +1,9 @@
+import { acceptanceApiOrigin } from './acceptance-servers.mjs';
 import { randomUUID } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import { expect, type Page } from '@playwright/test';
 import { syntheticContent as offerContent } from '../src/offer-model/offer-model.fixture';
-const origin = 'http://127.0.0.1:4174/api';
+const origin = `${acceptanceApiOrigin}/api`;
 
 /** Browser-only probes forward native operations unchanged and retain values in test memory. */
 export function installOfferMessagePrivacyProbe() {
