@@ -3,6 +3,7 @@ import {
   formatMessage,
   useMessages,
 } from '../localization/messages';
+import { MAXIMUM_DOCUMENT_PDF_BYTES } from './document-pdf-bound';
 import type { DocumentPdfRefusal } from './document-pdf-refusal';
 
 const keys = [
@@ -53,10 +54,15 @@ const keys = [
   'refusedRequest',
   'refusedTransfer',
 ] as const;
+/**
+ * The native bound as the size sentences state it. No language writes the
+ * number itself, so none can state another.
+ */
+const mebibytes = String(MAXIMUM_DOCUMENT_PDF_BYTES / 1024 ** 2);
+
 export const documentPdfMessages = defineMessages(keys, {
   ro: {
-    refusedTooLarge:
-      'Fișierul depășește 10 MiB, dimensiunea maximă acceptată. Alege un PDF mai mic.',
+    refusedTooLarge: `Fișierul depășește ${mebibytes} MiB, dimensiunea maximă acceptată. Alege un PDF mai mic.`,
     refusedEmpty: 'Fișierul este gol. Alege PDF-ul complet.',
     refusedNotPdf:
       'Fișierul nu este un PDF. Alege un fișier PDF sau exportă mai întâi documentul ca PDF.',
@@ -86,12 +92,11 @@ export const documentPdfMessages = defineMessages(keys, {
     historyFailed: 'Istoricul PDF-urilor nu a putut fi încărcat.',
     title: 'PDF păstrat',
     fileLabel: 'Alege fișierul PDF',
-    fileHelp:
-      'PDF de cel mult 10 MiB. Fișierul este verificat înainte de păstrare.',
+    fileHelp: `PDF de cel mult ${mebibytes} MiB. Fișierul este verificat înainte de păstrare.`,
     save: 'Păstrează PDF-ul',
     saving: 'PDF-ul este verificat și păstrat…',
     saved: 'PDF-ul a fost păstrat.',
-    invalid: 'Alege un PDF de cel mult 10 MiB, cu un nume de fișier valid.',
+    invalid: `Alege un PDF de cel mult ${mebibytes} MiB, cu un nume de fișier valid.`,
     denied: 'Nu mai ai dreptul de a păstra acest PDF.',
     uncertain:
       'Rezultatul încărcării este incert. Poți reîncerca exact același fișier.',
@@ -121,8 +126,7 @@ export const documentPdfMessages = defineMessages(keys, {
       'a revocat încărcarea PDF-urilor confidențiale ale Companiei',
   },
   ru: {
-    refusedTooLarge:
-      'Файл больше 5 МиБ, максимального допустимого размера. Выберите PDF меньшего размера.',
+    refusedTooLarge: `Файл больше ${mebibytes} МиБ, максимального допустимого размера. Выберите PDF меньшего размера.`,
     refusedEmpty: 'Файл пуст. Выберите полный PDF.',
     refusedNotPdf:
       'Этот файл не является PDF. Выберите файл PDF или сначала экспортируйте документ в PDF.',
@@ -152,12 +156,11 @@ export const documentPdfMessages = defineMessages(keys, {
     historyFailed: 'Не удалось загрузить историю PDF.',
     title: 'Сохранённый PDF',
     fileLabel: 'Выберите файл PDF',
-    fileHelp:
-      'PDF размером не более 5 МиБ. Файл проверяется перед сохранением.',
+    fileHelp: `PDF размером не более ${mebibytes} МиБ. Файл проверяется перед сохранением.`,
     save: 'Сохранить PDF',
     saving: 'PDF проверяется и сохраняется…',
     saved: 'PDF сохранён.',
-    invalid: 'Выберите PDF размером не более 5 МиБ с допустимым именем файла.',
+    invalid: `Выберите PDF размером не более ${mebibytes} МиБ с допустимым именем файла.`,
     denied: 'У вас больше нет права сохранять этот PDF.',
     uncertain:
       'Результат загрузки неизвестен. Можно повторить отправку точно того же файла.',
@@ -185,8 +188,7 @@ export const documentPdfMessages = defineMessages(keys, {
     uploaderRevoked: 'отозвал загрузку конфиденциальных PDF Компании',
   },
   fr: {
-    refusedTooLarge:
-      'Ce fichier dépasse 10 Mio, la taille maximale acceptée. Choisissez un PDF plus léger.',
+    refusedTooLarge: `Ce fichier dépasse ${mebibytes} Mio, la taille maximale acceptée. Choisissez un PDF plus léger.`,
     refusedEmpty: 'Ce fichier est vide. Choisissez le PDF complet.',
     refusedNotPdf:
       'Ce fichier n’est pas un PDF. Choisissez un fichier PDF, ou exportez d’abord le document en PDF.',
@@ -217,13 +219,11 @@ export const documentPdfMessages = defineMessages(keys, {
     historyFailed: 'L’historique des PDF n’a pas pu être chargé.',
     title: 'PDF conservé',
     fileLabel: 'Choisir le fichier PDF',
-    fileHelp:
-      'PDF de 10 Mio maximum. Le fichier est contrôlé avant sa conservation.',
+    fileHelp: `PDF de ${mebibytes} Mio maximum. Le fichier est contrôlé avant sa conservation.`,
     save: 'Conserver le PDF',
     saving: 'Contrôle et conservation du PDF…',
     saved: 'Le PDF a été conservé.',
-    invalid:
-      'Choisissez un PDF de 10 Mio maximum avec un nom de fichier valide.',
+    invalid: `Choisissez un PDF de ${mebibytes} Mio maximum avec un nom de fichier valide.`,
     denied: 'Vous ne pouvez plus conserver ce PDF.',
     uncertain:
       'Le résultat du dépôt est incertain. Vous pouvez renvoyer exactement le même fichier.',
@@ -252,8 +252,7 @@ export const documentPdfMessages = defineMessages(keys, {
     uploaderRevoked: 'a révoqué le dépôt des PDF confidentiels de la Compagnie',
   },
   en: {
-    refusedTooLarge:
-      'This file is larger than 10 MiB, the largest size accepted. Choose a smaller PDF.',
+    refusedTooLarge: `This file is larger than ${mebibytes} MiB, the largest size accepted. Choose a smaller PDF.`,
     refusedEmpty: 'This file is empty. Choose the complete PDF.',
     refusedNotPdf:
       'This file is not a PDF. Choose a PDF file, or export the document as PDF first.',
@@ -283,11 +282,11 @@ export const documentPdfMessages = defineMessages(keys, {
     historyFailed: 'The PDF history could not be loaded.',
     title: 'Preserved PDF',
     fileLabel: 'Choose the PDF file',
-    fileHelp: 'PDF up to 10 MiB. The file is checked before preservation.',
+    fileHelp: `PDF up to ${mebibytes} MiB. The file is checked before preservation.`,
     save: 'Preserve PDF',
     saving: 'Checking and preserving the PDF…',
     saved: 'The PDF was preserved.',
-    invalid: 'Choose a PDF up to 10 MiB with a valid filename.',
+    invalid: `Choose a PDF up to ${mebibytes} MiB with a valid filename.`,
     denied: 'You no longer have permission to preserve this PDF.',
     uncertain:
       'The upload result is uncertain. You can retry the exact same file.',
