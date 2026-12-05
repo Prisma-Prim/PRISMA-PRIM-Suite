@@ -764,9 +764,17 @@ export class AuditImprovement {
         decision: RuleDecision;
         replacedBy: string | null;
       }[] = [];
-      for (const ruleId of command.ruleIds) {
-        const rule = named.find((row) => row.id === ruleId);
-        if (!rule) throw new NotFoundException();
+      const statusAfter = new Map<string, RuleStatus>();
+      // One order whatever the request's: the oldest proposal first, so a
+      // newer version, or the latest regression case of a Case field, is the
+      // one left active when one answer activates several.
+      const ordered = [...named].sort(
+        (a, b) =>
+          a.proposedAt.getTime() - b.proposedAt.getTime() ||
+          a.version - b.version ||
+          a.id.localeCompare(b.id),
+      );
+      for (const rule of ordered) {
         if (transition.to === 'active') {
           // One active version per lineage. A newer active version is never
           // overridden by an older one; an older active version is replaced.
@@ -827,6 +835,7 @@ export class AuditImprovement {
               decision: 'disable',
               replacedBy: rule.id,
             });
+            statusAfter.set(id, 'disabled');
           }
         }
         if (transition.to !== rule.status)
@@ -839,6 +848,7 @@ export class AuditImprovement {
           decision: command.decision,
           replacedBy: null,
         });
+        statusAfter.set(rule.id, transition.to);
       }
       const now = this.clock.now();
       await this.database.connection
@@ -856,11 +866,14 @@ export class AuditImprovement {
             replacedByRuleId: entry.replacedBy,
           })),
         );
+      // Each rule in the request's order, with the status the answer left it
+      // in: a version activated and then replaced by a newer one of the same
+      // answer is disabled.
       const result: RuleDecisionReceipt = {
         decision: command.decision,
         rules: command.ruleIds.map((ruleId) => ({
           ruleId,
-          status: transition.to,
+          status: statusAfter.get(ruleId) ?? transition.to,
         })),
       };
       const [target] = command.ruleIds;
