@@ -1004,6 +1004,66 @@ describe.skipIf(!databaseUrl)(
       });
     });
 
+    it('serializes provenance declarations of one piece, so the last committed one is the latest', async () => {
+      // Hold the piece's declaration lock from outside: a declaration must
+      // wait for it rather than commit out of order.
+      const holder = await fixture.databasePool.connect();
+      const pieceLock = JSON.stringify([
+        'audit-piece-provenance-target',
+        WORKSPACE_ID,
+        fixture.companyId,
+        caseId,
+        register,
+      ]);
+      let settled = false;
+      let open = false;
+      try {
+        await holder.query('BEGIN');
+        open = true;
+        await holder.query(
+          'SELECT pg_advisory_xact_lock(hashtextextended($1, 0))',
+          [pieceLock],
+        );
+        const declaring = human(
+          `/cases/${caseId}/pieces/${register}/provenance`,
+          {
+            method: 'POST',
+            body: {
+              kind: 'declared_technical_copy',
+              originalSha256: 'D'.repeat(64),
+              note: 'Fictional second scan of the register extract.',
+            },
+          },
+        ).then((response) => {
+          settled = true;
+          return response;
+        });
+        let waiting = 0;
+        for (
+          let attempt = 0;
+          attempt < 100 && waiting === 0 && !settled;
+          attempt++
+        ) {
+          await new Promise((resolve) => setTimeout(resolve, 100));
+          const locks = await fixture.databasePool.query<{ total: number }>(
+            `SELECT count(*)::int AS total
+               FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid
+              WHERE l.locktype = 'advisory' AND NOT l.granted
+                AND a.datname = current_database()`,
+          );
+          waiting = locks.rows[0]?.total ?? 0;
+        }
+        expect(settled).toBe(false);
+        expect(waiting).toBe(1);
+        await holder.query('COMMIT');
+        open = false;
+        expect((await declaring).status).toBe(201);
+      } finally {
+        if (open) await holder.query('ROLLBACK');
+        holder.release();
+      }
+    });
+
     it('keeps observations and rules within their Company', async () => {
       expect(
         await json(

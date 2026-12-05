@@ -8,7 +8,10 @@ import {
 import { and, desc, eq, sql } from 'drizzle-orm';
 import type { ActorContext } from '../access/access.types.js';
 import { SERVER_CLOCK, type ServerClock } from '../clock/server-clock.js';
-import { commandFingerprint } from '../command/idempotent-command.js';
+import {
+  advisoryTransactionLock,
+  commandFingerprint,
+} from '../command/idempotent-command.js';
 import { DatabaseContext } from '../database/database-context.js';
 import { auditPieceProvenanceDeclarations } from '../database/schema/audit-assistance.js';
 import { DossierSourceAccess } from '../dossier-analysis/source-access.js';
@@ -263,6 +266,15 @@ export class AuditPieceProvenance {
           throw idempotencyConflict();
         return { pieceId, provenance: existing.kind };
       }
+      // Declarations of one piece commit one after another, so the latest
+      // recorded is always the last one committed.
+      await advisoryTransactionLock(this.database.connection, [
+        'audit-piece-provenance-target',
+        actor.workspaceId,
+        scope.companyId,
+        caseId,
+        pieceId,
+      ]);
       const piece = await hidden(() =>
         this.pieces.pieceWithinTransaction(actor, scope, pieceId, true),
       );
