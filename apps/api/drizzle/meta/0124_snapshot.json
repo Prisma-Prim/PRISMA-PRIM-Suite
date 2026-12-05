@@ -40750,6 +40750,156 @@
       },
       "isRLSEnabled": false
     },
+    "public.audit_improvement_rule_decisions": {
+      "name": "audit_improvement_rule_decisions",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "sequence": {
+          "name": "sequence",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "identity": {
+            "type": "always",
+            "name": "audit_improvement_rule_decisions_sequence_seq",
+            "schema": "public",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "2147483647",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "company_id": {
+          "name": "company_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "rule_id": {
+          "name": "rule_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "decision": {
+          "name": "decision",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "channel": {
+          "name": "channel",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "actor_membership_id": {
+          "name": "actor_membership_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "recorded_at": {
+          "name": "recorded_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "audit_improvement_rule_decisions_rule_idx": {
+          "name": "audit_improvement_rule_decisions_rule_idx",
+          "columns": [
+            {
+              "expression": "workspace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "company_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "rule_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "sequence",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "audit_improvement_rule_decisions_rule_fk": {
+          "name": "audit_improvement_rule_decisions_rule_fk",
+          "tableFrom": "audit_improvement_rule_decisions",
+          "tableTo": "audit_improvement_rules",
+          "columnsFrom": [
+            "workspace_id",
+            "company_id",
+            "rule_id"
+          ],
+          "columnsTo": [
+            "workspace_id",
+            "company_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "audit_improvement_rule_decisions_actor_fk": {
+          "name": "audit_improvement_rule_decisions_actor_fk",
+          "tableFrom": "audit_improvement_rule_decisions",
+          "tableTo": "workspace_memberships",
+          "columnsFrom": [
+            "workspace_id",
+            "actor_membership_id"
+          ],
+          "columnsTo": [
+            "workspace_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "audit_improvement_rule_decisions_shape_check": {
+          "name": "audit_improvement_rule_decisions_shape_check",
+          "value": "\"audit_improvement_rule_decisions\".\"channel\" ~ '^[a-z][a-z_]{0,39}$'"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.audit_improvement_rules": {
       "name": "audit_improvement_rules",
       "schema": "",
@@ -40843,30 +40993,6 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true
-        },
-        "decided_by": {
-          "name": "decided_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "decided_at": {
-          "name": "decided_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "revoked_by": {
-          "name": "revoked_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "revoked_at": {
-          "name": "revoked_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {
@@ -40982,36 +41108,6 @@
           ],
           "onDelete": "no action",
           "onUpdate": "no action"
-        },
-        "audit_improvement_rules_decider_fk": {
-          "name": "audit_improvement_rules_decider_fk",
-          "tableFrom": "audit_improvement_rules",
-          "tableTo": "workspace_memberships",
-          "columnsFrom": [
-            "workspace_id",
-            "decided_by"
-          ],
-          "columnsTo": [
-            "workspace_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "audit_improvement_rules_revoker_fk": {
-          "name": "audit_improvement_rules_revoker_fk",
-          "tableFrom": "audit_improvement_rules",
-          "tableTo": "workspace_memberships",
-          "columnsFrom": [
-            "workspace_id",
-            "revoked_by"
-          ],
-          "columnsTo": [
-            "workspace_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -41020,7 +41116,7 @@
       "checkConstraints": {
         "audit_improvement_rules_shape_check": {
           "name": "audit_improvement_rules_shape_check",
-          "value": "\"audit_improvement_rules\".\"version\" >= 1 AND \"audit_improvement_rules\".\"field_key\" ~ '^[a-zA-Z][a-zA-Z0-9]{0,63}$' AND jsonb_typeof(\"audit_improvement_rules\".\"parameters\") = 'object' AND octet_length(\"audit_improvement_rules\".\"parameters\"::text) <= 8192 AND (\"audit_improvement_rules\".\"instruction\" IS NULL OR length(btrim(\"audit_improvement_rules\".\"instruction\")) BETWEEN 1 AND 600) AND ((\"audit_improvement_rules\".\"kind\" = 'automatic_check') = (\"audit_improvement_rules\".\"severity\" IS NOT NULL)) AND (\"audit_improvement_rules\".\"kind\" = 'agent_guidance' OR \"audit_improvement_rules\".\"instruction\" IS NULL) AND cardinality(\"audit_improvement_rules\".\"source_review_ids\") <= 100 AND (\"audit_improvement_rules\".\"decided_by\" IS NULL OR \"audit_improvement_rules\".\"decided_by\" <> \"audit_improvement_rules\".\"proposed_by\") AND ((\"audit_improvement_rules\".\"decided_by\" IS NULL) = (\"audit_improvement_rules\".\"decided_at\" IS NULL)) AND ((\"audit_improvement_rules\".\"revoked_by\" IS NULL) = (\"audit_improvement_rules\".\"revoked_at\" IS NULL)) AND (\"audit_improvement_rules\".\"status\" <> 'approved' OR (\"audit_improvement_rules\".\"decided_by\" IS NOT NULL AND \"audit_improvement_rules\".\"revoked_by\" IS NULL)) AND (\"audit_improvement_rules\".\"status\" <> 'revoked' OR \"audit_improvement_rules\".\"revoked_by\" IS NOT NULL)"
+          "value": "\"audit_improvement_rules\".\"version\" >= 1 AND \"audit_improvement_rules\".\"field_key\" ~ '^[a-zA-Z][a-zA-Z0-9]{0,63}$' AND jsonb_typeof(\"audit_improvement_rules\".\"parameters\") = 'object' AND octet_length(\"audit_improvement_rules\".\"parameters\"::text) <= 8192 AND (\"audit_improvement_rules\".\"instruction\" IS NULL OR length(btrim(\"audit_improvement_rules\".\"instruction\")) BETWEEN 1 AND 600) AND ((\"audit_improvement_rules\".\"kind\" = 'automatic_check') = (\"audit_improvement_rules\".\"severity\" IS NOT NULL)) AND (\"audit_improvement_rules\".\"kind\" = 'agent_guidance' OR \"audit_improvement_rules\".\"instruction\" IS NULL) AND cardinality(\"audit_improvement_rules\".\"source_review_ids\") BETWEEN 1 AND 100"
         }
       },
       "isRLSEnabled": false

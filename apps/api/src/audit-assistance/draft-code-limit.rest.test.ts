@@ -123,9 +123,9 @@ describe.skipIf(!databaseUrl)(
           ).ruleId,
         );
         await json(
-          await world.human(`/improvement/rules/${ruleId}/decision`, {
+          await world.human('/improvement/rules/decisions', {
             method: 'POST',
-            body: { decision: 'approve' },
+            body: { decision: 'confirm', ruleIds: [ruleId] },
           }),
           201,
         );

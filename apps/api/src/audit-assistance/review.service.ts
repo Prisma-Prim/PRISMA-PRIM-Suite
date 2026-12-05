@@ -54,6 +54,7 @@ import {
   reviewExportLanguage,
 } from './review-export.js';
 import { conflict, idempotencyKey, pathId, refused } from './review-http.js';
+import { AuditRuleSuggestions } from './rule-suggestions.js';
 import {
   AuditPieceProvenance,
   type StandingPiece,
@@ -161,6 +162,7 @@ export class AuditDraftReviews {
     private readonly authorization: CompanyContextAuthorization,
     private readonly provenance: AuditPieceProvenance,
     private readonly receipts: AuditAssistanceReceipts,
+    private readonly suggestions: AuditRuleSuggestions,
     @Inject(SERVER_CLOCK) private readonly clock: ServerClock,
   ) {}
 
@@ -436,7 +438,7 @@ export class AuditDraftReviews {
         reviewReceipt,
       );
       if (replayed) return replayed;
-      const { draft, model } = await this.draftWithinTransaction(actor, {
+      const { draft, model, scope } = await this.draftWithinTransaction(actor, {
         companyId,
         draftId,
         lock: true,
@@ -495,6 +497,20 @@ export class AuditDraftReviews {
         )
         .returning({ revision: auditFormDrafts.revision });
       if (updated.length !== 1) throw new InternalServerErrorException();
+      // Suggestions are derived in the decision's transaction, never replayed.
+      await this.suggestions.deriveWithinTransaction(actor, {
+        scope,
+        family: draft.family,
+        field,
+        review: {
+          id: reviewId,
+          caseId: draft.caseId,
+          decision: command.decision,
+          replacementValue: decided.replacementValue,
+          reasonCode: decided.reasonCode,
+          scope: command.scope,
+        },
+      });
       const result: ReviewReceipt = {
         draftId,
         revision: draft.revision + 1,

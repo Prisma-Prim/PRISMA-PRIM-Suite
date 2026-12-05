@@ -35,11 +35,13 @@ export interface ObservationSource {
  * Improvement observations of one Company (PRD §10): the current decision of
  * each draft field, when it rejects or corrects the proposal, grouped by
  * family, field and reason. A group recurs when it spans at least two Cases
- * or a reviewer marked one of its decisions recurring.
+ * or a reviewer marked one of its decisions recurring; a recurring group
+ * states whether a source rule was derived from any of its corrections.
  */
 export function improvementObservations(
   sources: readonly ObservationSource[],
   person: (membershipId: string) => Person,
+  derivedFrom: ReadonlySet<string> = new Set(),
 ): ObservationGroup[] {
   const current = new Map<string, ObservationSource>();
   for (const source of sources) {
@@ -105,14 +107,20 @@ export function improvementObservations(
         actor: person(source.actorMembershipId),
       });
     }
+    const recurring = caseCount >= 2 || markedRecurring;
     result.push({
       family: group.family,
       fieldKey: group.fieldKey,
       reasonCode: group.reasonCode,
       caseCount,
       reviewCount: newest.length,
-      recurring: caseCount >= 2 || markedRecurring,
+      recurring,
       markedRecurring,
+      sourceRule: recurring
+        ? newest.some((source) => derivedFrom.has(source.reviewId))
+          ? 'derived'
+          : 'not_derived'
+        : null,
       lastRecordedAt: last.recordedAt.toISOString(),
       observations,
     });

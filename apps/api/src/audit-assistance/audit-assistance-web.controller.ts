@@ -25,6 +25,7 @@ import { AuditImprovement } from './improvement.service.js';
 import { AuditPieceProvenance } from './review-provenance.service.js';
 import { AuditAssistanceReceipts } from './review-receipts.js';
 import { AuditDraftReviews } from './review.service.js';
+import { AuditRuleSuggestions } from './rule-suggestions.js';
 
 /**
  * Whether the bearer token's payload names the agent audience. The payload is
@@ -187,19 +188,13 @@ export class AuditAssistanceWebController {
     return this.improvement.propose(requireActorContext(request), body, key);
   }
 
-  @Post('improvement/rules/:ruleId/decision')
+  @Post('improvement/rules/decisions')
   decide(
     @Req() request: ActorContextRequest,
-    @Param('ruleId') ruleId: string,
     @Body() body: unknown,
     @Headers('idempotency-key') key: string | undefined,
   ) {
-    return this.improvement.decide(
-      requireActorContext(request),
-      ruleId,
-      body,
-      key,
-    );
+    return this.improvement.decide(requireActorContext(request), body, key);
   }
 }
 
@@ -208,6 +203,7 @@ export const AUDIT_ASSISTANCE_WEB_PROVIDERS = [
   RefuseAuditAgentAudience,
   AuditAssistanceReceipts,
   AuditPieceProvenance,
+  AuditRuleSuggestions,
   AuditDraftReviews,
   AuditDraftApplication,
   AuditImprovement,

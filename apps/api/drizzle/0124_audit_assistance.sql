@@ -102,6 +102,19 @@ CREATE TABLE "audit_form_drafts" (
 	CONSTRAINT "audit_form_drafts_shape_check" CHECK ("audit_form_drafts"."family" IN ('certification-application','stage-1-plan','stage-2-plan','stage-1-report','stage-2-report','certificate-data') AND length("audit_form_drafts"."model_version") BETWEEN 1 AND 100 AND "audit_form_drafts"."case_revision" >= 1 AND "audit_form_drafts"."reading_snapshot_hash" ~ '^[a-f0-9]{64}$' AND "audit_form_drafts"."rule_set_fingerprint" ~ '^[a-f0-9]{64}$' AND "audit_form_drafts"."fingerprint" ~ '^[a-f0-9]{64}$' AND length("audit_form_drafts"."idempotency_key") BETWEEN 1 AND 200 AND "audit_form_drafts"."revision" >= 1 AND ("audit_form_drafts"."declared_client" IS NULL OR "audit_form_drafts"."declared_client" ~ '^[A-Za-z0-9._:/-]{1,64}$') AND ("audit_form_drafts"."declared_model" IS NULL OR "audit_form_drafts"."declared_model" ~ '^[A-Za-z0-9._:/-]{1,64}$') AND (("audit_form_drafts"."status" = 'applied') = ("audit_form_drafts"."applied_case_revision" IS NOT NULL AND "audit_form_drafts"."applied_at" IS NOT NULL AND "audit_form_drafts"."applied_by" IS NOT NULL)) AND (("audit_form_drafts"."status" = 'applied') OR ("audit_form_drafts"."applied_case_revision" IS NULL AND "audit_form_drafts"."applied_at" IS NULL AND "audit_form_drafts"."applied_by" IS NULL)))
 );
 --> statement-breakpoint
+CREATE TABLE "audit_improvement_rule_decisions" (
+	"id" uuid PRIMARY KEY NOT NULL,
+	"sequence" integer GENERATED ALWAYS AS IDENTITY (sequence name "audit_improvement_rule_decisions_sequence_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
+	"workspace_id" uuid NOT NULL,
+	"company_id" uuid NOT NULL,
+	"rule_id" uuid NOT NULL,
+	"decision" text NOT NULL,
+	"channel" text NOT NULL,
+	"actor_membership_id" uuid NOT NULL,
+	"recorded_at" timestamp with time zone NOT NULL,
+	CONSTRAINT "audit_improvement_rule_decisions_shape_check" CHECK ("audit_improvement_rule_decisions"."channel" ~ '^[a-z][a-z_]{0,39}$')
+);
+--> statement-breakpoint
 CREATE TABLE "audit_improvement_rules" (
 	"id" uuid PRIMARY KEY NOT NULL,
 	"workspace_id" uuid NOT NULL,
@@ -118,11 +131,7 @@ CREATE TABLE "audit_improvement_rules" (
 	"source_review_ids" uuid[] NOT NULL,
 	"proposed_by" uuid NOT NULL,
 	"proposed_at" timestamp with time zone NOT NULL,
-	"decided_by" uuid,
-	"decided_at" timestamp with time zone,
-	"revoked_by" uuid,
-	"revoked_at" timestamp with time zone,
-	CONSTRAINT "audit_improvement_rules_shape_check" CHECK ("audit_improvement_rules"."version" >= 1 AND "audit_improvement_rules"."field_key" ~ '^[a-zA-Z][a-zA-Z0-9]{0,63}$' AND jsonb_typeof("audit_improvement_rules"."parameters") = 'object' AND octet_length("audit_improvement_rules"."parameters"::text) <= 8192 AND ("audit_improvement_rules"."instruction" IS NULL OR length(btrim("audit_improvement_rules"."instruction")) BETWEEN 1 AND 600) AND (("audit_improvement_rules"."kind" = 'automatic_check') = ("audit_improvement_rules"."severity" IS NOT NULL)) AND ("audit_improvement_rules"."kind" = 'agent_guidance' OR "audit_improvement_rules"."instruction" IS NULL) AND cardinality("audit_improvement_rules"."source_review_ids") <= 100 AND ("audit_improvement_rules"."decided_by" IS NULL OR "audit_improvement_rules"."decided_by" <> "audit_improvement_rules"."proposed_by") AND (("audit_improvement_rules"."decided_by" IS NULL) = ("audit_improvement_rules"."decided_at" IS NULL)) AND (("audit_improvement_rules"."revoked_by" IS NULL) = ("audit_improvement_rules"."revoked_at" IS NULL)) AND ("audit_improvement_rules"."status" <> 'approved' OR ("audit_improvement_rules"."decided_by" IS NOT NULL AND "audit_improvement_rules"."revoked_by" IS NULL)) AND ("audit_improvement_rules"."status" <> 'revoked' OR "audit_improvement_rules"."revoked_by" IS NOT NULL))
+	CONSTRAINT "audit_improvement_rules_shape_check" CHECK ("audit_improvement_rules"."version" >= 1 AND "audit_improvement_rules"."field_key" ~ '^[a-zA-Z][a-zA-Z0-9]{0,63}$' AND jsonb_typeof("audit_improvement_rules"."parameters") = 'object' AND octet_length("audit_improvement_rules"."parameters"::text) <= 8192 AND ("audit_improvement_rules"."instruction" IS NULL OR length(btrim("audit_improvement_rules"."instruction")) BETWEEN 1 AND 600) AND (("audit_improvement_rules"."kind" = 'automatic_check') = ("audit_improvement_rules"."severity" IS NOT NULL)) AND ("audit_improvement_rules"."kind" = 'agent_guidance' OR "audit_improvement_rules"."instruction" IS NULL) AND cardinality("audit_improvement_rules"."source_review_ids") BETWEEN 1 AND 100)
 );
 --> statement-breakpoint
 CREATE TABLE "audit_piece_provenance_declarations" (
@@ -212,6 +221,8 @@ CREATE UNIQUE INDEX "audit_form_drafts_scope_unique" ON "audit_form_drafts" USIN
 --> statement-breakpoint
 CREATE INDEX "audit_form_drafts_case_idx" ON "audit_form_drafts" USING btree ("workspace_id","company_id","case_id","created_at");
 --> statement-breakpoint
+CREATE INDEX "audit_improvement_rule_decisions_rule_idx" ON "audit_improvement_rule_decisions" USING btree ("workspace_id","company_id","rule_id","sequence");
+--> statement-breakpoint
 CREATE UNIQUE INDEX "audit_improvement_rules_lineage_version_unique" ON "audit_improvement_rules" USING btree ("lineage_id","version");
 --> statement-breakpoint
 CREATE UNIQUE INDEX "audit_improvement_rules_scope_unique" ON "audit_improvement_rules" USING btree ("workspace_id","company_id","id");
@@ -260,13 +271,13 @@ ALTER TABLE "audit_form_drafts" ADD CONSTRAINT "audit_form_drafts_actor_fk" FORE
 --> statement-breakpoint
 ALTER TABLE "audit_form_drafts" ADD CONSTRAINT "audit_form_drafts_applied_by_fk" FOREIGN KEY ("workspace_id","applied_by") REFERENCES "public"."workspace_memberships"("workspace_id","id") ON DELETE no action ON UPDATE no action;
 --> statement-breakpoint
+ALTER TABLE "audit_improvement_rule_decisions" ADD CONSTRAINT "audit_improvement_rule_decisions_rule_fk" FOREIGN KEY ("workspace_id","company_id","rule_id") REFERENCES "public"."audit_improvement_rules"("workspace_id","company_id","id") ON DELETE no action ON UPDATE no action;
+--> statement-breakpoint
+ALTER TABLE "audit_improvement_rule_decisions" ADD CONSTRAINT "audit_improvement_rule_decisions_actor_fk" FOREIGN KEY ("workspace_id","actor_membership_id") REFERENCES "public"."workspace_memberships"("workspace_id","id") ON DELETE no action ON UPDATE no action;
+--> statement-breakpoint
 ALTER TABLE "audit_improvement_rules" ADD CONSTRAINT "audit_improvement_rules_company_fk" FOREIGN KEY ("workspace_id","company_id") REFERENCES "public"."companies"("workspace_id","id") ON DELETE no action ON UPDATE no action;
 --> statement-breakpoint
 ALTER TABLE "audit_improvement_rules" ADD CONSTRAINT "audit_improvement_rules_proposer_fk" FOREIGN KEY ("workspace_id","proposed_by") REFERENCES "public"."workspace_memberships"("workspace_id","id") ON DELETE no action ON UPDATE no action;
---> statement-breakpoint
-ALTER TABLE "audit_improvement_rules" ADD CONSTRAINT "audit_improvement_rules_decider_fk" FOREIGN KEY ("workspace_id","decided_by") REFERENCES "public"."workspace_memberships"("workspace_id","id") ON DELETE no action ON UPDATE no action;
---> statement-breakpoint
-ALTER TABLE "audit_improvement_rules" ADD CONSTRAINT "audit_improvement_rules_revoker_fk" FOREIGN KEY ("workspace_id","revoked_by") REFERENCES "public"."workspace_memberships"("workspace_id","id") ON DELETE no action ON UPDATE no action;
 --> statement-breakpoint
 ALTER TABLE "audit_piece_provenance_declarations" ADD CONSTRAINT "audit_piece_provenance_declarations_case_fk" FOREIGN KEY ("workspace_id","company_id","case_id") REFERENCES "public"."certification_cases"("workspace_id","company_id","id") ON DELETE no action ON UPDATE no action;
 --> statement-breakpoint
@@ -347,13 +358,22 @@ BEGIN
   IF TG_OP <> 'UPDATE' THEN
     RAISE EXCEPTION 'Improvement Rules are conserved.' USING ERRCODE = '23514';
   END IF;
-  IF (to_jsonb(NEW) - ARRAY['status', 'decided_by', 'decided_at', 'revoked_by', 'revoked_at'])
+  IF (to_jsonb(NEW) - ARRAY['status', 'source_review_ids'])
      IS DISTINCT FROM
-     (to_jsonb(OLD) - ARRAY['status', 'decided_by', 'decided_at', 'revoked_by', 'revoked_at']) THEN
-    RAISE EXCEPTION 'An Improvement Rule changes only by decision or revocation.' USING ERRCODE = '23514';
+     (to_jsonb(OLD) - ARRAY['status', 'source_review_ids'])
+     OR NOT (NEW.source_review_ids @> OLD.source_review_ids) THEN
+    RAISE EXCEPTION 'An Improvement Rule changes only by a decision or a new supporting correction.' USING ERRCODE = '23514';
+  END IF;
+  IF NEW.status <> OLD.status AND NOT (
+       (OLD.status = 'suggested' AND NEW.status IN ('active', 'dismissed'))
+       OR (OLD.status = 'active' AND NEW.status = 'disabled')
+       OR (OLD.status = 'disabled' AND NEW.status = 'active')) THEN
+    RAISE EXCEPTION 'An Improvement Rule moves only from suggested to active or dismissed, and between active and disabled.' USING ERRCODE = '23514';
   END IF;
   RETURN NEW;
 END;
 $$;
 --> statement-breakpoint
 CREATE TRIGGER audit_improvement_rules_guard BEFORE UPDATE OR DELETE ON audit_improvement_rules FOR EACH ROW EXECUTE FUNCTION audit_improvement_rule_guard();
+--> statement-breakpoint
+CREATE TRIGGER audit_improvement_rule_decisions_immutable BEFORE UPDATE OR DELETE ON audit_improvement_rule_decisions FOR EACH ROW EXECUTE FUNCTION audit_assistance_history_immutable();

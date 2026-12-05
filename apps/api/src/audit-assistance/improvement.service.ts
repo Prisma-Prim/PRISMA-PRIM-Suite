@@ -5,21 +5,24 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { and, desc, eq, inArray } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, ne } from 'drizzle-orm';
 import type { ActorContext } from '../access/access.types.js';
 import { CompanyContextAuthorization } from '../access/company-context-authorization.js';
 import { SERVER_CLOCK, type ServerClock } from '../clock/server-clock.js';
-import { commandFingerprint } from '../command/idempotent-command.js';
+import {
+  advisoryTransactionLock,
+  commandFingerprint,
+} from '../command/idempotent-command.js';
 import { DatabaseContext } from '../database/database-context.js';
 import {
   auditDraftFieldReviews,
   auditFormDrafts,
+  auditImprovementRuleDecisions,
   auditImprovementRules,
 } from '../database/schema/audit-assistance.js';
 import { certificationCases } from '../database/schema/certification.js';
 import { normalizeValue } from './draft-validation.js';
 import {
-  AUDIT_FORM_FAMILIES,
   FAMILY_NATIVE_PERMISSION,
   currentFormModel,
   type AuditFormFamily,
@@ -30,6 +33,9 @@ import {
 } from './improvement-observations.js';
 import { parseRuleParameters } from './rule-parameters.js';
 import {
+  REASON_CODES,
+  RULE_DECISION_LIMIT,
+  RULE_KINDS,
   parseRuleDecision,
   parseRuleProposal,
   proposedRuleReceipt,
@@ -37,23 +43,41 @@ import {
   type ImprovementRules,
   type ObservationGroups,
   type ProposedRule,
+  type RuleDecision,
   type RuleDecisionReceipt,
+  type RuleOrigin,
   type RuleProposal,
+  type RuleQuestion,
+  type RuleStatus,
   type RuleView,
 } from './review-contract.js';
 import { AuditAssistanceReceipts } from './review-receipts.js';
-import { conflict, idempotencyKey, pathId, refused } from './review-http.js';
+import { conflict, idempotencyKey, refused } from './review-http.js';
 import { AuditDraftReviews } from './review.service.js';
 
 const OBSERVATION_SOURCE_LIMIT = 2000;
 const RULE_LIST_LIMIT = 500;
 
 type RuleRow = typeof auditImprovementRules.$inferSelect;
+type DecisionRow = typeof auditImprovementRuleDecisions.$inferSelect;
+
+/** The status a rule must hold for a decision, and the status it leaves it in. */
+const TRANSITIONS: Readonly<
+  Record<RuleDecision, Readonly<{ from: RuleStatus; to: RuleStatus }>>
+> = {
+  confirm: { from: 'suggested', to: 'active' },
+  postpone: { from: 'suggested', to: 'suggested' },
+  dismiss: { from: 'suggested', to: 'dismissed' },
+  disable: { from: 'active', to: 'disabled' },
+  enable: { from: 'disabled', to: 'active' },
+};
 
 /**
  * The improvement loop of one Company (agent audit assistance PRD §10):
- * observations grouped from human decisions, and versioned rules that a
- * different member approves or revokes. Nothing crosses Companies.
+ * observations grouped from human decisions, and versioned rules PRISMA
+ * suggests from them. Any member with the native authority of the rule's
+ * family confirms a suggestion, the reviewer who made the correction
+ * included, and may disable and re-enable a rule. Nothing crosses Companies.
  */
 @Injectable()
 export class AuditImprovement {
@@ -65,27 +89,23 @@ export class AuditImprovement {
     @Inject(SERVER_CLOCK) private readonly clock: ServerClock,
   ) {}
 
-  /** Every family for a Company administrator, else the families of the actor's native authority. */
-  private async readableFamilies(
+  /**
+   * The families of the actor's native authority (PRD §5): the members who
+   * review and correct a family's drafts read its observations and rules and
+   * answer its questions. No family refuses the whole improvement area.
+   */
+  private async familiesOfAuthority(
     actor: ActorContext,
+    lock: boolean,
   ): Promise<{ companyId: string; families: AuditFormFamily[] }> {
     const { companyId } = await this.authorization.requirePermissions(actor, {
       permissions: ['certification.read'],
-      lock: false,
+      lock,
     });
-    let administrator = false;
-    try {
-      administrator =
-        (await this.authorization.requireCompanyAssignmentAdministration(
-          actor,
-          { lock: false },
-        )) === companyId;
-    } catch (error) {
-      if (!(error instanceof ForbiddenException)) throw error;
-    }
-    const families = administrator
-      ? [...AUDIT_FORM_FAMILIES]
-      : await this.reviews.authorizedFamiliesWithinTransaction(actor, false);
+    const families = await this.reviews.authorizedFamiliesWithinTransaction(
+      actor,
+      lock,
+    );
     if (!families.length) throw new ForbiddenException();
     return { companyId, families };
   }
@@ -93,7 +113,10 @@ export class AuditImprovement {
   observations(actor: ActorContext): Promise<ObservationGroups> {
     return this.database.transaction(
       async () => {
-        const { companyId, families } = await this.readableFamilies(actor);
+        const { companyId, families } = await this.familiesOfAuthority(
+          actor,
+          false,
+        );
         const rows: ObservationSource[] = await this.database.connection
           .select({
             reviewId: auditDraftFieldReviews.id,
@@ -138,11 +161,38 @@ export class AuditImprovement {
             desc(auditDraftFieldReviews.id),
           )
           .limit(OBSERVATION_SOURCE_LIMIT);
+        const checks = await this.database.connection
+          .select({
+            parameters: auditImprovementRules.parameters,
+            sourceReviewIds: auditImprovementRules.sourceReviewIds,
+          })
+          .from(auditImprovementRules)
+          .where(
+            and(
+              eq(auditImprovementRules.workspaceId, actor.workspaceId),
+              eq(auditImprovementRules.companyId, companyId),
+              eq(auditImprovementRules.kind, 'automatic_check'),
+              inArray(auditImprovementRules.family, families),
+            ),
+          );
+        // Corrections a source rule (a cited piece category) was derived from.
+        const derived = new Set<string>();
+        for (const check of checks) {
+          const parsed = parseRuleParameters(
+            'automatic_check',
+            check.parameters,
+          );
+          if (
+            parsed?.kind === 'automatic_check' &&
+            parsed.parameters.check === 'cite_piece_category'
+          )
+            for (const id of check.sourceReviewIds) derived.add(id);
+        }
         const person = await this.receipts.peopleWithinTransaction(
           actor,
           rows.map((row) => row.actorMembershipId),
         );
-        return { groups: improvementObservations(rows, person) };
+        return { groups: improvementObservations(rows, person, derived) };
       },
       { isolationLevel: 'repeatable read' },
     );
@@ -151,7 +201,10 @@ export class AuditImprovement {
   rules(actor: ActorContext): Promise<ImprovementRules> {
     return this.database.transaction(
       async () => {
-        const { companyId, families } = await this.readableFamilies(actor);
+        const { companyId, families } = await this.familiesOfAuthority(
+          actor,
+          false,
+        );
         const rows = await this.database.connection
           .select()
           .from(auditImprovementRules)
@@ -164,30 +217,48 @@ export class AuditImprovement {
           )
           .orderBy(desc(auditImprovementRules.proposedAt))
           .limit(RULE_LIST_LIMIT);
-        const person = await this.receipts.peopleWithinTransaction(
+        const ids = rows.map((row) => row.id);
+        const decisions: DecisionRow[] = ids.length
+          ? await this.database.connection
+              .select()
+              .from(auditImprovementRuleDecisions)
+              .where(
+                and(
+                  eq(
+                    auditImprovementRuleDecisions.workspaceId,
+                    actor.workspaceId,
+                  ),
+                  eq(auditImprovementRuleDecisions.companyId, companyId),
+                  inArray(auditImprovementRuleDecisions.ruleId, ids),
+                ),
+              )
+              .orderBy(asc(auditImprovementRuleDecisions.sequence))
+          : [];
+        const origins = await this.originsWithinTransaction(
           actor,
-          rows.flatMap((row) => [
-            row.proposedBy,
-            ...(row.decidedBy ? [row.decidedBy] : []),
-            ...(row.revokedBy ? [row.revokedBy] : []),
-          ]),
+          companyId,
+          rows.flatMap((row) => row.sourceReviewIds),
         );
-        const activity = new Map<string, number>();
-        for (const row of rows) {
-          const latest = Math.max(
+        const person = await this.receipts.peopleWithinTransaction(actor, [
+          ...rows.map((row) => row.proposedBy),
+          ...decisions.map((row) => row.actorMembershipId),
+        ]);
+        const history = new Map<string, DecisionRow[]>();
+        for (const decision of decisions)
+          history.set(decision.ruleId, [
+            ...(history.get(decision.ruleId) ?? []),
+            decision,
+          ]);
+        const activity = (row: RuleRow) =>
+          Math.max(
             row.proposedAt.getTime(),
-            row.decidedAt?.getTime() ?? 0,
-            row.revokedAt?.getTime() ?? 0,
+            ...(history.get(row.id) ?? []).map((entry) =>
+              entry.recordedAt.getTime(),
+            ),
           );
-          activity.set(
-            row.lineageId,
-            Math.max(activity.get(row.lineageId) ?? 0, latest),
-          );
-        }
         const ordered = [...rows].sort(
           (a, b) =>
-            (activity.get(b.lineageId) ?? 0) -
-              (activity.get(a.lineageId) ?? 0) ||
+            activity(b) - activity(a) ||
             a.lineageId.localeCompare(b.lineageId) ||
             b.version - a.version,
         );
@@ -212,20 +283,72 @@ export class AuditImprovement {
               by: person(row.proposedBy),
               at: row.proposedAt.toISOString(),
             },
-            decided:
-              row.decidedBy && row.decidedAt
-                ? { by: person(row.decidedBy), at: row.decidedAt.toISOString() }
-                : null,
-            revoked:
-              row.revokedBy && row.revokedAt
-                ? { by: person(row.revokedBy), at: row.revokedAt.toISOString() }
-                : null,
+            origin: originOf(row, origins),
+            history: (history.get(row.id) ?? []).map((entry) => ({
+              decision: entry.decision,
+              channel: entry.channel,
+              by: person(entry.actorMembershipId),
+              at: entry.recordedAt.toISOString(),
+            })),
           });
         }
-        return { rules };
+        return { questions: questionsOf(rules, history), rules };
       },
       { isolationLevel: 'repeatable read' },
     );
+  }
+
+  /** The corrections named by rules, with the order reference of their Case. */
+  private async originsWithinTransaction(
+    actor: ActorContext,
+    companyId: string,
+    reviewIds: readonly string[],
+  ): Promise<Map<string, RuleOrigin>> {
+    const ids = [...new Set(reviewIds)];
+    if (!ids.length) return new Map();
+    const rows = await this.database.connection
+      .select({
+        reviewId: auditDraftFieldReviews.id,
+        reasonCode: auditDraftFieldReviews.reasonCode,
+        recordedAt: auditDraftFieldReviews.recordedAt,
+        caseId: certificationCases.id,
+        orderReference: certificationCases.orderReference,
+      })
+      .from(auditDraftFieldReviews)
+      .innerJoin(
+        auditFormDrafts,
+        and(
+          eq(auditFormDrafts.workspaceId, auditDraftFieldReviews.workspaceId),
+          eq(auditFormDrafts.companyId, auditDraftFieldReviews.companyId),
+          eq(auditFormDrafts.id, auditDraftFieldReviews.draftId),
+        ),
+      )
+      .innerJoin(
+        certificationCases,
+        and(
+          eq(certificationCases.workspaceId, auditFormDrafts.workspaceId),
+          eq(certificationCases.companyId, auditFormDrafts.companyId),
+          eq(certificationCases.id, auditFormDrafts.caseId),
+        ),
+      )
+      .where(
+        and(
+          eq(auditDraftFieldReviews.workspaceId, actor.workspaceId),
+          eq(auditDraftFieldReviews.companyId, companyId),
+          inArray(auditDraftFieldReviews.id, ids),
+        ),
+      );
+    const origins = new Map<string, RuleOrigin>();
+    for (const row of rows)
+      if (row.reasonCode !== null)
+        origins.set(row.reviewId, {
+          reviewId: row.reviewId,
+          caseId: row.caseId,
+          orderReference: row.orderReference,
+          reasonCode: row.reasonCode,
+          recordedAt: row.recordedAt.toISOString(),
+        });
+    return origins;
   }
 
   propose(
@@ -280,7 +403,7 @@ export class AuditImprovement {
         parameters,
         instruction: proposal.instruction,
         severity: proposal.severity,
-        status: 'proposed',
+        status: 'suggested',
         sourceReviewIds: [...proposal.sourceReviewIds],
         proposedBy: actor.workspaceMembershipId,
         proposedAt: this.clock.now(),
@@ -289,7 +412,7 @@ export class AuditImprovement {
         ruleId,
         lineageId: lineage.lineageId,
         version: lineage.version,
-        status: 'proposed',
+        status: 'suggested',
       };
       await this.receipts.recordWithinTransaction(actor, {
         ...event,
@@ -403,6 +526,7 @@ export class AuditImprovement {
   ): Promise<{ lineageId: string; version: number }> {
     if (proposal.lineageId === null)
       return { lineageId: randomUUID(), version: 1 };
+    await this.lockLineage(actor, companyId, proposal.lineageId);
     const versions = await this.lineageRows(
       actor,
       companyId,
@@ -442,101 +566,287 @@ export class AuditImprovement {
       .for('update');
   }
 
+  /**
+   * Serializes every version change and decision of one lineage, so two
+   * commands never compute the same next version or both activate a version.
+   */
+  private lockLineage(
+    actor: ActorContext,
+    companyId: string,
+    lineageId: string,
+  ): Promise<void> {
+    return advisoryTransactionLock(this.database.connection, [
+      'audit-improvement-lineage',
+      actor.workspaceId,
+      companyId,
+      lineageId,
+    ]);
+  }
+
+  /**
+   * The named rules of the Company within the given families, their lineages
+   * locked first, then the rows.
+   */
+  private async namedRulesWithinTransaction(
+    actor: ActorContext,
+    companyId: string,
+    families: readonly AuditFormFamily[],
+    ruleIds: readonly string[],
+  ): Promise<RuleRow[]> {
+    const scope = and(
+      eq(auditImprovementRules.workspaceId, actor.workspaceId),
+      eq(auditImprovementRules.companyId, companyId),
+      inArray(auditImprovementRules.family, [...families]),
+      inArray(auditImprovementRules.id, [...ruleIds]),
+    );
+    const lineages = await this.database.connection
+      .selectDistinct({ lineageId: auditImprovementRules.lineageId })
+      .from(auditImprovementRules)
+      .where(scope);
+    // One order for every command, so two never wait on each other.
+    for (const { lineageId } of [...lineages].sort((a, b) =>
+      a.lineageId.localeCompare(b.lineageId),
+    ))
+      await this.lockLineage(actor, companyId, lineageId);
+    return this.database.connection
+      .select()
+      .from(auditImprovementRules)
+      .where(scope)
+      .for('update');
+  }
+
+  /**
+   * One answer for the rules of a question, or for one rule, under the
+   * native authority of each rule's family: confirm, postpone or dismiss
+   * suggestions; disable or re-enable rules. The member who made the
+   * correction may confirm it. A rule of another family answers as missing.
+   * Each answer is recorded with its channel, actor and time.
+   */
   decide(
     actor: ActorContext,
-    ruleIdValue: unknown,
     body: unknown,
     keyValue: string | undefined,
   ): Promise<RuleDecisionReceipt> {
-    const ruleId = pathId(ruleIdValue);
     const key = idempotencyKey(keyValue);
     const command = parseRuleDecision(body);
     if (command === null)
       throw refused('invalid_decision', 'The decision is not well formed.');
-    const action =
-      command.decision === 'approve' ? 'rule.approved' : 'rule.revoked';
-    const fingerprint = commandFingerprint({ operation: action, ruleId });
+    const fingerprint = commandFingerprint({
+      operation: 'rule.decided',
+      command,
+    });
     return this.database.transaction(async () => {
-      const companyId =
-        await this.authorization.requireCompanyAssignmentAdministration(actor, {
-          lock: true,
-        });
-      const event = { companyId, key, fingerprint, action } as const;
+      const { companyId, families } = await this.familiesOfAuthority(
+        actor,
+        true,
+      );
+      const event = {
+        companyId,
+        key,
+        fingerprint,
+        action: 'rule.decided',
+      } as const;
       const replayed = await this.receipts.replayWithinTransaction(
         actor,
         event,
         ruleDecisionReceipt,
       );
       if (replayed) return replayed;
-      const [found] = await this.database.connection
-        .select({ lineageId: auditImprovementRules.lineageId })
-        .from(auditImprovementRules)
-        .where(
-          and(
-            eq(auditImprovementRules.workspaceId, actor.workspaceId),
-            eq(auditImprovementRules.companyId, companyId),
-            eq(auditImprovementRules.id, ruleId),
-          ),
+      const named = await this.namedRulesWithinTransaction(
+        actor,
+        companyId,
+        families,
+        command.ruleIds,
+      );
+      if (named.length !== command.ruleIds.length)
+        throw new NotFoundException();
+      const transition = TRANSITIONS[command.decision];
+      if (named.some((rule) => rule.status !== transition.from))
+        throw conflict(
+          'rule_state_changed',
+          'A rule changed since it was shown; reload the rules.',
         );
-      if (!found) throw new NotFoundException();
-      // Lock the whole lineage: approval supersedes its approved version.
-      const lineage = await this.lineageRows(actor, companyId, found.lineageId);
-      const rule = lineage.find((row) => row.id === ruleId);
-      if (!rule) throw new NotFoundException();
-      const now = this.clock.now();
       const scoped = (id: string) =>
         and(
           eq(auditImprovementRules.workspaceId, actor.workspaceId),
           eq(auditImprovementRules.companyId, companyId),
           eq(auditImprovementRules.id, id),
         );
-      let status: RuleDecisionReceipt['status'];
-      if (command.decision === 'approve') {
-        if (rule.status !== 'proposed')
-          throw conflict(
-            'not_proposed',
-            'Only a proposed version is approved.',
-          );
-        if (rule.proposedBy === actor.workspaceMembershipId)
-          throw conflict(
-            'approver_is_proposer',
-            'Another member approves the rule you proposed.',
-          );
-        for (const previous of lineage)
-          if (previous.id !== rule.id && previous.status === 'approved')
+      const answered: { ruleId: string; decision: RuleDecision }[] = [];
+      for (const ruleId of command.ruleIds) {
+        const rule = named.find((row) => row.id === ruleId);
+        if (!rule) throw new NotFoundException();
+        if (transition.to === 'active') {
+          // One active version per lineage. A newer active version is never
+          // overridden by an older one; an older active version is replaced.
+          const replaced = await this.database.connection
+            .select({
+              id: auditImprovementRules.id,
+              version: auditImprovementRules.version,
+            })
+            .from(auditImprovementRules)
+            .where(
+              and(
+                eq(auditImprovementRules.workspaceId, actor.workspaceId),
+                eq(auditImprovementRules.companyId, companyId),
+                eq(auditImprovementRules.lineageId, rule.lineageId),
+                eq(auditImprovementRules.status, 'active'),
+                ne(auditImprovementRules.id, rule.id),
+              ),
+            )
+            .for('update');
+          if (replaced.some((other) => other.version > rule.version))
+            throw conflict(
+              'newer_version_active',
+              'A newer version of this rule is active; disable it first.',
+            );
+          for (const previous of replaced) {
             await this.database.connection
               .update(auditImprovementRules)
-              .set({ status: 'superseded' })
+              .set({ status: 'disabled' })
               .where(scoped(previous.id));
-        await this.database.connection
-          .update(auditImprovementRules)
-          .set({
-            status: 'approved',
-            decidedBy: actor.workspaceMembershipId,
-            decidedAt: now,
-          })
-          .where(scoped(rule.id));
-        status = 'approved';
-      } else {
-        if (rule.status !== 'approved')
-          throw conflict('not_approved', 'Only an approved rule is revoked.');
-        await this.database.connection
-          .update(auditImprovementRules)
-          .set({
-            status: 'revoked',
-            revokedBy: actor.workspaceMembershipId,
-            revokedAt: now,
-          })
-          .where(scoped(rule.id));
-        status = 'revoked';
+            answered.push({ ruleId: previous.id, decision: 'disable' });
+          }
+        }
+        if (transition.to !== rule.status)
+          await this.database.connection
+            .update(auditImprovementRules)
+            .set({ status: transition.to })
+            .where(scoped(rule.id));
+        answered.push({ ruleId: rule.id, decision: command.decision });
       }
-      const result: RuleDecisionReceipt = { ruleId, status };
+      const now = this.clock.now();
+      await this.database.connection
+        .insert(auditImprovementRuleDecisions)
+        .values(
+          answered.map((entry) => ({
+            id: randomUUID(),
+            workspaceId: actor.workspaceId,
+            companyId,
+            ruleId: entry.ruleId,
+            decision: entry.decision,
+            channel: 'human_channel',
+            actorMembershipId: actor.workspaceMembershipId,
+            recordedAt: now,
+          })),
+        );
+      const result: RuleDecisionReceipt = {
+        decision: command.decision,
+        rules: command.ruleIds.map((ruleId) => ({
+          ruleId,
+          status: transition.to,
+        })),
+      };
+      const [target] = command.ruleIds;
+      if (target === undefined) throw new NotFoundException();
       await this.receipts.recordWithinTransaction(actor, {
         ...event,
-        targetId: ruleId,
+        targetId: target,
         receipt: result,
       });
       return result;
     });
   }
+}
+
+/** The rule's corrections PRISMA still knows, newest first. */
+function originOf(
+  row: RuleRow,
+  origins: ReadonlyMap<string, RuleOrigin>,
+): RuleOrigin[] {
+  return row.sourceReviewIds
+    .flatMap((id) => {
+      const origin = origins.get(id);
+      return origin ? [origin] : [];
+    })
+    .sort(
+      (a, b) =>
+        b.recordedAt.localeCompare(a.recordedAt) ||
+        a.reviewId.localeCompare(b.reviewId),
+    );
+}
+
+/**
+ * One question per field with suggested rules, split so one answer decides
+ * at most RULE_DECISION_LIMIT of them: the corrections behind them, the
+ * dossiers by order reference, the reasons, and the derived source.
+ * Postponed questions come last.
+ */
+function questionsOf(
+  rules: readonly RuleView[],
+  history: ReadonlyMap<string, readonly DecisionRow[]>,
+): RuleQuestion[] {
+  const groups = new Map<string, RuleView[]>();
+  for (const rule of rules) {
+    if (rule.status !== 'suggested') continue;
+    const key = JSON.stringify([rule.family, rule.fieldKey]);
+    groups.set(key, [...(groups.get(key) ?? []), rule]);
+  }
+  const questions: { question: RuleQuestion; askedAt: string }[] = [];
+  const chunks: RuleView[][] = [];
+  for (const group of groups.values()) {
+    const sorted = [...group].sort(
+      (a, b) =>
+        RULE_KINDS.indexOf(a.kind) - RULE_KINDS.indexOf(b.kind) ||
+        a.proposed.at.localeCompare(b.proposed.at) ||
+        a.ruleId.localeCompare(b.ruleId),
+    );
+    for (let start = 0; start < sorted.length; start += RULE_DECISION_LIMIT)
+      chunks.push(sorted.slice(start, start + RULE_DECISION_LIMIT));
+  }
+  for (const ordered of chunks) {
+    const [first] = ordered;
+    if (!first) continue;
+    const origins = new Map<string, RuleOrigin>();
+    for (const rule of ordered)
+      for (const origin of rule.origin) origins.set(origin.reviewId, origin);
+    const corrections = [...origins.values()];
+    let sourceCategory: string | null = null;
+    for (const rule of ordered)
+      if (
+        sourceCategory === null &&
+        rule.kind === 'automatic_check' &&
+        'check' in rule.parameters &&
+        rule.parameters.check === 'cite_piece_category' &&
+        rule.parameters.categories.length === 1
+      )
+        sourceCategory = rule.parameters.categories[0] ?? null;
+    let postponedAt: string | null = null;
+    for (const rule of ordered) {
+      const latest = history.get(rule.ruleId)?.at(-1);
+      if (latest?.decision === 'postpone') {
+        const at = latest.recordedAt.toISOString();
+        if (postponedAt === null || at > postponedAt) postponedAt = at;
+      }
+    }
+    questions.push({
+      question: {
+        family: first.family,
+        fieldKey: first.fieldKey,
+        ruleIds: ordered.map((rule) => rule.ruleId),
+        corrections: corrections.length,
+        orderReferences: [
+          ...new Set(corrections.map((entry) => entry.orderReference)),
+        ].sort(),
+        reasonCodes: REASON_CODES.filter((code) =>
+          corrections.some((entry) => entry.reasonCode === code),
+        ),
+        sourceCategory,
+        postponedAt,
+      },
+      askedAt: ordered
+        .map((rule) => rule.proposed.at)
+        .reduce((a, b) => (a > b ? a : b)),
+    });
+  }
+  return questions
+    .sort(
+      (a, b) =>
+        Number(a.question.postponedAt !== null) -
+          Number(b.question.postponedAt !== null) ||
+        b.askedAt.localeCompare(a.askedAt) ||
+        a.question.family.localeCompare(b.question.family) ||
+        a.question.fieldKey.localeCompare(b.question.fieldKey),
+    )
+    .map((entry) => entry.question);
 }

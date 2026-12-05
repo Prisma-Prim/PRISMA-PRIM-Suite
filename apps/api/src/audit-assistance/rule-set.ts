@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
-import { and, asc, eq, isNull } from 'drizzle-orm';
+import { and, asc, eq } from 'drizzle-orm';
 import type { ActorContext } from '../access/access.types.js';
 import { DatabaseContext } from '../database/database-context.js';
 import { auditImprovementRules } from '../database/schema/audit-assistance.js';
@@ -19,11 +19,11 @@ export interface AgentGuidance {
 export interface FamilyRuleSet {
   rules: ActiveRule[];
   guidance: AgentGuidance[];
-  /** SHA-256 over every approved, non-revoked rule of the Company for the family. */
+  /** SHA-256 over every active rule of the Company for the family. */
   fingerprint: string;
 }
 
-/** Approved, non-revoked Improvement Rules of one Company and family; never another Company's. */
+/** Active Improvement Rules of one Company and family; never another Company's. */
 @Injectable()
 export class AuditRuleSet {
   constructor(private readonly database: DatabaseContext) {}
@@ -40,8 +40,7 @@ export class AuditRuleSet {
           eq(auditImprovementRules.workspaceId, actor.workspaceId),
           eq(auditImprovementRules.companyId, input.companyId),
           eq(auditImprovementRules.family, input.family),
-          eq(auditImprovementRules.status, 'approved'),
-          isNull(auditImprovementRules.revokedAt),
+          eq(auditImprovementRules.status, 'active'),
         ),
       )
       .orderBy(asc(auditImprovementRules.id))

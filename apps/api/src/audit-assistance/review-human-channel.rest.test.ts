@@ -6,7 +6,9 @@ import {
   inspectCommercialPdf,
 } from '../commercial-pdf/pdf-inspection.test-support.mjs';
 import {
+  CERTIFICATION_AUDITOR,
   CERTIFICATION_OWNER,
+  CERTIFICATION_READER,
   openCertificationFixture,
   record,
   text,
@@ -932,10 +934,12 @@ describe.skipIf(!databaseUrl)(
         reviewCount: 1,
         recurring: true,
         markedRecurring: true,
+        // 131 appears in no piece, so only the regression case is suggested.
+        sourceRule: 'not_derived',
       });
     });
 
-    it('never lets the proposer approve, approves through another member and revokes', async () => {
+    it('lets the proposer confirm under the family authority, and disables the rule', async () => {
       const proposal = {
         kind: 'automatic_check',
         family: 'certification-application',
@@ -948,17 +952,7 @@ describe.skipIf(!databaseUrl)(
         await human('/improvement/rules', { method: 'POST', body: proposal }),
         201,
       );
-      expect(own).toMatchObject({ version: 1, status: 'proposed' });
-      expect(
-        await code(
-          await human(`/improvement/rules/${text(own.ruleId)}/decision`, {
-            method: 'POST',
-            body: { decision: 'approve' },
-          }),
-          409,
-        ),
-      ).toBe('approver_is_proposer');
-
+      expect(own).toMatchObject({ version: 1, status: 'suggested' });
       const authored = await json(
         await human('/improvement/rules', {
           subject: RULE_AUTHOR,
@@ -968,42 +962,45 @@ describe.skipIf(!databaseUrl)(
         201,
       );
       const ruleId = text(authored.ruleId);
-      expect(
-        await json(
-          await human(`/improvement/rules/${ruleId}/decision`, {
-            method: 'POST',
-            body: { decision: 'approve' },
-          }),
-          201,
-        ),
-      ).toEqual({ ruleId, status: 'approved' });
-      expect(
-        await json(
-          await human(`/improvement/rules/${ruleId}/decision`, {
-            method: 'POST',
-            body: { decision: 'revoke' },
-          }),
-          201,
-        ),
-      ).toEqual({ ruleId, status: 'revoked' });
-      expect(
-        await code(
-          await human(`/improvement/rules/${ruleId}/decision`, {
-            method: 'POST',
-            body: { decision: 'revoke' },
-          }),
-          409,
-        ),
-      ).toBe('not_approved');
+      const decide = (decision: string, subject?: string) =>
+        human('/improvement/rules/decisions', {
+          subject,
+          method: 'POST',
+          body: { decision, ruleIds: [ruleId] },
+        });
+      // A reader holds no family authority; an auditor holds the reports'
+      // only, so an application rule answers as missing.
+      expect((await decide('confirm', CERTIFICATION_READER)).status).toBe(403);
+      expect((await decide('confirm', CERTIFICATION_AUDITOR)).status).toBe(404);
+      expect(await json(await decide('confirm', RULE_AUTHOR), 201)).toEqual({
+        decision: 'confirm',
+        rules: [{ ruleId, status: 'active' }],
+      });
+      expect(await json(await decide('disable'), 201)).toEqual({
+        decision: 'disable',
+        rules: [{ ruleId, status: 'disabled' }],
+      });
+      expect(await code(await decide('disable'), 409)).toBe(
+        'rule_state_changed',
+      );
       const rules = rows(
         (await json(await human('/improvement/rules'), 200)).rules,
       );
       expect(rules.find((rule) => rule.ruleId === ruleId)).toMatchObject({
-        status: 'revoked',
+        status: 'disabled',
         proposed: { by: { membershipId: fixture.membership(RULE_AUTHOR) } },
-        decided: {
-          by: { membershipId: fixture.membership(CERTIFICATION_OWNER) },
-        },
+        history: [
+          {
+            decision: 'confirm',
+            channel: 'human_channel',
+            by: { membershipId: fixture.membership(RULE_AUTHOR) },
+          },
+          {
+            decision: 'disable',
+            channel: 'human_channel',
+            by: { membershipId: fixture.membership(CERTIFICATION_OWNER) },
+          },
+        ],
       });
     });
 
@@ -1013,7 +1010,7 @@ describe.skipIf(!databaseUrl)(
           await human('/improvement/rules', { company: otherCompany }),
           200,
         ),
-      ).toEqual({ rules: [] });
+      ).toEqual({ questions: [], rules: [] });
       expect(
         await json(
           await human('/improvement/observations', { company: otherCompany }),
@@ -1025,10 +1022,10 @@ describe.skipIf(!databaseUrl)(
       );
       expect(
         (
-          await human(`/improvement/rules/${text(rule?.ruleId)}/decision`, {
+          await human('/improvement/rules/decisions', {
             method: 'POST',
             company: otherCompany,
-            body: { decision: 'revoke' },
+            body: { decision: 'disable', ruleIds: [text(rule?.ruleId)] },
           })
         ).status,
       ).toBe(404);

@@ -143,7 +143,7 @@ function citationText(
 ): string {
   return [
     citation.documentTitle,
-    `${categoryText(labels, citation.category)} · ${locatorText(labels, citation.locator)}`,
+    `${pieceCategoryText(labels, citation.category)} · ${locatorText(labels, citation.locator)}`,
     `“${citation.quote}”`,
     [
       labels.provenance[citation.provenance],
@@ -157,7 +157,10 @@ function citationText(
  * A Case attachment with its role, or a Project document with its family when
  * the review screen names it; anything else as stored.
  */
-function categoryText(labels: ReviewExportLabels, category: string): string {
+export function pieceCategoryText(
+  labels: ReviewExportLabels,
+  category: string,
+): string {
   const separator = category.indexOf(':');
   const kind = category.slice(0, separator);
   const name = category.slice(separator + 1);

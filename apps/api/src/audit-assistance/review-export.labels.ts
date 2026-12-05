@@ -285,8 +285,8 @@ export const REVIEW_EXPORT_LABELS: Readonly<
       quote_mismatch:
         'The quote is not found word for word in the piece’s passage.',
       regression: 'Differs from a value already corrected for this Case.',
-      rule_flag: 'Flagged by an approved improvement rule.',
-      rule_violation: 'Blocked by an approved improvement rule.',
+      rule_flag: 'Flagged by an active improvement rule.',
+      rule_violation: 'Blocked by an active improvement rule.',
       technical_copy_evidence:
         'The cited source is declared a technical copy, not the original.',
       value_not_in_citation: 'The proposed value does not appear in any quote.',
@@ -470,8 +470,8 @@ export const REVIEW_EXPORT_LABELS: Readonly<
       quote_mismatch:
         'La citation ne figure pas exactement dans le passage de la pièce.',
       regression: 'Diffère d’une valeur déjà corrigée pour ce Dossier.',
-      rule_flag: 'Signalée par une règle d’amélioration approuvée.',
-      rule_violation: 'Bloquée par une règle d’amélioration approuvée.',
+      rule_flag: 'Signalée par une règle d’amélioration active.',
+      rule_violation: 'Bloquée par une règle d’amélioration active.',
       technical_copy_evidence:
         'La source citée est déclarée copie technique, pas original.',
       value_not_in_citation:
@@ -656,8 +656,8 @@ export const REVIEW_EXPORT_LABELS: Readonly<
         'Lăsat de completat, deși documentele lizibile conțin candidați.',
       quote_mismatch: 'Citatul nu se regăsește exact în pasajul documentului.',
       regression: 'Diferă de o valoare corectată anterior pentru acest Caz.',
-      rule_flag: 'Semnalată de o regulă de îmbunătățire aprobată.',
-      rule_violation: 'Blocată de o regulă de îmbunătățire aprobată.',
+      rule_flag: 'Semnalată de o regulă de îmbunătățire activă.',
+      rule_violation: 'Blocată de o regulă de îmbunătățire activă.',
       technical_copy_evidence:
         'Sursa citată este declarată copie tehnică, nu original.',
       value_not_in_citation: 'Valoarea propusă nu apare în niciun citat.',
@@ -841,8 +841,8 @@ export const REVIEW_EXPORT_LABELS: Readonly<
         'Оставлено для заполнения, хотя в читаемых документах есть кандидаты.',
       quote_mismatch: 'Цитата не найдена дословно во фрагменте документа.',
       regression: 'Отличается от значения, ранее исправленного для этого дела.',
-      rule_flag: 'Отмечено утверждённым правилом улучшения.',
-      rule_violation: 'Заблокировано утверждённым правилом улучшения.',
+      rule_flag: 'Отмечено действующим правилом улучшения.',
+      rule_violation: 'Заблокировано действующим правилом улучшения.',
       technical_copy_evidence:
         'Цитируемый источник объявлен технической копией, а не оригиналом.',
       value_not_in_citation:

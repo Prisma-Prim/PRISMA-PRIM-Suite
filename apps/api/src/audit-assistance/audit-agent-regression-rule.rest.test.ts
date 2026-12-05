@@ -7,6 +7,7 @@ import {
   fictionalPdf,
   json,
   openCoverageWorld,
+  record,
   rows,
   text,
   viewField,
@@ -16,10 +17,10 @@ import {
 
 /**
  * A `regression_case` Improvement Rule through the real API on PostgreSQL
- * (agent audit assistance PRD §10): one member proposes it from a human
- * correction, another member approves it, and from then on an agent draft of
+ * (agent audit assistance PRD §10): a member proposes it from a human
+ * correction, a member confirms it, and from then on an agent draft of
  * the same Case that departs from the expected value is flagged `regression`.
- * Another Case is never flagged, a revoked rule stops applying, and a rule of
+ * Another Case is never flagged, a disabled rule stops applying, and a rule of
  * another Company never applies, even one stored directly in the database.
  */
 
@@ -187,14 +188,34 @@ describe.skipIf(!databaseUrl)(
 
     function decide(
       id: string,
-      decision: 'approve' | 'revoke',
+      decision: 'confirm' | 'disable',
       company?: string,
     ) {
-      return world.human(`/improvement/rules/${id}/decision`, {
+      return world.human('/improvement/rules/decisions', {
         method: 'POST',
         company,
-        body: { decision },
+        body: { decision, ruleIds: [id] },
       });
+    }
+
+    /** The regression case PRISMA suggested from a correction of this Case. */
+    async function suggested(dossier: DossierCase) {
+      const rules = rows(
+        (
+          await json(
+            await world.human('/improvement/rules', {
+              company: dossier.company,
+            }),
+            200,
+          )
+        ).rules,
+      ).filter(
+        (rule) =>
+          rule.kind === 'regression_case' &&
+          record(rule.parameters).caseId === dossier.caseId,
+      );
+      expect(rules).toHaveLength(1);
+      return rules[0];
     }
 
     async function grantIn(company: string, subject: string, path: string) {
@@ -249,13 +270,15 @@ describe.skipIf(!databaseUrl)(
       expect(await fingerprint(caseX)).toBe(baseline);
     });
 
-    it('applies nothing while the rule is only proposed', async () => {
-      const proposed = await json(
-        await propose({ caseId: caseX.caseId, sources: [sourceReview] }),
-        201,
-      );
-      expect(proposed).toMatchObject({ version: 1, status: 'proposed' });
-      ruleId = text(proposed.ruleId);
+    it('applies nothing while the rule PRISMA derived is only suggested', async () => {
+      const proposed = await suggested(caseX);
+      expect(proposed).toMatchObject({
+        version: 1,
+        status: 'suggested',
+        parameters: { caseId: caseX.caseId, expectedValue: '131' },
+        sourceReviewIds: [sourceReview],
+      });
+      ruleId = text(proposed?.ruleId);
       expect((await draft(caseX, '130')).field).toEqual({
         outcome: 'accepted',
         codes: [],
@@ -263,10 +286,10 @@ describe.skipIf(!databaseUrl)(
       expect(await fingerprint(caseX)).toBe(baseline);
     });
 
-    it('flags a departing draft of the same Case once another member approves, never another Case', async () => {
-      expect(await json(await decide(ruleId, 'approve'), 201)).toEqual({
-        ruleId,
-        status: 'approved',
+    it('flags a departing draft of the same Case once a member confirms it, never another Case', async () => {
+      expect(await json(await decide(ruleId, 'confirm'), 201)).toEqual({
+        decision: 'confirm',
+        rules: [{ ruleId, status: 'active' }],
       });
       const approved = await fingerprint(caseX);
       expect(approved).not.toBe(baseline);
@@ -301,10 +324,10 @@ describe.skipIf(!databaseUrl)(
       });
     });
 
-    it('stops flagging once the rule is revoked', async () => {
-      expect(await json(await decide(ruleId, 'revoke'), 201)).toEqual({
-        ruleId,
-        status: 'revoked',
+    it('stops flagging once the rule is disabled', async () => {
+      expect(await json(await decide(ruleId, 'disable'), 201)).toEqual({
+        decision: 'disable',
+        rules: [{ ruleId, status: 'disabled' }],
       });
       expect((await draft(caseX, '130')).field).toEqual({
         outcome: 'accepted',
@@ -361,31 +384,23 @@ describe.skipIf(!databaseUrl)(
           400,
         ),
       ).toBe('invalid_rule');
-      const zRule = text(
-        (
-          await json(
-            await propose({
-              caseId: zId,
-              sources: [zSource],
-              company: otherCompany,
-            }),
-            201,
-          )
-        ).ruleId,
-      );
+      const zRule = text((await suggested(caseZ))?.ruleId);
       expect(
-        await json(await decide(zRule, 'approve', otherCompany), 201),
-      ).toEqual({ ruleId: zRule, status: 'approved' });
+        await json(await decide(zRule, 'confirm', otherCompany), 201),
+      ).toEqual({
+        decision: 'confirm',
+        rules: [{ ruleId: zRule, status: 'active' }],
+      });
 
-      // A stored rule of the other Company naming Case X, approved by another member.
+      // A stored, active rule of the other Company naming Case X.
       const forged = randomUUID();
       await world.fixture.databasePool.query(
         `INSERT INTO audit_improvement_rules
            (id, workspace_id, company_id, lineage_id, version, kind, family,
             field_key, parameters, status, source_review_ids, proposed_by,
-            proposed_at, decided_by, decided_at)
+            proposed_at)
          VALUES ($1, $2, $3, $4, 1, 'regression_case', $5, $6, $7::jsonb,
-                 'approved', ARRAY[$8::uuid], $9, now(), $10, now())`,
+                 'active', ARRAY[$8::uuid], $9, now())`,
         [
           forged,
           WORKSPACE_ID,
@@ -396,7 +411,6 @@ describe.skipIf(!databaseUrl)(
           JSON.stringify({ caseId: caseX.caseId, expectedValue: '999' }),
           zSource,
           world.fixture.membership(RULE_AUTHOR),
-          world.fixture.membership(OWNER),
         ],
       );
 
@@ -430,5 +444,6 @@ describe.skipIf(!databaseUrl)(
         codes: [],
       });
     });
+
   },
 );

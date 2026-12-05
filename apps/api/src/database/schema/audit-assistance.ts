@@ -587,7 +587,12 @@ export const auditDraftFieldReviews = pgTable(
   ],
 );
 
-/** Company-scoped, versioned, human-approved and revocable improvement rules. */
+/**
+ * Company-scoped, versioned improvement rules. PRISMA derives them from human
+ * corrections as suggestions; a member with the native authority of the
+ * rule's family confirms one before it applies, and may later disable and
+ * re-enable it.
+ */
 export const auditImprovementRules = pgTable(
   'audit_improvement_rules',
   {
@@ -605,15 +610,12 @@ export const auditImprovementRules = pgTable(
     instruction: text('instruction'),
     severity: text('severity', { enum: ['block', 'flag'] }),
     status: text('status', {
-      enum: ['proposed', 'approved', 'revoked', 'superseded'],
+      enum: ['suggested', 'active', 'disabled', 'dismissed'],
     }).notNull(),
     sourceReviewIds: uuid('source_review_ids').array().notNull(),
+    /** The member whose correction, or proposal, the suggestion came from. */
     proposedBy: uuid('proposed_by').notNull(),
     proposedAt: timestamp('proposed_at', { withTimezone: true }).notNull(),
-    decidedBy: uuid('decided_by'),
-    decidedAt: timestamp('decided_at', { withTimezone: true }),
-    revokedBy: uuid('revoked_by'),
-    revokedAt: timestamp('revoked_at', { withTimezone: true }),
   },
   (t) => [
     uniqueIndex('audit_improvement_rules_lineage_version_unique').on(
@@ -644,25 +646,61 @@ export const auditImprovementRules = pgTable(
         workspaceMemberships.id,
       ],
     }),
+    check(
+      'audit_improvement_rules_shape_check',
+      sql`${t.version} >= 1 AND ${t.fieldKey} ~ '^[a-zA-Z][a-zA-Z0-9]{0,63}$' AND jsonb_typeof(${t.parameters}) = 'object' AND octet_length(${t.parameters}::text) <= 8192 AND (${t.instruction} IS NULL OR length(btrim(${t.instruction})) BETWEEN 1 AND 600) AND ((${t.kind} = 'automatic_check') = (${t.severity} IS NOT NULL)) AND (${t.kind} = 'agent_guidance' OR ${t.instruction} IS NULL) AND cardinality(${t.sourceReviewIds}) BETWEEN 1 AND 100`,
+    ),
+  ],
+);
+
+/**
+ * Every human answer to an improvement rule: confirm, postpone or dismiss a
+ * suggestion, disable or re-enable a rule. The channel names where the answer
+ * was given, so a second confirmation channel needs no schema change.
+ * Append-only; a rule's history reads in sequence order.
+ */
+export const auditImprovementRuleDecisions = pgTable(
+  'audit_improvement_rule_decisions',
+  {
+    id: uuid('id').primaryKey(),
+    sequence: integer('sequence').generatedAlwaysAsIdentity(),
+    workspaceId: uuid('workspace_id').notNull(),
+    companyId: uuid('company_id').notNull(),
+    ruleId: uuid('rule_id').notNull(),
+    decision: text('decision', {
+      enum: ['confirm', 'postpone', 'dismiss', 'disable', 'enable'],
+    }).notNull(),
+    channel: text('channel').notNull(),
+    actorMembershipId: uuid('actor_membership_id').notNull(),
+    recordedAt: timestamp('recorded_at', { withTimezone: true }).notNull(),
+  },
+  (t) => [
+    index('audit_improvement_rule_decisions_rule_idx').on(
+      t.workspaceId,
+      t.companyId,
+      t.ruleId,
+      t.sequence,
+    ),
     foreignKey({
-      name: 'audit_improvement_rules_decider_fk',
-      columns: [t.workspaceId, t.decidedBy],
+      name: 'audit_improvement_rule_decisions_rule_fk',
+      columns: [t.workspaceId, t.companyId, t.ruleId],
       foreignColumns: [
-        workspaceMemberships.workspaceId,
-        workspaceMemberships.id,
+        auditImprovementRules.workspaceId,
+        auditImprovementRules.companyId,
+        auditImprovementRules.id,
       ],
     }),
     foreignKey({
-      name: 'audit_improvement_rules_revoker_fk',
-      columns: [t.workspaceId, t.revokedBy],
+      name: 'audit_improvement_rule_decisions_actor_fk',
+      columns: [t.workspaceId, t.actorMembershipId],
       foreignColumns: [
         workspaceMemberships.workspaceId,
         workspaceMemberships.id,
       ],
     }),
     check(
-      'audit_improvement_rules_shape_check',
-      sql`${t.version} >= 1 AND ${t.fieldKey} ~ '^[a-zA-Z][a-zA-Z0-9]{0,63}$' AND jsonb_typeof(${t.parameters}) = 'object' AND octet_length(${t.parameters}::text) <= 8192 AND (${t.instruction} IS NULL OR length(btrim(${t.instruction})) BETWEEN 1 AND 600) AND ((${t.kind} = 'automatic_check') = (${t.severity} IS NOT NULL)) AND (${t.kind} = 'agent_guidance' OR ${t.instruction} IS NULL) AND cardinality(${t.sourceReviewIds}) <= 100 AND (${t.decidedBy} IS NULL OR ${t.decidedBy} <> ${t.proposedBy}) AND ((${t.decidedBy} IS NULL) = (${t.decidedAt} IS NULL)) AND ((${t.revokedBy} IS NULL) = (${t.revokedAt} IS NULL)) AND (${t.status} <> 'approved' OR (${t.decidedBy} IS NOT NULL AND ${t.revokedBy} IS NULL)) AND (${t.status} <> 'revoked' OR ${t.revokedBy} IS NOT NULL)`,
+      'audit_improvement_rule_decisions_shape_check',
+      sql`${t.channel} ~ '^[a-z][a-z_]{0,39}$'`,
     ),
   ],
 );
@@ -682,8 +720,7 @@ export const auditAssistanceEvents = pgTable(
         'draft.reviewed',
         'draft.applied',
         'rule.proposed',
-        'rule.approved',
-        'rule.revoked',
+        'rule.decided',
       ],
     }).notNull(),
     targetId: uuid('target_id').notNull(),

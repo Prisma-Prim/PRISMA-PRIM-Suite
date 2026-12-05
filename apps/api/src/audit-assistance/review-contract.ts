@@ -40,13 +40,26 @@ export const RULE_KINDS = [
 ] as const;
 export type RuleKind = (typeof RULE_KINDS)[number];
 
+/**
+ * A rule is suggested from human corrections, applies once a member confirms
+ * it, and can be disabled and re-enabled; "never" dismisses a suggestion.
+ */
 export const RULE_STATUSES = [
-  'proposed',
-  'approved',
-  'revoked',
-  'superseded',
+  'suggested',
+  'active',
+  'disabled',
+  'dismissed',
 ] as const;
 export type RuleStatus = (typeof RULE_STATUSES)[number];
+
+export const RULE_DECISIONS = [
+  'confirm',
+  'postpone',
+  'dismiss',
+  'disable',
+  'enable',
+] as const;
+export type RuleDecision = (typeof RULE_DECISIONS)[number];
 
 export const RULE_SEVERITIES = ['block', 'flag'] as const;
 export type RuleSeverity = (typeof RULE_SEVERITIES)[number];
@@ -248,6 +261,11 @@ export type ObservationGroup = Readonly<{
   reviewCount: number;
   recurring: boolean;
   markedRecurring: boolean;
+  /**
+   * For a recurring group: whether PRISMA derived a source rule (a cited piece
+   * category) from it, or could not. Null while the group does not recur.
+   */
+  sourceRule: 'derived' | 'not_derived' | null;
   lastRecordedAt: string;
   observations: readonly Observation[];
 }>;
@@ -271,23 +289,63 @@ export type RuleView = Readonly<{
   severity: RuleSeverity | null;
   status: RuleStatus;
   sourceReviewIds: readonly string[];
+  /** The member whose correction, or proposal, the suggestion came from. */
   proposed: Readonly<{ by: Person; at: string }>;
-  decided: Readonly<{ by: Person; at: string }> | null;
-  revoked: Readonly<{ by: Person; at: string }> | null;
+  /** The corrections the rule rests on, newest first. */
+  origin: readonly RuleOrigin[];
+  /** Every human answer to the rule, oldest first. */
+  history: readonly RuleHistoryEntry[];
 }>;
 
-export type ImprovementRules = Readonly<{ rules: readonly RuleView[] }>;
+export type RuleOrigin = Readonly<{
+  reviewId: string;
+  caseId: string;
+  orderReference: string;
+  reasonCode: ReasonCode;
+  recordedAt: string;
+}>;
+
+export type RuleHistoryEntry = Readonly<{
+  decision: RuleDecision;
+  /** Where the answer was given, today human_channel; a new channel is a new value. */
+  channel: string;
+  by: Person;
+  at: string;
+}>;
+
+/**
+ * One question asked once about the suggested rules of a field: the facts a
+ * person needs to answer without remembering anything. Clarity renders the
+ * sentence from these facts in the reviewer's language.
+ */
+export type RuleQuestion = Readonly<{
+  family: FormFamily;
+  fieldKey: string;
+  /** The suggested rules a confirmation activates, as listed in `rules`. */
+  ruleIds: readonly string[];
+  corrections: number;
+  orderReferences: readonly string[];
+  reasonCodes: readonly ReasonCode[];
+  /** The one piece category PRISMA derived as the field's source, if any. */
+  sourceCategory: string | null;
+  postponedAt: string | null;
+}>;
+
+export type ImprovementRules = Readonly<{
+  questions: readonly RuleQuestion[];
+  rules: readonly RuleView[];
+}>;
 
 export type ProposedRule = Readonly<{
   ruleId: string;
   lineageId: string;
   version: number;
-  status: 'proposed';
+  status: 'suggested';
 }>;
 
 export type RuleDecisionReceipt = Readonly<{
-  ruleId: string;
-  status: 'approved' | 'revoked';
+  decision: RuleDecision;
+  rules: readonly Readonly<{ ruleId: string; status: RuleStatus }>[];
 }>;
 
 /** The machine codes the human channel states with a 400 or 409. */
@@ -310,9 +368,8 @@ export type HumanChannelRefusal =
   | 'native_refused'
   | 'invalid_rule'
   | 'invalid_sources'
-  | 'approver_is_proposer'
-  | 'not_proposed'
-  | 'not_approved'
+  | 'rule_state_changed'
+  | 'newer_version_active'
   | 'idempotency_conflict';
 
 /* ---------------------------------------------------------------------------
@@ -511,14 +568,34 @@ export function parseRuleProposal(body: unknown): RuleProposal | null {
   };
 }
 
-export function parseRuleDecision(
-  body: unknown,
-): Readonly<{ decision: 'approve' | 'revoke' }> | null {
-  const map = entries(body, ['decision']);
-  const decision = map
-    ? member(['approve', 'revoke'] as const, map.get('decision'))
-    : null;
-  return decision === null ? null : { decision };
+export type RuleDecisionCommand = Readonly<{
+  decision: RuleDecision;
+  ruleIds: readonly string[];
+}>;
+
+/** The most rules one answer decides; a question never groups more. */
+export const RULE_DECISION_LIMIT = 20;
+
+/** One answer for 1 to 20 distinct rules, as a question groups them. */
+export function parseRuleDecision(body: unknown): RuleDecisionCommand | null {
+  const map = entries(body, ['decision', 'ruleIds']);
+  if (!map) return null;
+  const decision = member(RULE_DECISIONS, map.get('decision'));
+  const listed = map.get('ruleIds');
+  if (
+    decision === null ||
+    !Array.isArray(listed) ||
+    listed.length < 1 ||
+    listed.length > RULE_DECISION_LIMIT
+  )
+    return null;
+  const ruleIds: string[] = [];
+  for (const entry of listed) {
+    const id = uuid(entry);
+    if (id === null || ruleIds.includes(id)) return null;
+    ruleIds.push(id);
+  }
+  return { decision, ruleIds };
 }
 
 /** Stored receipts, decoded on replay. */
@@ -552,19 +629,28 @@ export function proposedRuleReceipt(value: unknown): ProposedRule | null {
   return ruleId &&
     lineageId &&
     version !== null &&
-    map.get('status') === 'proposed'
-    ? { ruleId, lineageId, version, status: 'proposed' }
+    map.get('status') === 'suggested'
+    ? { ruleId, lineageId, version, status: 'suggested' }
     : null;
 }
 
 export function ruleDecisionReceipt(
   value: unknown,
 ): RuleDecisionReceipt | null {
-  const map = entries(value, ['ruleId', 'status']);
+  const map = entries(value, ['decision', 'rules']);
   if (!map) return null;
-  const ruleId = uuid(map.get('ruleId'));
-  const status = member(['approved', 'revoked'] as const, map.get('status'));
-  return ruleId && status ? { ruleId, status } : null;
+  const decision = member(RULE_DECISIONS, map.get('decision'));
+  const listed = map.get('rules');
+  if (decision === null || !Array.isArray(listed)) return null;
+  const rules: { ruleId: string; status: RuleStatus }[] = [];
+  for (const entry of listed) {
+    const rule = entries(entry, ['ruleId', 'status']);
+    const ruleId = rule ? uuid(rule.get('ruleId')) : null;
+    const status = rule ? member(RULE_STATUSES, rule.get('status')) : null;
+    if (ruleId === null || status === null) return null;
+    rules.push({ ruleId, status });
+  }
+  return { decision, rules };
 }
 
 const SHA256 = /^[a-f0-9]{64}$/u;
