@@ -53,6 +53,8 @@ Families: `certification-application`, `stage-1-plan`, `stage-2-plan`, `stage-1-
 
 Date grounding (`quotedDates` in `draft-validation.ts`, PRD §8): a proposed date is ISO; a quote grounds it when it writes that date as ISO, as a day-first numeric date (`.`, `/` or `-`, one or two digits for day and month, four for the year) or with a Romanian, Russian genitive, French or English month name after the day. Two-digit years and month-first readings are never used.
 
+Stored codes (`boundedCodes`, PRD §8): a field stores at most 40 codes, the database check and the web limit. Beyond 40 it keeps the first 39 (rejections first, then flags) and ends with `more_codes:<n>`, where n is the number left out; the rule references read from the codes are therefore at most 39. The outcome is computed from every code, so a field with more than 40 blocking rules stays `rejected`. Clarity and the review export label `more_codes`.
+
 A draft string (value, rationale, locator, quote, and every other string member) holding U+0000 or an unpaired surrogate (U+D800 to U+DFFF) is refused with 400 `invalid_draft` before anything is stored, instead of failing in the database; a paired surrogate such as an emoji stays valid.
 
 Text spelling (`spelledIn`, PRD §8): a `text` or `multiline` value is grounded when its folded form (case, accents, compatibility forms, whitespace) is in a quote. Each folded match is mapped back to its span of the quote; when no span equals the value up to NFC composition, whitespace runs and ş/ș, ţ/ț, the field is flagged `value_spelling_differs`. The code is labelled in the Clarity copy and the review export in four languages.

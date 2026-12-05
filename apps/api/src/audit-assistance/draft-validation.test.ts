@@ -683,6 +683,53 @@ describe('validateDraft', () => {
     ).toBe('accepted');
   });
 
+  describe('bounded codes', () => {
+    /** `count` blocking rules that each refuse the legal-name citation. */
+    function blockers(count: number): ActiveRule[] {
+      return Array.from({ length: count }, (_, index) => ({
+        id: `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`,
+        version: 1,
+        fieldKey: 'declaredLegalName',
+        kind: 'automatic_check',
+        severity: 'block',
+        parsed: {
+          kind: 'automatic_check',
+          parameters: {
+            check: 'cite_piece_category',
+            categories: ['case:iso22000_annex'],
+          },
+        },
+      }));
+    }
+    const legalName = proposed(
+      'declaredLegalName',
+      'Fictive Dairy Cooperative SA',
+      [legalNameCitation],
+    );
+
+    it('keeps 40 codes, the last counting those left out, and still rejects', () => {
+      const field = only(
+        validateDraft(input([legalName], { rules: blockers(43) })),
+      );
+      expect(field.outcome).toBe('rejected');
+      expect(field.codes).toHaveLength(40);
+      expect(field.codes.at(-1)).toBe('more_codes:4');
+      expect(field.codes.at(-2)).toBe(
+        'rule_violation:00000000-0000-4000-8000-000000000038/v1',
+      );
+    });
+
+    it('keeps exactly 40 codes as they are', () => {
+      const field = only(
+        validateDraft(input([legalName], { rules: blockers(40) })),
+      );
+      expect(field.codes).toHaveLength(40);
+      expect(field.codes.some((code) => code.startsWith('more_codes:'))).toBe(
+        false,
+      );
+    });
+  });
+
   describe('Improvement Rules', () => {
     const base = { id: RULE, version: 2, fieldKey: 'declaredLegalName' };
     const field = proposed(

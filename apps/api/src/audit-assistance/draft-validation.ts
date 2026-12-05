@@ -625,6 +625,19 @@ export interface DraftValidationInput {
   rules: readonly ActiveRule[];
 }
 
+/** The codes a field stores: the database check and the web decoder allow 40. */
+export const MAX_FIELD_CODES = 40;
+
+/**
+ * At most `MAX_FIELD_CODES` codes, rejections first: beyond the limit the
+ * last code is `more_codes:<n>`, counting the codes left out.
+ */
+export function boundedCodes(codes: readonly string[]): string[] {
+  if (codes.length <= MAX_FIELD_CODES) return [...codes];
+  const kept = codes.slice(0, MAX_FIELD_CODES - 1);
+  return [...kept, `more_codes:${codes.length - kept.length}`];
+}
+
 const NO_EVIDENCE: EngineFieldEvidence = {
   candidates: 0,
   conflict: false,
@@ -787,7 +800,8 @@ function validateField(
     if (differs && !flagged.includes('regression')) flagged.push('regression');
   }
 
-  const codes = [...rejected, ...flagged];
+  // The outcome reads every code; only the stored list is bounded.
+  const codes = boundedCodes([...rejected, ...flagged]);
   return {
     key: entry.key,
     status: entry.status,

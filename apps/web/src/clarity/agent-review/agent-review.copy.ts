@@ -52,6 +52,7 @@ const keys = [
   'code_quote_mismatch',
   'code_value_not_in_citation',
   'code_value_spelling_differs',
+  'code_more_codes',
   'code_invalid_value',
   'code_rule_violation',
   'code_contradiction',
@@ -367,6 +368,8 @@ export const agentReviewMessages = defineMessages(keys, {
     code_value_not_in_citation: 'Valoarea propusă nu apare în niciun citat.',
     code_value_spelling_differs:
       'Valoarea corespunde citatului doar dacă se ignoră diacriticele sau majusculele: verificați ortografia.',
+    code_more_codes:
+      'Se aplică mai multe rezultate de validare decât pot fi afișate aici.',
     code_invalid_value: 'Valoarea nu are formatul cerut de formular.',
     code_rule_violation: 'Blocată de o regulă de îmbunătățire aprobată.',
     code_contradiction: 'Documentele dosarului se contrazic pentru acest câmp.',
@@ -717,6 +720,8 @@ export const agentReviewMessages = defineMessages(keys, {
       'Предложенное значение не встречается ни в одной цитате.',
     code_value_spelling_differs:
       'Значение совпадает с цитатой, только если не учитывать диакритические знаки или регистр букв: проверьте написание.',
+    code_more_codes:
+      'Применяется больше результатов проверки, чем можно показать здесь.',
     code_invalid_value: 'Значение не соответствует формату формы.',
     code_rule_violation: 'Заблокировано утверждённым правилом улучшения.',
     code_contradiction:
@@ -1069,6 +1074,8 @@ export const agentReviewMessages = defineMessages(keys, {
       'La valeur proposée n’apparaît dans aucune citation.',
     code_value_spelling_differs:
       'La valeur ne correspond à la citation qu’en ignorant les accents ou la casse : vérifiez son orthographe.',
+    code_more_codes:
+      'D’autres résultats de validation s’appliquent sans pouvoir tous être listés ici.',
     code_invalid_value:
       'La valeur n’a pas le format demandé par le formulaire.',
     code_rule_violation: 'Bloquée par une règle d’amélioration approuvée.',
@@ -1423,6 +1430,7 @@ export const agentReviewMessages = defineMessages(keys, {
       'The proposed value does not appear in any quote.',
     code_value_spelling_differs:
       'The value matches its quote only once accents or letter case are ignored: check its spelling.',
+    code_more_codes: 'More validation results apply than can be listed here.',
     code_invalid_value: 'The value does not have the format the form needs.',
     code_rule_violation: 'Blocked by an approved improvement rule.',
     code_contradiction:
