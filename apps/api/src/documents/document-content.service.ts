@@ -88,7 +88,7 @@ export class DocumentContentService {
       length !== undefined &&
       (!/^\d+$/u.test(length) || Number(length) > MAXIMUM_DOCUMENT_PDF_BYTES)
     )
-      throw new PayloadTooLargeException('The Document PDF exceeds 5 MiB.');
+      throw tooLarge();
     const pdf = await readPdf(input.request, fileName);
     return this.versions.uploadContent(actor, {
       documentId,
@@ -310,6 +310,17 @@ function fileNameRefusal(
   return undefined;
 }
 
+/** The slowest sustained upload that still delivers a PDF of the maximum size. */
+const MINIMUM_UPLOAD_BYTES_PER_SECOND = 512 * 1024;
+const UPLOAD_DEADLINE_MS =
+  (MAXIMUM_DOCUMENT_PDF_BYTES / MINIMUM_UPLOAD_BYTES_PER_SECOND) * 1000;
+
+function tooLarge(): PayloadTooLargeException {
+  return new PayloadTooLargeException(
+    `The Document PDF exceeds ${String(MAXIMUM_DOCUMENT_PDF_BYTES / 1024 ** 2)} MiB.`,
+  );
+}
+
 async function readPdf(
   request: IncomingMessage,
   fileName: string,
@@ -318,7 +329,7 @@ async function readPdf(
   let size = 0;
   const timer = setTimeout(
     () => request.destroy(new Error('Questionnaire PDF stream expired.')),
-    10_000,
+    UPLOAD_DEADLINE_MS,
   );
   try {
     for await (const raw of request) {
@@ -326,8 +337,7 @@ async function readPdf(
       if (!Buffer.isBuffer(value))
         throw documentPdfRefused('transfer_incomplete');
       size += value.length;
-      if (size > MAXIMUM_DOCUMENT_PDF_BYTES)
-        throw new PayloadTooLargeException('The Document PDF exceeds 5 MiB.');
+      if (size > MAXIMUM_DOCUMENT_PDF_BYTES) throw tooLarge();
       chunks.push(value);
     }
   } catch (error: unknown) {
@@ -342,8 +352,7 @@ async function readPdf(
 
 function validatedPdf(bytes: Buffer, fileName: string): ValidatedDocumentPdf {
   const size = bytes.length;
-  if (size > MAXIMUM_DOCUMENT_PDF_BYTES)
-    throw new PayloadTooLargeException('The Document PDF exceeds 5 MiB.');
+  if (size > MAXIMUM_DOCUMENT_PDF_BYTES) throw tooLarge();
   if (size === 0) throw documentPdfRefused('file_empty');
   // A PDF line ends with a carriage return, a line feed or both (ISO 32000-1, 7.2.2).
   if (

@@ -491,9 +491,9 @@ withPostgres('Preserved questionnaire PDF content REST', () => {
       (await uploadPdf({ contentType: 'application/octet-stream' })).status,
     ).toBe(400);
     expect((await uploadPdf({ fileName: '../unsafe.pdf' })).status).toBe(400);
-    expect((await uploadPdf({ bytes: Buffer.alloc(5242881) })).status).toBe(
-      413,
-    );
+    expect(
+      (await uploadPdf({ bytes: Buffer.alloc(10 * 1024 * 1024 + 1) })).status,
+    ).toBe(413);
     expect(scanCount).toBe(0);
     scanMode = 'unsafe';
     expect((await uploadPdf()).status).toBe(400);
@@ -1289,10 +1289,34 @@ withPostgres('Preserved questionnaire PDF content REST', () => {
         versionId,
         companyId,
         versionId,
-        5242881,
+        10485761,
         membershipId,
       ]),
     ).rejects.toMatchObject({ code: '23514' });
+    // Rows whose bytes, size and hash agree isolate the size clause: one byte
+    // past 10 MiB is refused, exactly 10 MiB is accepted. Nothing is kept.
+    const padded = `INSERT INTO document_pdfs (workspace_id, company_id, document_id, version_id, upload_revision, content, file_name, media_type, size, sha256, scan_outcome, scan_engine, scanned_at, stored_by_membership_id)
+      SELECT p.workspace_id, p.company_id, p.document_id, p.version_id, 3, padded.bytes, p.file_name, p.media_type, octet_length(padded.bytes), encode(sha256(padded.bytes), 'hex'), p.scan_outcome, p.scan_engine, p.scanned_at, p.stored_by_membership_id
+      FROM document_pdfs p, LATERAL (SELECT decode(repeat('20', $2::integer), 'hex') AS bytes) padded WHERE p.version_id=$1`;
+    const client = await harness.pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('ALTER TABLE document_pdfs DISABLE TRIGGER USER');
+      await client.query('SAVEPOINT before_oversize');
+      await expect(
+        client.query(padded, [versionId, 10485761]),
+      ).rejects.toMatchObject({
+        code: '23514',
+        constraint: 'document_pdfs_content_check',
+      });
+      await client.query('ROLLBACK TO SAVEPOINT before_oversize');
+      expect((await client.query(padded, [versionId, 10485760])).rowCount).toBe(
+        1,
+      );
+    } finally {
+      await client.query('ROLLBACK');
+      client.release();
+    }
     expect(
       (
         await harness.pool.query(
@@ -1376,6 +1400,85 @@ withPostgres('Preserved questionnaire PDF content REST', () => {
     expect(await json(refused)).toMatchObject({ code: 'document_pdf_invalid' });
     await expectNoPdfWrites();
   });
+  it('refuses one byte more than 10 MiB without storing it, then preserves a PDF of exactly 10 MiB and returns the identical bytes', async () => {
+    await grant('/company-document-content-reader-assignments');
+    await grant('/company-document-content-uploader-assignments');
+    const bound = 10 * 1024 * 1024;
+    expect((await uploadPdf({ bytes: Buffer.alloc(bound + 1) })).status).toBe(
+      413,
+    );
+    await expectNoPdfWrites();
+    const bytes = Buffer.concat([
+      PDF_A,
+      Buffer.alloc(bound - PDF_A.length - 6, 0x20),
+      Buffer.from('\n%%EOF'),
+    ]);
+    expect(bytes.length).toBe(bound);
+    expect((await uploadPdf({ bytes })).status).toBe(201);
+    const downloaded = await call(contentPath());
+    expect(downloaded.status).toBe(200);
+    expect(Buffer.from(await downloaded.arrayBuffer()).equals(bytes)).toBe(
+      true,
+    );
+  });
+  it('treats an official PDF of exactly 10 MiB as frozen at the default bound of the database rule', async () => {
+    await grant('/company-document-content-reader-assignments');
+    await grant('/company-document-content-uploader-assignments');
+    await grant('/company-document-approver-assignments');
+    const bound = 10 * 1024 * 1024;
+    const bytes = Buffer.concat([
+      PDF_A,
+      Buffer.alloc(bound - PDF_A.length - 6, 0x20),
+      Buffer.from('\n%%EOF'),
+    ]);
+    expect((await uploadPdf({ bytes })).status).toBe(201);
+    const official = await call(
+      `/documents/${documentId}/versions/${versionId}/official-designation`,
+      { method: 'POST', body: { expectedRevision: 2 } },
+    );
+    expect(official.status).toBe(200);
+    // The SQL callers of the rule rely on its default; the former bound shows the size clause decides.
+    expect(
+      (
+        await harness.pool.query(
+          `SELECT documents_frozen_pdf(v, p) AS "atDefault", documents_frozen_pdf(v, p, 5242880) AS "atFormerBound"
+           FROM document_versions v JOIN document_pdfs p ON p.version_id = v.id WHERE v.id = $1`,
+          [versionId],
+        )
+      ).rows,
+    ).toEqual([{ atDefault: true, atFormerBound: false }]);
+  });
+  it('preserves a PDF whose bytes take more than ten seconds to arrive', async () => {
+    await grant('/company-document-content-reader-assignments');
+    await grant('/company-document-content-uploader-assignments');
+    const status = await new Promise<number | undefined>((resolve, reject) => {
+      const slow = httpRequest(
+        `${harness.origin}/api${contentPath()}?expectedRevision=1&fileName=questionnaire-a.pdf`,
+        {
+          method: 'POST',
+          headers: {
+            'x-test-external-provider': 'deterministic-test',
+            'x-test-external-subject': 'pdf-owner',
+            'x-test-display-name': 'PDF Owner DEMO',
+            'x-test-email': 'pdf-owner@example.test',
+            'x-company-context-id': companyId,
+            'content-type': 'application/pdf',
+            'content-length': String(PDF_A.length),
+            'idempotency-key': randomUUID(),
+          },
+        },
+        (response) => {
+          response.resume();
+          response.on('error', reject);
+          response.on('end', () => resolve(response.statusCode));
+        },
+      );
+      slow.on('error', reject);
+      slow.write(PDF_A.subarray(0, 16));
+      setTimeout(() => slow.end(PDF_A.subarray(16)), 10_500);
+    });
+    expect(status).toBe(201);
+  }, 20_000);
   it('names the cause of each refused upload with its own reason and message, and stores nothing', async () => {
     await grant('/company-document-content-reader-assignments');
     await grant('/company-document-content-uploader-assignments');

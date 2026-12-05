@@ -423,8 +423,8 @@ for (const browserInterface of documentInterfaces) {
           [
             'large.pdf',
             pdf,
-            Buffer.alloc(5 * 1024 * 1024 + 1),
-            'This file is larger than 5 MiB, the largest size accepted. Choose a smaller PDF.',
+            Buffer.alloc(10 * 1024 * 1024 + 1),
+            'This file is larger than 10 MiB, the largest size accepted. Choose a smaller PDF.',
           ],
           [
             'questionnaire.txt',

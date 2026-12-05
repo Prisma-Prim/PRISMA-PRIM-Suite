@@ -17,6 +17,19 @@ import {
 
 afterEach(() => vi.unstubAllGlobals());
 
+const selectorPageOne = () =>
+  Response.json({
+    format: 'WORKING_EVIDENCE_CASE_SOURCE_PAGE/1',
+    items: Array.from({ length: 25 }, (_, index) => ({
+      documentId: `20000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`,
+      versionId: `30000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`,
+      representationId: `40000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`,
+      versionNumber: index + 2,
+      sourceTitle: `Fictional page-one source ${index + 1}`,
+    })),
+    nextCursor: 'fictional-next-page-cursor',
+  });
+
 it('shows the conserved exact frozen Version beyond selector page one and saves that same explicit binding', async () => {
   let submitted: unknown;
   const saved = vi.fn();
@@ -39,17 +52,7 @@ it('shows the conserved exact frozen Version beyond selector page one and saves 
         { status: 201 },
       );
     }
-    return Response.json({
-      format: 'WORKING_EVIDENCE_CASE_SOURCE_PAGE/1',
-      items: Array.from({ length: 25 }, (_, index) => ({
-        documentId: `20000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`,
-        versionId: `30000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`,
-        representationId: `40000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`,
-        versionNumber: index + 2,
-        sourceTitle: `Fictional page-one source ${index + 1}`,
-      })),
-      nextCursor: 'fictional-next-page-cursor',
-    });
+    return selectorPageOne();
   });
   render(
     <EvidenceEditor
@@ -92,4 +95,39 @@ it('shows the conserved exact frozen Version beyond selector page one and saves 
       ],
     },
   });
+});
+
+it('tells the recorder that the selected originals must fit 15 MiB together when the server refuses the selection as invalid', async () => {
+  vi.stubGlobal('fetch', async (_input: string, init?: RequestInit) =>
+    init?.method === 'POST'
+      ? Response.json({ code: 'invalid_request' }, { status: 400 })
+      : selectorPageOne(),
+  );
+  render(
+    <EvidenceEditor
+      actor={actor}
+      identity={identity}
+      projectId={ids.project}
+      projectStatus="active"
+      signature="fictional-recorder-source-owner"
+      correction={readEvidenceRevision(revision)}
+      newUseAvailable
+      onCancel={() => undefined}
+      onSaved={() => undefined}
+    />,
+  );
+  await waitFor(() =>
+    expect(
+      screen.getByRole('button', { name: 'Save complete revision' }),
+    ).toBeEnabled(),
+  );
+  fireEvent.change(screen.getByLabelText('Correction reason'), {
+    target: { value: 'Fictional correction selecting larger originals' },
+  });
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Save complete revision' }),
+  );
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'Check the complete statement and one to three distinct supports. Together, their PDFs must not exceed 15 MiB.',
+  );
 });

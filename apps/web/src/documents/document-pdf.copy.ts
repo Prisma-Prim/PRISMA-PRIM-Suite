@@ -56,7 +56,7 @@ const keys = [
 export const documentPdfMessages = defineMessages(keys, {
   ro: {
     refusedTooLarge:
-      'Fișierul depășește 5 MiB, dimensiunea maximă acceptată. Alege un PDF mai mic.',
+      'Fișierul depășește 10 MiB, dimensiunea maximă acceptată. Alege un PDF mai mic.',
     refusedEmpty: 'Fișierul este gol. Alege PDF-ul complet.',
     refusedNotPdf:
       'Fișierul nu este un PDF. Alege un fișier PDF sau exportă mai întâi documentul ca PDF.',
@@ -87,11 +87,11 @@ export const documentPdfMessages = defineMessages(keys, {
     title: 'PDF păstrat',
     fileLabel: 'Alege fișierul PDF',
     fileHelp:
-      'PDF de cel mult 5 MiB. Fișierul este verificat înainte de păstrare.',
+      'PDF de cel mult 10 MiB. Fișierul este verificat înainte de păstrare.',
     save: 'Păstrează PDF-ul',
     saving: 'PDF-ul este verificat și păstrat…',
     saved: 'PDF-ul a fost păstrat.',
-    invalid: 'Alege un PDF de cel mult 5 MiB, cu un nume de fișier valid.',
+    invalid: 'Alege un PDF de cel mult 10 MiB, cu un nume de fișier valid.',
     denied: 'Nu mai ai dreptul de a păstra acest PDF.',
     uncertain:
       'Rezultatul încărcării este incert. Poți reîncerca exact același fișier.',
@@ -186,7 +186,7 @@ export const documentPdfMessages = defineMessages(keys, {
   },
   fr: {
     refusedTooLarge:
-      'Ce fichier dépasse 5 Mio, la taille maximale acceptée. Choisissez un PDF plus léger.',
+      'Ce fichier dépasse 10 Mio, la taille maximale acceptée. Choisissez un PDF plus léger.',
     refusedEmpty: 'Ce fichier est vide. Choisissez le PDF complet.',
     refusedNotPdf:
       'Ce fichier n’est pas un PDF. Choisissez un fichier PDF, ou exportez d’abord le document en PDF.',
@@ -218,12 +218,12 @@ export const documentPdfMessages = defineMessages(keys, {
     title: 'PDF conservé',
     fileLabel: 'Choisir le fichier PDF',
     fileHelp:
-      'PDF de 5 Mio maximum. Le fichier est contrôlé avant sa conservation.',
+      'PDF de 10 Mio maximum. Le fichier est contrôlé avant sa conservation.',
     save: 'Conserver le PDF',
     saving: 'Contrôle et conservation du PDF…',
     saved: 'Le PDF a été conservé.',
     invalid:
-      'Choisissez un PDF de 5 Mio maximum avec un nom de fichier valide.',
+      'Choisissez un PDF de 10 Mio maximum avec un nom de fichier valide.',
     denied: 'Vous ne pouvez plus conserver ce PDF.',
     uncertain:
       'Le résultat du dépôt est incertain. Vous pouvez renvoyer exactement le même fichier.',
@@ -253,7 +253,7 @@ export const documentPdfMessages = defineMessages(keys, {
   },
   en: {
     refusedTooLarge:
-      'This file is larger than 5 MiB, the largest size accepted. Choose a smaller PDF.',
+      'This file is larger than 10 MiB, the largest size accepted. Choose a smaller PDF.',
     refusedEmpty: 'This file is empty. Choose the complete PDF.',
     refusedNotPdf:
       'This file is not a PDF. Choose a PDF file, or export the document as PDF first.',
@@ -283,11 +283,11 @@ export const documentPdfMessages = defineMessages(keys, {
     historyFailed: 'The PDF history could not be loaded.',
     title: 'Preserved PDF',
     fileLabel: 'Choose the PDF file',
-    fileHelp: 'PDF up to 5 MiB. The file is checked before preservation.',
+    fileHelp: 'PDF up to 10 MiB. The file is checked before preservation.',
     save: 'Preserve PDF',
     saving: 'Checking and preserving the PDF…',
     saved: 'The PDF was preserved.',
-    invalid: 'Choose a PDF up to 5 MiB with a valid filename.',
+    invalid: 'Choose a PDF up to 10 MiB with a valid filename.',
     denied: 'You no longer have permission to preserve this PDF.',
     uncertain:
       'The upload result is uncertain. You can retry the exact same file.',

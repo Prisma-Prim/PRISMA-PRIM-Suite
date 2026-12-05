@@ -45,7 +45,7 @@ withPostgres(
       await scanner?.close();
     });
 
-    it('preserves a structurally readable fictional PDF at the exact native 5 MiB byte limit', async () => {
+    it('preserves a structurally readable fictional PDF at the exact native 10 MiB byte limit', async () => {
       const f = await openExternalInvoiceDocument(fixture);
       const versionId = responseString(
         responseRecord(f.document.version),
@@ -54,10 +54,10 @@ withPostgres(
       const original = await fictionalInvoicePdf();
       const bytes = Buffer.concat([
         original,
-        Buffer.alloc(5 * 1024 * 1024 - original.length - 6, 0x20),
+        Buffer.alloc(10 * 1024 * 1024 - original.length - 6, 0x20),
         Buffer.from('\n%%EOF'),
       ]);
-      expect(bytes.length).toBe(5242880);
+      expect(bytes.length).toBe(10485760);
       const uploaded = await f.upload(versionId, 1, bytes);
       expect(uploaded.status).toBe(201);
       const receipt = responseRecord(await uploaded.json());
@@ -72,11 +72,11 @@ withPostgres(
       expect(versions.versions).toEqual(
         expect.arrayContaining([
           expect.objectContaining({
-            pdfContent: expect.objectContaining({ size: 5242880 }),
+            pdfContent: expect.objectContaining({ size: 10485760 }),
           }),
         ]),
       );
-    });
+    }, 30_000);
 
     it('keeps existing native financial mutations usable after Contract and Opportunity read loss while refusing new registration and redacting only the relation', async () => {
       const f = await openExternalInvoiceDocument(fixture);

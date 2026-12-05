@@ -750,8 +750,8 @@ it('keeps the newly verified historical status and retrieval instant when native
     screen.getByRole('article', { name: source.title }).querySelector('time'),
   ).toHaveAttribute('datetime', '2026-11-03T12:00:00.000Z');
 });
-it('releases no file when the actual native PDF body exceeds 5 MiB despite an understated length', async () => {
-  const bytes = new Uint8Array(5 * 1024 * 1024 + 1);
+it('releases no file when the actual native PDF body exceeds 10 MiB despite an understated length', async () => {
+  const bytes = new Uint8Array(10 * 1024 * 1024 + 1);
   bytes.set(new TextEncoder().encode('%PDF-'));
   server(async (path) =>
     path.includes('/content/')

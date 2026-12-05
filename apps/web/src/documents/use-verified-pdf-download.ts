@@ -1,11 +1,10 @@
+import { MAXIMUM_DOCUMENT_PDF_BYTES } from './document-pdf-bound';
 import { useCallback, useLayoutEffect, useRef } from 'react';
 import type {
   ApiResult,
   AuthenticatedApiClient,
 } from '../api/authenticated-api-client';
 import type { AccessRecovery } from '../api/use-actor-requests';
-
-export const MAXIMUM_DOCUMENT_PDF_BYTES = 5 * 1024 * 1024;
 
 /**
  * One exact source PDF a screen may show beside its facts: the native read

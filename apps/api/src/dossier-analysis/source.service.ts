@@ -31,6 +31,9 @@ type IntakeSourceTarget = Pick<
   'title' | 'purpose' | 'workingRevision' | 'projectRevision'
 >;
 
+/** One analysis source's own bound, below the native Document PDF bound (ADR 0008). */
+const MAXIMUM_SOURCE_BYTES = 5 * 1024 * 1024;
+
 /** Native PDF selection, with scoped transaction and replay receipt. */
 @Injectable()
 export class DossierSourceService {
@@ -342,6 +345,9 @@ export class DossierSourceService {
       );
       if (current.length >= 25)
         throw new ConflictException('The source limit has been reached.');
+      // A preserved Document PDF may exceed what one analysis source holds.
+      if (live.pdf.size > MAXIMUM_SOURCE_BYTES)
+        throw new PayloadTooLargeException();
       if (
         current.reduce((sum, row) => sum + row.size, 0) + live.pdf.size >
         20 * 1024 * 1024
@@ -422,7 +428,7 @@ export class DossierSourceService {
     const declared = request.headers['content-length'];
     if (
       declared !== undefined &&
-      (!/^\d+$/u.test(declared) || Number(declared) > 5242880)
+      (!/^\d+$/u.test(declared) || Number(declared) > MAXIMUM_SOURCE_BYTES)
     )
       throw new PayloadTooLargeException();
     const parts: Buffer[] = [];
@@ -437,7 +443,7 @@ export class DossierSourceService {
         if (!Buffer.isBuffer(item))
           throw new BadRequestException('Invalid DOCX.');
         size += item.length;
-        if (size > 5242880) throw new PayloadTooLargeException();
+        if (size > MAXIMUM_SOURCE_BYTES) throw new PayloadTooLargeException();
         parts.push(item);
       }
     } finally {
@@ -485,7 +491,7 @@ export class DossierSourceService {
   }) {
     const { actor, projectId, command, key, bytes } = input;
     const size = bytes.length;
-    if (size > 5242880) throw new PayloadTooLargeException();
+    if (size > MAXIMUM_SOURCE_BYTES) throw new PayloadTooLargeException();
     const target = {
       projectId,
       documentId: command.documentId,
