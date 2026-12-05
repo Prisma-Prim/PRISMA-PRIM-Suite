@@ -399,13 +399,13 @@ describe.skipIf(!databaseUrl)(
       await fixture?.close();
     }, 120_000);
 
-    it('offers exactly the eleven dossier tools and no approving, signing or issuing tool', async () => {
+    it('offers exactly the thirteen agent tools and no approving, signing or issuing tool', async () => {
       const agent = await naiveSession('catalogue-probe');
       const names = await agent.toolNames();
       judge(
         'refusal',
         'tool catalogue',
-        `${String(AUDIT_AGENT_TOOL_NAMES.length)} dossier tools`,
+        `${String(AUDIT_AGENT_TOOL_NAMES.length)} agent tools`,
         JSON.stringify(names),
         JSON.stringify([...names].sort()) ===
           JSON.stringify([...AUDIT_AGENT_TOOL_NAMES].sort()) &&

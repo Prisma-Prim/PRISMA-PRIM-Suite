@@ -1,5 +1,9 @@
 import { createHash } from 'node:crypto';
-import type { Tool, ToolAnnotations } from '@modelcontextprotocol/sdk/types.js';
+import type {
+  ElicitRequestFormParams,
+  Tool,
+  ToolAnnotations,
+} from '@modelcontextprotocol/sdk/types.js';
 import {
   array,
   boolean,
@@ -40,11 +44,55 @@ export interface PreparedAuditAgentCall {
   readResult(value: unknown): Record<string, unknown>;
 }
 
-export interface AuditAgentTool {
+/** A tool that is one agent channel call. */
+export interface AuditAgentRestTool {
+  readonly kind: 'rest';
   readonly definition: Tool;
   /** Validate and canonicalize every argument before any REST call. */
   prepare(argumentsValue: unknown): PreparedAuditAgentCall;
 }
+
+/** The three answers a member gives to a rule question. */
+export const RULE_ANSWERS = ['confirm', 'not_now', 'never'] as const;
+export type RuleAnswer = (typeof RULE_ANSWERS)[number];
+/** How the member's answer reached PRISMA. */
+export type AnswerChannel = 'elicited' | 'relayed';
+
+/**
+ * `answer_rule_question`: read the pending question that holds a rule, get
+ * the member's answer (asked by this server through the client's
+ * elicitation, or relayed by the agent when the client cannot ask), then
+ * record it. The answer is always the member's; the agent never chooses it.
+ */
+export interface PreparedRuleAnswer {
+  /** The answer the agent passed on from the member, or null. */
+  readonly relayedAnswer: RuleAnswer | null;
+  /** The call that lists the pending question holding the rule. */
+  readonly question: AuditAgentRestCall;
+  /** That question, or null when no pending question holds the rule. */
+  readQuestion(value: unknown): RuleQuestionReply | null;
+  /** The elicitation request that asks the member this question. */
+  elicitation(question: RuleQuestionReply): ElicitRequestFormParams;
+  /** The member's answer in an accepted elicitation. */
+  readElicited(content: unknown): RuleAnswer;
+  /** The call that records the member's answer to exactly this question. */
+  record(
+    question: RuleQuestionReply,
+    answer: RuleAnswer,
+    channel: AnswerChannel,
+  ): AuditAgentRestCall;
+  readRecorded(value: unknown, answer: RuleAnswer): Record<string, unknown>;
+  /** The result when the member declined or cancelled: nothing recorded. */
+  notAnswered(action: 'decline' | 'cancel'): Record<string, unknown>;
+}
+
+export interface AuditAgentAnswerTool {
+  readonly kind: 'rule_answer';
+  readonly definition: Tool;
+  prepare(argumentsValue: unknown): PreparedRuleAnswer;
+}
+
+export type AuditAgentTool = AuditAgentRestTool | AuditAgentAnswerTool;
 
 const AGENT_CHANNEL = '/api/audit-agent';
 /** The most bytes of one agent channel reply this server reads. */
@@ -177,8 +225,9 @@ function defineTool<I, O extends Record<string, unknown>>(tool: {
   readonly rest: (input: I) => AuditAgentRestCall;
   /** Reject a reply that does not answer this exact request. */
   readonly answers?: (input: I, output: O) => boolean;
-}): AuditAgentTool {
+}): AuditAgentRestTool {
   return {
+    kind: 'rest',
     definition: {
       name: tool.name,
       description: tool.description + BOUNDARY,
@@ -1310,6 +1359,259 @@ const getDraftReviews = defineTool({
   }),
 });
 
+const LANGUAGE = oneOf(['en', 'fr', 'ro', 'ru']);
+const RULE_ANSWER = oneOf(RULE_ANSWERS);
+const RULE_ID_LIST = array(uuid, { minItems: 1, maxItems: 20 });
+/**
+ * A question names the dossiers of its corrections: at most 20 rules of 100
+ * source corrections each.
+ */
+const ORDER_REFERENCES = array(ORDER_REFERENCE, { maxItems: 2000 });
+const REASON_CODES = array(REASON_CODE, { maxItems: 6 });
+// The whole question, from stored facts; a member's own instructions included.
+const QUESTION_TEXT = text({ maxLength: 1_000_000 });
+const ANSWER_LABEL = text({ maxLength: 100 });
+const ANSWER_CHOICE = record(
+  { answer: RULE_ANSWER, label: ANSWER_LABEL },
+  (row) => ({
+    answer: row.required('answer', RULE_ANSWER),
+    label: row.required('label', ANSWER_LABEL),
+  }),
+  DROP,
+);
+const ANSWER_CHOICES = array(ANSWER_CHOICE, { minItems: 3, maxItems: 3 });
+const RULE_QUESTION = record(
+  {
+    family: FAMILY,
+    fieldKey: FIELD_KEY,
+    ruleIds: RULE_ID_LIST,
+    corrections: COUNT,
+    orderReferences: ORDER_REFERENCES,
+    reasonCodes: REASON_CODES,
+    sourceCategory: nullable(CATEGORY),
+    postponedAt: nullable(timestamp),
+    text: QUESTION_TEXT,
+    answers: ANSWER_CHOICES,
+  },
+  (row) => ({
+    family: row.required('family', FAMILY),
+    fieldKey: row.required('fieldKey', FIELD_KEY),
+    ruleIds: row.required('ruleIds', RULE_ID_LIST),
+    corrections: row.required('corrections', COUNT),
+    orderReferences: row.required('orderReferences', ORDER_REFERENCES),
+    reasonCodes: row.required('reasonCodes', REASON_CODES),
+    sourceCategory: row.required('sourceCategory', nullable(CATEGORY)),
+    postponedAt: row.required('postponedAt', nullable(timestamp)),
+    text: row.required('text', QUESTION_TEXT),
+    answers: row.required('answers', ANSWER_CHOICES),
+  }),
+  DROP,
+);
+export type RuleQuestionReply = ReturnType<typeof RULE_QUESTION.read>;
+// PRISMA lists at most 20 pending questions; answering one brings the next.
+const RULE_QUESTIONS = array(RULE_QUESTION, { maxItems: 20 });
+const RULE_QUESTION_LIST = record(
+  { language: LANGUAGE, questions: RULE_QUESTIONS, truncated: boolean },
+  (row) => ({
+    language: row.required('language', LANGUAGE),
+    questions: row.required('questions', RULE_QUESTIONS),
+    truncated: row.required('truncated', boolean),
+  }),
+  DROP,
+);
+const QUESTION_LANGUAGE = {
+  schema: {
+    ...LANGUAGE.schema,
+    description:
+      "The member's language for the question text and answer labels: en, fr, ro or ru (en when omitted).",
+  },
+  read: (value: unknown) => LANGUAGE.read(value),
+};
+
+function questionsCall(input: {
+  readonly language?: string;
+  readonly ruleId?: string;
+}): AuditAgentRestCall {
+  return {
+    method: 'GET',
+    path: `${AGENT_CHANNEL}/rule-questions`,
+    query: pageQuery({ language: input.language, ruleId: input.ruleId }),
+  };
+}
+
+const listRuleQuestions = defineTool({
+  name: 'list_rule_questions',
+  description:
+    "List the questions PRISMA asks this member about improvement rules it suggested from recurring human corrections of agent drafts, at most 20, those waiting longest last when postponed. Each question is self-contained: text says, in the member's language, which form field was corrected, how often, in which dossiers and for which reasons, and what the rules would change once confirmed. Show text to the member word for word; only the member answers it (answer_rule_question). Nothing applies before a member confirms. ruleId keeps only the question that holds that rule.",
+  annotations: READ_ONLY,
+  input: record(
+    { language: QUESTION_LANGUAGE, ruleId: uuid },
+    (row) => ({
+      language: row.optional('language', LANGUAGE),
+      ruleId: row.optional('ruleId', uuid),
+    }),
+    { ...REJECT, optional: ['language', 'ruleId'] },
+  ),
+  output: RULE_QUESTION_LIST,
+  rest: questionsCall,
+  answers: (input, output) =>
+    output.language === (input.language ?? 'en') &&
+    output.questions.every(
+      (question) =>
+        input.ruleId === undefined || question.ruleIds.includes(input.ruleId),
+    ),
+});
+
+const RULE_STATUS = oneOf(['suggested', 'active', 'disabled', 'dismissed']);
+const DECIDED_RULE = record(
+  { ruleId: uuid, status: RULE_STATUS },
+  (row) => ({
+    ruleId: row.required('ruleId', uuid),
+    status: row.required('status', RULE_STATUS),
+  }),
+  DROP,
+);
+// One answer decides one question: at most 20 rules, and each version it
+// replaced in the same answer is reported in the history, not here.
+const DECIDED_RULES = array(DECIDED_RULE, { maxItems: 20 });
+const ANSWER_DECISION = oneOf(['confirm', 'postpone', 'dismiss']);
+const RECORDED_CHANNEL = oneOf(['agent_elicited', 'agent_relayed']);
+const RECORDED_ANSWER = record(
+  {
+    decision: ANSWER_DECISION,
+    channel: RECORDED_CHANNEL,
+    rules: DECIDED_RULES,
+  },
+  (row) => ({
+    decision: row.required('decision', ANSWER_DECISION),
+    channel: row.required('channel', RECORDED_CHANNEL),
+    rules: row.required('rules', DECIDED_RULES),
+  }),
+  DROP,
+);
+/** The receipt of a recorded answer, as this server reads it. */
+export const RECORDED_ANSWER_SCHEMA = RECORDED_ANSWER.schema;
+const ANSWER_OUTCOME = oneOf(['recorded', 'declined', 'cancelled']);
+const ANSWER_RESULT = record(
+  {
+    outcome: ANSWER_OUTCOME,
+    answer: nullable(RULE_ANSWER),
+    decision: nullable(ANSWER_DECISION),
+    channel: nullable(RECORDED_CHANNEL),
+    rules: DECIDED_RULES,
+  },
+  (row) => ({
+    outcome: row.required('outcome', ANSWER_OUTCOME),
+    answer: row.required('answer', nullable(RULE_ANSWER)),
+    decision: row.required('decision', nullable(ANSWER_DECISION)),
+    channel: row.required('channel', nullable(RECORDED_CHANNEL)),
+    rules: row.required('rules', DECIDED_RULES),
+  }),
+  DROP,
+);
+const ANSWER_DECISIONS: Readonly<
+  Record<RuleAnswer, ReturnType<typeof ANSWER_DECISION.read>>
+> = { confirm: 'confirm', not_now: 'postpone', never: 'dismiss' };
+const RELAYED_ANSWER = {
+  schema: {
+    ...RULE_ANSWER.schema,
+    description:
+      "Only when this MCP client cannot ask the member itself: the member's own answer, word for word, after you showed them the question text. Never your own choice. Refused when the client can ask the member.",
+  },
+  read: (value: unknown) => RULE_ANSWER.read(value),
+};
+const ANSWER_INPUT = record(
+  {
+    ruleId: uuid,
+    idempotencyKey: IDEMPOTENCY_KEY,
+    language: QUESTION_LANGUAGE,
+    relayedAnswer: RELAYED_ANSWER,
+  },
+  (row) => ({
+    ruleId: row.required('ruleId', uuid),
+    idempotencyKey: row.required('idempotencyKey', IDEMPOTENCY_KEY),
+    language: row.optional('language', LANGUAGE),
+    relayedAnswer: row.optional('relayedAnswer', RULE_ANSWER),
+  }),
+  { ...REJECT, optional: ['language', 'relayedAnswer'] },
+);
+const ELICITED = record(
+  { answer: RULE_ANSWER },
+  (row) => ({ answer: row.required('answer', RULE_ANSWER) }),
+  DROP,
+);
+
+const answerRuleQuestion: AuditAgentAnswerTool = {
+  kind: 'rule_answer',
+  definition: {
+    name: 'answer_rule_question',
+    description:
+      "Record the member's own answer to one rule question from list_rule_questions, named by one of its ruleIds: Confirm activates its rules, Not now asks again later, Never dismisses them. When this MCP client can show a question to the member (elicitation), this server asks the member directly and records their answer as elicited: do not pass relayedAnswer. Otherwise first show the member the question text word for word, ask them to answer Confirm, Not now or Never, and pass their answer verbatim as relayedAnswer: it is recorded as relayed, in the member's name. Never choose or assume the answer. A declined or cancelled question records nothing." +
+      BOUNDARY,
+    inputSchema: ANSWER_INPUT.schema,
+    outputSchema: ANSWER_RESULT.schema,
+    annotations: IDEMPOTENT_WRITE,
+  },
+  prepare(argumentsValue) {
+    const input = ANSWER_INPUT.read(argumentsValue ?? {});
+    return {
+      relayedAnswer: input.relayedAnswer ?? null,
+      question: questionsCall(input),
+      readQuestion(value) {
+        const listed = RULE_QUESTION_LIST.read(value);
+        if (listed.language !== (input.language ?? 'en')) invalidValue();
+        const held = listed.questions.filter((question) =>
+          question.ruleIds.includes(input.ruleId),
+        );
+        if (held.length > 1) invalidValue();
+        return held[0] ?? null;
+      },
+      elicitation(question) {
+        return {
+          message: question.text,
+          requestedSchema: {
+            type: 'object',
+            properties: {
+              answer: {
+                type: 'string',
+                title: question.answers.map(({ label }) => label).join(' / '),
+                enum: question.answers.map(({ answer }) => answer),
+                enumNames: question.answers.map(({ label }) => label),
+              },
+            },
+            required: ['answer'],
+          },
+        };
+      },
+      readElicited(content) {
+        return ELICITED.read(content).answer;
+      },
+      record(question, answer, channel) {
+        return {
+          method: 'POST',
+          path: `${AGENT_CHANNEL}/rule-questions/answers`,
+          idempotencyKey: input.idempotencyKey,
+          body: { ruleIds: question.ruleIds, answer, channel },
+        };
+      },
+      readRecorded(value, answer) {
+        const recorded = RECORDED_ANSWER.read(value);
+        if (recorded.decision !== ANSWER_DECISIONS[answer]) invalidValue();
+        return { outcome: 'recorded', answer, ...recorded };
+      },
+      notAnswered(action) {
+        return {
+          outcome: action === 'decline' ? 'declined' : 'cancelled',
+          answer: null,
+          decision: null,
+          channel: null,
+          rules: [],
+        };
+      },
+    };
+  },
+};
+
 /** The complete agent catalogue, in the order of the safe workflow. */
 export const AUDIT_AGENT_TOOLS: readonly AuditAgentTool[] = [
   listAuditDossiers,
@@ -1323,4 +1625,6 @@ export const AUDIT_AGENT_TOOLS: readonly AuditAgentTool[] = [
   getFormModel,
   submitFormDraft,
   getDraftReviews,
+  listRuleQuestions,
+  answerRuleQuestion,
 ];

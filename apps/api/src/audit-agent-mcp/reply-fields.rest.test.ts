@@ -8,7 +8,11 @@ import {
   text,
   type CoverageWorld,
 } from '../audit-assistance/audit-agent-coverage.test-support.js';
-import { AUDIT_AGENT_TOOLS } from './protocol.js';
+import {
+  AUDIT_AGENT_TOOLS,
+  RECORDED_ANSWER_SCHEMA,
+  type AuditAgentRestCall,
+} from './protocol.js';
 
 /**
  * The MCP server rebuilds each tool result from the fields its output schema
@@ -73,13 +77,8 @@ describe.skipIf(!databaseUrl)(
     let world: CoverageWorld;
     const replies: { tool: string; schema: unknown; reply: Json }[] = [];
 
-    /** Calls the route an MCP tool calls, with the request the tool makes. */
-    async function call(name: string, args: Json, status = 200) {
-      const tool = AUDIT_AGENT_TOOLS.find(
-        (entry) => entry.definition.name === name,
-      );
-      if (!tool) throw new Error(`No tool ${name}.`);
-      const { rest } = tool.prepare(args);
+    /** Sends one agent channel call as the MCP server sends it. */
+    async function send(rest: AuditAgentRestCall, status: number) {
       const path = rest.path.replace(/^\/api\/audit-agent/u, '');
       const response =
         rest.method === 'GET'
@@ -93,9 +92,44 @@ describe.skipIf(!databaseUrl)(
               key: rest.idempotencyKey,
               body: rest.body,
             });
-      const reply = await json(response, status);
+      return json(response, status);
+    }
+
+    function toolNamed(name: string) {
+      const tool = AUDIT_AGENT_TOOLS.find(
+        (entry) => entry.definition.name === name,
+      );
+      if (!tool) throw new Error(`No tool ${name}.`);
+      return tool;
+    }
+
+    /** Calls the route an MCP tool calls, with the request the tool makes. */
+    async function call(name: string, args: Json, status = 200) {
+      const tool = toolNamed(name);
+      if (tool.kind !== 'rest') throw new Error(`${name} is not one call.`);
+      const reply = await send(tool.prepare(args).rest, status);
       replies.push({ tool: name, schema: tool.definition.outputSchema, reply });
       return reply;
+    }
+
+    /** Answers a rule question with the two calls answer_rule_question makes. */
+    async function answer(args: Json) {
+      const tool = toolNamed('answer_rule_question');
+      if (tool.kind !== 'rule_answer') throw new Error('No answer tool.');
+      const prepared = tool.prepare(args);
+      const question = prepared.readQuestion(
+        await send(prepared.question, 200),
+      );
+      if (question === null) throw new Error('No pending question.');
+      const reply = await send(
+        prepared.record(question, prepared.relayedAnswer ?? 'never', 'relayed'),
+        201,
+      );
+      replies.push({
+        tool: 'answer_rule_question',
+        schema: RECORDED_ANSWER_SCHEMA,
+        reply,
+      });
     }
 
     beforeAll(async () => {
@@ -208,6 +242,18 @@ describe.skipIf(!databaseUrl)(
           201,
         );
       await call('get_draft_reviews', { selectionId });
+      // The correction makes PRISMA suggest a rule, asked of the member.
+      const [question] = rows(
+        (await call('list_rule_questions', { language: 'fr' })).questions,
+      );
+      const ruleIds: unknown = question?.ruleIds;
+      const ruleId = text(Array.isArray(ruleIds) ? ruleIds[0] : undefined);
+      await answer({
+        ruleId,
+        idempotencyKey: randomUUID(),
+        language: 'fr',
+        relayedAnswer: 'not_now',
+      });
     }, 300_000);
 
     afterAll(async () => {

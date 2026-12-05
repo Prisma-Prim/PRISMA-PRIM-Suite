@@ -6,6 +6,11 @@ import {
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import {
+  ElicitRequestSchema,
+  type ElicitRequest,
+  type ElicitResult,
+} from '@modelcontextprotocol/sdk/types.js';
+import {
   createAuditAgentMcpServer,
   type AuditAgentMcpWiring,
 } from './server.js';
@@ -45,6 +50,8 @@ export async function withBridge(
     environment?: (origin: string) => Record<string, string>;
     wiring?: AuditAgentMcpWiring;
     clientName?: string;
+    /** Declares elicitation and answers each request, as a member would. */
+    elicitation?: (params: ElicitRequest['params']) => ElicitResult;
   } = {},
 ) {
   const requests: Captured[] = [];
@@ -72,10 +79,15 @@ export async function withBridge(
     ),
     options.wiring,
   );
-  const client = new Client({
-    name: options.clientName ?? 'audit-contract-client',
-    version: '1',
-  });
+  const client = new Client(
+    { name: options.clientName ?? 'audit-contract-client', version: '1' },
+    options.elicitation ? { capabilities: { elicitation: {} } } : undefined,
+  );
+  const elicit = options.elicitation;
+  if (elicit)
+    client.setRequestHandler(ElicitRequestSchema, (request) =>
+      elicit(request.params),
+    );
   const [clientTransport, serverTransport] =
     InMemoryTransport.createLinkedPair();
   await server.connect(serverTransport);

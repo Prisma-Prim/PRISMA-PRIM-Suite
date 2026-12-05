@@ -25,6 +25,7 @@ const CONFLICT_CODES = [
   'idempotency_conflict',
   'not_draftable',
   'selection_expired',
+  'question_changed',
 ] as const;
 /** The agent channel's 400 codes passed to an agent; any other 400 is invalid_request. */
 const BAD_REQUEST_CODES = ['invalid_draft', 'invalid_cursor'] as const;

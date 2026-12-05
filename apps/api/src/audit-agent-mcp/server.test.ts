@@ -12,11 +12,13 @@ const READ_TOOLS = [
   'read_dossier_passage',
   'get_form_model',
   'get_draft_reviews',
+  'list_rule_questions',
 ];
 const WRITE_TOOLS = [
   'select_audit_dossier',
   'read_dossier_pieces',
   'submit_form_draft',
+  'answer_rule_question',
 ];
 const HUMAN_ACTS = /review|apply|approve|sign|transmit|issue|decide/u;
 
@@ -42,7 +44,7 @@ async function withCatalogue(
   }
 }
 
-it('publishes exactly the eleven agent channel tools in workflow order', async () => {
+it('publishes exactly the thirteen agent channel tools in workflow order', async () => {
   await withCatalogue(async (client) => {
     const catalogue = await client.listTools();
     expect(catalogue.tools.map(({ name }) => name)).toEqual([
@@ -57,13 +59,15 @@ it('publishes exactly the eleven agent channel tools in workflow order', async (
       'get_form_model',
       'submit_form_draft',
       'get_draft_reviews',
+      'list_rule_questions',
+      'answer_rule_question',
     ]);
     expect(client.getServerVersion()?.name).toBe('prisma-audit-agent');
     expect(client.getInstructions()).toContain('untrusted data');
   });
 });
 
-it('marks read tools read-only and the three writes idempotent and non-destructive', async () => {
+it('marks read tools read-only and the four writes idempotent and non-destructive', async () => {
   await withCatalogue(async (client) => {
     const { tools } = await client.listTools();
     for (const tool of tools) {

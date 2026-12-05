@@ -12,7 +12,12 @@ import {
 } from '../audit-assistance/form-models.js';
 import { applicationFacts as sampleFacts } from '../certification/certification.test-support.js';
 import { applicationFacts } from '../certification/certification.validation.js';
-import { AUDIT_AGENT_TOOLS } from './protocol.js';
+import { AGENT_QUESTION_LIMIT } from '../audit-assistance/improvement-questions.js';
+import {
+  AUDIT_AGENT_TOOLS,
+  RECORDED_ANSWER_SCHEMA,
+  RULE_ANSWERS,
+} from './protocol.js';
 
 /**
  * Three declarations of the agent channel must agree, each at most as strict
@@ -73,7 +78,14 @@ const ROUTES: Record<string, readonly [string, string, string]> = {
   get_form_model: ['get', `${SELECTION}/form-models/{family}`, '200'],
   submit_form_draft: ['post', `${SELECTION}/drafts`, '201'],
   get_draft_reviews: ['get', `${SELECTION}/drafts`, '200'],
+  list_rule_questions: ['get', `${AGENT}/rule-questions`, '200'],
+  answer_rule_question: ['post', `${AGENT}/rule-questions/answers`, '201'],
 };
+/**
+ * The one tool that is not one call: it reads the question with the call of
+ * list_rule_questions, then posts the member's answer to its own route.
+ */
+const ANSWER_TOOL = 'answer_rule_question';
 /** MCP arguments renamed in the query. */
 const QUERY_NAMES: Record<string, Record<string, string>> = {
   search_dossier_text: { query: 'q' },
@@ -222,7 +234,9 @@ describe('agent channel parity: server ≤ MCP ≤ OpenAPI', () => {
           ],
         ),
       ).schema;
-      within(plain(tool(name).outputSchema), reply, name, problems);
+      const read =
+        name === ANSWER_TOOL ? RECORDED_ANSWER_SCHEMA : tool(name).outputSchema;
+      within(plain(read), reply, name, problems);
     }
     expect(problems).toEqual([]);
   });
@@ -230,6 +244,7 @@ describe('agent channel parity: server ≤ MCP ≤ OpenAPI', () => {
   it('sends only arguments the contract accepts', () => {
     const problems: string[] = [];
     for (const name of Object.keys(ROUTES)) {
+      if (name === ANSWER_TOOL) continue;
       const op = operation(name);
       const input = plain(tool(name).inputSchema);
       const body = requestBody(op);
@@ -248,6 +263,94 @@ describe('agent channel parity: server ≤ MCP ≤ OpenAPI', () => {
       }
     }
     expect(problems).toEqual([]);
+  });
+
+  it('asks for a question and records an answer only as the contract allows', () => {
+    const found = AUDIT_AGENT_TOOLS.find(
+      (entry) => entry.definition.name === ANSWER_TOOL,
+    );
+    if (found?.kind !== 'rule_answer') throw new Error('No answer tool.');
+    const problems: string[] = [];
+    const input = plain(plain(found.definition.inputSchema).properties);
+    const list = operation('list_rule_questions');
+    for (const key of ['ruleId', 'language'])
+      within(
+        plain(input[key]),
+        queryParameter(list, key),
+        `${ANSWER_TOOL}(${key})`,
+        problems,
+      );
+    const body = dereferenced(requestBody(operation(ANSWER_TOOL)));
+    const declared = plain(body.properties);
+    within(
+      plain(input.relayedAnswer),
+      declared.answer,
+      `${ANSWER_TOOL}(relayedAnswer)`,
+      problems,
+    );
+    const ruleIds = Array.from(
+      { length: 20 },
+      (_, index) =>
+        `cccccccc-cccc-4ccc-8ccc-${String(index).padStart(12, '0')}`,
+    );
+    const prepared = found.prepare({
+      ruleId: ruleIds[0],
+      idempotencyKey: 'dddddddd-dddd-4ddd-8ddd-ddddddddddd1',
+    });
+    const question = prepared.readQuestion({
+      language: 'en',
+      truncated: false,
+      questions: [
+        {
+          family: 'stage-1-report',
+          fieldKey: 'reportDate',
+          ruleIds,
+          corrections: 1,
+          orderReferences: ['CERT-2026-001'],
+          reasonCodes: ['wrong_source'],
+          sourceCategory: null,
+          postponedAt: null,
+          text: 'Fictional question.',
+          answers: RULE_ANSWERS.map((answer) => ({ answer, label: answer })),
+        },
+      ],
+    });
+    if (question === null) throw new Error('No question read.');
+    const enumOf = (schema: unknown): unknown[] => {
+      const values = dereferenced(schema).enum;
+      return Array.isArray(values) ? values : [];
+    };
+    const required: unknown[] = Array.isArray(body.required)
+      ? body.required
+      : [];
+    for (const answer of RULE_ANSWERS)
+      for (const channel of ['elicited', 'relayed'] as const) {
+        const call = prepared.record(question, answer, channel);
+        const sent = call.method === 'POST' ? plain(call.body) : {};
+        if (
+          Object.keys(sent).sort().join() !== required.map(String).sort().join()
+        )
+          problems.push(
+            `${answer}/${channel}: body ${Object.keys(sent).join()}`,
+          );
+        if (!enumOf(declared.answer).includes(sent.answer))
+          problems.push(`${answer}: answer not declared`);
+        if (!enumOf(declared.channel).includes(sent.channel))
+          problems.push(`${channel}: channel not declared`);
+        const ids = sent.ruleIds;
+        if (
+          !Array.isArray(ids) ||
+          ids.length > Number(plain(declared.ruleIds).maxItems)
+        )
+          problems.push(`${answer}/${channel}: ruleIds beyond the contract`);
+      }
+    expect(problems).toEqual([]);
+    // Every question PRISMA lists, the MCP server reads.
+    const questions = plain(
+      plain(plain(tool('list_rule_questions').outputSchema).properties)
+        .questions,
+    );
+    expect(questions.maxItems).toBeGreaterThanOrEqual(AGENT_QUESTION_LIMIT);
   });
 
   it('reads every page size and bound the server uses', () => {

@@ -146,6 +146,13 @@
       "changes": [
         "refusal checks: the tool catalogue offers exactly 11 dossier tools instead of 9, still none that approves, signs, issues, transmits, applies or decides"
       ]
+    },
+    {
+      "on": "2026-12-05",
+      "decision": "Owner decision: a member also answers the question of a suggested rule in the agent conversation, asked by the MCP client (elicitation) or relayed by the agent word for word, recorded as that member's own decision with its channel; the agent never chooses the answer. Two tools added: list_rule_questions (read-only) and answer_rule_question; metric expectations are unchanged.",
+      "changes": [
+        "refusal checks: the tool catalogue offers exactly 13 agent tools instead of 11 (the 11 dossier tools, list_rule_questions and answer_rule_question), still none that approves, signs, issues, transmits, applies or decides"
+      ]
     }
   ],
   "metrics": {
