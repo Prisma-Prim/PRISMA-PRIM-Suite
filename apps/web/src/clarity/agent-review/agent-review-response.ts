@@ -55,6 +55,17 @@ export const RULE_DECISIONS = [
 ] as const;
 export type RuleDecision = (typeof RULE_DECISIONS)[number];
 
+/**
+ * Where a member answered a rule: in PRISMA, or in the agent conversation,
+ * asked by the app or relayed by the agent; each is the member's own answer.
+ */
+const DECISION_CHANNELS = [
+  'human_channel',
+  'agent_elicited',
+  'agent_relayed',
+] as const;
+export type DecisionChannel = (typeof DECISION_CHANNELS)[number];
+
 export const RULE_SEVERITIES = ['block', 'flag'] as const;
 export type RuleSeverity = (typeof RULE_SEVERITIES)[number];
 
@@ -793,7 +804,7 @@ export type RuleOrigin = Readonly<{
 
 export type RuleHistoryEntry = Readonly<{
   decision: RuleDecision;
-  channel: string;
+  channel: DecisionChannel;
   by: Person;
   at: string;
   /** The rule whose activation gave this answer; null when given to this rule. */
@@ -867,7 +878,7 @@ function rule(value: unknown): Rule {
       const answer = record(entry);
       return {
         decision: choice(answer.decision, RULE_DECISIONS),
-        channel: filled(answer.channel, 40),
+        channel: choice(answer.channel, DECISION_CHANNELS),
         by: person(answer.by),
         at: instant(answer.at),
         replacedBy:

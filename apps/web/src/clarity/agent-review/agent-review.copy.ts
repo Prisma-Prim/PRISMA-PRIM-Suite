@@ -327,6 +327,8 @@ const keys = [
   'questionUnreadable',
   'ruleUnreadable',
   'ruleUnreadableUnnamed',
+  'channel_agent_elicited',
+  'channel_agent_relayed',
   'field_declaredLegalName',
   'field_declaredAddress',
   'field_requestedScope',
@@ -785,6 +787,10 @@ export const agentReviewMessages = defineMessages(keys, {
       'Această regulă nu poate fi afișată: datele ei salvate nu sunt valide. Regula {id}.',
     ruleUnreadableUnnamed:
       'O regulă nu poate fi afișată: datele ei salvate nu sunt valide.',
+    channel_agent_elicited:
+      'În conversația cu agentul, întrebare pusă de aplicație',
+    channel_agent_relayed:
+      'În conversația cu agentul, răspuns transmis de agent',
     field_declaredLegalName: 'Denumirea juridică',
     field_declaredAddress: 'Adresa',
     field_requestedScope: 'Domeniul solicitat',
@@ -1235,6 +1241,8 @@ export const agentReviewMessages = defineMessages(keys, {
       'Это правило нельзя показать: его сохранённые данные недействительны. Правило {id}.',
     ruleUnreadableUnnamed:
       'Одно правило нельзя показать: его сохранённые данные недействительны.',
+    channel_agent_elicited: 'В разговоре с агентом, вопрос задало приложение',
+    channel_agent_relayed: 'В разговоре с агентом, ответ передал агент',
     field_declaredLegalName: 'Юридическое наименование',
     field_declaredAddress: 'Адрес',
     field_requestedScope: 'Запрошенная область',
@@ -1695,6 +1703,10 @@ export const agentReviewMessages = defineMessages(keys, {
       'Cette règle ne peut pas être affichée : ses données enregistrées ne sont pas valides. Règle {id}.',
     ruleUnreadableUnnamed:
       'Une règle ne peut pas être affichée : ses données enregistrées ne sont pas valides.',
+    channel_agent_elicited:
+      'Dans la conversation avec l’agent, question posée par l’application',
+    channel_agent_relayed:
+      'Dans la conversation avec l’agent, réponse transmise par l’agent',
     field_declaredLegalName: 'Dénomination légale',
     field_declaredAddress: 'Adresse',
     field_requestedScope: 'Périmètre demandé',
@@ -2140,6 +2152,8 @@ export const agentReviewMessages = defineMessages(keys, {
       'This rule cannot be shown: its stored data is not valid. Rule {id}.',
     ruleUnreadableUnnamed:
       'A rule cannot be shown: its stored data is not valid.',
+    channel_agent_elicited: 'In the agent conversation, asked by the app',
+    channel_agent_relayed: 'In the agent conversation, relayed by the agent',
     field_declaredLegalName: 'Legal name',
     field_declaredAddress: 'Address',
     field_requestedScope: 'Requested scope',

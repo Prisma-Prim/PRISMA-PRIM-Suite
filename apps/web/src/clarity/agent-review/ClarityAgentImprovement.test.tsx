@@ -129,6 +129,7 @@ function rule(
       decision: string;
       at: string;
       replacedBy?: string;
+      channel?: string;
     }>[];
     version?: number;
     lineageId?: string;
@@ -152,7 +153,7 @@ function rule(
     history: (input.history ?? []).map((entry) => ({
       decision: entry.decision,
       at: entry.at,
-      channel: 'human_channel',
+      channel: entry.channel ?? 'human_channel',
       by: ION,
       replacedBy: entry.replacedBy ?? null,
     })),
@@ -506,6 +507,53 @@ describe('Agent improvement settings', () => {
     ).toHaveLength(2);
     expect(
       disabled.getByText('From corrections in: FICT-2026-002, FICT-2026-001'),
+    ).toBeTruthy();
+  });
+
+  it('says in words when a member answered a rule in the agent conversation', async () => {
+    stubServer({
+      rules: {
+        ...rules,
+        rules: [
+          ...rules.rules.slice(0, 3),
+          rule(DISABLED_RULE, {
+            status: 'disabled',
+            kind: 'agent_guidance',
+            parameters: { preferPieceCategories: ['case:questionnaire'] },
+            severity: null,
+            instruction:
+              'Fictional: take the legal name from the questionnaire.',
+            history: [
+              {
+                decision: 'confirm',
+                at: '2026-11-06T10:00:00.000Z',
+                channel: 'agent_elicited',
+              },
+              {
+                decision: 'disable',
+                at: '2026-11-06T11:00:00.000Z',
+                channel: 'agent_relayed',
+              },
+            ],
+          }),
+        ],
+      },
+    });
+    renderImprovement();
+    await showRules();
+    const disabled = within(
+      screen.getByRole('button', { name: 'Re-enable' }).closest('li') ??
+        document.body,
+    );
+    expect(
+      disabled.getByText(
+        / · Ion Fictiv · Confirmed · In the agent conversation, asked by the app$/u,
+      ),
+    ).toBeTruthy();
+    expect(
+      disabled.getByText(
+        / · Ion Fictiv · Disabled · In the agent conversation, relayed by the agent$/u,
+      ),
     ).toBeTruthy();
   });
 

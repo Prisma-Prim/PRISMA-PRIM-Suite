@@ -5,6 +5,7 @@ import {
   type AgentReviewMessageKey,
 } from './agent-review.copy';
 import type {
+  DecisionChannel,
   DraftField,
   FormFamily,
   NativeStep,
@@ -88,9 +89,9 @@ export function ruleDecisionLabel(copy: Copy, decision: RuleDecision): string {
   return copy(`ruleDecision_${decision}`);
 }
 
-/** Where an answer was given; a channel this screen does not name yet is shown as recorded. */
-export function channelLabel(copy: Copy, channel: string): string {
-  return channel === 'human_channel' ? copy('channel_human_channel') : channel;
+/** Where a member answered a rule, in the reader's language. */
+export function channelLabel(copy: Copy, channel: DecisionChannel): string {
+  return copy(`channel_${channel}`);
 }
 
 export function outcomeTone(outcome: DraftField['outcome']): ClarityTone {

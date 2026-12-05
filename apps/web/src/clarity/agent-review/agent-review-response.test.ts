@@ -140,4 +140,30 @@ describe('Improvement rules reader', () => {
     expect(read.rules.map((entry) => entry.ruleId)).toEqual([first?.ruleId]);
     expect(read.unreadableRules).toEqual([second?.ruleId, null]);
   });
+
+  it('withholds a rule answered on a channel the server never names', () => {
+    const [answered] = rulesAsked(1).rules;
+    const read = improvementRules({
+      questions: [],
+      rules: [
+        {
+          ...answered,
+          status: 'active',
+          history: [
+            {
+              decision: 'confirm',
+              channel: 'fictional_channel',
+              by: PERSON,
+              at: '2026-11-06T10:00:00.000Z',
+              replacedBy: null,
+            },
+          ],
+        },
+      ],
+      total: 1,
+      truncated: false,
+    });
+    expect(read.rules).toHaveLength(0);
+    expect(read.unreadableRules).toEqual([answered?.ruleId]);
+  });
 });
