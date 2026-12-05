@@ -25,7 +25,8 @@ import {
   mergedNativeBody,
   type FieldDecision,
 } from './apply-payload.js';
-import type { AuditFormFamily } from './form-models.js';
+import { normalizeValue } from './draft-validation.js';
+import { nativeFieldValues, type AuditFormFamily } from './form-models.js';
 import { nativeRecord } from './native-records.js';
 import {
   applyReceipt,
@@ -122,7 +123,7 @@ export class AuditDraftApplication {
         applyReceipt,
       );
       if (replayed) return replayed;
-      const { draft, model } = await this.reviews.draftWithinTransaction(
+      const { draft, model, scope } = await this.reviews.draftWithinTransaction(
         actor,
         { companyId, draftId, lock: false, lockDraft: true },
       );
@@ -179,6 +180,22 @@ export class AuditDraftApplication {
         throw conflict(
           'nothing_to_apply',
           'Accept or correct at least one field before applying.',
+        );
+      // Values the native record already holds would only add false history,
+      // and for a Stage report clear its certification body approval. Only on
+      // the bound Case revision: the native command refuses a changed Case as
+      // stale, whatever the values.
+      const current = nativeFieldValues(record);
+      if (
+        scope.caseRow.revision === draft.caseRevision &&
+        values.every(({ field, value }) => {
+          const native = current[field.key] ?? null;
+          return native !== null && normalizeValue(field, native) === value;
+        })
+      )
+        throw conflict(
+          'nothing_to_apply',
+          'The reviewed values already match the native record; nothing was written.',
         );
       const nativeBody = mergedNativeBody({
         record,
