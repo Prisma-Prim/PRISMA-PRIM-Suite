@@ -747,9 +747,10 @@ describe.skipIf(!databaseUrl)(
         provenance: 'declared_generated',
         origin: 'generated',
       });
+      // A generated piece is no evidence: it no longer contradicts the others.
       expect(await submit()).toMatchObject({
         outcome: 'rejected',
-        codes: ['generated_source', 'contradiction'],
+        codes: ['generated_source'],
       });
     });
 
