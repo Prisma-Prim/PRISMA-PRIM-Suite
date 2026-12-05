@@ -1,14 +1,12 @@
 import { RefreshCw } from 'lucide-react';
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import {
   conflictCode,
   type ApiResult,
 } from '../../api/authenticated-api-client';
 import { useScopedOperation } from '../../api/use-scoped-operation';
-import { useInterfaceLocale } from '../../localization/interface-locale';
 import { formatMessage } from '../../localization/messages';
 import { Select } from '../../presentation/Select';
-import { ClarityBadge } from '../components/ClarityBadge';
 import { ClarityButton } from '../components/ClarityButton';
 import { ClarityCard } from '../components/ClarityCard';
 import { ClarityField } from '../components/ClarityField';
@@ -21,17 +19,7 @@ import {
   useAgentReviewCopy,
   type AgentReviewMessageKey,
 } from './agent-review.copy';
-import {
-  channelLabel,
-  decisionLabel,
-  familyLabel,
-  fieldLabel,
-  reasonLabel,
-  ruleDecisionLabel,
-  ruleKindLabel,
-  ruleStatusLabel,
-  ruleStatusTone,
-} from './agent-review-labels';
+import { familyLabel, fieldLabel, ruleKindLabel } from './agent-review-labels';
 import {
   FORM_FAMILIES,
   RULE_KINDS,
@@ -50,13 +38,21 @@ import {
   type RuleQuestion,
   type RuleSeverity,
 } from './agent-review-response';
+import { useAgentReviewCommand } from './use-agent-review-command';
 import {
   useAgentReviewTransport,
   type AgentReviewAccess,
 } from './use-agent-review-transport';
 import { focusFellToPage } from './outcome-focus';
-import { NAMED_PIECE_CATEGORIES, usePieceLabels } from './use-piece-labels';
+import { NAMED_PIECE_CATEGORIES } from './use-piece-labels';
 import './agent-review.css';
+import {
+  CategoriesField,
+  ObservationGroups,
+  groupKey,
+} from './ClarityAgentObservations';
+import { QuestionRow } from './ClarityAgentQuestionRow';
+import { RuleRow } from './ClarityAgentRuleRow';
 
 type View =
   | Readonly<{ status: 'loading' }>
@@ -85,11 +81,8 @@ type Outcome =
   | Readonly<{ status: 'done'; message: string }>
   | Readonly<{ status: 'refused'; message: string }>;
 
-type Feedback =
-  | Readonly<{ status: 'idle' }>
-  | Readonly<{ status: 'sending'; command: Command }>
-  | (Outcome & Readonly<{ at: Place }>)
-  | Readonly<{ status: 'uncertain'; command: Command }>;
+/** An outcome, shown where the member acted. */
+type Settled = Outcome & Readonly<{ at: Place }>;
 
 const CHECKS = [
   'cite_piece_category',
@@ -174,10 +167,6 @@ function target(
   };
 }
 
-function groupKey(group: ObservationGroup): string {
-  return `${group.family}/${group.fieldKey}/${group.reasonCode}`;
-}
-
 function questionKey(question: RuleQuestion): string {
   return question.ruleIds.join(' ');
 }
@@ -236,12 +225,9 @@ const DONE: Readonly<Record<RuleDecision, AgentReviewMessageKey>> = {
  */
 export function ClarityAgentImprovement(access: AgentReviewAccess) {
   const t = useAgentReviewCopy();
-  const { formatDateTime } = useInterfaceLocale();
   const transport = useAgentReviewTransport(access);
   const reads = useScopedOperation(`${transport.scope}:improvement:read`);
-  const writes = useScopedOperation(`${transport.scope}:improvement:write`);
   const [view, setView] = useState<View>({ status: 'loading' });
-  const [feedback, setFeedback] = useState<Feedback>({ status: 'idle' });
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
   const [showRules, setShowRules] = useState(false);
@@ -253,6 +239,26 @@ export function ClarityAgentImprovement(access: AgentReviewAccess) {
   // The control that sent the write in progress, while it may still hold
   // focus: a one-step answer keeps its button on screen.
   const sender = useRef<Element | null>(null);
+  const { feedback, send, reset } = useAgentReviewCommand<Command, Settled>({
+    transport,
+    operation: `${transport.scope}:improvement:write`,
+    settle: (command, result) => ({
+      ...command.settle(result),
+      at: command.at,
+    }),
+    onSending: () => {
+      sender.current = document.activeElement;
+    },
+    onSettled: (command, result, next) => {
+      // Only a recorded proposal consumes the selection and the form; an
+      // answer on a question or a rule leaves an unsent proposal intact.
+      if (next.status === 'done' && command.at === 'proposal') {
+        setSelected(new Set());
+        setDraft(EMPTY_DRAFT);
+      }
+      if (result.status !== 'error') void load();
+    },
+  });
 
   // A write disables the button that sent it, and the reload can move or
   // remove the question or rule answered: focus would fall back to the page,
@@ -302,34 +308,9 @@ export function ClarityAgentImprovement(access: AgentReviewAccess) {
   }
 
   useEffect(() => {
-    setFeedback({ status: 'idle' });
+    reset();
     void load();
   }, [transport.scope]);
-
-  async function send(command: Command) {
-    const signal = writes.begin();
-    if (!signal) return;
-    sender.current = document.activeElement;
-    setFeedback({ status: 'sending', command });
-    try {
-      const result = await transport.write(signal, command.path, command);
-      if (signal.aborted) return;
-      const next: Feedback =
-        result.status === 'error'
-          ? { status: 'uncertain', command }
-          : { ...command.settle(result), at: command.at };
-      setFeedback(next);
-      // Only a recorded proposal consumes the selection and the form; an
-      // answer on a question or a rule leaves an unsent proposal intact.
-      if (next.status === 'done' && command.at === 'proposal') {
-        setSelected(new Set());
-        setDraft(EMPTY_DRAFT);
-      }
-      if (result.status !== 'error') void load();
-    } catch {
-      if (!signal.aborted) setFeedback({ status: 'uncertain', command });
-    }
-  }
 
   const refused = (key: AgentReviewMessageKey): Outcome => ({
     status: 'refused',
@@ -685,86 +666,13 @@ export function ClarityAgentImprovement(access: AgentReviewAccess) {
         {showObservations && (
           <div id={observationsId}>
             <p className="clarity-agent-note">{t('observationsHelp')}</p>
-            {groups.length === 0 ? (
-              <ClarityEmptyState title={t('observationsEmpty')} />
-            ) : (
-              <ul className="clarity-agent-list">
-                {groups.map((group) => {
-                  const key = groupKey(group);
-                  const title = formatMessage(t('groupTitle'), {
-                    family: familyLabel(t, group.family),
-                    field: fieldLabel(t, group.fieldKey),
-                    reason: reasonLabel(t, group.reasonCode),
-                  });
-                  return (
-                    <li key={key} className="clarity-agent-group">
-                      <div className="clarity-agent-group-head">
-                        <label>
-                          <input
-                            type="checkbox"
-                            checked={selected.has(key)}
-                            disabled={sending}
-                            aria-describedby={`${formId}-${key}`}
-                            onChange={(event) =>
-                              select(key, event.target.checked)
-                            }
-                          />
-                          {title}
-                        </label>
-                        <ClarityBadge
-                          tone={group.recurring ? 'warning' : 'neutral'}
-                        >
-                          {t(group.recurring ? 'recurring' : 'singleCase')}
-                        </ClarityBadge>
-                      </div>
-                      <p className="clarity-agent-meta" id={`${formId}-${key}`}>
-                        <span>
-                          {formatMessage(t('groupCounts'), {
-                            reviews: group.reviewCount,
-                            cases: group.caseCount,
-                          })}
-                        </span>
-                        {group.markedRecurring && (
-                          <span>{t('markedRecurring')}</span>
-                        )}
-                        {group.sourceRule !== null && (
-                          <span>{t(`sourceRule_${group.sourceRule}`)}</span>
-                        )}
-                        <span>
-                          {formatMessage(t('lastSeen'), {
-                            date: formatDateTime(group.lastRecordedAt),
-                          })}
-                        </span>
-                      </p>
-                      <details>
-                        <summary>{t('history')}</summary>
-                        <ul>
-                          {group.observations.map((entry) => (
-                            <li key={entry.reviewId}>
-                              {formatMessage(t('observationLine'), {
-                                date: formatDateTime(entry.recordedAt),
-                                name: entry.actor.displayName,
-                                decision: decisionLabel(t, entry.decision),
-                              })}
-                              {entry.replacementValue !== null &&
-                                ` · ${entry.replacementValue}`}
-                              {` · ${t(`scope_${entry.scope}`)}`}
-                              {entry.note !== null && ` · ${entry.note}`}
-                              {` · ${entry.modelVersion}`}
-                              {` · ${formatMessage(t('declared'), {
-                                client:
-                                  entry.declaredClient ?? t('notDeclared'),
-                                model: entry.declaredModel ?? t('notDeclared'),
-                              })}`}
-                            </li>
-                          ))}
-                        </ul>
-                      </details>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
+            <ObservationGroups
+              groups={groups}
+              selected={selected}
+              disabled={sending}
+              describedBy={formId}
+              onSelect={select}
+            />
           </div>
         )}
       </ClarityCard>
@@ -1030,311 +938,6 @@ export function ClarityAgentImprovement(access: AgentReviewAccess) {
       )}
     </div>
   );
-}
-
-/**
- * The piece categories a rule names, chosen in words as the rule cards show
- * them; the rule still carries their codes.
- */
-function CategoriesField({
-  label,
-  hint,
-  value,
-  invalid,
-  disabled,
-  onChange,
-}: Readonly<{
-  label: string;
-  hint: string;
-  value: readonly string[];
-  invalid: boolean;
-  disabled: boolean;
-  onChange: (value: readonly string[]) => void;
-}>) {
-  const t = useAgentReviewCopy();
-  const labels = usePieceLabels();
-  const id = useId();
-  return (
-    <fieldset
-      className="clarity-agent-categories"
-      aria-describedby={`${id}-hint${invalid ? ` ${id}-error` : ''}`}
-      data-invalid={invalid || undefined}
-    >
-      <legend>{label}</legend>
-      <p id={`${id}-hint`} className="clarity-field-hint">
-        {hint}
-      </p>
-      <div className="clarity-agent-category-list">
-        {NAMED_PIECE_CATEGORIES.map((category) => (
-          <label key={category}>
-            <input
-              type="checkbox"
-              checked={value.includes(category)}
-              disabled={disabled}
-              onChange={(event) =>
-                onChange(
-                  event.target.checked
-                    ? [...value, category]
-                    : value.filter((entry) => entry !== category),
-                )
-              }
-            />
-            {labels.category(category)}
-          </label>
-        ))}
-      </div>
-      {invalid && (
-        <p id={`${id}-error`} className="clarity-field-error">
-          {t('invalidRule')}
-        </p>
-      )}
-    </fieldset>
-  );
-}
-
-/**
- * One question about the suggested rules of a field, rendered from the facts
- * the server stored: the corrections behind it, the dossiers, the reasons and
- * what each rule changes once confirmed.
- */
-function QuestionRow({
-  question,
-  rules,
-  outcome,
-  disabled,
-  onAnswer,
-}: Readonly<{
-  question: RuleQuestion;
-  rules: readonly Rule[];
-  /** The outcome of an answer to this question, shown where it was given. */
-  outcome: ReactNode;
-  disabled: boolean;
-  onAnswer: (decision: 'confirm' | 'postpone' | 'dismiss') => void;
-}>) {
-  const t = useAgentReviewCopy();
-  const labels = usePieceLabels();
-  const { formatDateTime } = useInterfaceLocale();
-  const titleId = useId();
-  const suggested = question.ruleIds.flatMap((id) =>
-    rules.filter((rule) => rule.ruleId === id),
-  );
-  return (
-    <li className="clarity-agent-rule">
-      <div className="clarity-agent-rule-head">
-        <strong id={titleId}>
-          {formatMessage(t('questionTitle'), {
-            family: familyLabel(t, question.family),
-            field: fieldLabel(t, question.fieldKey),
-          })}
-        </strong>
-        {question.postponedAt !== null && (
-          <ClarityBadge tone="neutral">
-            {formatMessage(t('questionPostponed'), {
-              date: formatDateTime(question.postponedAt),
-            })}
-          </ClarityBadge>
-        )}
-      </div>
-      <p className="clarity-agent-meta">
-        {formatMessage(t('questionFacts'), {
-          count: question.corrections,
-          dossiers: question.orderReferences.join(', ') || t('noValue'),
-          reasons:
-            question.reasonCodes
-              .map((code) => reasonLabel(t, code))
-              .join(', ') || t('noValue'),
-        })}
-      </p>
-      <p>{t('questionEffects')}</p>
-      <ul className="clarity-agent-effects">
-        {suggested.map((rule) => (
-          <li key={rule.ruleId}>{effectText(t, rule, labels.category)}</li>
-        ))}
-      </ul>
-      <div
-        className="clarity-agent-actions"
-        role="group"
-        aria-labelledby={titleId}
-      >
-        <ClarityButton
-          size="small"
-          variant="soft"
-          disabled={disabled}
-          onClick={() => onAnswer('confirm')}
-        >
-          {t('confirm')}
-        </ClarityButton>
-        <ClarityButton
-          size="small"
-          disabled={disabled}
-          onClick={() => onAnswer('postpone')}
-        >
-          {t('notNow')}
-        </ClarityButton>
-        <ClarityButton
-          size="small"
-          variant="quiet"
-          disabled={disabled}
-          onClick={() => onAnswer('dismiss')}
-        >
-          {t('never')}
-        </ClarityButton>
-      </div>
-      {outcome}
-    </li>
-  );
-}
-
-function RuleRow({
-  rule,
-  outcome,
-  disabled,
-  onDecide,
-}: Readonly<{
-  rule: Rule;
-  /** The outcome of a decision on this rule, shown where it was taken. */
-  outcome: ReactNode;
-  disabled: boolean;
-  onDecide: (decision: 'disable' | 'enable') => void;
-}>) {
-  const t = useAgentReviewCopy();
-  const labels = usePieceLabels();
-  const { formatDateTime } = useInterfaceLocale();
-  const dossiers = [
-    ...new Set(rule.origin.map((entry) => entry.orderReference)),
-  ];
-  return (
-    <li className="clarity-agent-rule">
-      <div className="clarity-agent-rule-head">
-        <strong>
-          {formatMessage(t('ruleTitle'), {
-            kind: ruleKindLabel(t, rule.kind),
-            family: familyLabel(t, rule.family),
-            field: fieldLabel(t, rule.fieldKey),
-          })}
-        </strong>
-        <span>
-          {formatMessage(t('ruleVersion'), { version: rule.version })}
-        </span>
-        <ClarityBadge tone={ruleStatusTone(rule.status)}>
-          {ruleStatusLabel(t, rule.status)}
-        </ClarityBadge>
-        {rule.severity !== null && (
-          <ClarityBadge tone={rule.severity === 'block' ? 'danger' : 'warning'}>
-            {t(`severity_${rule.severity}`)}
-          </ClarityBadge>
-        )}
-      </div>
-      <p className="clarity-agent-meta">
-        {parametersText(t, rule, labels.category)}
-      </p>
-      {rule.instruction !== null && <p>{rule.instruction}</p>}
-      <p className="clarity-agent-meta">
-        <span>
-          {formatMessage(t('proposedBy'), {
-            date: formatDateTime(rule.proposed.at),
-            name: rule.proposed.by.displayName,
-          })}
-        </span>
-        {dossiers.length > 0 && (
-          <span>
-            {formatMessage(t('ruleOrigin'), { list: dossiers.join(', ') })}
-          </span>
-        )}
-      </p>
-      {rule.history.length > 0 && (
-        <ul className="clarity-agent-effects">
-          {rule.history.map((entry, index) => (
-            <li key={index}>
-              {formatMessage(t('ruleHistoryLine'), {
-                date: formatDateTime(entry.at),
-                name: entry.by.displayName,
-                decision: ruleDecisionLabel(t, entry.decision),
-                channel: channelLabel(t, entry.channel),
-              })}
-            </li>
-          ))}
-        </ul>
-      )}
-      {(rule.status === 'active' || rule.status === 'disabled') && (
-        <div className="clarity-agent-actions">
-          {rule.status === 'active' ? (
-            <ClarityButton
-              size="small"
-              variant="danger"
-              disabled={disabled}
-              onClick={() => onDecide('disable')}
-            >
-              {t('disable')}
-            </ClarityButton>
-          ) : (
-            <ClarityButton
-              size="small"
-              variant="soft"
-              disabled={disabled}
-              onClick={() => onDecide('enable')}
-            >
-              {t('enable')}
-            </ClarityButton>
-          )}
-        </div>
-      )}
-      {outcome}
-    </li>
-  );
-}
-
-/** What one suggested rule changes once confirmed, in words. */
-function effectText(
-  t: (key: AgentReviewMessageKey) => string,
-  rule: Rule,
-  category: (value: string) => string,
-): string {
-  return [
-    formatMessage(t('ruleEffect'), {
-      kind: ruleKindLabel(t, rule.kind),
-      parameters: parametersText(t, rule, category),
-    }),
-    rule.severity === null ? null : t(`severity_${rule.severity}`),
-    rule.instruction,
-  ]
-    .filter((part) => part !== null)
-    .join(' · ');
-}
-
-function parametersText(
-  t: (key: AgentReviewMessageKey) => string,
-  rule: Rule,
-  category: (value: string) => string,
-): string {
-  const parameters = rule.parameters;
-  if ('check' in parameters) {
-    switch (parameters.check) {
-      case 'cite_piece_category':
-        return formatMessage(t('parametersCategories'), {
-          list: parameters.categories.map(category).join(', '),
-        });
-      case 'leave_empty_on_conflict':
-        return t('parametersConflict');
-      case 'match_native_field':
-        return formatMessage(t('parametersMatch'), {
-          field: fieldLabel(t, parameters.fieldKey),
-          family: familyLabel(t, parameters.family),
-        });
-    }
-  }
-  if ('preferPieceCategories' in parameters)
-    return formatMessage(t('parametersPrefer'), {
-      list:
-        parameters.preferPieceCategories.map(category).join(', ') ||
-        t('noValue'),
-    });
-  return formatMessage(t('parametersRegression'), {
-    value:
-      'expectedValue' in parameters
-        ? parameters.expectedValue
-        : t('toComplete'),
-  });
 }
 
 /** The newest version of each lineage, which a new version would follow. */

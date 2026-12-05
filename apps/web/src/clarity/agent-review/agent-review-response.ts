@@ -349,11 +349,21 @@ function field(value: unknown): DraftField {
   };
 }
 
+/** When, by whom and as which Case revision a draft's values were applied. */
+export type DraftApplication = Readonly<{
+  caseRevision: number;
+  at: string;
+  by: Person;
+}>;
+
+/**
+ * A draft whose status says what it holds: only an applied draft carries its
+ * application, and a draft in review or superseded never does.
+ */
 export type Draft = Readonly<{
   draftId: string;
   family: FormFamily;
   modelVersion: string;
-  status: 'in_review' | 'applied' | 'superseded';
   revision: number;
   createdAt: string;
   declaredClient: string | null;
@@ -361,10 +371,13 @@ export type Draft = Readonly<{
   ruleSetFingerprint: string;
   caseRevision: number;
   currentCaseRevision: number;
-  applied: Readonly<{ caseRevision: number; at: string; by: Person }> | null;
   nativeStep: NativeStep;
   fields: readonly DraftField[];
-}>;
+}> &
+  (
+    | Readonly<{ status: 'in_review' | 'superseded'; applied: null }>
+    | Readonly<{ status: 'applied'; applied: DraftApplication }>
+  );
 
 const NATIVE_STEP_STATES = ['not_recorded', 'recorded', 'validated'] as const;
 export type NativeStepState = (typeof NATIVE_STEP_STATES)[number];
@@ -398,13 +411,10 @@ function draft(value: unknown): Draft {
     'applied',
     'superseded',
   ] as const);
-  const applied = x.applied === null ? null : record(x.applied);
-  if ((status === 'applied') !== (applied !== null)) throw new Error(LIMIT);
-  return {
+  const common = {
     draftId: identifier(x.draftId),
     family: choice(x.family, FORM_FAMILIES),
     modelVersion: filled(x.modelVersion, 200),
-    status,
     revision: revision(x.revision),
     createdAt: instant(x.createdAt),
     declaredClient: optionalText(x.declaredClient, 64),
@@ -412,13 +422,22 @@ function draft(value: unknown): Draft {
     ruleSetFingerprint: filled(x.ruleSetFingerprint, 200),
     caseRevision: revision(x.caseRevision),
     currentCaseRevision: revision(x.currentCaseRevision),
-    applied: applied && {
+    nativeStep: nativeStep(x.nativeStep),
+    fields: list(x.fields, 100).map(field),
+  };
+  if (status !== 'applied') {
+    if (x.applied !== null) throw new Error(LIMIT);
+    return { ...common, status, applied: null };
+  }
+  const applied = record(x.applied);
+  return {
+    ...common,
+    status,
+    applied: {
       caseRevision: revision(applied.caseRevision),
       at: instant(applied.at),
       by: person(applied.by),
     },
-    nativeStep: nativeStep(x.nativeStep),
-    fields: list(x.fields, 100).map(field),
   };
 }
 

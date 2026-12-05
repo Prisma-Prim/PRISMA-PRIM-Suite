@@ -41,6 +41,10 @@ import {
 import { AgentProposalField, type FieldDecision } from './AgentProposalField';
 import { focusFellToPage } from './outcome-focus';
 import {
+  useAgentReviewCommand,
+  type CommandFeedback,
+} from './use-agent-review-command';
+import {
   useAgentReviewTransport,
   type AgentReviewAccess,
 } from './use-agent-review-transport';
@@ -61,9 +65,8 @@ type Command = Readonly<
   }
 >;
 
-type Feedback =
-  | Readonly<{ status: 'idle' }>
-  | Readonly<{ status: 'sending'; command: Command }>
+/** What the server answered a write, kept with the draft it was about. */
+type Settled =
   | Readonly<{
       status: 'done';
       draftId: string;
@@ -77,10 +80,9 @@ type Feedback =
       message: string;
       /** Each reason the refusal names, one complete sentence each. */
       details: readonly string[];
-    }>
-  | Readonly<{ status: 'uncertain'; command: Command }>;
+    }>;
 
-const IDLE: Feedback = { status: 'idle' };
+type Feedback = CommandFeedback<Command, Settled>;
 
 /** Why Apply is unavailable for a draft, or null when it may be sent. */
 export function applyBlock(
@@ -134,16 +136,34 @@ export function ClarityAgentProposals({
   const transport = useAgentReviewTransport(access);
   const owner = `${transport.scope}:${caseId}`;
   const reads = useScopedOperation(`${owner}:read`);
-  const writes = useScopedOperation(`${owner}:write`);
   const downloads = useScopedOperation(`${owner}:download`);
   const [view, setView] = useState<View>({ status: 'loading' });
-  const [feedback, setFeedback] = useState<Feedback>(IDLE);
   const [chosen, setChosen] = useState<string>();
   const [confirming, setConfirming] = useState<string>();
   const [originalFailed, setOriginalFailed] = useState(false);
   const [exportFailed, setExportFailed] = useState<string>();
   // Decisions the server confirmed, per draft field: an open form closes on them.
   const [saved, setSaved] = useState<ReadonlyMap<string, number>>(new Map());
+  const { feedback, send, reset } = useAgentReviewCommand<Command, Settled>({
+    transport,
+    operation: `${owner}:write`,
+    settle,
+    onSettled: (command, result, next) => {
+      if (next.status === 'done' && command.kind === 'review') {
+        const field = savedKey(command.draftId, command.fieldKey);
+        setSaved((counts) =>
+          new Map(counts).set(field, (counts.get(field) ?? 0) + 1),
+        );
+      }
+      if (result.status === 'ok' && command.kind === 'apply') onApplied();
+      if (
+        result.status === 'ok' ||
+        result.status === 'conflict' ||
+        result.status === 'notFound'
+      )
+        void load();
+    },
+  });
 
   async function load() {
     const signal = reads.begin();
@@ -175,45 +195,19 @@ export function ClarityAgentProposals({
 
   // Each access scope and Case reads the drafts once; its operation retires the last.
   useEffect(() => {
-    setFeedback(IDLE);
+    reset();
     void load();
   }, [owner]);
 
-  async function send(command: Command) {
-    const signal = writes.begin();
-    if (!signal) return;
-    setFeedback({ status: 'sending', command });
-    let result: ApiResult<unknown>;
-    try {
-      result = await transport.write(signal, command.path, command);
-    } catch {
-      if (!signal.aborted) setFeedback({ status: 'uncertain', command });
-      return;
-    }
-    if (signal.aborted) return;
-    const settled = settle(command, result);
-    setFeedback(settled);
-    if (settled.status === 'done' && command.kind === 'review') {
-      const field = savedKey(command.draftId, command.fieldKey);
-      setSaved((counts) =>
-        new Map(counts).set(field, (counts.get(field) ?? 0) + 1),
-      );
-    }
-    if (result.status === 'ok' && command.kind === 'apply') onApplied();
-    if (
-      result.status === 'ok' ||
-      result.status === 'conflict' ||
-      result.status === 'notFound'
-    )
-      void load();
-  }
-
-  function settle(command: Command, result: ApiResult<unknown>): Feedback {
+  function settle(
+    command: Command,
+    result: ApiResult<unknown>,
+  ): Settled | 'uncertain' {
     const { draftId, kind } = command;
     const refused = (
       key: AgentReviewMessageKey,
       details: readonly string[] = [],
-    ): Feedback => ({
+    ): Settled => ({
       status: 'refused',
       draftId,
       kind,
@@ -244,10 +238,10 @@ export function ClarityAgentProposals({
         case 'notFound':
           return refused('refusedAccess');
         case 'error':
-          return { status: 'uncertain', command };
+          return 'uncertain';
       }
     } catch {
-      return { status: 'uncertain', command };
+      return 'uncertain';
     }
     return refused('writeFailed');
   }
@@ -258,8 +252,8 @@ export function ClarityAgentProposals({
     refused: (
       key: AgentReviewMessageKey,
       details?: readonly string[],
-    ) => Feedback,
-  ): Feedback {
+    ) => Settled,
+  ): Settled {
     switch (conflictCode(result)) {
       case 'stale_draft':
         return refused('staleDraft');
@@ -411,7 +405,9 @@ export function ClarityAgentProposals({
   const selected =
     drafts.find((draft) => draft.draftId === chosen) ??
     drafts.find(
-      (draft) => draft.applied?.caseRevision === draft.currentCaseRevision,
+      (draft) =>
+        draft.status === 'applied' &&
+        draft.applied.caseRevision === draft.currentCaseRevision,
     ) ??
     drafts.find((draft) => draft.status === 'in_review') ??
     drafts[0];
@@ -589,7 +585,7 @@ function DraftDetail({
   // Apply reloads the Case, which mounts this register again on the draft it
   // applied: that draft states its outcome in its applied notice.
   const justApplied =
-    draft.applied !== null &&
+    draft.status === 'applied' &&
     draft.applied.caseRevision === draft.currentCaseRevision;
   const outcome = useRef<HTMLDivElement>(null);
   const appliedNotice = useRef<HTMLParagraphElement>(null);
@@ -671,7 +667,7 @@ function DraftDetail({
         </ClarityBadge>
         <span>{validationActLabel(t, draft.nativeStep)}</span>
       </p>
-      {draft.applied && (
+      {draft.status === 'applied' && (
         <p
           ref={appliedNotice}
           tabIndex={-1}
@@ -792,7 +788,7 @@ function statusTone(draft: Draft): ClarityTone {
     case 'superseded':
       return 'neutral';
   }
-  return unexpectedStatus(draft.status);
+  return unexpectedStatus(draft);
 }
 
 function statusLabel(
@@ -807,7 +803,7 @@ function statusLabel(
     case 'superseded':
       return t('statusSuperseded');
   }
-  return unexpectedStatus(draft.status);
+  return unexpectedStatus(draft);
 }
 
 /** The review command exactly as the contract states it: no empty optional member. */
