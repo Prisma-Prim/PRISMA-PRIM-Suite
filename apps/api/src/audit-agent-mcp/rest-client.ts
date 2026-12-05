@@ -2,9 +2,8 @@ import type {
   AuditAgentCredential,
   AuditAgentMcpConfiguration,
 } from './configuration.js';
-import type { AuditAgentRestCall } from './protocol.js';
+import { MAXIMUM_RESPONSE_BYTES, type AuditAgentRestCall } from './protocol.js';
 
-const MAXIMUM_RESPONSE_BYTES = 2 * 1024 * 1024;
 /**
  * How long this server waits for the agent channel before answering `timeout`.
  * Its place in the chain of reading time bounds, between a reading step's

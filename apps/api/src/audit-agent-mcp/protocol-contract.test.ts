@@ -525,3 +525,53 @@ describe('item 16: the declared client label', () => {
     );
   });
 });
+
+describe('item 20: every active guidance rule', () => {
+  /** A form model whose family has this many active guidance rules. */
+  const formModel = (rules: number) => ({
+    family: 'certification-application',
+    modelVersion,
+    draftable: true,
+    notDraftableReason: null,
+    certificationBodyLayout: 'unqualified',
+    caseRevision: 7,
+    readingSnapshotHash: 'c'.repeat(64),
+    ruleSetFingerprint: 'd'.repeat(64),
+    fields: [
+      {
+        key: 'legalName',
+        type: 'text',
+        maxLength: 200,
+        evidence: 'cited',
+        enumValues: null,
+        engineField: 'legalName',
+      },
+    ],
+    nativeValues: { legalName: null },
+    nativeStep: { state: 'recorded', validationAct: 'no_validation_act' },
+    guidance: Array.from({ length: rules }, (_, index) => ({
+      ruleId: `aaaaaaaa-aaaa-4aaa-8aaa-${String(index).padStart(12, '0')}`,
+      version: 1,
+      fieldKey: 'legalName',
+      preferPieceCategories: ['case:questionnaire'],
+      instruction: null,
+    })),
+  });
+
+  it('reads every active guidance rule PRISMA returns, past two hundred', async () => {
+    await withBridge(
+      (response) => json(response, formModel(201)),
+      async (client) => {
+        const result = await client.callTool({
+          name: 'get_form_model',
+          arguments: { selectionId, family: 'certification-application' },
+        });
+        expect(
+          result.isError,
+          JSON.stringify(result.structuredContent),
+        ).not.toBe(true);
+        expect(plain(result.structuredContent).guidance).toHaveLength(201);
+      },
+    );
+  });
+});

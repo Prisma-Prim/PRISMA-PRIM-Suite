@@ -46,6 +46,8 @@ export interface AuditAgentTool {
 }
 
 const AGENT_CHANNEL = '/api/audit-agent';
+/** The most bytes of one agent channel reply this server reads. */
+export const MAXIMUM_RESPONSE_BYTES = 2 * 1024 * 1024;
 const REJECT = { unknownKeys: 'reject' } as const;
 const DROP = { unknownKeys: 'drop' } as const;
 
@@ -935,6 +937,12 @@ const GUIDANCE = record(
   DROP,
 );
 
+// PRISMA returns every active guidance rule of the family, without a count
+// limit: as many as a reply holds, each at least 100 bytes of JSON.
+const GUIDANCE_RULES = array(GUIDANCE, {
+  maxItems: Math.floor(MAXIMUM_RESPONSE_BYTES / 100),
+});
+
 /**
  * The longest native value PRISMA serializes: an application's 20 sites, each
  * a 500-character address and a 500-character activity, as "address — activity"
@@ -996,7 +1004,7 @@ const getFormModel = defineTool({
       fields: array(MODEL_FIELD, { maxItems: 200 }),
       nativeValues: NATIVE_VALUES,
       nativeStep: NATIVE_STEP,
-      guidance: array(GUIDANCE, { maxItems: 200 }),
+      guidance: GUIDANCE_RULES,
     },
     (row) => ({
       family: row.required('family', FAMILY),
@@ -1016,7 +1024,7 @@ const getFormModel = defineTool({
       fields: row.required('fields', array(MODEL_FIELD, { maxItems: 200 })),
       nativeValues: row.required('nativeValues', NATIVE_VALUES),
       nativeStep: row.required('nativeStep', NATIVE_STEP),
-      guidance: row.required('guidance', array(GUIDANCE, { maxItems: 200 })),
+      guidance: row.required('guidance', GUIDANCE_RULES),
     }),
     DROP,
   ),
