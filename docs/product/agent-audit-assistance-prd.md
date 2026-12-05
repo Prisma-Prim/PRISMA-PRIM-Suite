@@ -127,7 +127,7 @@ The `prisma-audit-agent` stdio MCP server (`apps/api/src/audit-agent-mcp`) uses 
 
 ## 12. Traces and privacy
 
-`audit_agent_interactions` is append-only: operation, capability version `audit-agent/v1`, membership, Company, Case, declared labels, outcome code, target ids and instant. It stores no passage text, value, query, token or file content. Logs carry none either.
+`audit_agent_interactions` is append-only: operation, capability version `audit-agent/v1`, membership, Company, Case, declared labels, outcome code, target ids and instant. It stores no passage text, value, query, token or file content. Logs carry none either: a database failure is logged with the route pattern, the SQL text with its placeholders, the SQLSTATE, the constraint and the table, never with its bound values or PostgreSQL's message or row detail, and the reply stays the generic 500.
 
 ## 13. Acceptance
 
