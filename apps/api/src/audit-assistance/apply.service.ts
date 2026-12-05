@@ -68,11 +68,11 @@ function caseRevision(response: unknown): number | null {
 
 /**
  * Applies the reviewed values of one draft through the family's native
- * certification command (agent audit assistance PRD §9). The draft is locked
- * for the whole command; the native command runs in its own transaction,
- * rechecks its own authority and the bound Case revision, and keeps its own
- * receipt under a key derived from the apply key, so a retried apply replays
- * the native write instead of repeating it.
+ * certification command (agent audit assistance PRD §9). One transaction on
+ * one connection holds the draft lock, the native command (which rechecks its
+ * own authority and the bound Case revision, records its Activity event and
+ * keeps its own receipt under a key derived from the apply key), the draft's
+ * applied state and the apply receipt: they commit or roll back together.
  */
 @Injectable()
 export class AuditDraftApplication {
@@ -102,8 +102,9 @@ export class AuditDraftApplication {
       draftId,
       command,
     });
-    // No share lock on the Case or its grants here: the native command takes
-    // the Case for update in its own transaction and rechecks its authority.
+    // No share lock on the Case or its grants here: the native command, in
+    // this same transaction, takes the Case for update and rechecks its
+    // authority under share locks.
     return this.database.transaction(async () => {
       const companyId = await this.reviews.companyWithinTransaction(
         actor,
@@ -272,6 +273,7 @@ export class AuditDraftApplication {
     }
   }
 
+  /** The family's native command, in the apply's own transaction. */
   private dispatch(
     actor: ActorContext,
     family: AuditFormFamily,
@@ -280,17 +282,29 @@ export class AuditDraftApplication {
     const command = { actor, ...input };
     switch (family) {
       case 'certification-application':
-        return this.certification.recordApplication(command);
+        return this.certification.recordApplicationWithinTransaction(command);
       case 'stage-1-plan':
-        return this.audit.planStage({ ...command, stage: 'stage_1' });
+        return this.audit.planStageWithinTransaction({
+          ...command,
+          stage: 'stage_1',
+        });
       case 'stage-2-plan':
-        return this.audit.planStage({ ...command, stage: 'stage_2' });
+        return this.audit.planStageWithinTransaction({
+          ...command,
+          stage: 'stage_2',
+        });
       case 'stage-1-report':
-        return this.audit.reportStage({ ...command, stage: 'stage_1' });
+        return this.audit.reportStageWithinTransaction({
+          ...command,
+          stage: 'stage_1',
+        });
       case 'stage-2-report':
-        return this.audit.reportStage({ ...command, stage: 'stage_2' });
+        return this.audit.reportStageWithinTransaction({
+          ...command,
+          stage: 'stage_2',
+        });
       case 'certificate-data':
-        return this.decision.recordCertificateData(command);
+        return this.decision.recordCertificateDataWithinTransaction(command);
     }
   }
 }

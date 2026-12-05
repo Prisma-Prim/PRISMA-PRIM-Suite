@@ -59,7 +59,10 @@ import {
   type AuditStage,
 } from './certification-stages.js';
 import { inputObject, agreementCommand } from './certification.validation.js';
-import { CertificationCaseTransactions } from './certification-case-transactions.js';
+import {
+  CertificationCaseTransactions,
+  type CommandTransaction,
+} from './certification-case-transactions.js';
 import { CertificationCaseReadModel } from './certification-case-read-model.js';
 import {
   requireUndecided,
@@ -77,6 +80,15 @@ import {
   dossierReviewVersion,
 } from './certification-case-versions.js';
 import type { StepRow } from './certification-case-versions.js';
+
+/** A Stage plan or report command as its route receives it. */
+interface StageCommandInput {
+  actor: ActorContext;
+  caseId: string;
+  stage: AuditStage;
+  body: unknown;
+  key: string | undefined;
+}
 
 /** Owns audit team approval, Stage records and Finding commands. */
 @Injectable()
@@ -376,25 +388,30 @@ export class CertificationAuditService {
   }
 
   /** The programme manager plans one Stage against the confirmed duration. */
-  planStage({
-    actor,
-    caseId,
-    stage,
-    body,
-    key,
-  }: {
-    actor: ActorContext;
-    caseId: string;
-    stage: AuditStage;
-    body: unknown;
-    key: string | undefined;
-  }): Promise<unknown> {
+  planStage(input: StageCommandInput): Promise<unknown> {
+    return this.stagePlanCommand(input, 'own');
+  }
+
+  /**
+   * `planStage` in the caller's open transaction: the same checks, Activity
+   * event and receipt, committed or rolled back with the caller's own writes
+   * (agent audit assistance apply).
+   */
+  planStageWithinTransaction(input: StageCommandInput): Promise<unknown> {
+    return this.stagePlanCommand(input, 'caller');
+  }
+
+  private stagePlanCommand(
+    { actor, caseId, stage, body, key }: StageCommandInput,
+    transaction: CommandTransaction,
+  ): Promise<unknown> {
     const idempotencyKey = requireIdempotencyKey(key);
     const targetId = requireUuid(caseId);
     const step = stage === 'stage_1' ? 'stage_1_plan' : 'stage_2_plan';
     return this.transactions.command({
       actor,
       kind: 'stage_plan',
+      transaction,
       key: idempotencyKey,
       fingerprint: commandFingerprint({ caseId, stage, body }),
       execute: async (companyId) => {
@@ -467,19 +484,23 @@ export class CertificationAuditService {
   }
 
   /** The team leader of the approved team records one Stage report. */
-  reportStage({
-    actor,
-    caseId,
-    stage,
-    body,
-    key,
-  }: {
-    actor: ActorContext;
-    caseId: string;
-    stage: AuditStage;
-    body: unknown;
-    key: string | undefined;
-  }): Promise<unknown> {
+  reportStage(input: StageCommandInput): Promise<unknown> {
+    return this.stageReportCommand(input, 'own');
+  }
+
+  /**
+   * `reportStage` in the caller's open transaction: the same checks, Activity
+   * event and receipt, committed or rolled back with the caller's own writes
+   * (agent audit assistance apply).
+   */
+  reportStageWithinTransaction(input: StageCommandInput): Promise<unknown> {
+    return this.stageReportCommand(input, 'caller');
+  }
+
+  private stageReportCommand(
+    { actor, caseId, stage, body, key }: StageCommandInput,
+    transaction: CommandTransaction,
+  ): Promise<unknown> {
     const idempotencyKey = requireIdempotencyKey(key);
     const targetId = requireUuid(caseId);
     const step = stage === 'stage_1' ? 'stage_1_report' : 'stage_2_report';
@@ -487,6 +508,7 @@ export class CertificationAuditService {
       actor,
       role: 'auditor',
       kind: 'stage_report',
+      transaction,
       key: idempotencyKey,
       fingerprint: commandFingerprint({ caseId, stage, body }),
       execute: async (companyId) => {
