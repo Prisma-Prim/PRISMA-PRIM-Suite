@@ -37,7 +37,33 @@ export interface EvaluationReport {
   /** Tool calls per agent session label and tool name. */
   toolCalls: Record<string, Record<string, number>>;
   deviations: string[];
+  /** Tests that failed, whether or not they recorded their check. */
+  failedTests: string[];
+  /** Expected measured phases the run never measured. */
+  missingPhases: string[];
   allMet: boolean;
+}
+
+/**
+ * Whether the run met every expectation, as the report states it: a test
+ * that failed, even before recording its check, or an expected phase that
+ * was never measured makes the whole run unmet.
+ */
+export function reportAllMet(
+  run: Readonly<{
+    verdicts: readonly Verdict[];
+    checks: readonly Check[];
+    failedTests: readonly string[];
+    missingPhases: readonly string[];
+  }>,
+): boolean {
+  return (
+    run.failedTests.length === 0 &&
+    run.missingPhases.length === 0 &&
+    run.verdicts.length > 0 &&
+    run.verdicts.every((verdict) => verdict.met) &&
+    run.checks.every((entry) => entry.met)
+  );
 }
 
 /** Adds a session's tool-call counts under its label. */

@@ -72,10 +72,18 @@ export type PhaseDefinition =
     }
   | { kind: 'actions'; name: string; actions: readonly string[] };
 
+/** A dated change to the fixed file, recorded instead of a silent edit. */
+export interface Amendment {
+  on: string;
+  decision: string;
+  changes: readonly string[];
+}
+
 export interface ExpectedOutcomes {
   format: string;
   dossiers: ReadonlyMap<DossierKey, ExpectedDossier>;
   distinctions: readonly Distinction[];
+  amendments: readonly Amendment[];
   phases: readonly PhaseDefinition[];
 }
 
@@ -347,12 +355,35 @@ function readPhase(value: unknown, where: string): PhaseDefinition {
   };
 }
 
+function readAmendment(value: unknown, where: string): Amendment {
+  const body = object(value, where);
+  only(body, ['on', 'decision', 'changes'], where);
+  if (
+    typeof body.on !== 'string' ||
+    !/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/u.test(body.on)
+  )
+    throw new Error(`${where}.on: expected a YYYY-MM-DD date.`);
+  return {
+    on: body.on,
+    decision: text(body.decision, `${where}.decision`),
+    changes: texts(body.changes, `${where}.changes`),
+  };
+}
+
 /** Decodes the fixed expectations document. */
 export function parseExpectedOutcomes(value: unknown): ExpectedOutcomes {
   const body = object(value, 'expected outcomes');
   only(
     body,
-    ['format', 'fixedOn', 'note', 'dossiers', 'distinctions', 'metrics'],
+    [
+      'format',
+      'fixedOn',
+      'note',
+      'dossiers',
+      'distinctions',
+      'amendments',
+      'metrics',
+    ],
     'expected outcomes',
   );
   const dossiers = new Map<DossierKey, ExpectedDossier>();
@@ -365,6 +396,9 @@ export function parseExpectedOutcomes(value: unknown): ExpectedOutcomes {
   only(distinctions, ['addedOn', 'reason', 'expect'], 'distinctions');
   if (!Array.isArray(distinctions.expect))
     throw new Error('distinctions.expect: expected a list.');
+  const amendments = body.amendments ?? [];
+  if (!Array.isArray(amendments))
+    throw new Error('amendments: expected a list.');
   const metrics = object(body.metrics, 'metrics');
   only(metrics, ['definitions', 'comparison', 'phases'], 'metrics');
   if (!Array.isArray(metrics.phases))
@@ -374,6 +408,9 @@ export function parseExpectedOutcomes(value: unknown): ExpectedOutcomes {
     dossiers,
     distinctions: distinctions.expect.map((entry, index) =>
       readDistinction(entry, `distinctions.expect[${index}]`),
+    ),
+    amendments: amendments.map((entry, index) =>
+      readAmendment(entry, `amendments[${index}]`),
     ),
     phases: metrics.phases.map((entry, index) =>
       readPhase(entry, `metrics.phases[${index}]`),

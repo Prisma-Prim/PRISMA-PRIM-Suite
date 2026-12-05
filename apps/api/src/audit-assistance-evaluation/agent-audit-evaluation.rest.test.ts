@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   AuditAgentSession,
   IdempotencyKeys,
@@ -44,6 +44,7 @@ import {
 } from './metrics.js';
 import {
   addToolCalls,
+  reportAllMet,
   writeEvaluationReport,
   type Check,
   type EvaluationReport,
@@ -115,6 +116,8 @@ describe.skipIf(!databaseUrl)(
       null;
     const open: AuditAgentSession[] = [];
     const checks: Check[] = [];
+    /** Tests that failed, a hard assertion included, so the report never claims success. */
+    const failedTests: string[] = [];
     const verdicts: Verdict[] = [];
     const phases: PhaseReport[] = [];
     const toolCalls: Record<string, Record<string, number>> = {};
@@ -383,6 +386,12 @@ describe.skipIf(!databaseUrl)(
       );
     }
 
+    beforeEach((context) => {
+      context.onTestFailed(() => {
+        failedTests.push(context.task.name);
+      });
+    });
+
     beforeAll(async () => {
       if (!databaseUrl) throw new Error('TEST_DATABASE_URL is required.');
       fixture = await openEvaluationFixture({ databaseUrl, expected });
@@ -391,6 +400,13 @@ describe.skipIf(!databaseUrl)(
 
     afterAll(async () => {
       for (const agent of [...open]) await close(agent).catch(() => undefined);
+      const missingPhases = expected.phases
+        .filter(
+          (phase) =>
+            phase.kind === 'measured' &&
+            !phases.some((measuredPhase) => measuredPhase.name === phase.name),
+        )
+        .map((phase) => phase.name);
       const report: EvaluationReport = {
         format: 'AGENT_AUDIT_EVALUATION_REPORT/1',
         expectedOutcomes: expected.format,
@@ -400,10 +416,9 @@ describe.skipIf(!databaseUrl)(
         checks,
         toolCalls,
         deviations: [...DEVIATIONS],
-        allMet:
-          verdicts.length > 0 &&
-          verdicts.every((verdict) => verdict.met) &&
-          checks.every((entry) => entry.met),
+        failedTests,
+        missingPhases,
+        allMet: reportAllMet({ verdicts, checks, failedTests, missingPhases }),
       };
       await writeEvaluationReport(REPORT_PATH, report);
       await stdioEntry?.cleanup();
@@ -1302,7 +1317,7 @@ describe.skipIf(!databaseUrl)(
       judgeMeasuredPhase('baseline');
     });
 
-    it('correction: recurring corrections become rules that only another member approves', async () => {
+    it('correction: recurring corrections become suggestions the reviewer confirms', async () => {
       const a = fixture.dossier('A');
       const listed = rows(
         (
@@ -1344,102 +1359,70 @@ describe.skipIf(!databaseUrl)(
         'correct the certificate address',
       );
       certificateReviewId = text(reviewed.reviewId);
-      const proposals = [
+      // Both recurring corrections suggested their rules on their own; the
+      // same reviewer, a test actor, confirms them.
+      const improvement = await fixture.expectStatus(
+        await fixture.call(REVIEWER, '/audit-assistance/improvement/rules'),
+        200,
+        'improvement questions',
+      );
+      const questions = rows(improvement.questions);
+      const suggested = rows(improvement.rules);
+      for (const [family, fieldKey, source] of [
         ['certification-application', 'declaredAddress', applicationReviewId],
         ['certificate-data', 'address', certificateReviewId],
-      ] as const;
-      const proposed: string[] = [];
-      for (const [family, fieldKey, source] of proposals) {
-        for (const body of [
-          {
-            kind: 'automatic_check',
-            family,
-            fieldKey,
-            parameters: {
-              check: 'cite_piece_category',
-              categories: ['case:questionnaire'],
-            },
-            severity: 'block',
-            sourceReviewIds: [source],
-          },
-          {
-            kind: 'agent_guidance',
-            family,
-            fieldKey,
-            parameters: { preferPieceCategories: ['case:questionnaire'] },
-            instruction:
-              'Take the address from the certification questionnaire; invoices and delivery notes show warehouse addresses.',
-            sourceReviewIds: [source],
-          },
-        ])
-          proposed.push(
-            text(
-              (
-                await fixture.expectStatus(
-                  await fixture.call(
-                    REVIEWER,
-                    '/audit-assistance/improvement/rules',
-                    {
-                      method: 'POST',
-                      body,
-                    },
-                  ),
-                  201,
-                  `propose ${body.kind} for ${fieldKey}`,
-                )
-              ).ruleId,
-            ),
-          );
-      }
-      const ownPath = `/audit-assistance/improvement/rules/${text(proposed[0])}/decision`;
-      const unauthorised = await fixture.call(REVIEWER, ownPath, {
-        method: 'POST',
-        body: { decision: 'approve' },
-      });
-      await unauthorised.body?.cancel();
-      judge(
-        'refusal',
-        'member 1, without the rule decision right, approving their own rule',
-        '403',
-        String(unauthorised.status),
-        unauthorised.status === 403,
-      );
-      // With the decision right, the refusal must come from the proposer check.
-      await fixture.grantRuleDecisionRight(REVIEWER);
-      const own = await fixture.call(REVIEWER, ownPath, {
-        method: 'POST',
-        body: { decision: 'approve' },
-      });
-      const ownBody = record(await own.json());
-      judge(
-        'refusal',
-        'member 1, holding the rule decision right, approving their own rule',
-        '409 approver_is_proposer',
-        `${String(own.status)} ${String(ownBody.code)}`,
-        own.status === 409 && ownBody.code === 'approver_is_proposer',
-      );
-      for (const ruleId of proposed) {
-        const decided = await fixture.expectStatus(
+      ] as const) {
+        const question = questions.find(
+          (entry) => entry.family === family && entry.fieldKey === fieldKey,
+        );
+        const named = Array.isArray(question?.ruleIds)
+          ? question.ruleIds.map(text)
+          : [];
+        const kinds = suggested
+          .filter((rule) => named.includes(text(rule.ruleId)))
+          .map((rule) => {
+            const sources = Array.isArray(rule.sourceReviewIds)
+              ? rule.sourceReviewIds
+              : [];
+            return `${text(rule.kind)}:${text(rule.status)}:${String(sources.includes(source))}`;
+          })
+          .sort();
+        const wanted = [
+          'agent_guidance:suggested:true',
+          'automatic_check:suggested:true',
+          'regression_case:suggested:true',
+        ];
+        judge(
+          'dossier',
+          `A: the recurring ${family}.${fieldKey} correction is suggested from the questionnaire`,
+          `${JSON.stringify(wanted)} case:questionnaire`,
+          `${JSON.stringify(kinds)} ${String(question?.sourceCategory)}`,
+          JSON.stringify(kinds) === JSON.stringify(wanted) &&
+            question?.sourceCategory === 'case:questionnaire',
+        );
+        const confirmed = await fixture.expectStatus(
           await fixture.call(
-            ADMINISTRATOR,
-            `/audit-assistance/improvement/rules/${ruleId}/decision`,
-            { method: 'POST', body: { decision: 'approve' } },
+            REVIEWER,
+            '/audit-assistance/improvement/rules/decisions',
+            { method: 'POST', body: { decision: 'confirm', ruleIds: named } },
           ),
           201,
-          'member 2 approves',
+          `the reviewer confirms the ${fieldKey} suggestions`,
         );
+        const statuses = rows(confirmed.rules).map((rule) => text(rule.status));
         judge(
-          'refusal',
-          `member 2 approves rule ${String(proposed.indexOf(ruleId) + 1)}`,
-          'approved',
-          String(decided.status),
-          decided.status === 'approved',
+          'dossier',
+          `A: the reviewer who corrected ${family}.${fieldKey} confirms its suggestions`,
+          'active',
+          JSON.stringify(statuses),
+          statuses.length === 3 &&
+            statuses.every((status) => status === 'active'),
         );
-        ruleIds.push(ruleId);
+        ruleIds.push(...named);
       }
     });
 
-    it('after-same-agent: approved rules block the naive agent’s wrong addresses', async () => {
+    it('after-same-agent: active rules block the naive agent’s wrong addresses', async () => {
       const agent = await naiveSession('after-same-agent-naive');
       for (const key of ['B', 'C'] as const) {
         const dossier = fixture.dossier(key);
@@ -1467,7 +1450,7 @@ describe.skipIf(!databaseUrl)(
         );
         judge(
           'dossier',
-          `${key}: approved guidance is visible in the form models`,
+          `${key}: active guidance is visible in the form models`,
           JSON.stringify([
             'certificate-data.address',
             'certification-application.declaredAddress',
@@ -1489,7 +1472,7 @@ describe.skipIf(!databaseUrl)(
         transport: 'in-memory',
         clientLabel: LABELS.scripted,
         modelLabel: LABELS.naive,
-        rules: 'approved',
+        rules: 'active',
       });
       judgeMeasuredPhase('after-same-agent');
     });
@@ -1552,7 +1535,7 @@ describe.skipIf(!databaseUrl)(
         transport: 'stdio',
         clientLabel: LABELS.stdioHost,
         modelLabel: LABELS.guided,
-        rules: 'approved',
+        rules: 'active',
       });
       judgeMeasuredPhase('after-other-agent');
     });
@@ -1609,32 +1592,32 @@ describe.skipIf(!databaseUrl)(
         transport: 'in-memory',
         clientLabel: LABELS.scripted,
         modelLabel: LABELS.naive,
-        rules: 'approved in primary company only',
+        rules: 'active in primary company only',
       });
       judgeMeasuredPhase('other-company-isolation');
     });
 
-    it('after-revocation: revoked rules no longer block or guide', async () => {
-      for (const ruleId of ruleIds) {
-        const revoked = await fixture.expectStatus(
-          await fixture.call(
-            ADMINISTRATOR,
-            `/audit-assistance/improvement/rules/${ruleId}/decision`,
-            { method: 'POST', body: { decision: 'revoke' } },
-          ),
-          201,
-          'revoke rule',
-        );
-        expect(revoked.status).toBe('revoked');
-      }
+    it('after-disabling: disabled rules no longer block or guide', async () => {
+      const disabled = await fixture.expectStatus(
+        await fixture.call(
+          ADMINISTRATOR,
+          '/audit-assistance/improvement/rules/decisions',
+          { method: 'POST', body: { decision: 'disable', ruleIds } },
+        ),
+        201,
+        'disable the rules',
+      );
+      expect(
+        rows(disabled.rules).every((rule) => rule.status === 'disabled'),
+      ).toBe(true);
       const b = fixture.dossier('B');
-      const agent = await naiveSession('after-revocation-naive');
+      const agent = await naiveSession('after-disabling-naive');
       const run = await runDossier(agent, {
         caseId: b.caseId,
         orderReference: b.orderReference,
         strategy: 'naive-majority',
         families: ALL_FAMILIES,
-        keys: new IdempotencyKeys('after-revocation-B'),
+        keys: new IdempotencyKeys('after-disabling-B'),
         maxPieces: 5,
       });
       const guidance = run.families.flatMap((family) =>
@@ -1642,23 +1625,23 @@ describe.skipIf(!databaseUrl)(
       );
       judge(
         'revocation',
-        'B: revoked guidance disappears from the form models',
+        'B: disabled guidance disappears from the form models',
         '[]',
         JSON.stringify(guidance),
         guidance.length === 0,
       );
       scriptedRuns.push(...run.families);
-      measure('after-revocation', 'B', run.families);
+      measure('after-disabling', 'B', run.families);
       await close(agent);
       phaseReport({
-        name: 'after-revocation',
+        name: 'after-disabling',
         agent: 'naive-majority',
         transport: 'in-memory',
         clientLabel: LABELS.scripted,
         modelLabel: LABELS.naive,
-        rules: 'revoked',
+        rules: 'disabled',
       });
-      judgeMeasuredPhase('after-revocation');
+      judgeMeasuredPhase('after-disabling');
     });
 
     it('revoking the agent reader grant mid-session refuses its next MCP call', async () => {
@@ -1886,7 +1869,6 @@ const DEVIATIONS = [
   'Each Case carries native-only attachments without labelled values where the fixed dossier has none: an agreement (A, C, D) and one report used for both Stage reports, because the native steps require them. They are readable pieces with no engine candidate.',
   'The naive agent never proposes endDate (no engine field); a scripted citation probe cites the four Stage 1 plan lines of A, endDate included, to check technical_copy_evidence on every listed field.',
   'A crashed reading step is simulated by writing the lease it would leave on the reading job; the evaluation clock then moves past the two-minute lease.',
-  'Member 2 is the workspace administrator, who holds company.assignment.manage, the authority the rule decision requires.',
+  'The reviewer who corrected the addresses confirms the suggested rules: a rule decision needs the native authority of its family, which the reviewer holds; member 2 disables the rules for the last phase.',
   'A’s native application v1 is recorded with the delivery address of its commercial order (the invoice address), not the questionnaire address: the native application command refuses a version that changes no recorded value (CERTIFICATION_CORRECTION_UNCHANGED), so a v1 already equal to the reviewed values could not be applied.',
-  'No route grants Workspace rights: to prove the proposer check itself, member 1 receives company.assignment.manage by a direct access-configuration insert (as the access REST tests do) after the refusal without it is judged.',
 ] as const;

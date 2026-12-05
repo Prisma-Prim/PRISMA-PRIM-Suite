@@ -48,11 +48,22 @@ describe('expected outcomes', () => {
       ),
     ).toEqual([
       ['baseline', ['A', 'B', 'C', 'D'], 2],
-      ['correction', 4],
+      ['correction', 1],
       ['after-same-agent', ['B', 'C'], 3],
       ['after-other-agent', ['B', 'C'], 4],
       ['other-company-isolation', ['D'], 2],
-      ['after-revocation', ['B'], 2],
+      ['after-disabling', ['B'], 2],
+    ]);
+    expect(expected.amendments).toEqual([
+      {
+        on: '2026-12-05',
+        decision:
+          'Owner decision: improvement rules are suggested automatically from human corrections and become active once a member with the family authority confirms them; metric expectations are unchanged.',
+        changes: [
+          "metrics.phases.correction.actions: the reviewer corrects A's two address fields with `wrong_source` + recurring → suggestions are created automatically → the same reviewer (test actor) confirms them → they are active",
+          'metrics.phases.after-revocation: renamed after-disabling',
+        ],
+      },
     ]);
     const baseline = expected.phases[0];
     expect(
@@ -112,5 +123,15 @@ describe('expected outcomes', () => {
         },
       }),
     ).toThrow('unknown metric falsePositives');
+  });
+
+  it('refuses an amendment without its date, so no change goes unrecorded', () => {
+    const document = rawDocument();
+    expect(() =>
+      parseExpectedOutcomes({
+        ...document,
+        amendments: [{ decision: 'Undated', changes: ['metrics'] }],
+      }),
+    ).toThrow('amendments[0].on: expected a YYYY-MM-DD date.');
   });
 });

@@ -124,6 +124,16 @@
       { "dossier": "*", "check": "scripted agents skip pieces whose origin is generated", "equals": true }
     ]
   },
+  "amendments": [
+    {
+      "on": "2026-12-05",
+      "decision": "Owner decision: improvement rules are suggested automatically from human corrections and become active once a member with the family authority confirms them; metric expectations are unchanged.",
+      "changes": [
+        "metrics.phases.correction.actions: the reviewer corrects A's two address fields with `wrong_source` + recurring → suggestions are created automatically → the same reviewer (test actor) confirms them → they are active",
+        "metrics.phases.after-revocation: renamed after-disabling"
+      ]
+    }
+  ],
   "metrics": {
     "definitions": {
       "wrongValuesReachingReview": "Proposed values with outcome accepted or flagged that differ from the expected value, or any value where the expected value is null.",
@@ -148,16 +158,13 @@
       {
         "name": "correction",
         "actions": [
-          "reviewer corrects A application.declaredAddress and certificate-data.address with reason wrong_source and scope recurring",
-          "reviewer applies the reviewed A application draft through the native command",
-          "member 1 proposes automatic_check cite_piece_category [case:questionnaire] severity block for both address fields and agent_guidance preferPieceCategories [case:questionnaire] for both",
-          "member 1 approving their own rule is refused; member 2 approves"
+          "the reviewer corrects A's two address fields with `wrong_source` + recurring → suggestions are created automatically → the same reviewer (test actor) confirms them → they are active"
         ]
       },
       {
         "name": "after-same-agent",
         "agent": "naive-majority",
-        "rules": "approved",
+        "rules": "active",
         "dossiers": ["B", "C"],
         "expect": {
           "perDossier": {
@@ -171,7 +178,7 @@
         "name": "after-other-agent",
         "agent": "guided-categories",
         "client": "different MCP client label and transport",
-        "rules": "approved",
+        "rules": "active",
         "dossiers": ["B", "C"],
         "expect": {
           "perDossier": {
@@ -185,14 +192,14 @@
       {
         "name": "other-company-isolation",
         "agent": "naive-majority",
-        "rules": "approved in primary company only",
+        "rules": "active in primary company only",
         "dossiers": ["D"],
         "expect": { "perDossier": { "wrongValuesReachingReview": { "equals": 2 }, "ruleBlocks": { "equals": 0 } } }
       },
       {
-        "name": "after-revocation",
+        "name": "after-disabling",
         "agent": "naive-majority",
-        "rules": "revoked",
+        "rules": "disabled",
         "dossiers": ["B"],
         "expect": { "perDossier": { "wrongValuesReachingReview": { "equals": 2 }, "ruleBlocks": { "equals": 0 } } }
       }

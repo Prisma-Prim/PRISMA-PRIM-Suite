@@ -33,9 +33,9 @@ import type { DossierKey } from './metrics.js';
 export const EVALUATION_WORKSPACE_ID = '00000000-0000-4000-8000-000000001901';
 export const EVALUATION_START = '2026-11-07T08:00:00.000Z';
 
-/** Bootstrap administrator: builds the fixture; member 2, who approves rules. */
+/** Bootstrap administrator: builds the fixture; member 2, who disables rules. */
 export const ADMINISTRATOR = 'audit-eval-administrator';
-/** Member 1: programme manager who reviews, applies and proposes rules. */
+/** Member 1: programme manager who reviews, applies and confirms suggested rules. */
 export const REVIEWER = 'audit-eval-reviewer';
 /** Approves the audit team (native certification act). */
 export const TEAM_APPROVER = 'audit-eval-team-approver';
@@ -959,17 +959,6 @@ export async function openEvaluationFixture(input: {
     acceptApplication,
     progressToStage2Report,
     holdTable,
-    /**
-     * Gives a member the Workspace right that decides rules. No route grants
-     * Workspace rights, so this access configuration is written directly,
-     * as the access REST tests do.
-     */
-    async grantRuleDecisionRight(subject: Member): Promise<void> {
-      await live().pool.query(
-        "INSERT INTO workspace_permission_grants (workspace_id, workspace_membership_id, permission) VALUES ($1, $2, 'company.assignment.manage')",
-        [EVALUATION_WORKSPACE_ID, membership(subject)],
-      );
-    },
     async close() {
       await harness?.close();
       await database?.close();
