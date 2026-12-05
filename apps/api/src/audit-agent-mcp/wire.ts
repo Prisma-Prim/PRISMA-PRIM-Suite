@@ -143,6 +143,15 @@ export function integer(minimum: number, maximum: number): Codec<number> {
   };
 }
 
+/** Any finite JSON number, as PRISMA states a decimal bound. */
+export const finiteNumber: Codec<number> = {
+  schema: { type: 'number' },
+  read(value) {
+    if (typeof value !== 'number' || !Number.isFinite(value)) invalidValue();
+    return value;
+  },
+};
+
 export function oneOf<const T extends string>(values: readonly T[]): Codec<T> {
   return {
     schema: { type: 'string', enum: [...values] },

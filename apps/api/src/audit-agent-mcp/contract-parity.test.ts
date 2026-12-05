@@ -5,7 +5,11 @@ import { describe, expect, it } from 'vitest';
 import { AGENT_READ_LIMITS } from '../audit-assistance/audit-agent-pages.js';
 import { MAX_READING_ATTEMPTS } from '../audit-assistance/dossier-pieces.js';
 import { boundedCodes } from '../audit-assistance/draft-validation.js';
-import { nativeFieldValues } from '../audit-assistance/form-models.js';
+import { fieldContract } from '../audit-assistance/form-model-contract.js';
+import {
+  FORM_MODELS,
+  nativeFieldValues,
+} from '../audit-assistance/form-models.js';
 import { applicationFacts as sampleFacts } from '../certification/certification.test-support.js';
 import { applicationFacts } from '../certification/certification.validation.js';
 import { AUDIT_AGENT_TOOLS } from './protocol.js';
@@ -405,5 +409,41 @@ describe('agent channel parity: server ≤ MCP ≤ OpenAPI', () => {
     ).schema;
     expect(longest?.length).toBe(20 * (500 + 3 + 500) + 19);
     expect(native.maxLength).toBeGreaterThanOrEqual(longest?.length ?? 0);
+  });
+
+  it('reads every format, bound and validation code PRISMA states for a field', () => {
+    const field = nonNull(
+      plain(
+        plain(
+          plain(plain(tool('get_form_model').outputSchema).properties).fields,
+        ).items,
+      ),
+    ).schema;
+    const property = (name: string) =>
+      nonNull(plain(plain(field.properties)[name])).schema;
+    const enumOf = (schema: Schema): unknown[] =>
+      Array.isArray(schema.enum) ? schema.enum : [];
+    const contracts = FORM_MODELS.flatMap((model) =>
+      model.fields.map(fieldContract),
+    );
+    const formats = enumOf(property('format'));
+    const checks = enumOf(plain(property('checks').items));
+    const counts = ['maxDecimals', 'maxItems', 'itemMaxLength'] as const;
+    expect(
+      contracts.flatMap((contract) => [
+        ...(formats.includes(contract.format) ? [] : [contract.format]),
+        ...contract.checks.filter((code) => !checks.includes(code)),
+        ...(contract.checks.length > Number(property('checks').maxItems)
+          ? ['checks: too many']
+          : []),
+        ...counts.flatMap((name) => {
+          const value = contract[name];
+          const maximum = Number(property(name).maximum);
+          return value !== null && value > maximum
+            ? [`${name}: ${String(value)}`]
+            : [];
+        }),
+      ]),
+    ).toEqual([]);
   });
 });

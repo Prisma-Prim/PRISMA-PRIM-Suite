@@ -5,6 +5,7 @@ import {
   boolean,
   describedUuid,
   dictionary,
+  finiteNumber,
   integer,
   invalidValue,
   nullable,
@@ -893,6 +894,42 @@ const searchDossierText = defineTool({
 const ENUM_VALUES = nullable(
   array(text({ maxLength: 200 }), { maxItems: 200 }),
 );
+// What a value of the field must be for PRISMA to accept it (PRD §8).
+const FIELD_FORMAT = oneOf([
+  'single_line_text',
+  'multiline_text',
+  'iso_date',
+  'integer',
+  'decimal',
+  'enum',
+  'language_list',
+]);
+/** Validation codes a proposal of a field may receive (PRD §8). */
+export const FIELD_CHECKS = [
+  'human_judgement_field',
+  'invalid_value',
+  'missing_citation',
+  'citation_not_found',
+  'quote_mismatch',
+  'value_not_in_citation',
+  'generated_source',
+  'technical_copy_evidence',
+  'value_spelling_differs',
+  'contradiction',
+  'comparison_incomplete',
+  'possible_omission',
+  'cross_form_mismatch',
+  'regression',
+  'rule_violation',
+  'rule_flag',
+] as const;
+const FIELD_CHECK_LIST = array(oneOf(FIELD_CHECKS), {
+  maxItems: FIELD_CHECKS.length,
+});
+const FIELD_MIN_LENGTH = integer(1, 1);
+const FIELD_BOUND = nullable(finiteNumber);
+const FIELD_DECIMALS = nullable(integer(0, 1_000_000));
+const FIELD_COUNT = nullable(integer(1, 1_000_000));
 const MODEL_FIELD = record(
   {
     key: FIELD_KEY,
@@ -901,6 +938,15 @@ const MODEL_FIELD = record(
     evidence: oneOf(['cited', 'human']),
     enumValues: ENUM_VALUES,
     engineField: nullable(FIELD_KEY),
+    format: FIELD_FORMAT,
+    minLength: FIELD_MIN_LENGTH,
+    minimum: FIELD_BOUND,
+    maximum: FIELD_BOUND,
+    maxDecimals: FIELD_DECIMALS,
+    zeroAllowed: nullable(boolean),
+    maxItems: FIELD_COUNT,
+    itemMaxLength: FIELD_COUNT,
+    checks: FIELD_CHECK_LIST,
   },
   (row) => ({
     key: row.required('key', FIELD_KEY),
@@ -909,6 +955,15 @@ const MODEL_FIELD = record(
     evidence: row.required('evidence', oneOf(['cited', 'human'])),
     enumValues: row.required('enumValues', ENUM_VALUES),
     engineField: row.required('engineField', nullable(FIELD_KEY)),
+    format: row.required('format', FIELD_FORMAT),
+    minLength: row.required('minLength', FIELD_MIN_LENGTH),
+    minimum: row.required('minimum', FIELD_BOUND),
+    maximum: row.required('maximum', FIELD_BOUND),
+    maxDecimals: row.required('maxDecimals', FIELD_DECIMALS),
+    zeroAllowed: row.required('zeroAllowed', nullable(boolean)),
+    maxItems: row.required('maxItems', FIELD_COUNT),
+    itemMaxLength: row.required('itemMaxLength', FIELD_COUNT),
+    checks: row.required('checks', FIELD_CHECK_LIST),
   }),
   DROP,
 );
@@ -981,7 +1036,7 @@ const NOT_DRAFTABLE_REASON = nullable(
 const getFormModel = defineTool({
   name: 'get_form_model',
   description:
-    "Return PRISMA's current model of one native certification form family for the selected dossier: whether the member may draft it for the Case now (draftable, else notDraftableReason: no_family_authority or not_at_case_step; never submit a family that is not draftable), each field with its type, limits and whether the agent may propose it with citations or must leave it to a human, the current native values and whether the native step is recorded or validated by a human, the Case revision, the reading snapshot, the active rule set and any human-approved guidance. PRISMA chooses the model version; follow this model rather than assumptions about the form.",
+    "Return PRISMA's current model of one native certification form family for the selected dossier: whether the member may draft it for the Case now (draftable, else notDraftableReason: no_family_authority or not_at_case_step; never submit a family that is not draftable), each field with its type, limits, writing contract (format; minLength, minimum, maximum, maxDecimals, zeroAllowed, maxItems and itemMaxLength, each null when it does not apply; checks, the validation codes a proposal of the field may receive) and whether the agent may propose it with citations or must leave it to a human, the current native values and whether the native step is recorded or validated by a human, the Case revision, the reading snapshot, the active rule set and any human-approved guidance. PRISMA chooses the model version; follow this model rather than assumptions about the form.",
   annotations: READ_ONLY,
   input: record(
     { selectionId: uuid, family: FAMILY },
