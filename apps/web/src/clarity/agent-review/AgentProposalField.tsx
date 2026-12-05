@@ -126,12 +126,18 @@ export function AgentProposalField({
   field,
   reviewable,
   disabled,
+  saved,
   onDecide,
   onOpenOriginal,
 }: Readonly<{
   field: DraftField;
   reviewable: boolean;
   disabled: boolean;
+  /**
+   * How many decisions on this field the server confirmed while it is shown:
+   * an open Reject or Correct closes only then, so a refusal keeps it whole.
+   */
+  saved: number;
   onDecide: (decision: FieldDecision) => void;
   onOpenOriginal: (original: NonNullable<Citation['original']>) => void;
 }>) {
@@ -139,6 +145,11 @@ export function AgentProposalField({
   const { formatDateTime } = useInterfaceLocale();
   const heading = useId();
   const [form, setForm] = useState<Form | null>(null);
+  const [savedShown, setSavedShown] = useState(saved);
+  if (savedShown !== saved) {
+    setSavedShown(saved);
+    setForm(null);
+  }
   const label = fieldLabel(t, field.labelKey);
   const last = field.reviews.at(-1);
   const proposal =
@@ -176,7 +187,6 @@ export function AgentProposalField({
           }
         : { decision: 'reject', reasonCode: reason, scope: form.scope, note },
     );
-    setForm(null);
   }
 
   return (

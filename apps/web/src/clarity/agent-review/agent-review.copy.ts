@@ -294,6 +294,7 @@ const keys = [
   'differsSpelling',
   'draftUnreadable',
   'draftUnreadableUnnamed',
+  'replacementInvalid',
   'field_declaredLegalName',
   'field_declaredAddress',
   'field_requestedScope',
@@ -694,6 +695,8 @@ export const agentReviewMessages = defineMessages(keys, {
       'Această propunere nu poate fi afișată: datele ei salvate nu sunt valide. Propunerea {id}.',
     draftUnreadableUnnamed:
       'O propunere nu poate fi afișată: datele ei salvate nu sunt valide.',
+    replacementInvalid:
+      'Formularul nativ nu acceptă această valoare. Verificați formatul și lungimea ei.',
     field_declaredLegalName: 'Denumirea juridică',
     field_declaredAddress: 'Adresa',
     field_requestedScope: 'Domeniul solicitat',
@@ -1087,6 +1090,8 @@ export const agentReviewMessages = defineMessages(keys, {
       'Это предложение нельзя показать: его сохранённые данные недействительны. Предложение {id}.',
     draftUnreadableUnnamed:
       'Одно предложение нельзя показать: его сохранённые данные недействительны.',
+    replacementInvalid:
+      'Основная форма не принимает это значение. Проверьте его формат и длину.',
     field_declaredLegalName: 'Юридическое наименование',
     field_declaredAddress: 'Адрес',
     field_requestedScope: 'Запрошенная область',
@@ -1488,6 +1493,8 @@ export const agentReviewMessages = defineMessages(keys, {
       'Cette proposition ne peut pas être affichée : ses données enregistrées ne sont pas valides. Proposition {id}.',
     draftUnreadableUnnamed:
       'Une proposition ne peut pas être affichée : ses données enregistrées ne sont pas valides.',
+    replacementInvalid:
+      'Le formulaire natif n’accepte pas cette valeur. Vérifiez son format et sa longueur.',
     field_declaredLegalName: 'Dénomination légale',
     field_declaredAddress: 'Adresse',
     field_requestedScope: 'Périmètre demandé',
@@ -1876,6 +1883,8 @@ export const agentReviewMessages = defineMessages(keys, {
       'This proposal cannot be shown: its stored data is not valid. Proposal {id}.',
     draftUnreadableUnnamed:
       'A proposal cannot be shown: its stored data is not valid.',
+    replacementInvalid:
+      'The native form does not accept this value. Check its format and length.',
     field_declaredLegalName: 'Legal name',
     field_declaredAddress: 'Address',
     field_requestedScope: 'Requested scope',

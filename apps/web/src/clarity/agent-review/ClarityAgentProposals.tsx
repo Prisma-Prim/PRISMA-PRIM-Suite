@@ -51,13 +51,14 @@ type View =
   | Readonly<{ status: 'denied' | 'error' }>;
 
 /** One write as sent, kept whole so a retry repeats it exactly. */
-type Command = Readonly<{
-  kind: 'review' | 'apply';
-  draftId: string;
-  path: string;
-  body: string;
-  key: string;
-}>;
+type Command = Readonly<
+  ({ kind: 'review'; fieldKey: string } | { kind: 'apply' }) & {
+    draftId: string;
+    path: string;
+    body: string;
+    key: string;
+  }
+>;
 
 type Feedback =
   | Readonly<{ status: 'idle' }>
@@ -140,6 +141,8 @@ export function ClarityAgentProposals({
   const [confirming, setConfirming] = useState<string>();
   const [originalFailed, setOriginalFailed] = useState(false);
   const [exportFailed, setExportFailed] = useState<string>();
+  // Decisions the server confirmed, per draft field: an open form closes on them.
+  const [saved, setSaved] = useState<ReadonlyMap<string, number>>(new Map());
 
   async function load() {
     const signal = reads.begin();
@@ -187,7 +190,14 @@ export function ClarityAgentProposals({
       return;
     }
     if (signal.aborted) return;
-    setFeedback(settle(command, result));
+    const settled = settle(command, result);
+    setFeedback(settled);
+    if (settled.status === 'done' && command.kind === 'review') {
+      const field = savedKey(command.draftId, command.fieldKey);
+      setSaved((counts) =>
+        new Map(counts).set(field, (counts.get(field) ?? 0) + 1),
+      );
+    }
     if (result.status === 'ok' && command.kind === 'apply') onApplied();
     if (
       result.status === 'ok' ||
@@ -276,6 +286,7 @@ export function ClarityAgentProposals({
   function decide(draft: Draft, fieldKey: string, decision: FieldDecision) {
     void send({
       kind: 'review',
+      fieldKey,
       draftId: draft.draftId,
       path: `/audit-assistance/drafts/${encodeURIComponent(draft.draftId)}/reviews`,
       body: JSON.stringify(reviewBody(draft.revision, fieldKey, decision)),
@@ -449,6 +460,9 @@ export function ClarityAgentProposals({
               key={selected.draftId}
               draft={selected}
               disabled={busy || sending}
+              saved={(fieldKey) =>
+                saved.get(savedKey(selected.draftId, fieldKey)) ?? 0
+              }
               feedback={feedback}
               originalFailed={originalFailed}
               exportFailed={exportFailed === selected.draftId}
@@ -493,6 +507,7 @@ export function ClarityAgentProposals({
 function DraftDetail({
   draft,
   disabled,
+  saved,
   feedback,
   originalFailed,
   exportFailed,
@@ -505,6 +520,8 @@ function DraftDetail({
 }: Readonly<{
   draft: Draft;
   disabled: boolean;
+  /** How many decisions on a field the server confirmed while shown. */
+  saved: (fieldKey: string) => number;
   feedback: Feedback;
   originalFailed: boolean;
   exportFailed: boolean;
@@ -651,6 +668,7 @@ function DraftDetail({
             field={field}
             reviewable={reviewable}
             disabled={disabled}
+            saved={saved(field.key)}
             onDecide={(decision) => onDecide(field.key, decision)}
             onOpenOriginal={onOpenOriginal}
           />
@@ -816,9 +834,15 @@ function validationKey(code: string | undefined): AgentReviewMessageKey {
       return 'notAcceptable';
     case 'field_not_reviewable':
       return 'fieldNotReviewable';
+    case 'invalid_value':
+      return 'replacementInvalid';
     default:
       return 'invalidReview';
   }
+}
+
+function savedKey(draftId: string, fieldKey: string): string {
+  return `${draftId}/${fieldKey}`;
 }
 
 /** The `code` of each forwarded failure; anything else is no code. */

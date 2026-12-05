@@ -894,6 +894,80 @@ describe('Agent proposals: what the reviewer typed and what the server refused',
     expect(shown.getByText(/^A{500} — B{500}/u)).toBeTruthy();
   });
 
+  it('keeps the correction typed when the server refuses it, and closes it once recorded', async () => {
+    let refuse = true;
+    const reviews = vi.fn<Route>(() =>
+      refuse
+        ? Response.json(
+            {
+              code: 'invalid_value',
+              message: 'The replacement value is not valid for this field.',
+            },
+            { status: 400 },
+          )
+        : Response.json(RECEIPT, { status: 201 }),
+    );
+    stubServer(
+      [
+        draft({
+          fields: [
+            citedField({
+              key: 'declaredLegalName',
+              labelKey: 'declaredLegalName',
+              proposedValue: 'Lactis Demo SRL',
+            }),
+          ],
+        }),
+      ],
+      { [REVIEW_PATH]: reviews },
+    );
+    renderProposals();
+    const legalName = await field('Legal name');
+    fireEvent.click(legalName.getByRole('button', { name: 'Correct' }));
+    fireEvent.change(legalName.getByLabelText('Correct value'), {
+      target: { value: 'Lactis Demo SA' },
+    });
+    selectOption(legalName.getByRole('combobox'), 'wrong_format');
+    fireEvent.change(legalName.getByLabelText('Note (optional)'), {
+      target: { value: 'Fictional: the statute names an SA.' },
+    });
+    fireEvent.click(
+      legalName.getByRole('button', { name: 'Record correction' }),
+    );
+    await waitFor(() => expect(reviews).toHaveBeenCalledTimes(1));
+    await screen.findByRole('alert');
+    const form = within(
+      legalName.getByRole('form', { name: 'Correct: Legal name' }),
+    );
+    expect(form.getByLabelText('Correct value')).toHaveProperty(
+      'value',
+      'Lactis Demo SA',
+    );
+    expect(form.getByLabelText('Note (optional)')).toHaveProperty(
+      'value',
+      'Fictional: the statute names an SA.',
+    );
+    expect(form.getByRole('combobox').textContent).toContain('Wrong format');
+    expect(
+      screen.getByText(
+        'The native form does not accept this value. Check its format and length.',
+      ),
+    ).toBeTruthy();
+    refuse = false;
+    fireEvent.click(form.getByRole('button', { name: 'Record correction' }));
+    await waitFor(() => expect(reviews).toHaveBeenCalledTimes(2));
+    expect(reviews.mock.calls[1]?.[0].body).toMatchObject({
+      replacementValue: 'Lactis Demo SA',
+      reasonCode: 'wrong_format',
+      note: 'Fictional: the statute names an SA.',
+    });
+    await waitFor(() =>
+      expect(
+        legalName.queryByRole('form', { name: 'Correct: Legal name' }),
+      ).toBeNull(),
+    );
+  });
+
   it('states a native refusal in the interface language, never in the server’s English', async () => {
     stubServer([draft()], {
       [APPLY_PATH]: () =>
