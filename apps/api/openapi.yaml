@@ -7561,7 +7561,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/DocumentRepresentationAddedReceipt'
         '400':
-          description: Invalid PDF, unsafe filename, idempotent command or failed malware scan.
+          description: >-
+            Invalid PDF, unsafe filename, idempotent command or failed malware scan.
+            A document_pdf_invalid body names its cause in reason, one of
+            upload_request_malformed, media_type_not_pdf, file_name_not_pdf,
+            file_name_too_long, file_name_unsafe, transfer_incomplete,
+            file_empty, pdf_header_missing, pdf_end_missing, pdf_encrypted or
+            pdf_unreadable.
         '401': { description: No verified identity. }
         '403': { description: Missing or revoked live authority. }
         '404':

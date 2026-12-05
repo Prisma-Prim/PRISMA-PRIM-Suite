@@ -3,6 +3,7 @@ import {
   formatMessage,
   useMessages,
 } from '../localization/messages';
+import type { DocumentPdfRefusal } from './document-pdf-refusal';
 
 const keys = [
   'title',
@@ -39,9 +40,43 @@ const keys = [
   'older',
   'current',
   'historyFailed',
+  'refusedTooLarge',
+  'refusedEmpty',
+  'refusedNotPdf',
+  'refusedNameNotPdf',
+  'refusedNameTooLong',
+  'refusedNameUnsafe',
+  'refusedHeader',
+  'refusedEnd',
+  'refusedEncrypted',
+  'refusedUnreadable',
+  'refusedRequest',
+  'refusedTransfer',
 ] as const;
 export const documentPdfMessages = defineMessages(keys, {
   ro: {
+    refusedTooLarge:
+      'Fișierul depășește 5 MiB, dimensiunea maximă acceptată. Alege un PDF mai mic.',
+    refusedEmpty: 'Fișierul este gol. Alege PDF-ul complet.',
+    refusedNotPdf:
+      'Fișierul nu este un PDF. Alege un fișier PDF sau exportă mai întâi documentul ca PDF.',
+    refusedNameNotPdf:
+      'Numele fișierului trebuie să se termine cu .pdf, de exemplu raport.pdf. Redenumește fișierul, apoi alege-l din nou.',
+    refusedNameTooLong:
+      'Numele fișierului are mai mult de 120 de caractere. Scurtează-l, apoi alege din nou fișierul.',
+    refusedNameUnsafe:
+      'Numele fișierului începe sau se termină cu un spațiu ori conține o bară oblică, o bară oblică inversă sau un caracter invizibil. Redenumește fișierul, apoi alege-l din nou.',
+    refusedHeader:
+      'Fișierul nu începe ca un PDF. Poate fi un alt tip de fișier redenumit în .pdf. Exportă din nou documentul ca PDF, apoi alege fișierul nou.',
+    refusedEnd:
+      'Fișierul nu se termină ca un PDF complet. Este posibil să fi fost trunchiat la descărcare sau la copiere. Obține din nou fișierul complet, apoi alege-l.',
+    refusedEncrypted:
+      'PDF-ul este protejat cu parolă sau criptat. Salvează o copie fără protecție, apoi alege acea copie.',
+    refusedUnreadable:
+      'Conținutul acestui PDF nu poate fi citit. Fișierul poate fi deteriorat. Exportă din nou documentul ca PDF, apoi alege fișierul nou.',
+    refusedRequest:
+      'Încărcarea nu a putut fi pregătită. Reîncarcă pagina, apoi încearcă din nou.',
+    refusedTransfer: 'Fișierul nu a ajuns complet. Încearcă din nou.',
     unavailable:
       'Scanarea nu este disponibilă. PDF-ul nu a fost păstrat. Încearcă din nou când scanarea este disponibilă.',
     unsafe: 'PDF-ul nu a trecut verificarea antivirus. Alege un alt fișier.',
@@ -86,6 +121,28 @@ export const documentPdfMessages = defineMessages(keys, {
       'a revocat încărcarea PDF-urilor confidențiale ale Companiei',
   },
   ru: {
+    refusedTooLarge:
+      'Файл больше 5 МиБ, максимального допустимого размера. Выберите PDF меньшего размера.',
+    refusedEmpty: 'Файл пуст. Выберите полный PDF.',
+    refusedNotPdf:
+      'Этот файл не является PDF. Выберите файл PDF или сначала экспортируйте документ в PDF.',
+    refusedNameNotPdf:
+      'Имя файла должно заканчиваться на .pdf, например report.pdf. Переименуйте файл и выберите его снова.',
+    refusedNameTooLong:
+      'Имя файла длиннее 120 символов. Сократите его и выберите файл снова.',
+    refusedNameUnsafe:
+      'Имя файла начинается или заканчивается пробелом либо содержит косую черту, обратную косую черту или невидимый символ. Переименуйте файл и выберите его снова.',
+    refusedHeader:
+      'Файл начинается не так, как PDF. Возможно, это файл другого типа, переименованный в .pdf. Экспортируйте документ в PDF заново и выберите новый файл.',
+    refusedEnd:
+      'Файл заканчивается не так, как полный PDF. Возможно, он был обрезан при скачивании или копировании. Получите полный файл заново и выберите его.',
+    refusedEncrypted:
+      'PDF защищён паролем или зашифрован. Сохраните копию без защиты и выберите её.',
+    refusedUnreadable:
+      'Содержимое этого PDF не удаётся прочитать. Возможно, файл повреждён. Экспортируйте документ в PDF заново и выберите новый файл.',
+    refusedRequest:
+      'Не удалось подготовить загрузку. Обновите страницу и повторите попытку.',
+    refusedTransfer: 'Файл получен не полностью. Повторите попытку.',
     unavailable:
       'Проверка недоступна. PDF не сохранён. Повторите попытку, когда проверка станет доступна.',
     unsafe: 'PDF не прошёл антивирусную проверку. Выберите другой файл.',
@@ -128,6 +185,28 @@ export const documentPdfMessages = defineMessages(keys, {
     uploaderRevoked: 'отозвал загрузку конфиденциальных PDF Компании',
   },
   fr: {
+    refusedTooLarge:
+      'Ce fichier dépasse 5 Mio, la taille maximale acceptée. Choisissez un PDF plus léger.',
+    refusedEmpty: 'Ce fichier est vide. Choisissez le PDF complet.',
+    refusedNotPdf:
+      'Ce fichier n’est pas un PDF. Choisissez un fichier PDF, ou exportez d’abord le document en PDF.',
+    refusedNameNotPdf:
+      'Le nom du fichier doit se terminer par .pdf, par exemple rapport.pdf. Renommez le fichier, puis choisissez-le de nouveau.',
+    refusedNameTooLong:
+      'Le nom du fichier dépasse 120 caractères. Raccourcissez-le, puis choisissez de nouveau le fichier.',
+    refusedNameUnsafe:
+      'Le nom du fichier commence ou finit par un espace, ou contient une barre oblique, une barre oblique inverse ou un caractère invisible. Renommez le fichier, puis choisissez-le de nouveau.',
+    refusedHeader:
+      'Ce fichier ne commence pas comme un PDF. Il s’agit peut-être d’un autre type de fichier renommé en .pdf. Exportez de nouveau le document en PDF, puis choisissez le nouveau fichier.',
+    refusedEnd:
+      'Ce fichier ne se termine pas comme un PDF complet. Il a peut-être été coupé pendant un téléchargement ou une copie. Récupérez le fichier complet, puis choisissez-le.',
+    refusedEncrypted:
+      'Ce PDF est protégé par un mot de passe ou chiffré. Enregistrez une copie sans protection, puis choisissez cette copie.',
+    refusedUnreadable:
+      'Le contenu de ce PDF est illisible. Le fichier est peut-être endommagé. Exportez de nouveau le document en PDF, puis choisissez le nouveau fichier.',
+    refusedRequest:
+      'Le dépôt n’a pas pu être préparé. Rechargez la page, puis réessayez.',
+    refusedTransfer: 'Le fichier n’est pas arrivé en entier. Réessayez.',
     unavailable:
       'L’analyse est indisponible. Le PDF n’a pas été conservé. Réessayez lorsque l’analyse sera disponible.',
     unsafe:
@@ -173,6 +252,28 @@ export const documentPdfMessages = defineMessages(keys, {
     uploaderRevoked: 'a révoqué le dépôt des PDF confidentiels de la Compagnie',
   },
   en: {
+    refusedTooLarge:
+      'This file is larger than 5 MiB, the largest size accepted. Choose a smaller PDF.',
+    refusedEmpty: 'This file is empty. Choose the complete PDF.',
+    refusedNotPdf:
+      'This file is not a PDF. Choose a PDF file, or export the document as PDF first.',
+    refusedNameNotPdf:
+      'The file name must end in .pdf, for example report.pdf. Rename the file, then choose it again.',
+    refusedNameTooLong:
+      'The file name has more than 120 characters. Shorten it, then choose the file again.',
+    refusedNameUnsafe:
+      'The file name starts or ends with a space, or contains a slash, a backslash or an invisible character. Rename the file, then choose it again.',
+    refusedHeader:
+      'This file does not start like a PDF. It may be another kind of file renamed to .pdf. Export the document as PDF again, then choose the new file.',
+    refusedEnd:
+      'This file does not end like a complete PDF. It may have been cut off while it was downloaded or copied. Get the complete file again, then choose it.',
+    refusedEncrypted:
+      'This PDF is protected by a password or by encryption. Save a copy without protection, then choose that copy.',
+    refusedUnreadable:
+      'The content of this PDF cannot be read. The file may be damaged. Export the document as PDF again, then choose the new file.',
+    refusedRequest:
+      'The upload could not be prepared. Reload the page, then try again.',
+    refusedTransfer: 'The file did not arrive completely. Try again.',
     unavailable:
       'Scanning is unavailable. The PDF was not preserved. Try again when scanning is available.',
     unsafe: 'The PDF failed the malware scan. Choose another file.',
@@ -215,10 +316,28 @@ export const documentPdfMessages = defineMessages(keys, {
   },
 });
 
+/** The text for each refusal: its cause, then what the uploader corrects. */
+const refusalKeys = {
+  unspecified: 'invalid',
+  too_large: 'refusedTooLarge',
+  file_empty: 'refusedEmpty',
+  media_type_not_pdf: 'refusedNotPdf',
+  file_name_not_pdf: 'refusedNameNotPdf',
+  file_name_too_long: 'refusedNameTooLong',
+  file_name_unsafe: 'refusedNameUnsafe',
+  pdf_header_missing: 'refusedHeader',
+  pdf_end_missing: 'refusedEnd',
+  pdf_encrypted: 'refusedEncrypted',
+  pdf_unreadable: 'refusedUnreadable',
+  upload_request_malformed: 'refusedRequest',
+  transfer_incomplete: 'refusedTransfer',
+} as const satisfies Record<DocumentPdfRefusal, (typeof keys)[number]>;
+
 export function useDocumentPdfCopy() {
   const t = useMessages(documentPdfMessages);
   return {
     t,
+    refusal: (refusal: DocumentPdfRefusal) => t(refusalKeys[refusal]),
     download: (version: number) => formatMessage(t('download'), { version }),
     storedBy: (actor: string) => formatMessage(t('storedBy'), { actor }),
     activityActionLabels: {

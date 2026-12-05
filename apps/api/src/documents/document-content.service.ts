@@ -19,6 +19,10 @@ import type { ActorContext } from '../access/access.types.js';
 import { DatabaseContext } from '../database/database-context.js';
 import { DocumentFamilyAccess } from './document-family-access.js';
 import { DocumentReadBoundary } from './document-read-boundary.js';
+import {
+  documentPdfRefused,
+  type DocumentPdfRefusalReason,
+} from './document-pdf-refusal.js';
 import { DocumentPdfStorage } from './document-pdf-storage.js';
 import { DocumentVersionsService } from './document-versions.service.js';
 import {
@@ -78,7 +82,7 @@ export class DocumentContentService {
         });
     });
     if (input.request.headers['content-type'] !== 'application/pdf')
-      throw invalidPdf();
+      throw documentPdfRefused('media_type_not_pdf');
     const length = input.request.headers['content-length'];
     if (
       length !== undefined &&
@@ -274,30 +278,36 @@ function uploadQuery(value: unknown): {
   fileName: string;
 } {
   if (!value || typeof value !== 'object' || Array.isArray(value))
-    throw invalidPdf();
+    throw documentPdfRefused('upload_request_malformed');
   const query = Object.fromEntries(Object.entries(value));
+  const fileName = query.fileName;
   if (
     Object.keys(query).some(
       (key) => key !== 'expectedRevision' && key !== 'fileName',
     ) ||
     typeof query.expectedRevision !== 'string' ||
-    !/^[1-9]\d{0,9}$/u.test(query.expectedRevision)
+    !/^[1-9]\d{0,9}$/u.test(query.expectedRevision) ||
+    typeof fileName !== 'string'
   )
-    throw invalidPdf();
+    throw documentPdfRefused('upload_request_malformed');
   const expectedRevision = Number(query.expectedRevision);
   if (!Number.isSafeInteger(expectedRevision) || expectedRevision > 2147483646)
-    throw invalidPdf();
-  const fileName = query.fileName;
-  if (
-    typeof fileName !== 'string' ||
-    fileName !== fileName.trim() ||
-    fileName.length < 5 ||
-    fileName.length > 120 ||
-    !/\.pdf$/iu.test(fileName) ||
-    /[\p{Cc}\p{Cf}/\\]/u.test(fileName)
-  )
-    throw invalidPdf();
+    throw documentPdfRefused('upload_request_malformed');
+  const refusal = fileNameRefusal(fileName);
+  if (refusal) throw documentPdfRefused(refusal);
   return { expectedRevision, fileName };
+}
+
+/** The first rule a file name breaks; the browser checks in the same order. */
+function fileNameRefusal(
+  fileName: string,
+): DocumentPdfRefusalReason | undefined {
+  if (fileName !== fileName.trim() || /[\p{Cc}\p{Cf}/\\]/u.test(fileName))
+    return 'file_name_unsafe';
+  if (fileName.length < 5 || !/\.pdf$/iu.test(fileName))
+    return 'file_name_not_pdf';
+  if (fileName.length > 120) return 'file_name_too_long';
+  return undefined;
 }
 
 async function readPdf(
@@ -313,7 +323,8 @@ async function readPdf(
   try {
     for await (const raw of request) {
       const value: unknown = raw;
-      if (!Buffer.isBuffer(value)) throw invalidPdf();
+      if (!Buffer.isBuffer(value))
+        throw documentPdfRefused('transfer_incomplete');
       size += value.length;
       if (size > MAXIMUM_DOCUMENT_PDF_BYTES)
         throw new PayloadTooLargeException('The Document PDF exceeds 5 MiB.');
@@ -321,7 +332,8 @@ async function readPdf(
     }
   } catch (error: unknown) {
     if (error instanceof PayloadTooLargeException) throw error;
-    throw invalidPdf();
+    // The stream ended early or expired: the bytes are not the whole file.
+    throw documentPdfRefused('transfer_incomplete');
   } finally {
     clearTimeout(timer);
   }
@@ -332,26 +344,22 @@ function validatedPdf(bytes: Buffer, fileName: string): ValidatedDocumentPdf {
   const size = bytes.length;
   if (size > MAXIMUM_DOCUMENT_PDF_BYTES)
     throw new PayloadTooLargeException('The Document PDF exceeds 5 MiB.');
+  if (size === 0) throw documentPdfRefused('file_empty');
   // A PDF line ends with a carriage return, a line feed or both (ISO 32000-1, 7.2.2).
   if (
     !/^%PDF-(?:1\.[0-7]|2\.0)[\r\n]/u.test(
       bytes.subarray(0, 12).toString('ascii'),
-    ) ||
-    !/%%EOF[\t\r\n ]*$/u.test(bytes.subarray(-1024).toString('ascii'))
+    )
   )
-    throw invalidPdf();
+    throw documentPdfRefused('pdf_header_missing');
+  if (!/%%EOF[\t\r\n ]*$/u.test(bytes.subarray(-1024).toString('ascii')))
+    throw documentPdfRefused('pdf_end_missing');
   return {
     bytes,
     size,
     fileName,
     sha256: createHash('sha256').update(bytes).digest('hex'),
   };
-}
-function invalidPdf(): BadRequestException {
-  return new BadRequestException({
-    code: 'document_pdf_invalid',
-    message: 'Choose a PDF with a safe filename and at most 5 MiB.',
-  });
 }
 
 function historyQuery(value: unknown): number | undefined {

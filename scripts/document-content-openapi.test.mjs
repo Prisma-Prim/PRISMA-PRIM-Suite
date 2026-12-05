@@ -200,7 +200,7 @@ test('PDF upload Response Objects preserve complete public refusal descriptions 
     }
   }
   const descriptions = {
-    400: 'Invalid PDF, unsafe filename, idempotent command or failed malware scan.',
+    400: 'Invalid PDF, unsafe filename, idempotent command or failed malware scan. A document_pdf_invalid body names its cause in reason, one of upload_request_malformed, media_type_not_pdf, file_name_not_pdf, file_name_too_long, file_name_unsafe, transfer_incomplete, file_empty, pdf_header_missing, pdf_end_missing, pdf_encrypted or pdf_unreadable.',
     409: 'Stale revision, conflicting replay or non-draft Version.',
     503: 'Scanner is unconfigured, unavailable or did not prove clean content.',
   };

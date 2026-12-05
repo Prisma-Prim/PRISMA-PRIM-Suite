@@ -1376,6 +1376,75 @@ withPostgres('Preserved questionnaire PDF content REST', () => {
     expect(await json(refused)).toMatchObject({ code: 'document_pdf_invalid' });
     await expectNoPdfWrites();
   });
+  it('names the cause of each refused upload with its own reason and message, and stores nothing', async () => {
+    await grant('/company-document-content-reader-assignments');
+    await grant('/company-document-content-uploader-assignments');
+    const countOf = async (table: string) =>
+      (await harness.pool.query(`SELECT count(*)::int AS count FROM ${table}`))
+        .rows;
+    const eventsBefore = await countOf('activity_log_events');
+    const withTrailer = (entry: string, objects = '') =>
+      Buffer.from(
+        PDF_A.toString('latin1')
+          .replace('xref\n', `${objects}xref\n`)
+          .replace('/Root 1 0 R', `/Root 1 0 R ${entry}`),
+        'latin1',
+      );
+    // An object stream no parser can decode, as encryption leaves them in most
+    // protected PDFs since PDF 1.5.
+    const sealedObjects =
+      '6 0 obj\n<< /Type /ObjStm /N 1 /First 4 /Length 8 /Filter /FlateDecode >>\nstream\nXXXXXXXX\nendstream\nendobj\n';
+    const refusals: Array<
+      [reason: string, upload: Parameters<typeof uploadPdf>[0]]
+    > = [
+      ['upload_request_malformed', { revision: 0 }],
+      ['media_type_not_pdf', { contentType: 'application/octet-stream' }],
+      ['file_name_not_pdf', { fileName: 'questionnaire.docx' }],
+      ['file_name_not_pdf', { fileName: '.pdf' }],
+      ['file_name_too_long', { fileName: `${'a'.repeat(117)}.pdf` }],
+      ['file_name_unsafe', { fileName: '../unsafe.pdf' }],
+      ['file_name_unsafe', { fileName: ' questionnaire.pdf' }],
+      ['file_empty', { bytes: Buffer.alloc(0) }],
+      ['pdf_header_missing', { bytes: Buffer.from('not a PDF') }],
+      ['pdf_header_missing', { bytes: pdfWithHeaderLineEnding(' ') }],
+      ['pdf_end_missing', { bytes: PDF_A.subarray(0, PDF_A.indexOf('%%EOF')) }],
+      [
+        'pdf_encrypted',
+        { bytes: withTrailer('/Encrypt << /Filter /Standard >>') },
+      ],
+      [
+        'pdf_encrypted',
+        { bytes: withTrailer('/Encrypt 7 0 R', sealedObjects) },
+      ],
+      [
+        'pdf_encrypted',
+        {
+          bytes: withTrailer('/Encrypt << /Filter /Standard >>', sealedObjects),
+        },
+      ],
+      ['pdf_unreadable', { bytes: withTrailer('', sealedObjects) }],
+      ['pdf_unreadable', { bytes: Buffer.from('%PDF-1.4\n%%EOF') }],
+    ];
+    const messages = new Map<string, string>();
+    for (const [index, [reason, upload]] of refusals.entries()) {
+      const refused = await uploadPdf(upload);
+      const label = `refusal ${index}: ${reason} ${JSON.stringify(upload?.fileName ?? '')}`;
+      expect(refused.status, label).toBe(400);
+      const body = await json(refused);
+      expect(body, label).toMatchObject({
+        code: 'document_pdf_invalid',
+        reason,
+      });
+      messages.set(reason, text(body.message));
+    }
+    // One message for each cause: no two causes share a wording.
+    expect(new Set(messages.values()).size).toBe(messages.size);
+    for (const message of messages.values())
+      expect(message.length).toBeGreaterThan(20);
+    await expectNoPdfWrites();
+    expect(await countOf('activity_log_events')).toEqual(eventsBefore);
+    expect(await countOf('document_version_commands')).toEqual([{ count: 0 }]);
+  });
   it('rejects direct modification or deletion of already preserved bytes at the database boundary', async () => {
     await grant('/company-document-content-reader-assignments');
     await grant('/company-document-content-uploader-assignments');
