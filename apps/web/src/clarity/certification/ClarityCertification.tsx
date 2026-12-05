@@ -504,6 +504,7 @@ function CaseContent({
     reload: onReload,
     projectSources,
     access,
+    openStep: (id: CaseStepId) => onChoose({ kind: 'step', id }),
   };
   const registerLabel = (label: CaseRegisterLabel) => {
     switch (label.catalogue) {

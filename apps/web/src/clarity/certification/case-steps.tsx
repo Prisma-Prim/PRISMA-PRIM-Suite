@@ -35,6 +35,7 @@ import { OpenDossierAnalysis } from '../verification/ClarityAnalysisLayout';
 import type { AgentReviewMessageKey } from '../agent-review/agent-review.copy';
 import { ClarityAgentPieces } from '../agent-review/ClarityAgentPieces';
 import { ClarityAgentProposals } from '../agent-review/ClarityAgentProposals';
+import type { FormFamily } from '../agent-review/agent-review-response';
 import type { AgentReviewAccess } from '../agent-review/use-agent-review-transport';
 
 /** What a step or register renderer receives: the Case owner and its read Case. */
@@ -46,7 +47,22 @@ export type CaseStepContext = Readonly<{
   projectSources: ReactNode;
   /** The actor, identity and access recoveries App gave the Certification owner. */
   access: AgentReviewAccess;
+  /** Shows a step of this Case, as its step rail does. */
+  openStep: (id: NativeFormStepId) => void;
 }>;
+
+/** The steps holding a native form an agent can draft. */
+type NativeFormStepId = 'application' | 'stage1' | 'stage2' | 'certificateData';
+
+/** The Case step holding each agent-draftable family's native form. */
+const NATIVE_FORM_STEP = {
+  'certification-application': 'application',
+  'stage-1-plan': 'stage1',
+  'stage-1-report': 'stage1',
+  'stage-2-plan': 'stage2',
+  'stage-2-report': 'stage2',
+  'certificate-data': 'certificateData',
+} as const satisfies Record<FormFamily, NativeFormStepId>;
 
 /**
  * Renders the body of one step or register under the page's own heading.
@@ -327,12 +343,13 @@ export const caseRegisters = [
     id: 'agentProposals',
     label: { catalogue: 'agentReview', key: 'registerTitle' },
     icon: Bot,
-    render: ({ access, view, busy, reload }) => (
+    render: ({ access, view, busy, reload, openStep }) => (
       <ClarityAgentProposals
         access={access}
         caseId={view.caseDetail.id}
         busy={busy}
         onApplied={reload}
+        onOpenNativeForm={(family) => openStep(NATIVE_FORM_STEP[family])}
       />
     ),
   },

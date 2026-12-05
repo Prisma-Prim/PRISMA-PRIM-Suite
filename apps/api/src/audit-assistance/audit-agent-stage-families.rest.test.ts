@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { CERTIFICATION_AUDITOR } from '../certification/certification.test-support.js';
 import {
@@ -532,12 +533,42 @@ describe.skipIf(!databaseUrl)(
           ]),
         ),
       ).toBe('not_draftable');
-      // Without a recorded plan the human-only fields are empty: refused, nothing written.
+      // Without a recorded plan the human-only fields are empty: the first
+      // record is made in the native form, and apply refuses before it.
       await json(await review(scopeDraft, accept('startDate'), OWNER), 201);
       const unplanned = await world.caseRevision(caseId);
-      const refusedApply = await json(await apply(scopeDraft, 2, OWNER), 409);
-      expect(refusedApply.code).toBe('native_refused');
+      const key = randomUUID();
+      const refusedApply = await json(
+        await world.human(`/drafts/${scopeDraft}/apply`, {
+          subject: OWNER,
+          method: 'POST',
+          body: { expectedRevision: 2 },
+          key,
+        }),
+        409,
+      );
+      expect(refusedApply).toMatchObject({
+        code: 'first_record_needed',
+        message:
+          'The first record of this form must be made in the native form, because it needs fields only a person fills in; nothing was written.',
+      });
+      expect(refusedApply).not.toHaveProperty('failures');
+      expect(
+        await json(
+          await world.human(`/drafts/${scopeDraft}/apply`, {
+            subject: OWNER,
+            method: 'POST',
+            body: { expectedRevision: 2 },
+            key,
+          }),
+          409,
+        ),
+      ).toEqual(refusedApply);
       expect(await world.caseRevision(caseId)).toBe(unplanned);
+      expect(await world.draftView(caseId, scopeDraft)).toMatchObject({
+        status: 'in_review',
+        applied: null,
+      });
       expect(await nativeStep('stage-2-plan', OWNER)).toEqual({
         state: 'not_recorded',
         validationAct: 'no_validation_act',

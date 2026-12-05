@@ -10822,7 +10822,7 @@ paths:
         '404':
           description: Draft missing, hidden or of a family without current native authority; one identical refusal.
         '409':
-          description: '`stale_draft`, `draft_closed`, `stale_case` (nothing written), `nothing_to_apply` (no accepted or corrected field, or the reviewed values already match the native record; nothing written), `native_refused` with the native failures, or `idempotency_conflict`.'
+          description: '`stale_draft`, `draft_closed`, `stale_case` (nothing written), `nothing_to_apply` (no accepted or corrected field, or the reviewed values already match the native record; nothing written), `first_record_needed` (the form has no native record yet; its first record needs human-only fields and is made in the native form; nothing written), `native_refused` with the native failures, or `idempotency_conflict`.'
           content:
             application/json:
               schema:

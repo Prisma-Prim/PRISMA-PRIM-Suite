@@ -306,6 +306,7 @@ export type HumanChannelRefusal =
   | 'draft_closed'
   | 'stale_case'
   | 'nothing_to_apply'
+  | 'first_record_needed'
   | 'native_refused'
   | 'invalid_rule'
   | 'invalid_sources'

@@ -109,12 +109,15 @@ export function ClarityAgentProposals({
   caseId,
   busy,
   onApplied,
+  onOpenNativeForm,
 }: Readonly<{
   access: AgentReviewAccess;
   caseId: string;
   busy: boolean;
   /** Called after a confirmed Apply, so the Case page rereads its steps. */
   onApplied: () => void;
+  /** Opens the Case step holding the native form of a family. */
+  onOpenNativeForm: (family: Draft['family']) => void;
 }>) {
   const t = useAgentReviewCopy();
   const { formatDateTime, locale } = useInterfaceLocale();
@@ -237,6 +240,8 @@ export function ClarityAgentProposals({
         return refused('applyRefusedStale');
       case 'nothing_to_apply':
         return refused('applyRefusedNothing');
+      case 'first_record_needed':
+        return refused('applyRefusedFirstRecord');
       case 'native_refused': {
         const detail = nativeDetail(conflictFailures(result));
         return refused(
@@ -416,6 +421,7 @@ export function ClarityAgentProposals({
               decide(selected, fieldKey, decision)
             }
             onApply={() => setConfirming(selected.draftId)}
+            onOpenNativeForm={() => onOpenNativeForm(selected.family)}
             onRetry={(command) => void send(command)}
             onOpenOriginal={(original) => void openOriginal(original)}
           />
@@ -456,6 +462,7 @@ function DraftDetail({
   onExport,
   onDecide,
   onApply,
+  onOpenNativeForm,
   onRetry,
   onOpenOriginal,
 }: Readonly<{
@@ -467,6 +474,7 @@ function DraftDetail({
   onExport: () => void;
   onDecide: (fieldKey: string, decision: FieldDecision) => void;
   onApply: () => void;
+  onOpenNativeForm: () => void;
   onRetry: (command: Command) => void;
   onOpenOriginal: (original: NonNullable<Citation['original']>) => void;
 }>) {
@@ -576,19 +584,35 @@ function DraftDetail({
           />
         ))}
       </div>
-      {draft.status === 'in_review' && (
-        <footer className="clarity-agent-apply">
-          <p id={applyHelp}>{block === null ? t('applyHelp') : t(block)}</p>
-          <ClarityButton
-            variant="primary"
-            disabled={disabled || block !== null}
-            aria-describedby={applyHelp}
-            onClick={onApply}
-          >
-            {t('apply')}
-          </ClarityButton>
-        </footer>
-      )}
+      {draft.status === 'in_review' &&
+        (draft.nativeStep.state === 'not_recorded' ? (
+          // Apply never writes the human-only fields a first record needs.
+          <footer className="clarity-agent-apply">
+            <p id={applyHelp}>{t('firstRecordNeeded')}</p>
+            <ClarityButton
+              variant="secondary"
+              disabled={disabled}
+              aria-describedby={applyHelp}
+              onClick={onOpenNativeForm}
+            >
+              {formatMessage(t('openNativeForm'), {
+                family: familyLabel(t, draft.family),
+              })}
+            </ClarityButton>
+          </footer>
+        ) : (
+          <footer className="clarity-agent-apply">
+            <p id={applyHelp}>{block === null ? t('applyHelp') : t(block)}</p>
+            <ClarityButton
+              variant="primary"
+              disabled={disabled || block !== null}
+              aria-describedby={applyHelp}
+              onClick={onApply}
+            >
+              {t('apply')}
+            </ClarityButton>
+          </footer>
+        ))}
     </article>
   );
 }

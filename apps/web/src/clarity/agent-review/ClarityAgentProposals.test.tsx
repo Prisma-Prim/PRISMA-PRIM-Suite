@@ -201,13 +201,14 @@ function stubServer(drafts: unknown[], writes: Record<string, Route> = {}) {
   return fetch;
 }
 
-function renderProposals() {
+function renderProposals(onOpenNativeForm = vi.fn()) {
   return render(
     <ClarityAgentProposals
       access={{ actor, identity: deterministicBrowserIdentity() }}
       caseId={CASE_ID}
       busy={false}
       onApplied={vi.fn()}
+      onOpenNativeForm={onOpenNativeForm}
     />,
   );
 }
@@ -435,6 +436,46 @@ describe('Agent proposals of a Case', () => {
     expect(
       screen.queryByText('The review export could not be downloaded.'),
     ).toBeNull();
+  });
+
+  it('sends the first record of a form to its native form instead of Apply, keeping the reviewed values in view', async () => {
+    stubServer([
+      draft({
+        family: 'stage-1-plan',
+        modelVersion: 'prisma-iso22000-2018-stage-plan/v1',
+        nativeStep: {
+          state: 'not_recorded',
+          validationAct: 'no_validation_act',
+        },
+      }),
+    ]);
+    const openNativeForm = vi.fn();
+    renderProposals(openNativeForm);
+    const proposal = await screen.findByRole('article', {
+      name: /^Stage 1 plan · model /u,
+    });
+    expect(
+      within(proposal).getByText(
+        'This form has no record yet. Its first record needs fields only a person fills in, so it is made in the native form; the reviewed values and their evidence stay here for you to copy.',
+      ),
+    ).toBeTruthy();
+    expect(
+      within(proposal).queryByRole('button', { name: 'Apply reviewed values' }),
+    ).toBeNull();
+    // The proposed value and its cited passage stay next to the explanation.
+    const legalName = await field('Legal name');
+    expect(
+      legalName.getByText('Lactis Demo SRL', { selector: 'ins' }),
+    ).toBeTruthy();
+    expect(
+      legalName.getByText('Lactis Demo SRL', { selector: 'mark' }),
+    ).toBeTruthy();
+    fireEvent.click(
+      within(proposal).getByRole('button', {
+        name: 'Open the native form: Stage 1 plan',
+      }),
+    );
+    expect(openNativeForm).toHaveBeenCalledWith('stage-1-plan');
   });
 
   it('says plainly when the review export cannot be downloaded', async () => {

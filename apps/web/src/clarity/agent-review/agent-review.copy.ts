@@ -114,6 +114,8 @@ const keys = [
   'applyStale',
   'applyNothing',
   'applyClosed',
+  'firstRecordNeeded',
+  'openNativeForm',
   'applyConfirmTitle',
   'applyConfirmBody',
   'applyConfirm',
@@ -123,6 +125,7 @@ const keys = [
   'applyRefusedNative',
   'applyRefusedNativeDetail',
   'applyRefusedNothing',
+  'applyRefusedFirstRecord',
   'refusedAccess',
   // Settings: Agent improvement
   'settingsLabel',
@@ -434,6 +437,9 @@ export const agentReviewMessages = defineMessages(keys, {
     applyNothing:
       'Acceptați sau corectați cel puțin un câmp înainte de aplicare.',
     applyClosed: 'Această propunere nu mai poate fi aplicată.',
+    firstRecordNeeded:
+      'Acest formular nu are încă nicio înregistrare. Prima înregistrare cere câmpuri pe care doar o persoană le completează, deci se face în formularul nativ; valorile revizuite și dovezile lor rămân aici, ca să le puteți copia.',
+    openNativeForm: 'Deschideți formularul nativ: {family}',
     applyConfirmTitle: 'Aplicați valorile verificate în {family}?',
     applyConfirmBody:
       '{count} valori acceptate sau corectate vor fi înregistrate prin formularul nativ, pe revizia {revision} a Cazului.',
@@ -447,6 +453,8 @@ export const agentReviewMessages = defineMessages(keys, {
     applyRefusedNativeDetail: 'Motivul formularului: {message}',
     applyRefusedNothing:
       'Refuzat: niciun câmp nu este acceptat sau corectat, sau valorile revizuite corespund deja formularului înregistrat. Nu s-a scris nimic.',
+    applyRefusedFirstRecord:
+      'Refuzat: acest formular nu are încă nicio înregistrare; prima se face în formularul nativ, deoarece cere câmpuri pe care doar o persoană le completează. Nu s-a scris nimic.',
     refusedAccess: 'Refuzat cu accesul actual.',
     settingsLabel: 'Îmbunătățirea agentului',
     settingsDescription:
@@ -778,6 +786,9 @@ export const agentReviewMessages = defineMessages(keys, {
       'Применение недоступно: дело изменилось после подготовки предложения.',
     applyNothing: 'Примите или исправьте хотя бы одно поле перед применением.',
     applyClosed: 'Это предложение больше нельзя применить.',
+    firstRecordNeeded:
+      'У этой формы ещё нет записи. Первая запись требует полей, которые заполняет только человек, поэтому её делают в основной форме; проверенные значения и их доказательства остаются здесь, чтобы их можно было перенести.',
+    openNativeForm: 'Открыть основную форму: {family}',
     applyConfirmTitle: 'Применить проверенные значения: {family}?',
     applyConfirmBody:
       'Принятых или исправленных значений: {count}. Они будут записаны через основную форму на редакции дела {revision}.',
@@ -791,6 +802,8 @@ export const agentReviewMessages = defineMessages(keys, {
     applyRefusedNativeDetail: 'Причина формы: {message}',
     applyRefusedNothing:
       'Отказано: нет принятых или исправленных полей, или проверенные значения уже совпадают с записанной формой. Ничего не записано.',
+    applyRefusedFirstRecord:
+      'Отказано: у этой формы ещё нет записи; первую запись делают в основной форме, так как она требует полей, которые заполняет только человек. Ничего не записано.',
     refusedAccess: 'Отказано при текущем доступе.',
     settingsLabel: 'Улучшение агента',
     settingsDescription:
@@ -1124,6 +1137,9 @@ export const agentReviewMessages = defineMessages(keys, {
       'Application indisponible : le Dossier a changé depuis la préparation de cette proposition.',
     applyNothing: 'Acceptez ou corrigez au moins un champ avant d’appliquer.',
     applyClosed: 'Cette proposition ne peut plus être appliquée.',
+    firstRecordNeeded:
+      'Ce formulaire n’a pas encore d’enregistrement. Le premier exige des champs que seule une personne remplit : il se fait dans le formulaire natif ; les valeurs revues et leurs preuves restent ici pour que vous les recopiiez.',
+    openNativeForm: 'Ouvrir le formulaire natif : {family}',
     applyConfirmTitle: 'Appliquer les valeurs vérifiées à : {family} ?',
     applyConfirmBody:
       '{count} valeurs acceptées ou corrigées seront enregistrées par le formulaire natif, sur la révision {revision} du Dossier.',
@@ -1138,6 +1154,8 @@ export const agentReviewMessages = defineMessages(keys, {
     applyRefusedNativeDetail: 'Motif du formulaire : {message}',
     applyRefusedNothing:
       'Refusé : aucun champ n’est accepté ou corrigé, ou les valeurs revues correspondent déjà au formulaire enregistré. Rien n’a été écrit.',
+    applyRefusedFirstRecord:
+      'Refusé : ce formulaire n’a pas encore d’enregistrement ; le premier se fait dans le formulaire natif, car il exige des champs que seule une personne remplit. Rien n’a été écrit.',
     refusedAccess: 'Refusé avec votre accès actuel.',
     settingsLabel: 'Amélioration de l’agent',
     settingsDescription:
@@ -1471,6 +1489,9 @@ export const agentReviewMessages = defineMessages(keys, {
       'Apply is unavailable: the Case changed since this proposal was prepared.',
     applyNothing: 'Accept or correct at least one field before applying.',
     applyClosed: 'This proposal can no longer be applied.',
+    firstRecordNeeded:
+      'This form has no record yet. Its first record needs fields only a person fills in, so it is made in the native form; the reviewed values and their evidence stay here for you to copy.',
+    openNativeForm: 'Open the native form: {family}',
     applyConfirmTitle: 'Apply reviewed values to the {family}?',
     applyConfirmBody:
       '{count} accepted or corrected values will be recorded through the native form, on Case revision {revision}.',
@@ -1484,6 +1505,8 @@ export const agentReviewMessages = defineMessages(keys, {
     applyRefusedNativeDetail: 'The form’s reason: {message}',
     applyRefusedNothing:
       'Refused: no field is accepted or corrected, or the reviewed values already match the recorded form. Nothing was written.',
+    applyRefusedFirstRecord:
+      'Refused: this form has no record yet; its first record is made in the native form, because it needs fields only a person fills in. Nothing was written.',
     refusedAccess: 'Refused with your current access.',
     settingsLabel: 'Agent improvement',
     settingsDescription:

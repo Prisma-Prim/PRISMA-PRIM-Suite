@@ -129,6 +129,25 @@ export class AuditDraftApplication {
         throw conflict('draft_closed', 'The draft is no longer in review.');
       if (draft.revision !== command.expectedRevision)
         throw conflict('stale_draft', 'The draft changed; reload it.');
+      const steps = await this.database.connection
+        .select()
+        .from(certificationStepVersions)
+        .where(
+          and(
+            eq(certificationStepVersions.workspaceId, actor.workspaceId),
+            eq(certificationStepVersions.companyId, companyId),
+            eq(certificationStepVersions.caseId, draft.caseId),
+          ),
+        )
+        .orderBy(asc(certificationStepVersions.caseRevision));
+      const record = nativeRecord(steps, draft.family);
+      // The first record of a form needs fields only a person fills in, and
+      // apply never writes those: that record is made in the native form.
+      if (record.value === null)
+        throw conflict(
+          'first_record_needed',
+          'The first record of this form must be made in the native form, because it needs fields only a person fills in; nothing was written.',
+        );
       const { fields, reviews } = await this.reviews.fieldsWithinTransaction(
         actor,
         { companyId, draftIds: [draftId] },
@@ -160,19 +179,8 @@ export class AuditDraftApplication {
           'nothing_to_apply',
           'Accept or correct at least one field before applying.',
         );
-      const steps = await this.database.connection
-        .select()
-        .from(certificationStepVersions)
-        .where(
-          and(
-            eq(certificationStepVersions.workspaceId, actor.workspaceId),
-            eq(certificationStepVersions.companyId, companyId),
-            eq(certificationStepVersions.caseId, draft.caseId),
-          ),
-        )
-        .orderBy(asc(certificationStepVersions.caseRevision));
       const nativeBody = mergedNativeBody({
-        record: nativeRecord(steps, draft.family),
+        record,
         values,
         expectedRevision: draft.caseRevision,
         reason: `Reviewed agent proposals applied (draft ${draft.id}).`,
