@@ -187,6 +187,32 @@ describe('parseDraftSubmission', () => {
     },
   );
 
+  // PostgreSQL stores neither NUL nor a lone UTF-16 surrogate.
+  it.each([
+    ['a NUL in a quote', { quote: '130\u0000' }],
+    ['a NUL in a locator', { locator: 'page:1\u0000' }],
+    ['a lone high surrogate in a quote', { quote: '130 \ud800' }],
+    ['a lone low surrogate in a quote', { quote: '\udc00130' }],
+  ])('refuses %s as invalid input', (_case, citation) => {
+    expect(parseDraftSubmission(citing(citation)).ok).toBe(false);
+  });
+
+  it.each([
+    ['value', { value: 'Fictive\u0000 SA' }],
+    ['rationale', { rationale: 'Read on page 1\u0000' }],
+  ])('refuses a NUL in the %s', (_member, change) => {
+    const [first] = body.fields;
+    expect(
+      parseDraftSubmission({ ...body, fields: [{ ...first, ...change }] }).ok,
+    ).toBe(false);
+  });
+
+  it('keeps paired surrogates such as an emoji', () => {
+    expect(parseDraftSubmission(citing({ quote: 'SA \ud83d\ude00' })).ok).toBe(
+      true,
+    );
+  });
+
   it('keeps a one-character quote: a value may be one digit', () => {
     expect(parseDraftSubmission(citing({ quote: '5' })).ok).toBe(true);
   });

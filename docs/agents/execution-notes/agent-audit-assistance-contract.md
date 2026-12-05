@@ -53,6 +53,8 @@ Families: `certification-application`, `stage-1-plan`, `stage-2-plan`, `stage-1-
 
 Date grounding (`quotedDates` in `draft-validation.ts`, PRD §8): a proposed date is ISO; a quote grounds it when it writes that date as ISO, as a day-first numeric date (`.`, `/` or `-`, one or two digits for day and month, four for the year) or with a Romanian, Russian genitive, French or English month name after the day. Two-digit years and month-first readings are never used.
 
+A draft string (value, rationale, locator, quote, and every other string member) holding U+0000 or an unpaired surrogate (U+D800 to U+DFFF) is refused with 400 `invalid_draft` before anything is stored, instead of failing in the database; a paired surrogate such as an emoji stays valid.
+
 Text spelling (`spelledIn`, PRD §8): a `text` or `multiline` value is grounded when its folded form (case, accents, compatibility forms, whitespace) is in a quote. Each folded match is mapped back to its span of the quote; when no span equals the value up to NFC composition, whitespace runs and ş/ș, ţ/ț, the field is flagged `value_spelling_differs`. The code is labelled in the Clarity copy and the review export in four languages.
 
 Cross-form concordance at submission compares with the recorded native values and with the latest draft of each other family of the Case (by `created_at`, then id), only while that draft is `in_review`. Older drafts never count. In that draft, a field whose latest review is `reject` is skipped and a field whose latest review is `correct` compares the replacement value. Drafts are not superseded in storage; this reading only chooses what concordance compares.

@@ -56,6 +56,11 @@ function onlyKeys(map: Map<string, unknown>, allowed: readonly string[]) {
   return [...map.keys()].every((key) => allowed.includes(key));
 }
 
+// PostgreSQL stores neither NUL nor a lone UTF-16 surrogate, in text or jsonb.
+// eslint-disable-next-line no-control-regex -- NUL is the character refused
+const UNSTORABLE = /[\u0000\p{Cs}]/u;
+
+/** A string within the bounds that PostgreSQL can store as sent. */
 function boundedString(
   value: unknown,
   minimum: number,
@@ -64,7 +69,8 @@ function boundedString(
   return (
     typeof value === 'string' &&
     value.length >= minimum &&
-    value.length <= maximum
+    value.length <= maximum &&
+    !UNSTORABLE.test(value)
   );
 }
 
