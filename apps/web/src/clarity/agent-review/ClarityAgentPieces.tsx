@@ -34,6 +34,7 @@ import {
   useAgentReviewTransport,
   type AgentReviewAccess,
 } from './use-agent-review-transport';
+import { usePieceLabels } from './use-piece-labels';
 import './agent-review.css';
 
 type View =
@@ -300,6 +301,7 @@ function PieceEntry({
   onDeclare: (body: Declaration) => void;
 }>) {
   const t = useAgentReviewCopy();
+  const labels = usePieceLabels();
   const [open, setOpen] = useState(false);
   const [kind, setKind] = useState<DeclaredProvenance>('declared_original');
   const [sha, setSha] = useState('');
@@ -330,7 +332,7 @@ function PieceEntry({
       <div className="clarity-agent-group-head">
         <strong>{piece.documentTitle}</strong>
         <span className="clarity-agent-meta">
-          {piece.category} ·{' '}
+          {labels.category(piece.category)} ·{' '}
           {formatMessage(t('pieceVersion'), { number: piece.versionNumber })}
           {piece.sha256 && <> · SHA-256 {piece.sha256.slice(0, 12)}…</>}
         </span>

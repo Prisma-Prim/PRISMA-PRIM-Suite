@@ -196,6 +196,33 @@ describe('Dossier pieces provenance', () => {
     expect(read.queryByText(/never proves that a fact is absent/u)).toBeNull();
   });
 
+  it('names each piece’s category in words, never as a code', async () => {
+    stubServer(true);
+    renderPieces();
+    const projectDocument = within(
+      await screen.findByRole('article', {
+        name: 'Fictional signed questionnaire',
+      }),
+    );
+    expect(
+      projectDocument.getByText(
+        /^Project document: Questionnaire reference ·/u,
+      ),
+    ).toBeTruthy();
+    const attachment = within(
+      screen.getByRole('article', { name: 'Fictional HACCP plan' }),
+    );
+    expect(attachment.getByText(/^Case attachment: Evidence ·/u)).toBeTruthy();
+    expect(
+      screen.queryByText(/document:questionnaire|case:evidence/u),
+    ).toBeNull();
+    // A category PRISMA does not know stays as received rather than guessed.
+    const unknown = within(
+      screen.getByRole('article', { name: 'Fictional registration scan' }),
+    );
+    expect(unknown.getByText(/^project:source ·/u)).toBeTruthy();
+  });
+
   it('declares a technical copy only with its reason, then records it once', async () => {
     const { declarations } = stubServer(true);
     renderPieces();

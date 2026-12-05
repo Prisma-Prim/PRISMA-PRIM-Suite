@@ -29,6 +29,7 @@ import {
   type ReasonCode,
   type ReviewScope,
 } from './agent-review-response';
+import { usePieceLabels } from './use-piece-labels';
 
 /** One decision the reviewer sends for a field; the screen adds the revision. */
 export type FieldDecision =
@@ -431,13 +432,14 @@ function CitationPassage({
   onOpenOriginal: (original: NonNullable<Citation['original']>) => void;
 }>) {
   const t = useAgentReviewCopy();
+  const labels = usePieceLabels();
   const { passage, original } = citation;
   const start = passage ? passage.text.indexOf(citation.quote) : -1;
   return (
     <div className="clarity-agent-citation">
       <SourcePassage
         title={citation.documentTitle}
-        locator={`${citation.category} · ${citation.locator}`}
+        locator={`${labels.category(citation.category)} · ${labels.locator(citation.locator)}`}
         passage={
           passage
             ? {

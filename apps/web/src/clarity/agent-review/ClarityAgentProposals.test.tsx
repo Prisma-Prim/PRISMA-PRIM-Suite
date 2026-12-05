@@ -43,16 +43,18 @@ function citation(input: {
   origin: string;
   approval: string;
   quote: string;
+  category?: string;
+  locator?: string;
 }) {
   return {
     pieceId: input.pieceId,
     documentTitle: 'Fictional questionnaire',
-    category: 'document:questionnaire',
+    category: input.category ?? 'document:questionnaire',
     sha256: HASH,
     provenance: input.provenance,
     origin: input.origin,
     approval: input.approval,
-    locator: 'page:1',
+    locator: input.locator ?? 'page:1',
     quote: input.quote,
     passage: { text: `Applicant: ${input.quote}.`, sha256: HASH },
     original: {
@@ -123,6 +125,8 @@ function draft(overrides: Record<string, unknown> = {}) {
             origin: 'generated',
             approval: 'draft',
             quote: 'Pasteurised milk and yoghurt',
+            category: 'case:plan',
+            locator: 'word/document.xml#table:2/row:3',
           }),
         ],
         reviews: [],
@@ -250,6 +254,22 @@ describe('Agent proposals of a Case', () => {
     expect(
       scope.getByRole('button', { name: 'Accept' }).hasAttribute('disabled'),
     ).toBe(true);
+  });
+
+  it('names each cited piece and the place of its passage in words, never as a code', async () => {
+    stubServer([draft()]);
+    renderProposals();
+    const legalName = await field('Legal name');
+    expect(
+      legalName.getByText('Project document: Questionnaire reference · Page 1'),
+    ).toBeTruthy();
+    const scope = await field('Requested scope');
+    expect(
+      scope.getByText('Case attachment: Audit plan · Table 2, row 3'),
+    ).toBeTruthy();
+    expect(
+      screen.queryByText(/document:questionnaire|case:plan|page:1|#table:/u),
+    ).toBeNull();
   });
 
   it('accepts a field against the shown draft revision with an idempotency key', async () => {
