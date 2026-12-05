@@ -168,7 +168,19 @@ export class AuditDraftApplication {
         event,
         applyReceipt,
       );
-      if (replayed) return replayed;
+      if (replayed) {
+        // The stored receipt only for a member who may still apply this
+        // draft: its family's native authority and the Case read, rechecked
+        // under share locks; otherwise the refusal a fresh request gets. The
+        // draft's state and revision are not rechecked, so a retry replays.
+        await this.reviews.draftWithinTransaction(actor, {
+          companyId,
+          draftId,
+          lock: true,
+          lockDraft: false,
+        });
+        return replayed;
+      }
       const { draft, model, scope } = await this.reviews.draftWithinTransaction(
         actor,
         { companyId, draftId, lock: false, lockDraft: true },

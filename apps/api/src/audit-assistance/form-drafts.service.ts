@@ -54,6 +54,14 @@ import { AuditRuleSet } from './rule-set.js';
 
 const DRAFT_LIST_LIMIT = 50;
 
+/** A family the member may not draft at the Case step. */
+function notDraftable() {
+  return conflict(
+    'not_draftable',
+    'This form is not draftable at the Case step.',
+  );
+}
+
 function conflict(
   code: 'stale_case' | 'stale_model' | 'stale_reading' | 'not_draftable',
   message: string,
@@ -247,6 +255,11 @@ export class AuditFormDrafts {
             existing.selectionId !== selectionId
           )
             throw idempotencyConflict();
+          // The stored receipt only for a member who may still draft this
+          // family; otherwise the refusal a fresh request gets. The bound
+          // revisions are not rechecked, so an authorized retry replays.
+          if (!(await this.holdsFamilyAuthority(actor, existing.family, true)))
+            throw notDraftable();
           const fields = await this.database.connection
             .select()
             .from(auditFormDraftFields)
@@ -386,6 +399,19 @@ export class AuditFormDrafts {
     });
   }
 
+  /** The family's native authority, with the certification read it needs. */
+  private holdsFamilyAuthority(
+    actor: ActorContext,
+    family: AuditFormFamily,
+    lock: boolean,
+  ) {
+    return this.authorization.hasPermissions(actor, {
+      permissions: [FAMILY_NATIVE_PERMISSION[family]],
+      prerequisites: [{ permissions: ['certification.read'] }],
+      lock,
+    });
+  }
+
   /** The family's native authority and the native draft context at the Case step. */
   private async requireDraftable(
     actor: ActorContext,
@@ -393,14 +419,8 @@ export class AuditFormDrafts {
     family: AuditFormFamily,
     natives: NativeValues,
   ) {
-    const refused = () =>
-      conflict('not_draftable', 'This form is not draftable at the Case step.');
-    const holds = await this.authorization.hasPermissions(actor, {
-      permissions: [FAMILY_NATIVE_PERMISSION[family]],
-      prerequisites: [{ permissions: ['certification.read'] }],
-      lock: true,
-    });
-    if (!holds) throw refused();
+    if (!(await this.holdsFamilyAuthority(actor, family, true)))
+      throw notDraftable();
     const context = {
       actor,
       projectId: scope.project.id,
@@ -445,7 +465,7 @@ export class AuditFormDrafts {
               scope.caseRow.status !== 'certified') ||
             (natives.get('stage-2-report')?.reportDate ?? null) === null
           )
-            throw refused();
+            throw notDraftable();
           return;
       }
     } catch (error) {
@@ -453,7 +473,7 @@ export class AuditFormDrafts {
         error instanceof ConflictException ||
         error instanceof ForbiddenException
       )
-        throw refused();
+        throw notDraftable();
       throw error;
     }
   }
