@@ -43,8 +43,7 @@ export class AuditRuleSet {
           eq(auditImprovementRules.status, 'active'),
         ),
       )
-      .orderBy(asc(auditImprovementRules.id))
-      .limit(500);
+      .orderBy(asc(auditImprovementRules.id));
     const rules: ActiveRule[] = rows.map((row) => ({
       id: row.id,
       version: row.version,

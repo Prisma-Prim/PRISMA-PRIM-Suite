@@ -445,5 +445,54 @@ describe.skipIf(!databaseUrl)(
       });
     });
 
+    it('enforces and fingerprints every active rule, however many there are', async () => {
+      // 500 active guidance rules with the lowest identifiers, stored directly.
+      await world.fixture.databasePool.query(
+        `INSERT INTO audit_improvement_rules
+           (id, workspace_id, company_id, lineage_id, version, kind, family,
+            field_key, parameters, instruction, status, source_review_ids,
+            proposed_by, proposed_at)
+         SELECT ('00000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid,
+                $1, $2, gen_random_uuid(), 1, 'agent_guidance', $3,
+                'declaredLegalName', '{"preferPieceCategories":[]}'::jsonb,
+                'Fictional guidance ' || n, 'active', ARRAY[$4::uuid], $5,
+                now()
+           FROM generate_series(1, 500) AS n`,
+        [
+          WORKSPACE_ID,
+          world.fixture.companyId,
+          FAMILY,
+          sourceReview,
+          world.fixture.membership(RULE_AUTHOR),
+        ],
+      );
+      const crowded = await fingerprint(caseY);
+      // One more block rule, with the highest identifier: only a signed
+      // agreement may back the headcount.
+      const blocker = 'ffffffff-ffff-4fff-bfff-ffffffffffff';
+      await world.fixture.databasePool.query(
+        `INSERT INTO audit_improvement_rules
+           (id, workspace_id, company_id, lineage_id, version, kind, family,
+            field_key, parameters, severity, status, source_review_ids,
+            proposed_by, proposed_at)
+         VALUES ($1, $2, $3, gen_random_uuid(), 1, 'automatic_check', $4, $5,
+                 '{"check":"cite_piece_category","categories":["case:agreement"]}'::jsonb,
+                 'block', 'active', ARRAY[$6::uuid], $7, now())`,
+        [
+          blocker,
+          WORKSPACE_ID,
+          world.fixture.companyId,
+          FAMILY,
+          FIELD,
+          sourceReview,
+          world.fixture.membership(RULE_AUTHOR),
+        ],
+      );
+      expect(await fingerprint(caseY)).not.toBe(crowded);
+      expect((await draft(caseY, '130')).field).toEqual({
+        outcome: 'rejected',
+        codes: [`rule_violation:${blocker}/v1`],
+      });
+    });
   },
 );
