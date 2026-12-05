@@ -137,6 +137,16 @@ export class AuditAssistanceWebController {
     });
   }
 
+  /** The reviewed values of a draft for its native form, which a person submits (PRD §9). */
+  @Header('Cache-Control', 'private, no-store')
+  @Get('drafts/:draftId/prefill')
+  prefill(
+    @Req() request: ActorContextRequest,
+    @Param('draftId') draftId: string,
+  ) {
+    return this.reviews.prefill(requireActorContext(request), draftId);
+  }
+
   @Post('drafts/:draftId/reviews')
   review(
     @Req() request: ActorContextRequest,

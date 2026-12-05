@@ -177,6 +177,48 @@ export type DraftView = Readonly<{
   fields: readonly DraftFieldView[];
 }>;
 
+/**
+ * The reviewed values of one draft laid out for its native form (agent audit
+ * assistance PRD §9), so a person makes the first record without retyping:
+ * read-only, the person still submits the native command.
+ */
+export type DraftPrefill = Readonly<{
+  format: 'AGENT_DRAFT_PREFILL/1';
+  draftId: string;
+  caseId: string;
+  family: FormFamily;
+  status: DraftView['status'];
+  draftRevision: number;
+  /** The Case revision the draft was made on. */
+  caseRevision: number;
+  currentCaseRevision: number;
+  /** Whether the family's native record exists; apply then updates it. */
+  nativeRecorded: boolean;
+  /** The accepted or corrected cited fields, in form model order. */
+  fields: readonly DraftPrefillField[];
+}>;
+
+/** A native command value: text, a number, a language list, or a used consultant. */
+export type NativeFormValue =
+  string | number | readonly string[] | Readonly<{ used: true; name: string }>;
+
+export type DraftPrefillField = Readonly<{
+  key: string;
+  /** The native record and property the value is written to. */
+  target: Readonly<{ record: string; property: string }>;
+  /** The reviewed value as the reviewer saw it. */
+  value: string;
+  /** The same value in the native command's own representation. */
+  nativeValue: NativeFormValue;
+  decision: 'accept' | 'correct';
+  proposedValue: string | null;
+  reviewId: string;
+  reviewedBy: Person;
+  reviewedAt: string;
+  /** The evidence to keep in view while recording. */
+  citations: readonly CitationView[];
+}>;
+
 export const NATIVE_STEP_STATES = [
   'not_recorded',
   'recorded',

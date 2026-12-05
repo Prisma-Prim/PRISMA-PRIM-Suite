@@ -24,12 +24,14 @@ import {
   type CaseScope,
 } from './audit-agent-scope.js';
 import { renderRegisterPdf } from '../certification/certification-register-pdf.js';
+import { appliedValues, type FieldDecision } from './apply-payload.js';
 import { normalizeValue } from './draft-validation.js';
 import {
   AUDIT_FORM_FAMILIES,
   FAMILY_NATIVE_PERMISSION,
   knownFormModel,
   nativeFieldValues,
+  nativeValue,
   type AuditFormFamily,
   type FormField,
   type FormModelVersion,
@@ -41,7 +43,10 @@ import {
   type CaseDrafts,
   type CitationView,
   type DraftFieldView,
+  type DraftPrefill,
+  type DraftPrefillField,
   type DraftView,
+  type NativeFormValue,
   type FieldRuleView,
   type NativeStepView,
   type PassageWindow,
@@ -440,6 +445,29 @@ export class AuditDraftReviews {
     };
   }
 
+  /**
+   * The reviewed values of one draft for its native form (PRD §9), under the
+   * same live authority and Company scope as the draft; a hidden or missing
+   * draft is the same 404. It records nothing: the person still submits the
+   * native command, and the first record of a form is made only there.
+   */
+  prefill(actor: ActorContext, draftIdValue: unknown): Promise<DraftPrefill> {
+    const draftId = pathId(draftIdValue);
+    return this.database.transaction(
+      async () => {
+        const companyId = await this.companyWithinTransaction(actor, false);
+        const { draft, model, scope } = await this.draftWithinTransaction(
+          actor,
+          { companyId, draftId, lock: false, lockDraft: false },
+        );
+        const [view] = await this.viewsWithinTransaction(actor, scope, [draft]);
+        if (!view) throw new InternalServerErrorException();
+        return draftPrefill(model, draft.caseId, view);
+      },
+      { isolationLevel: 'repeatable read' },
+    );
+  }
+
   private async namedRulesWithinTransaction(
     actor: ActorContext,
     companyId: string,
@@ -685,6 +713,81 @@ function draftView(input: {
       }),
     ),
   };
+}
+
+/**
+ * The prefill of a draft: the values apply would write, chosen as apply
+ * chooses them (the latest accept of a standing proposal, or correction, of
+ * each cited field), each in the native command's representation.
+ */
+function draftPrefill(
+  model: FormModelVersion,
+  caseId: string,
+  view: DraftView,
+): DraftPrefill {
+  const latest = new Map<string, ReviewView>();
+  const decisions = new Map<string, FieldDecision>();
+  const byKey = new Map(view.fields.map((field) => [field.key, field]));
+  for (const field of view.fields) {
+    const review = field.reviews.reduce<ReviewView | null>(
+      (known, entry) =>
+        known === null || known.draftRevision < entry.draftRevision
+          ? entry
+          : known,
+      null,
+    );
+    if (review === null) continue;
+    latest.set(field.key, review);
+    decisions.set(
+      field.key,
+      review.decision === 'accept'
+        ? { decision: 'accept', proposedValue: field.proposedValue }
+        : review.decision === 'correct' && review.replacementValue !== null
+          ? { decision: 'correct', replacementValue: review.replacementValue }
+          : { decision: 'reject' },
+    );
+  }
+  const fields: DraftPrefillField[] = [];
+  for (const { field, value } of appliedValues(model, decisions)) {
+    const shown = byKey.get(field.key);
+    const review = latest.get(field.key);
+    if (!shown || !review) continue;
+    fields.push({
+      key: field.key,
+      target: field.target,
+      value,
+      nativeValue: nativeFormValue(field, value),
+      decision: review.decision === 'correct' ? 'correct' : 'accept',
+      proposedValue: shown.proposedValue,
+      reviewId: review.reviewId,
+      reviewedBy: review.actor,
+      reviewedAt: review.recordedAt,
+      citations: shown.citations,
+    });
+  }
+  return {
+    format: 'AGENT_DRAFT_PREFILL/1',
+    draftId: view.draftId,
+    caseId,
+    family: view.family,
+    status: view.status,
+    draftRevision: view.revision,
+    caseRevision: view.caseRevision,
+    currentCaseRevision: view.currentCaseRevision,
+    nativeRecorded: view.nativeStep.state !== 'not_recorded',
+    fields,
+  };
+}
+
+/**
+ * A reviewed value as the native command takes it, as apply writes it: the
+ * Application's consultant is a used consultant with that name.
+ */
+function nativeFormValue(field: FormField, value: string): NativeFormValue {
+  return field.target.record === 'ApplicationFacts' &&
+    field.target.property === 'consultant'
+    ? { used: true, name: value }
+    : nativeValue(field, value);
 }
 
 function fieldView(input: {

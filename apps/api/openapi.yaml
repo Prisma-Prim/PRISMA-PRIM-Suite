@@ -10737,6 +10737,36 @@ paths:
           description: The draft's text or layout cannot be rendered with the bundled fonts.
         '503':
           description: The PDF could not be rendered; no partial PDF is returned.
+  /api/audit-assistance/drafts/{draftId}/prefill:
+    get:
+      operationId: prefillAuditAssistanceNativeForm
+      tags:
+        - Agent Audit Assistance
+      summary: The reviewed values of a draft for its native form
+      description: Human channel for the ordinary web actor; a request presenting the audit agent audience is refused with 403 before any read. Same authority and Company scope as the Case's drafts. The values apply would write (the latest accept of a standing proposal, or correction, of each cited field), each with its native property, its value in the native command's own representation, the review behind it and the citations to keep in view, so a person makes the first record in the native form without retyping. Read-only and records no event; the person still submits the native command, and no agent route records.
+      parameters:
+        - in: path
+          name: draftId
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/RequiredCompanyContextId'
+      responses:
+        '200':
+          description: The prefill, private no-store.
+          headers:
+            Cache-Control:
+              schema:
+                const: private, no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditAssistanceDraftPrefill'
+        '401':
+          description: No verified identity.
+        '403':
+          description: An audit agent audience credential was presented.
+        '404':
+          description: Draft missing, of another Company, or without the current authority; one identical refusal.
   /api/audit-assistance/drafts/{draftId}/reviews:
     post:
       operationId: reviewAuditAssistanceDraftField
@@ -24343,6 +24373,91 @@ components:
                 type: array
                 items:
                   $ref: '#/components/schemas/AuditAssistanceDraftField'
+    AuditAssistanceDraftPrefill:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          format,
+          draftId,
+          caseId,
+          family,
+          status,
+          draftRevision,
+          caseRevision,
+          currentCaseRevision,
+          nativeRecorded,
+          fields,
+        ]
+      properties:
+        format: { const: AGENT_DRAFT_PREFILL/1 }
+        draftId: { type: string, format: uuid }
+        caseId: { type: string, format: uuid }
+        family: { $ref: '#/components/schemas/AuditAssistanceFormFamily' }
+        status: { type: string, enum: [in_review, applied, superseded] }
+        draftRevision: { type: integer, minimum: 1 }
+        caseRevision:
+          type: integer
+          minimum: 1
+          description: The Case revision the draft was made on.
+        currentCaseRevision: { type: integer, minimum: 1 }
+        nativeRecorded:
+          type: boolean
+          description: Whether the family's native record exists; once it does, apply updates it.
+        fields:
+          type: array
+          description: The accepted or corrected cited fields, in form model order.
+          items:
+            type: object
+            additionalProperties: false
+            required:
+              [
+                key,
+                target,
+                value,
+                nativeValue,
+                decision,
+                proposedValue,
+                reviewId,
+                reviewedBy,
+                reviewedAt,
+                citations,
+              ]
+            properties:
+              key: { type: string }
+              target:
+                type: object
+                additionalProperties: false
+                description: The native record and property the value is written to.
+                required: [record, property]
+                properties:
+                  record: { type: string }
+                  property: { type: string }
+              value:
+                type: string
+                description: The reviewed value as the reviewer saw it.
+              nativeValue:
+                description: The same value in the native command's representation; the Application's consultant is a used consultant with that name.
+                oneOf:
+                  - type: string
+                  - type: number
+                  - type: array
+                    items: { type: string }
+                  - type: object
+                    additionalProperties: false
+                    required: [used, name]
+                    properties:
+                      used: { const: true }
+                      name: { type: string }
+              decision: { type: string, enum: [accept, correct] }
+              proposedValue: { type: [string, 'null'] }
+              reviewId: { type: string, format: uuid }
+              reviewedBy: { $ref: '#/components/schemas/AuditAssistancePerson' }
+              reviewedAt: { type: string, format: date-time }
+              citations:
+                type: array
+                description: Visible pieces only; hidden pieces are omitted without any count.
+                items: { $ref: '#/components/schemas/AuditAssistanceCitation' }
     AuditAssistanceCasePieces:
       type: object
       additionalProperties: false
