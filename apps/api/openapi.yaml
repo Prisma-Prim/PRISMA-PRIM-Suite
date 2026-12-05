@@ -10759,7 +10759,7 @@ paths:
               $ref: '#/components/schemas/AuditAssistanceReviewCommand'
       responses:
         '201':
-          description: Recorded review, including exact replay.
+          description: Recorded review, including exact replay while the member still holds the draft's authority; otherwise a replay gets the refusal a fresh request gets.
           content:
             application/json:
               schema:
@@ -10892,7 +10892,7 @@ paths:
               $ref: '#/components/schemas/AuditAssistanceRuleProposal'
       responses:
         '201':
-          description: Proposed rule version, including exact replay.
+          description: Proposed rule version, including exact replay while the member still holds the family's native authority; otherwise a replay gets the refusal a fresh request gets.
           content:
             application/json:
               schema:
@@ -10933,7 +10933,7 @@ paths:
               $ref: '#/components/schemas/AuditAssistanceRuleDecision'
       responses:
         '201':
-          description: The statuses the answer left its rules in, including exact replay.
+          description: The statuses the answer left its rules in, including exact replay while every named rule is still within the member's families; otherwise a replay gets the refusal a fresh request gets.
           content:
             application/json:
               schema:

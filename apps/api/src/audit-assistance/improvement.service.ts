@@ -375,18 +375,20 @@ export class AuditImprovement {
         fingerprint,
         action: 'rule.proposed',
       } as const;
-      const replayed = await this.receipts.replayWithinTransaction(
-        actor,
-        event,
-        proposedRuleReceipt,
-      );
-      if (replayed) return replayed;
+      // Checked before a replay too, so a member who lost the family's
+      // authority gets the refusal a fresh request gets, never the receipt.
       const holds = await this.authorization.hasPermissions(actor, {
         permissions: [FAMILY_NATIVE_PERMISSION[proposal.family]],
         prerequisites: [{ permissions: ['certification.read'] }],
         lock: true,
       });
       if (!holds) throw new ForbiddenException();
+      const replayed = await this.receipts.replayWithinTransaction(
+        actor,
+        event,
+        proposedRuleReceipt,
+      );
+      if (replayed) return replayed;
       const parameters = await this.ruleParameters(actor, companyId, proposal);
       await this.requireSources(actor, companyId, proposal);
       const lineage = await this.lineage(actor, companyId, proposal);
@@ -663,7 +665,27 @@ export class AuditImprovement {
         event,
         ruleDecisionReceipt,
       );
-      if (replayed) return replayed;
+      if (replayed) {
+        // The stored receipt only while every named rule is still within the
+        // families of the member's authority, rechecked above under share
+        // locks; otherwise the refusal a fresh request gets. A rule's family
+        // never changes and rules are never deleted, so a plain read is
+        // enough, and their states are not rechecked, so a retry replays.
+        const visible = await this.database.connection
+          .select({ id: auditImprovementRules.id })
+          .from(auditImprovementRules)
+          .where(
+            and(
+              eq(auditImprovementRules.workspaceId, actor.workspaceId),
+              eq(auditImprovementRules.companyId, companyId),
+              inArray(auditImprovementRules.family, families),
+              inArray(auditImprovementRules.id, [...command.ruleIds]),
+            ),
+          );
+        if (visible.length !== command.ruleIds.length)
+          throw new NotFoundException();
+        return replayed;
+      }
       const named = await this.namedRulesWithinTransaction(
         actor,
         companyId,
