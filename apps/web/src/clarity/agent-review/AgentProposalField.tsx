@@ -57,6 +57,36 @@ type Form = Readonly<{
   attempted: boolean;
 }>;
 
+/**
+ * The multiline fields of the current form models (the API's
+ * `audit-assistance/form-models.ts`): their values keep line breaks, so a
+ * correction is typed in a text area. A value already holding a line break
+ * is multiline too, whatever its field.
+ */
+const MULTILINE_FIELDS: ReadonlySet<string> = new Set([
+  'declaredAddress',
+  'requestedScope',
+  'otherCertifiedSystems',
+  'outsourcedProcesses',
+  'sites',
+  'seasonalActivity',
+  'scope',
+  'objectives',
+  'deviationNote',
+  'conclusionNote',
+  'summary',
+  'address',
+]);
+
+function multiline(field: DraftField): boolean {
+  return (
+    MULTILINE_FIELDS.has(field.key) ||
+    [field.currentValue, field.proposedValue].some(
+      (value) => value?.includes('\n') === true,
+    )
+  );
+}
+
 /** Whether Accept can carry this field's proposal; the server rechecks it. */
 export function acceptable(field: DraftField): boolean {
   return (
@@ -324,18 +354,32 @@ export function AgentProposalField({
                   : undefined
               }
             >
-              {(control) => (
-                <input
-                  {...control}
-                  className="clarity-input"
-                  value={form.replacement}
-                  maxLength={4000}
-                  disabled={disabled}
-                  onChange={(event) =>
-                    setForm({ ...form, replacement: event.target.value })
-                  }
-                />
-              )}
+              {(control) =>
+                multiline(field) ? (
+                  <textarea
+                    {...control}
+                    className="clarity-input"
+                    value={form.replacement}
+                    maxLength={4000}
+                    rows={3}
+                    disabled={disabled}
+                    onChange={(event) =>
+                      setForm({ ...form, replacement: event.target.value })
+                    }
+                  />
+                ) : (
+                  <input
+                    {...control}
+                    className="clarity-input"
+                    value={form.replacement}
+                    maxLength={4000}
+                    disabled={disabled}
+                    onChange={(event) =>
+                      setForm({ ...form, replacement: event.target.value })
+                    }
+                  />
+                )
+              }
             </ClarityField>
           )}
           <ClarityField

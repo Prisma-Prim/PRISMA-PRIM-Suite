@@ -200,6 +200,9 @@
 
 .clarity-agent-values dd {
   margin: 2px 0 0;
+  /* Multiline values keep their line breaks; long words never overflow. */
+  white-space: pre-line;
+  overflow-wrap: anywhere;
 }
 
 .clarity-agent-values del {

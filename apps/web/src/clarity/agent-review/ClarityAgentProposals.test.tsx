@@ -213,6 +213,33 @@ function renderProposals(onOpenNativeForm = vi.fn()) {
   );
 }
 
+/** A cited field of the application, by default the agent's address proposal. */
+function citedField(overrides: Record<string, unknown> = {}) {
+  return {
+    key: 'declaredAddress',
+    labelKey: 'declaredAddress',
+    evidence: 'cited',
+    status: 'proposed',
+    proposedValue: 'str. Depozitului 7, mun. Chișinău',
+    currentValue: null,
+    outcome: 'accepted',
+    codes: [],
+    rules: [],
+    rationale: null,
+    citations: [],
+    reviews: [],
+    ...overrides,
+  };
+}
+
+const REVIEW_PATH = `/api/audit-assistance/drafts/${DRAFT_ID}/reviews`;
+
+const RECEIPT = {
+  draftId: DRAFT_ID,
+  revision: 3,
+  reviewId: '00000000-0000-4000-8000-00000000c603',
+};
+
 async function field(name: string) {
   return within(await screen.findByRole('article', { name }));
 }
@@ -693,5 +720,28 @@ describe('Agent proposals of a Case', () => {
     expect(
       screen.queryByRole('button', { name: 'Apply reviewed values' }),
     ).toBeNull();
+  });
+});
+
+describe('Agent proposals: what the reviewer typed and what the server refused', () => {
+  it('keeps the line breaks of a correction to a multiline field', async () => {
+    const reviews = vi.fn<Route>(() => Response.json(RECEIPT, { status: 201 }));
+    stubServer([draft({ fields: [citedField()] })], {
+      [REVIEW_PATH]: reviews,
+    });
+    renderProposals();
+    const address = await field('Address');
+    fireEvent.click(address.getByRole('button', { name: 'Correct' }));
+    const value = address.getByLabelText('Correct value');
+    fireEvent.change(value, {
+      target: { value: 'str. Exemplului 12\nmun. Bălți' },
+    });
+    selectOption(address.getByRole('combobox'), 'wrong_source');
+    fireEvent.click(address.getByRole('button', { name: 'Record correction' }));
+    await waitFor(() => expect(reviews).toHaveBeenCalledTimes(1));
+    expect(reviews.mock.calls[0]?.[0].body).toMatchObject({
+      replacementValue: 'str. Exemplului 12\nmun. Bălți',
+    });
+    expect(value.tagName).toBe('TEXTAREA');
   });
 });
