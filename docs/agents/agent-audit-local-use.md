@@ -56,6 +56,15 @@ The tools, in workflow order (the server also returns this order in its instruct
 9. `get_form_model`: fields with their writing contract (format, bounds, validation codes), `modelVersion`, `caseRevision`, `readingSnapshotHash` and active guidance of a form family.
 10. `submit_form_draft`: a draft bound to those three values, with exact quotes.
 11. `get_draft_reviews`: the human decisions on the drafts.
+12. `list_rule_questions`: the questions PRISMA asks this member about rules it suggested from recurring corrections, at most 20, each with `text`, the whole question in `language` (`en`, `fr`, `ro` or `ru`), and the answers **Confirm**, **Not now** and **Never**.
+13. `answer_rule_question`: the member's own answer to one question, named by one of its `ruleIds`, with an `idempotencyKey`.
+
+How `answer_rule_question` gets the answer depends on the client, never on the agent:
+
+- **Elicitation.** When the client declares the MCP elicitation capability, the server shows the member the question `text` and the three answers itself and records what the member picks, with channel `agent_elicited`. A `relayedAnswer` is then refused (`relay_refused`). If the member declines or cancels, nothing is recorded. The server waits up to 10 minutes for the member, but the client may end the tool call sooner (Codex after `tool_timeout_sec`, §3): nothing is then recorded, and the same call asks again; give such a client a longer tool timeout if members need more time. By their documentation, Codex's interactive terminal and interactive Claude Code support elicitation; neither was verified with these tools. Support in ChatGPT is unknown.
+- **Relay.** Any other client gets `answer_required`: the agent shows the member the question `text` word for word, asks for Confirm, Not now or Never, and passes the member's answer as `relayedAnswer`; it is recorded with channel `agent_relayed`.
+
+Either way the answer is recorded as the decision of the member the agent acts for, with the same authority checks as **Settings** → **Agent improvement**, and the rule history there shows where each answer was given: in PRISMA, asked in the agent conversation by the client, or relayed there by the agent. In a run nobody watches (`codex exec`, `claude -p`) there is no member to answer: do not call `answer_rule_question` there.
 
 Lists come in pages: when `truncated` is true, call again with `cursor` set to `nextCursor`. Errors come back as `{"error": code, "retryable": boolean, "next": what to do}`; a configuration error names the variable to fix, never its value. On `failed` the outcome is unknown: make the same call with the same `idempotencyKey`. On `stale_case`, `stale_model` or `stale_reading` read the form model and findings again. On `busy` or `timeout` the error adds `retryAfterSeconds` and `next`: wait that long, then make the same call with the same `idempotencyKey`; it returns the stored result or the next reading step.
 
@@ -170,7 +179,7 @@ It measures scripted agents on fictional dossiers, not a real model or a real do
 - The agent proposes; it never signs, transmits, issues, approves, decides or classifies a certification, and it has no route that reviews, applies or approves.
 - A person accepts, rejects or corrects every field. **Apply reviewed values** only records the reviewed values through the native command at the Case revision the draft was bound to; the step then shows **Recorded, not validated**. Validation stays the native professional act (application review, Stage report approval, certificate decision).
 - A field of human judgement proposed by the agent is rejected, and Apply never writes it.
-- PRISMA suggests rules from corrections marked recurring; a rule applies only once a member with the family's authority confirms it (the reviewer who made the correction may), and stops when disabled. The agent never creates, confirms or changes a rule.
+- PRISMA suggests rules from corrections marked recurring; a rule applies only once a member with the family's authority confirms it (the reviewer who made the correction may), in **Agent improvement** or in the agent conversation (§2), and stops when disabled. The agent never creates or changes a rule and never chooses an answer: it only puts the question to the member and records the member's own answer.
 - Provenance (original, technical copy, generated) is declared by a person; PRISMA never infers it.
 
 ## 8. Limits
