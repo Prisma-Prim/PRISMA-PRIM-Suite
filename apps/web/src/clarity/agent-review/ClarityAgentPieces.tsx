@@ -4,6 +4,7 @@ import { useScopedOperation } from '../../api/use-scoped-operation';
 import { useInterfaceLocale } from '../../localization/interface-locale';
 import { formatMessage } from '../../localization/messages';
 import { Select } from '../../presentation/Select';
+import { ClarityBadge } from '../components/ClarityBadge';
 import { ClarityButton } from '../components/ClarityButton';
 import { ClarityField } from '../components/ClarityField';
 import {
@@ -15,7 +16,11 @@ import {
   useAgentReviewCopy,
   type AgentReviewMessageKey,
 } from './agent-review.copy';
-import { provenanceLabel } from './agent-review-labels';
+import {
+  provenanceLabel,
+  readingLabel,
+  readingTone,
+} from './agent-review-labels';
 import {
   DECLARED_PROVENANCES,
   casePieces,
@@ -331,6 +336,14 @@ function PieceEntry({
         </span>
       </div>
       <PieceStandingBadges standing={piece} />
+      <p className="clarity-agent-reading">
+        <ClarityBadge tone={readingTone(piece.state)}>
+          {readingLabel(t, formatMessage, piece)}
+        </ClarityBadge>
+      </p>
+      {piece.state !== 'readable' && (
+        <p className="clarity-agent-note">{t('readingUnknown')}</p>
+      )}
       <details className="clarity-agent-history">
         <summary>{t('declarationHistory')}</summary>
         {piece.declarations.length === 0 ? (

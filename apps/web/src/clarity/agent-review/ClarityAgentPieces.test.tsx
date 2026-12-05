@@ -30,6 +30,7 @@ const actor: ActorContext = {
 const CASE_ID = '00000000-0000-4000-8000-000000005701';
 const COPY_PIECE = '00000000-0000-4000-8000-000000007701';
 const UPLOADED_PIECE = '00000000-0000-4000-8000-000000007702';
+const SCAN_PIECE = '00000000-0000-4000-8000-000000007703';
 const ORIGINAL_HASH = 'b'.repeat(64);
 
 function pieces(canDeclare: boolean) {
@@ -44,6 +45,9 @@ function pieces(canDeclare: boolean) {
         category: 'document:questionnaire',
         versionNumber: 1,
         kind: 'pdf',
+        state: 'readable',
+        unitsTotal: 1,
+        unitsReadable: 1,
         sha256: 'a'.repeat(64),
         provenance: 'declared_technical_copy',
         origin: 'received',
@@ -68,7 +72,25 @@ function pieces(canDeclare: boolean) {
         category: 'case:evidence',
         versionNumber: 2,
         kind: 'docx',
+        state: 'partial',
+        unitsTotal: 3,
+        unitsReadable: 2,
         sha256: 'c'.repeat(64),
+        provenance: 'as_uploaded',
+        origin: 'received',
+        approval: 'draft',
+        declarations: [],
+      },
+      {
+        pieceId: SCAN_PIECE,
+        documentTitle: 'Fictional registration scan',
+        category: 'project:source',
+        versionNumber: 1,
+        kind: 'pdf',
+        state: 'unreadable',
+        unitsTotal: 1,
+        unitsReadable: 0,
+        sha256: 'd'.repeat(64),
         provenance: 'as_uploaded',
         origin: 'received',
         approval: 'draft',
@@ -146,6 +168,32 @@ describe('Dossier pieces provenance', () => {
     expect(
       screen.getByText('Not every readable piece is declared original.'),
     ).toBeTruthy();
+  });
+
+  it('states how each piece was read: an unreadable scan never proves that a fact is absent', async () => {
+    stubServer(true);
+    renderPieces();
+    const scan = within(
+      await screen.findByRole('article', {
+        name: 'Fictional registration scan',
+      }),
+    );
+    expect(scan.getByText('Unreadable: no text layer')).toBeTruthy();
+    expect(
+      scan.getByText(/never proves that a fact is absent from the dossier\./u),
+    ).toBeTruthy();
+    const partial = within(
+      screen.getByRole('article', { name: 'Fictional HACCP plan' }),
+    );
+    expect(partial.getByText('Partly readable: 2 of 3 parts')).toBeTruthy();
+    expect(
+      partial.getByText(/never proves that a fact is absent/u),
+    ).toBeTruthy();
+    const read = within(
+      screen.getByRole('article', { name: 'Fictional signed questionnaire' }),
+    );
+    expect(read.getByText('Readable')).toBeTruthy();
+    expect(read.queryByText(/never proves that a fact is absent/u)).toBeNull();
   });
 
   it('declares a technical copy only with its reason, then records it once', async () => {

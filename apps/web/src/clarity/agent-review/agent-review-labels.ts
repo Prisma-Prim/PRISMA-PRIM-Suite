@@ -11,6 +11,7 @@ import type {
   PieceApproval,
   PieceOrigin,
   PieceProvenance,
+  PieceReadingState,
   ReasonCode,
   ReviewDecision,
   RuleKind,
@@ -164,6 +165,52 @@ export function approvalLabel(copy: Copy, approval: PieceApproval): string {
       return copy('approval_superseded');
   }
   return unexpected(approval);
+}
+
+/** How PRISMA read a piece, in words; a partial reading says how much. */
+export function readingLabel(
+  copy: Copy,
+  format: (template: string, values: Record<string, string>) => string,
+  piece: Readonly<{
+    state: PieceReadingState;
+    unitsTotal: number;
+    unitsReadable: number;
+  }>,
+): string {
+  switch (piece.state) {
+    case 'pending':
+      return copy('reading_pending');
+    case 'readable':
+      return copy('reading_readable');
+    case 'partial':
+      return format(copy('reading_partial'), {
+        readable: String(piece.unitsReadable),
+        total: String(piece.unitsTotal),
+      });
+    case 'unreadable':
+      return copy('reading_unreadable');
+    case 'failed':
+      return copy('reading_failed');
+    case 'not_evaluated':
+      return copy('reading_not_evaluated');
+  }
+  return unexpected(piece.state);
+}
+
+export function readingTone(state: PieceReadingState): ClarityTone {
+  switch (state) {
+    case 'readable':
+      return 'success';
+    case 'partial':
+    case 'pending':
+      return 'warning';
+    case 'unreadable':
+    case 'failed':
+      return 'danger';
+    case 'not_evaluated':
+      return 'neutral';
+  }
+  return unexpected(state);
 }
 
 /** The native step in plain words: recorded is never presented as validated. */

@@ -322,6 +322,7 @@
 }
 
 .clarity-agent-standing,
+.clarity-agent-reading,
 .clarity-agent-native-step {
   display: flex;
   flex-wrap: wrap;

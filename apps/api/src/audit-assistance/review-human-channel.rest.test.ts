@@ -385,6 +385,13 @@ describe.skipIf(!databaseUrl)(
       });
     });
 
+    it('states how each piece was read, so a reviewer never takes an unread piece for an absent fact', async () => {
+      const view = await json(await human(`/cases/${caseId}/pieces`), 200);
+      expect(
+        rows(view.pieces).find((piece) => piece.pieceId === questionnaire),
+      ).toMatchObject({ state: 'readable', unitsTotal: 1, unitsReadable: 1 });
+    });
+
     it('records a technical copy with its reason, idempotently, and keeps the attributed history', async () => {
       const path = `/cases/${caseId}/pieces/${register}/provenance`;
       expect(

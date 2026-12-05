@@ -24222,6 +24222,9 @@ components:
                     category,
                     versionNumber,
                     kind,
+                    state,
+                    unitsTotal,
+                    unitsReadable,
                     declarations,
                   ]
                 properties:
@@ -24230,6 +24233,20 @@ components:
                   category: { type: string }
                   versionNumber: { type: integer, minimum: 1 }
                   kind: { type: [string, 'null'], enum: [pdf, docx, null] }
+                  state:
+                    type: string
+                    enum:
+                      [
+                        pending,
+                        readable,
+                        partial,
+                        unreadable,
+                        failed,
+                        not_evaluated,
+                      ]
+                    description: How PRISMA read the piece. Anything but readable leaves its content unknown and never proves that a fact is absent; there is no OCR.
+                  unitsTotal: { type: integer, minimum: 0 }
+                  unitsReadable: { type: integer, minimum: 0 }
                   declarations:
                     type: array
                     description: Attributed declarations, newest first, at most 20.

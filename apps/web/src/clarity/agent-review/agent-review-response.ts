@@ -449,6 +449,17 @@ function declaration(value: unknown): ProvenanceDeclaration {
   };
 }
 
+export const PIECE_READING_STATES = [
+  'pending',
+  'readable',
+  'partial',
+  'unreadable',
+  'failed',
+  'not_evaluated',
+] as const;
+/** How PRISMA read a piece; anything but readable leaves its content unknown. */
+export type PieceReadingState = (typeof PIECE_READING_STATES)[number];
+
 export type Piece = PieceStanding &
   Readonly<{
     pieceId: string;
@@ -456,6 +467,9 @@ export type Piece = PieceStanding &
     category: string;
     versionNumber: number;
     kind: 'pdf' | 'docx' | null;
+    state: PieceReadingState;
+    unitsTotal: number;
+    unitsReadable: number;
     declarations: readonly ProvenanceDeclaration[];
   }>;
 
@@ -484,9 +498,13 @@ export function casePieces(value: unknown): CasePieces {
           piece.kind === null
             ? null
             : choice(piece.kind, ['pdf', 'docx'] as const),
+        state: choice(piece.state, PIECE_READING_STATES),
+        unitsTotal: revision(piece.unitsTotal),
+        unitsReadable: revision(piece.unitsReadable),
         ...standing(piece),
         declarations,
       };
+      if (parsed.unitsReadable > parsed.unitsTotal) throw new Error(LIMIT);
       // The latest declaration is the piece's provenance; none is as uploaded.
       if (parsed.provenance !== (declarations[0]?.kind ?? 'as_uploaded'))
         throw new Error(LIMIT);

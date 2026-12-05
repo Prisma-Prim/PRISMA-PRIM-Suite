@@ -168,6 +168,9 @@ export class AuditPieceProvenance {
             category: piece.category,
             versionNumber: piece.versionNumber,
             kind: piece.source.kind === 'none' ? null : piece.source.kind,
+            state: piece.state,
+            unitsTotal: piece.reading?.unitsTotal ?? 0,
+            unitsReadable: piece.reading?.unitsReadable ?? 0,
             ...standing,
             declarations: declarations
               .slice(0, DECLARATION_HISTORY_LIMIT)

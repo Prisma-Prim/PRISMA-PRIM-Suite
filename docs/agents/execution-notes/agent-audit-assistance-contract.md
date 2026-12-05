@@ -338,6 +338,9 @@ type CasePieces = {
     category: string;
     versionNumber: number;
     kind: 'pdf' | 'docx' | null;
+    state: 'pending' | 'readable' | 'partial' | 'unreadable' | 'failed' | 'not_evaluated'; // the reading state the agent channel lists
+    unitsTotal: number; // 0 before a reading
+    unitsReadable: number; // never above unitsTotal; an unread unit never proves that a fact is absent
     declarations: {
       declarationId: string;
       kind: 'declared_original' | 'declared_technical_copy' | 'declared_generated';

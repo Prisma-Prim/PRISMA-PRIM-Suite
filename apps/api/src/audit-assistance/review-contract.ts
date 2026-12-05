@@ -1,3 +1,4 @@
+import type { PieceState } from './dossier-pieces.js';
 import type { RuleParameters as RuleDecoded } from './rule-parameters.js';
 
 /**
@@ -181,6 +182,13 @@ export type PieceView = PieceStanding &
     category: string;
     versionNumber: number;
     kind: 'pdf' | 'docx' | null;
+    /**
+     * How PRISMA read the piece. Anything but `readable` leaves its content
+     * unknown: it never proves that a fact is absent (no OCR).
+     */
+    state: PieceState;
+    unitsTotal: number;
+    unitsReadable: number;
     /** Newest first, at most 20. */
     declarations: readonly ProvenanceDeclarationView[];
   }>;
