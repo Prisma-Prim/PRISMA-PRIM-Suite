@@ -946,6 +946,90 @@ export function ruleDecisionReceipt(value: unknown): Readonly<{
   };
 }
 
+/** A reviewed value in the native command's own representation. */
+export type NativeFormValue =
+  string | number | readonly string[] | Readonly<{ used: true; name: string }>;
+
+/** One value apply would write, for the person making the form's first record. */
+export type PrefillField = Readonly<{
+  key: string;
+  /** The native record and property the value goes to. */
+  target: Readonly<{ record: string; property: string }>;
+  /** The value as the reviewer saw it. */
+  value: string;
+  nativeValue: NativeFormValue;
+  decision: 'accept' | 'correct';
+  proposedValue: string | null;
+  reviewId: string;
+  reviewedBy: Person;
+  reviewedAt: string;
+  citations: readonly Citation[];
+}>;
+
+/** The reviewed values of one draft for its native form; reading records nothing. */
+export type DraftPrefill = Readonly<{
+  draftId: string;
+  caseId: string;
+  family: FormFamily;
+  status: 'in_review' | 'applied' | 'superseded';
+  draftRevision: number;
+  /** The Case revision the draft was made on. */
+  caseRevision: number;
+  currentCaseRevision: number;
+  /** Whether the family's native record exists. */
+  nativeRecorded: boolean;
+  fields: readonly PrefillField[];
+}>;
+
+function nativeFormValue(value: unknown): NativeFormValue {
+  if (typeof value === 'string') return text(value, CURRENT_VALUE_MAXIMUM);
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value)) throw new Error(LIMIT);
+    return value;
+  }
+  if (Array.isArray(value))
+    return list(value, 100).map((entry) => filled(entry, 200));
+  const x = record(value);
+  if (x.used !== true) throw new Error(LIMIT);
+  return { used: true, name: filled(x.name, 300) };
+}
+
+function prefillField(value: unknown): PrefillField {
+  const x = record(value);
+  const target = record(x.target);
+  return {
+    key: filled(x.key, 100),
+    target: {
+      record: filled(target.record, 100),
+      property: filled(target.property, 100),
+    },
+    value: text(x.value, CURRENT_VALUE_MAXIMUM),
+    nativeValue: nativeFormValue(x.nativeValue),
+    decision: choice(x.decision, ['accept', 'correct'] as const),
+    proposedValue: optionalText(x.proposedValue, CURRENT_VALUE_MAXIMUM),
+    reviewId: identifier(x.reviewId),
+    reviewedBy: person(x.reviewedBy),
+    reviewedAt: instant(x.reviewedAt),
+    citations: list(x.citations, 10).map(citation),
+  };
+}
+
+export function draftPrefill(value: unknown): DraftPrefill {
+  const x = record(value);
+  if (x.format !== 'AGENT_DRAFT_PREFILL/1') throw new Error(LIMIT);
+  return {
+    draftId: identifier(x.draftId),
+    caseId: identifier(x.caseId),
+    family: choice(x.family, FORM_FAMILIES),
+    status: choice(x.status, ['in_review', 'applied', 'superseded'] as const),
+    draftRevision: revision(x.draftRevision),
+    caseRevision: revision(x.caseRevision),
+    currentCaseRevision: revision(x.currentCaseRevision),
+    nativeRecorded: bool(x.nativeRecorded),
+    fields: list(x.fields, 100).map(prefillField),
+  };
+}
+
 /** The rule a `rule_violation:` or `rule_flag:` code names, if it is one. */
 export function ruleCode(
   code: string,

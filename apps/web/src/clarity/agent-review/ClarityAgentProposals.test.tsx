@@ -547,7 +547,7 @@ describe('Agent proposals of a Case', () => {
         name: 'Open the native form: Stage 1 plan',
       }),
     );
-    expect(openNativeForm).toHaveBeenCalledWith('stage-1-plan');
+    expect(openNativeForm).toHaveBeenCalledWith('stage-1-plan', DRAFT_ID);
   });
 
   it('says plainly when the review export cannot be downloaded', async () => {

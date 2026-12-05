@@ -514,7 +514,7 @@ function openForm(decision: 'reject' | 'correct'): Form {
  * A citation with its passage, the quote marked where it occurs; a window of
  * a longer passage says it is an excerpt.
  */
-function CitationPassage({
+export function CitationPassage({
   citation,
   onOpenOriginal,
 }: Readonly<{

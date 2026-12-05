@@ -310,6 +310,19 @@ const keys = [
   'ruleReplacedBy',
   'ruleReplacedByUnlisted',
   'generatedGuidance',
+  'prefillTitle',
+  'prefillLead',
+  'prefillLoading',
+  'prefillLoadFailed',
+  'prefillEmpty',
+  'prefillStale',
+  'prefillAccepted',
+  'prefillCorrected',
+  'prefillCorrectedFromNothing',
+  'prefillFill',
+  'prefillFilled',
+  'prefillCopyOnly',
+  'prefillClose',
   'field_declaredLegalName',
   'field_declaredAddress',
   'field_requestedScope',
@@ -740,6 +753,26 @@ export const agentReviewMessages = defineMessages(keys, {
       'Înlocuită de o regulă mai nouă, care nu este afișată aici.',
     generatedGuidance:
       'Preluați {field} din {categories}; o corectare recurentă a arătat că alte surse erau greșite.',
+    prefillTitle: 'Valorile verificate ale propunerii agentului',
+    prefillLead:
+      'Aceste valori au fost acceptate sau corectate la verificare. Rămân afișate aici, doar pentru citire, cu dovezile lor, cât timp faceți prima înregistrare a formularului {family}.',
+    prefillLoading: 'Se încarcă valorile verificate…',
+    prefillLoadFailed:
+      'Valorile verificate nu au putut fi încărcate. Formularul nativ funcționează ca de obicei.',
+    prefillEmpty:
+      'Niciun câmp al acestei propuneri nu este încă acceptat sau corectat: nu este nimic de completat.',
+    prefillStale:
+      'Dosarul s-a schimbat de la pregătirea acestei propuneri: comparați fiecare valoare cu dosarul înainte de salvare.',
+    prefillAccepted: 'Acceptată de {name} la {date}.',
+    prefillCorrected:
+      'Corectată de {name} la {date}. Agentul propusese: {proposed}',
+    prefillCorrectedFromNothing:
+      'Corectată de {name} la {date}. Agentul nu propusese nicio valoare.',
+    prefillFill: 'Completați formularul cu aceste valori',
+    prefillFilled:
+      'Valorile verificate sunt în formular. Verificați-le, completați câmpurile pe care le completează doar o persoană, apoi salvați formularul.',
+    prefillCopyOnly: 'Copiați fiecare valoare în formularul nativ.',
+    prefillClose: 'Închideți valorile verificate',
     field_declaredLegalName: 'Denumirea juridică',
     field_declaredAddress: 'Adresa',
     field_requestedScope: 'Domeniul solicitat',
@@ -1163,6 +1196,25 @@ export const agentReviewMessages = defineMessages(keys, {
       'Заменено более новым правилом, которое здесь не показано.',
     generatedGuidance:
       'Брать поле «{field}» из источника «{categories}»; повторяющееся исправление показало, что другие источники были ошибочны.',
+    prefillTitle: 'Проверенные значения предложения агента',
+    prefillLead:
+      'Эти значения приняты или исправлены при проверке. Они показаны здесь только для чтения, вместе с доказательствами, пока вы делаете первую запись формы «{family}».',
+    prefillLoading: 'Загрузка проверенных значений…',
+    prefillLoadFailed:
+      'Не удалось загрузить проверенные значения. Обычная форма работает как прежде.',
+    prefillEmpty:
+      'Ни одно поле этого предложения ещё не принято и не исправлено: заполнять нечего.',
+    prefillStale:
+      'Дело изменилось после подготовки этого предложения: сверьте каждое значение с делом перед сохранением.',
+    prefillAccepted: 'Принято: {name}, {date}.',
+    prefillCorrected: 'Исправлено: {name}, {date}. Агент предлагал: {proposed}',
+    prefillCorrectedFromNothing:
+      'Исправлено: {name}, {date}. Агент не предлагал значения.',
+    prefillFill: 'Заполнить форму этими значениями',
+    prefillFilled:
+      'Проверенные значения внесены в форму. Проверьте их, заполните поля, которые заполняет только человек, затем сохраните форму.',
+    prefillCopyOnly: 'Перенесите каждое значение в обычную форму.',
+    prefillClose: 'Закрыть проверенные значения',
     field_declaredLegalName: 'Юридическое наименование',
     field_declaredAddress: 'Адрес',
     field_requestedScope: 'Запрошенная область',
@@ -1595,6 +1647,26 @@ export const agentReviewMessages = defineMessages(keys, {
       'Remplacée par une règle plus récente, non listée ici.',
     generatedGuidance:
       'Prendre {field} dans {categories} ; une correction récurrente a montré que les autres sources étaient erronées.',
+    prefillTitle: 'Valeurs vérifiées de la proposition de l’agent',
+    prefillLead:
+      'Ces valeurs ont été acceptées ou corrigées lors de la vérification. Elles restent affichées ici, en lecture seule, avec leurs preuves pendant que vous faites le premier enregistrement du formulaire {family}.',
+    prefillLoading: 'Chargement des valeurs vérifiées…',
+    prefillLoadFailed:
+      'Les valeurs vérifiées n’ont pas pu être chargées. Le formulaire natif fonctionne comme d’habitude.',
+    prefillEmpty:
+      'Aucun champ de cette proposition n’est encore accepté ou corrigé : il n’y a rien à reporter.',
+    prefillStale:
+      'Le dossier a changé depuis la préparation de cette proposition : comparez chaque valeur avec le dossier avant d’enregistrer.',
+    prefillAccepted: 'Acceptée par {name} le {date}.',
+    prefillCorrected:
+      'Corrigée par {name} le {date}. L’agent avait proposé : {proposed}',
+    prefillCorrectedFromNothing:
+      'Corrigée par {name} le {date}. L’agent n’avait proposé aucune valeur.',
+    prefillFill: 'Remplir le formulaire avec ces valeurs',
+    prefillFilled:
+      'Les valeurs vérifiées sont dans le formulaire. Vérifiez-les, remplissez les champs réservés à une personne, puis enregistrez le formulaire.',
+    prefillCopyOnly: 'Recopiez chaque valeur dans le formulaire natif.',
+    prefillClose: 'Fermer les valeurs vérifiées',
     field_declaredLegalName: 'Dénomination légale',
     field_declaredAddress: 'Adresse',
     field_requestedScope: 'Périmètre demandé',
@@ -2012,6 +2084,26 @@ export const agentReviewMessages = defineMessages(keys, {
     ruleReplacedByUnlisted: 'Replaced by a newer rule that is not listed here.',
     generatedGuidance:
       'Take {field} from {categories}; a recurring correction showed that other sources were wrong.',
+    prefillTitle: 'Reviewed values of the agent proposal',
+    prefillLead:
+      'These values were accepted or corrected in the review. They stay here, read-only, with their evidence while you make the first record of the {family}.',
+    prefillLoading: 'Loading the reviewed values…',
+    prefillLoadFailed:
+      'The reviewed values could not be loaded. The native form works as usual.',
+    prefillEmpty:
+      'No field of this proposal is accepted or corrected yet: there is nothing to fill in.',
+    prefillStale:
+      'The Case changed since this proposal was prepared: compare each value with the dossier before saving.',
+    prefillAccepted: 'Accepted by {name} on {date}.',
+    prefillCorrected:
+      'Corrected by {name} on {date}. The agent had proposed: {proposed}',
+    prefillCorrectedFromNothing:
+      'Corrected by {name} on {date}. The agent had proposed no value.',
+    prefillFill: 'Fill the form with these values',
+    prefillFilled:
+      'The reviewed values are in the form. Check them, fill in the fields only a person fills in, then save the form.',
+    prefillCopyOnly: 'Copy each value into the native form.',
+    prefillClose: 'Close the reviewed values',
     field_declaredLegalName: 'Legal name',
     field_declaredAddress: 'Address',
     field_requestedScope: 'Requested scope',

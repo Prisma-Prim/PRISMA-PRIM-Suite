@@ -51,7 +51,10 @@ import {
   type CaseRegisterLabel,
   type CaseStepId,
   type CaseStepStatus,
+  type NativeFormPrefill,
 } from './case-steps';
+import { applicationDraftValues, fillableFamily } from './agent-prefill';
+import { ClarityAgentPrefill } from '../agent-review/ClarityAgentPrefill';
 import { ApplicationPrefillShortcut } from './ClarityApplicationStep';
 import { useAgentReviewCopy } from '../agent-review/agent-review.copy';
 import type { AgentReviewAccess } from '../agent-review/use-agent-review-transport';
@@ -63,7 +66,13 @@ import './clarity-case-workflow.css';
 type Shown = Readonly<{
   caseId: string;
   target:
-    { kind: 'step'; id: CaseStepId } | { kind: 'register'; id: CaseRegisterId };
+    | {
+        kind: 'step';
+        id: CaseStepId;
+        /** The agent proposal whose reviewed values stay beside the form. */
+        prefill?: NativeFormPrefill;
+      }
+    | { kind: 'register'; id: CaseRegisterId };
 }>;
 
 /**
@@ -504,7 +513,8 @@ function CaseContent({
     reload: onReload,
     projectSources,
     access,
-    openStep: (id: CaseStepId) => onChoose({ kind: 'step', id }),
+    openStep: (id: CaseStepId, prefill?: NativeFormPrefill) =>
+      onChoose({ kind: 'step', id, ...(prefill ? { prefill } : {}) }),
   };
   const registerLabel = (label: CaseRegisterLabel) => {
     switch (label.catalogue) {
@@ -534,6 +544,16 @@ function CaseContent({
     title = registerLabel(register.label);
     body = register.render(context);
   }
+
+  const stepContent = (
+    <div
+      ref={stepBody}
+      className="clarity-certification-step-body"
+      data-step={target.id}
+    >
+      {body ?? <ClarityEmptyState title={clarity('stepWaiting')} />}
+    </div>
+  );
 
   return (
     <>
@@ -737,13 +757,27 @@ function CaseContent({
                 <ApplicationPrefillShortcut body={stepBody} busy={busy} />
               )}
           </header>
-          <div
-            ref={stepBody}
-            className="clarity-certification-step-body"
-            data-step={target.id}
-          >
-            {body ?? <ClarityEmptyState title={clarity('stepWaiting')} />}
-          </div>
+          {target.kind === 'step' && target.prefill ? (
+            // The reviewed values stay beside the native form they fill.
+            <div className="clarity-certification-step-prefill">
+              <ClarityAgentPrefill
+                access={access}
+                draftId={target.prefill.draftId}
+                onClose={() => onChoose({ kind: 'step', id: target.id })}
+                {...(fillableFamily(target.prefill.family)
+                  ? {
+                      onFill: (fields) =>
+                        registry.intake.prefillApplication(
+                          applicationDraftValues(fields),
+                        ),
+                    }
+                  : {})}
+              />
+              {stepContent}
+            </div>
+          ) : (
+            stepContent
+          )}
         </div>
       </div>
     </>

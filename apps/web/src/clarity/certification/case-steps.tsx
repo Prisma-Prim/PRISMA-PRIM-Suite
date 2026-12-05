@@ -47,8 +47,17 @@ export type CaseStepContext = Readonly<{
   projectSources: ReactNode;
   /** The actor, identity and access recoveries App gave the Certification owner. */
   access: AgentReviewAccess;
-  /** Shows a step of this Case, as its step rail does. */
-  openStep: (id: NativeFormStepId) => void;
+  /**
+   * Shows a step of this Case, as its step rail does; opened from an agent
+   * proposal, the step keeps that proposal's reviewed values in view.
+   */
+  openStep: (id: NativeFormStepId, prefill?: NativeFormPrefill) => void;
+}>;
+
+/** The agent proposal whose reviewed values a native form step shows. */
+export type NativeFormPrefill = Readonly<{
+  draftId: string;
+  family: FormFamily;
 }>;
 
 /** The steps holding a native form an agent can draft. */
@@ -351,7 +360,9 @@ export const caseRegisters = [
         caseId={view.caseDetail.id}
         busy={busy}
         onApplied={reload}
-        onOpenNativeForm={(family) => openStep(NATIVE_FORM_STEP[family])}
+        onOpenNativeForm={(family, draftId) =>
+          openStep(NATIVE_FORM_STEP[family], { draftId, family })
+        }
       />
     ),
   },

@@ -438,3 +438,44 @@
   display: grid;
   gap: 6px;
 }
+
+/* The reviewed values kept beside a native form, read-only. */
+.clarity-agent-prefill {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.clarity-agent-prefill > p {
+  margin: 0;
+}
+
+.clarity-agent-prefill-values {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+}
+
+.clarity-agent-prefill-value {
+  display: grid;
+  gap: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--clarity-line);
+}
+
+.clarity-agent-prefill-value dt {
+  font-weight: 700;
+}
+
+.clarity-agent-prefill-value dd {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  min-width: 0;
+}
+
+.clarity-agent-prefill-text {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

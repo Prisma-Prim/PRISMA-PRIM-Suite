@@ -129,7 +129,8 @@ export function ClarityAgentProposals({
   /** Called after a confirmed Apply, so the Case page rereads its steps. */
   onApplied: () => void;
   /** Opens the Case step holding the native form of a family. */
-  onOpenNativeForm: (family: Draft['family']) => void;
+  /** Opens the native form of a proposal, its reviewed values kept in view. */
+  onOpenNativeForm: (family: Draft['family'], draftId: string) => void;
 }>) {
   const t = useAgentReviewCopy();
   const { formatDateTime, locale } = useInterfaceLocale();
@@ -494,7 +495,9 @@ export function ClarityAgentProposals({
                 decide(selected, fieldKey, decision)
               }
               onApply={() => setConfirming(selected.draftId)}
-              onOpenNativeForm={() => onOpenNativeForm(selected.family)}
+              onOpenNativeForm={() =>
+                onOpenNativeForm(selected.family, selected.draftId)
+              }
               onRetry={(command) => void send(command)}
               onOpenOriginal={(original) => void openOriginal(original)}
             />
