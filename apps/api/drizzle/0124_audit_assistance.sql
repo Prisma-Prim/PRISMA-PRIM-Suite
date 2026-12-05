@@ -127,12 +127,13 @@ CREATE TABLE "audit_improvement_rules" (
 	"field_key" text NOT NULL,
 	"parameters" jsonb NOT NULL,
 	"instruction" text,
+	"instruction_origin" text,
 	"severity" text,
 	"status" text NOT NULL,
 	"source_review_ids" uuid[] NOT NULL,
 	"proposed_by" uuid NOT NULL,
 	"proposed_at" timestamp with time zone NOT NULL,
-	CONSTRAINT "audit_improvement_rules_shape_check" CHECK ("audit_improvement_rules"."version" >= 1 AND "audit_improvement_rules"."field_key" ~ '^[a-zA-Z][a-zA-Z0-9]{0,63}$' AND jsonb_typeof("audit_improvement_rules"."parameters") = 'object' AND octet_length("audit_improvement_rules"."parameters"::text) <= 8192 AND ("audit_improvement_rules"."instruction" IS NULL OR length(btrim("audit_improvement_rules"."instruction")) BETWEEN 1 AND 600) AND (("audit_improvement_rules"."kind" = 'automatic_check') = ("audit_improvement_rules"."severity" IS NOT NULL)) AND ("audit_improvement_rules"."kind" = 'agent_guidance' OR "audit_improvement_rules"."instruction" IS NULL) AND cardinality("audit_improvement_rules"."source_review_ids") BETWEEN 1 AND 100)
+	CONSTRAINT "audit_improvement_rules_shape_check" CHECK ("audit_improvement_rules"."version" >= 1 AND "audit_improvement_rules"."field_key" ~ '^[a-zA-Z][a-zA-Z0-9]{0,63}$' AND jsonb_typeof("audit_improvement_rules"."parameters") = 'object' AND octet_length("audit_improvement_rules"."parameters"::text) <= 8192 AND ("audit_improvement_rules"."instruction" IS NULL OR ("audit_improvement_rules"."instruction" = btrim("audit_improvement_rules"."instruction") AND length("audit_improvement_rules"."instruction") BETWEEN 1 AND 600)) AND (("audit_improvement_rules"."instruction" IS NULL) = ("audit_improvement_rules"."instruction_origin" IS NULL)) AND ("audit_improvement_rules"."instruction_origin" IS NULL OR "audit_improvement_rules"."instruction_origin" IN ('generated', 'member')) AND (("audit_improvement_rules"."kind" = 'automatic_check') = ("audit_improvement_rules"."severity" IS NOT NULL)) AND ("audit_improvement_rules"."kind" = 'agent_guidance' OR "audit_improvement_rules"."instruction" IS NULL) AND cardinality("audit_improvement_rules"."source_review_ids") BETWEEN 1 AND 100)
 );
 --> statement-breakpoint
 CREATE TABLE "audit_piece_provenance_declarations" (

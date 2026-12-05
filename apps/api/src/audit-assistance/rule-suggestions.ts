@@ -448,6 +448,7 @@ export class AuditRuleSuggestions {
       fieldKey: target.fieldKey,
       parameters: rule.parameters,
       instruction: rule.instruction,
+      instructionOrigin: generatedOrigin(rule),
       severity: rule.severity,
       status: 'suggested',
       sourceReviewIds: [...rule.sourceReviewIds].slice(0, MAXIMUM_SOURCES),
@@ -463,6 +464,12 @@ export class AuditRuleSuggestions {
  * severity and instruction, so a guidance is never confused with another
  * that prefers the same categories for another reason.
  */
+/** PRISMA wrote every instruction it derives. */
+function generatedOrigin(rule: DerivedRule): 'generated' | null {
+  return rule.instruction === null ? null : 'generated';
+}
+
+/** The rule identical to a derived one; a member's own instruction never is. */
 function identical(
   existing: readonly RuleRow[],
   rule: DerivedRule,
@@ -472,6 +479,7 @@ function identical(
     (row) =>
       row.severity === rule.severity &&
       row.instruction === rule.instruction &&
+      row.instructionOrigin === generatedOrigin(rule) &&
       stableJson(parseRuleParameters(row.kind, row.parameters)?.parameters) ===
         identity,
   );

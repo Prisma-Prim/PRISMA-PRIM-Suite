@@ -613,6 +613,15 @@ export const auditDraftFieldReviews = pgTable(
 );
 
 /**
+ * Who wrote a guidance rule's instruction: PRISMA, from a recurring correction
+ * (`generated`), or a member in a proposal (`member`). Stored when the rule
+ * is made, never inferred from the words.
+ */
+export const AUDIT_RULE_INSTRUCTION_ORIGINS = ['generated', 'member'] as const;
+export type AuditRuleInstructionOrigin =
+  (typeof AUDIT_RULE_INSTRUCTION_ORIGINS)[number];
+
+/**
  * Company-scoped, versioned improvement rules. PRISMA derives them from human
  * corrections as suggestions; a member with the native authority of the
  * rule's family confirms one before it applies, and may later disable and
@@ -633,6 +642,10 @@ export const auditImprovementRules = pgTable(
     fieldKey: text('field_key').notNull(),
     parameters: jsonb('parameters').$type<unknown>().notNull(),
     instruction: text('instruction'),
+    /** Null exactly when the rule has no instruction. */
+    instructionOrigin: text('instruction_origin', {
+      enum: AUDIT_RULE_INSTRUCTION_ORIGINS,
+    }),
     severity: text('severity', { enum: ['block', 'flag'] }),
     status: text('status', {
       enum: ['suggested', 'active', 'disabled', 'dismissed'],
@@ -673,7 +686,7 @@ export const auditImprovementRules = pgTable(
     }),
     check(
       'audit_improvement_rules_shape_check',
-      sql`${t.version} >= 1 AND ${t.fieldKey} ~ '^[a-zA-Z][a-zA-Z0-9]{0,63}$' AND jsonb_typeof(${t.parameters}) = 'object' AND octet_length(${t.parameters}::text) <= 8192 AND (${t.instruction} IS NULL OR length(btrim(${t.instruction})) BETWEEN 1 AND 600) AND ((${t.kind} = 'automatic_check') = (${t.severity} IS NOT NULL)) AND (${t.kind} = 'agent_guidance' OR ${t.instruction} IS NULL) AND cardinality(${t.sourceReviewIds}) BETWEEN 1 AND 100`,
+      sql`${t.version} >= 1 AND ${t.fieldKey} ~ '^[a-zA-Z][a-zA-Z0-9]{0,63}$' AND jsonb_typeof(${t.parameters}) = 'object' AND octet_length(${t.parameters}::text) <= 8192 AND (${t.instruction} IS NULL OR (${t.instruction} = btrim(${t.instruction}) AND length(${t.instruction}) BETWEEN 1 AND 600)) AND ((${t.instruction} IS NULL) = (${t.instructionOrigin} IS NULL)) AND (${t.instructionOrigin} IS NULL OR ${t.instructionOrigin} IN ('generated', 'member')) AND ((${t.kind} = 'automatic_check') = (${t.severity} IS NOT NULL)) AND (${t.kind} = 'agent_guidance' OR ${t.instruction} IS NULL) AND cardinality(${t.sourceReviewIds}) BETWEEN 1 AND 100`,
     ),
   ],
 );

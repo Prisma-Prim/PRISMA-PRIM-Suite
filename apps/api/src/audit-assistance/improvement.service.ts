@@ -32,10 +32,7 @@ import {
   type ObservationSource,
 } from './improvement-observations.js';
 import { parseRuleParameters } from './rule-parameters.js';
-import {
-  generatedGuidanceInstruction,
-  regressionCaseOf,
-} from './rule-suggestions.js';
+import { regressionCaseOf } from './rule-suggestions.js';
 import {
   REASON_CODES,
   RULE_DECISION_LIMIT,
@@ -531,6 +528,7 @@ export class AuditImprovement {
         fieldKey: proposal.fieldKey,
         parameters,
         instruction: proposal.instruction,
+        instructionOrigin: proposal.instruction === null ? null : 'member',
         severity: proposal.severity,
         status: 'suggested',
         sourceReviewIds: [...proposal.sourceReviewIds],
@@ -1109,8 +1107,8 @@ function regressionSupported(
 
 /**
  * The facts of a guidance PRISMA generated: one preferred category and the
- * instruction it writes for them, word for word. A member's own instruction
- * states none.
+ * instruction it writes for them. Who wrote the instruction is stored with
+ * the rule; a member's own instruction states none, whatever its words.
  */
 function generatedInstructionOf(
   row: RuleRow,
@@ -1120,9 +1118,9 @@ function generatedInstructionOf(
   const categories = parsed.parameters.preferPieceCategories;
   const [category] = categories;
   if (
+    row.instructionOrigin !== 'generated' ||
     categories.length !== 1 ||
-    category === undefined ||
-    row.instruction !== generatedGuidanceInstruction(row.fieldKey, category)
+    category === undefined
   )
     return null;
   return {
