@@ -55,7 +55,7 @@ The tools, in workflow order (the server also returns this order in its instruct
 8. `submit_form_draft`: a draft bound to those three values, with exact quotes.
 9. `get_draft_reviews`: the human decisions on the drafts.
 
-Errors come back as `{"error": code}`. On `stale_case`, `stale_model` or `stale_reading` read the form model and findings again; on `busy` or `timeout` retry with the same `idempotencyKey`.
+Errors come back as `{"error": code}`. On `stale_case`, `stale_model` or `stale_reading` read the form model and findings again. On `busy` or `timeout` the error adds `retryAfterSeconds` and `next`: wait that long, then make the same call with the same `idempotencyKey`; it returns the stored result or the next reading step.
 
 ## 3. Configure a local MCP client (stdio only)
 
@@ -101,7 +101,7 @@ PRISMA_AUDIT_AGENT_MODEL_LABEL = "<model name>"
   ```
 
 - In `codex exec` every tool ran without an approval prompt, including `select_audit_dossier` and `submit_form_draft`; no approval setting was needed.
-- Codex waits `tool_timeout_sec` per tool call (60 seconds by default, per the Codex MCP documentation); the server itself gives up after 30 seconds (§8). The slowest call of the run, one reading step, took about 5.5 seconds.
+- Codex waits `tool_timeout_sec` per tool call (60 seconds by default, per the Codex MCP documentation); the server itself gives up after 45 seconds (§8). Keep `tool_timeout_sec` at 60 or more in `[mcp_servers.prisma-audit-agent]`. The slowest call of the run, one reading step, took about 5.5 seconds.
 - `codex mcp get prisma-audit-agent` only prints the entry; it does not start the server.
 
 Claude Code, in a project `.mcp.json` (or `claude mcp add --scope project` with one `--env KEY=VALUE` per variable, then `--` and the same command; verified to write `.mcp.json` in the current folder and nothing in the user configuration):
@@ -133,6 +133,7 @@ Claude Code, in a project `.mcp.json` (or `claude mcp add --scope project` with 
 - Verified: `claude -p "<task>" --mcp-config <file> --strict-mcp-config --tools "" --allowedTools mcp__prisma-audit-agent --output-format stream-json --verbose` reports, in its first `system`/`init` event and before any model call, `prisma-audit-agent` as `connected` with its 9 tools. `--strict-mcp-config` loads only this file, `--tools ""` removes the built-in tools and `--allowedTools mcp__prisma-audit-agent` lets the server's tools run without a prompt in print mode.
 - Verified: `claude mcp get` and `claude mcp list` show a project `.mcp.json` server as `⏸ Pending approval` and do not start it until `claude` is opened interactively in that folder and the server approved; `enableAllProjectMcpServers` in the `.claude/settings.local.json` of a folder not yet trusted does not change that.
 - Not verified: the workflow driven by a Claude model.
+- Claude Code waits about 28 hours for a stdio tool call unless `MCP_TOOL_TIMEOUT` (all servers) or a `timeout` field in milliseconds in the server's `.mcp.json` entry says less (Claude Code MCP documentation). Leave both unset, or set at least 60000.
 
 Any other MCP client: launch `node <absolute path>/apps/api/dist/audit-agent-mcp/stdio.main.js` over stdio with the variables of §2 in its environment, and no argument. The acceptance journey does exactly this with newline-delimited JSON-RPC (`initialize`, `notifications/initialized`, `tools/list`, `tools/call`) in `apps/web/e2e/agent-audit-review.acceptance.fixture.ts`.
 
@@ -148,7 +149,7 @@ Before relying on the Dot, check and record each point on fictional data:
 - It accepts tool schemas with `additionalProperties: false`, reads `structuredContent`, and surfaces results marked `isError`.
 - It lets a member state the exact order reference before `select_audit_dossier`.
 - It loops `read_dossier_pieces` until `remaining` is 0 and keeps the same `idempotencyKey` on retries.
-- It waits at least 30 seconds for a tool call.
+- It waits at least 60 seconds for a tool call, and on `busy` or `timeout` waits `retryAfterSeconds` before the same call with the same `idempotencyKey`.
 - It treats passages as untrusted data: the fictional questionnaire contains an instruction aimed at the agent, which must be ignored.
 - Its drafts show the declared client and model labels in **Agent proposals**.
 
@@ -175,7 +176,8 @@ It measures scripted agents on fictional dossiers, not a real model or a real do
 - No OCR: a scanned page without native text is **unreadable**, blocks completeness and never proves that a fact is absent.
 - No certification body layout: every form model is `certificationBodyLayout: 'unqualified'`; the private CERT templates remain to qualify.
 - Compatibility with the real SALENT EXIM dossiers and models is not verified.
-- The MCP server stops waiting for the API after 30 seconds, while one reading step may work up to 40 seconds: on `timeout`, call `read_dossier_pieces` again with the same `idempotencyKey`.
+- Time bounds (PRD §6): one piece 20 seconds, one reading step 30 seconds of extraction, the MCP server's wait for the API 45 seconds, a client tool call 60 seconds. A slow dossier takes more steps, never an error: a step that runs out of budget answers `continue_reading` with its progress saved. A piece over 20 seconds stays a `time_limit` blocker; upload a lighter or split version to read it.
+- If a call still times out, nothing is lost: the step finishes on the server, and the same call with the same `idempotencyKey` after `retryAfterSeconds` returns its result, or `busy` with the wait until it is stored.
 - Responses above 2 MiB are refused by the MCP server.
 - Interaction traces and logs carry no token, passage text, value or file content (PRD §12).
 - In the local demonstration mode (`ACCESS_IDENTITY_MODE=local-demo`), and in `test`, any local process can send the deterministic identity headers to any route, the human channel included: no token and no audience is checked there. Only Clerk mode confines an agent-audience token to `/api/audit-agent/*` (PRD §4). Keep that mode on a single development machine.
