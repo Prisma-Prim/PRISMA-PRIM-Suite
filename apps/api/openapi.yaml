@@ -24187,10 +24187,18 @@ components:
             passage:
               type: [object, 'null']
               additionalProperties: false
-              required: [text, sha256]
+              description: The cited passage around the exact quote, at most 2,000 characters on each side, cut on word boundaries; `text` is `passage[start:end]` of the whole passage, whose SHA-256 is `sha256`. A passage the quote is not found in shows its beginning, at most 4,000 characters.
+              required: [text, sha256, start, end, truncated]
               properties:
                 text: { type: string }
-                sha256: { type: string }
+                sha256:
+                  type: string
+                  description: The SHA-256 of the whole passage, as the agent channel states it.
+                start: { type: integer, minimum: 0 }
+                end: { type: integer, minimum: 0 }
+                truncated:
+                  type: boolean
+                  description: Whether the whole passage is longer than `text`.
             original:
               type: [object, 'null']
               additionalProperties: false

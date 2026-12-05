@@ -44,6 +44,7 @@ import {
   type DraftView,
   type FieldRuleView,
   type NativeStepView,
+  type PassageWindow,
   type Person,
   type ReviewReceipt,
   type ReviewView,
@@ -63,6 +64,57 @@ import { AuditAssistanceReceipts } from './review-receipts.js';
 
 const DRAFT_LIST_LIMIT = 50;
 const RULE_CODE = /^rule_(violation|flag):([0-9a-f-]{36})\/v(\d{1,9})$/u;
+/** The most characters of a passage shown on each side of a quote. */
+const PASSAGE_MARGIN = 2000;
+const SPACE = /\s/u;
+
+/** Whether a cut at `index` would split a UTF-16 surrogate pair. */
+function splitsPair(text: string, index: number): boolean {
+  const before = text.charCodeAt(index - 1);
+  const after = text.charCodeAt(index);
+  return (
+    before >= 0xd800 && before <= 0xdbff && after >= 0xdc00 && after <= 0xdfff
+  );
+}
+
+/**
+ * The window of a passage shown with a citation: the first exact occurrence
+ * of the quote with at most PASSAGE_MARGIN characters on each side, cut after
+ * a space before it and before a space after it, so it starts and ends on
+ * whole words; without such a space the cut keeps surrogate pairs whole. A
+ * quote the passage does not hold shows the passage's beginning. The hash
+ * stays the whole passage's.
+ */
+export function passageWindow(
+  passage: Readonly<{ text: string; sha256: string }>,
+  quote: string,
+): PassageWindow {
+  const { text } = passage;
+  const at = text.indexOf(quote);
+  const from = at < 0 ? 0 : at;
+  const to = at < 0 ? Math.min(text.length, PASSAGE_MARGIN) : at + quote.length;
+  let start = Math.max(0, from - PASSAGE_MARGIN);
+  let end = Math.min(text.length, to + PASSAGE_MARGIN);
+  if (start > 0 && !SPACE.test(text.charAt(start - 1))) {
+    let space = start;
+    while (space < from && !SPACE.test(text.charAt(space))) space += 1;
+    if (space < from) start = space + 1;
+    else if (splitsPair(text, start)) start += 1;
+  }
+  if (end < text.length && !SPACE.test(text.charAt(end))) {
+    let space = end - 1;
+    while (space >= to && !SPACE.test(text.charAt(space))) space -= 1;
+    if (space >= to) end = space;
+    else if (splitsPair(text, end)) end += 1;
+  }
+  return {
+    text: text.slice(start, end),
+    sha256: passage.sha256,
+    start,
+    end,
+    truncated: start > 0 || end < text.length,
+  };
+}
 
 export type DraftRow = typeof auditFormDrafts.$inferSelect;
 export type DraftFieldRow = typeof auditFormDraftFields.$inferSelect;
@@ -661,7 +713,7 @@ function fieldView(input: {
       ...standing,
       locator: citation.locator,
       quote: citation.quote,
-      passage: passage ? { text: passage.text, sha256: passage.sha256 } : null,
+      passage: passage ? passageWindow(passage, citation.quote) : null,
       original:
         piece.source.kind === 'pdf'
           ? {

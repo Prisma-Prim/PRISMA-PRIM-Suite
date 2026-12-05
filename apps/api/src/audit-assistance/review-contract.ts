@@ -93,6 +93,21 @@ export type PieceStanding = Readonly<{
   approval: PieceApproval;
 }>;
 
+/**
+ * The part of a cited passage shown with its citation: the exact quote with
+ * up to 2,000 characters on each side, cut at word boundaries. `start` and
+ * `end` place it in the whole passage (UTF-16 offsets, end exclusive),
+ * `truncated` says whether anything was cut, and `sha256` stays the hash of
+ * the whole passage.
+ */
+export type PassageWindow = Readonly<{
+  text: string;
+  sha256: string;
+  start: number;
+  end: number;
+  truncated: boolean;
+}>;
+
 export type CitationView = PieceStanding &
   Readonly<{
     pieceId: string;
@@ -100,7 +115,7 @@ export type CitationView = PieceStanding &
     category: string;
     locator: string;
     quote: string;
-    passage: Readonly<{ text: string; sha256: string }> | null;
+    passage: PassageWindow | null;
     original: Readonly<{
       documentId: string;
       versionId: string;
