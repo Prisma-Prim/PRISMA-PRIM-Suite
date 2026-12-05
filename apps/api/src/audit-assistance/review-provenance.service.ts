@@ -264,6 +264,11 @@ export class AuditPieceProvenance {
           existing.caseId !== caseId
         )
           throw idempotencyConflict();
+        // The stored receipt only while the member still sees the piece, as a
+        // fresh declaration needs; otherwise the refusal a fresh one gets.
+        await hidden(() =>
+          this.pieces.pieceWithinTransaction(actor, scope, pieceId, true),
+        );
         return { pieceId, provenance: existing.kind };
       }
       // Declarations of one piece commit one after another, so the latest

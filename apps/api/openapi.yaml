@@ -10667,7 +10667,7 @@ paths:
               $ref: '#/components/schemas/AuditAssistanceProvenanceCommand'
       responses:
         '201':
-          description: Recorded declaration, including exact replay.
+          description: Recorded declaration, including exact replay while the member still sees the piece and holds the authority; otherwise a replay gets the refusal a fresh declaration gets.
           content:
             application/json:
               schema:
