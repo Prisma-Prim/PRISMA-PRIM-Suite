@@ -64,6 +64,14 @@ describe('expected outcomes', () => {
           'metrics.phases.after-revocation: renamed after-disabling',
         ],
       },
+      {
+        on: '2026-12-05',
+        decision:
+          'Owner decision: a piece whose reading failed transiently (time_limit or parser_error) is read once more by a later step, never more (agent audit assistance PRD §6); the resume checks allow that one retry, and metric expectations are unchanged.',
+        changes: [
+          'resume checks: a piece may be processed by two step receipts, and seen twice by a resuming client, only when its first processed entry is a time_limit or parser_error failure; any other repeat still fails',
+        ],
+      },
     ]);
     const baseline = expected.phases[0];
     expect(

@@ -126,7 +126,7 @@ export interface Pieces {
   blockers: { pieceId: string; state: string; reason: string | null }[];
 }
 export interface ReadStep {
-  processed: { pieceId: string; state: string }[];
+  processed: { pieceId: string; state: string; reason: string | null }[];
   remaining: number;
   dossierState: string;
   counts: Record<string, number>;
@@ -310,6 +310,7 @@ const decode = {
         return {
           pieceId: text(piece.pieceId, at),
           state: text(piece.state, at),
+          reason: nullableText(piece.reason, at),
         };
       }),
       remaining: count(row.remaining, 'remaining'),

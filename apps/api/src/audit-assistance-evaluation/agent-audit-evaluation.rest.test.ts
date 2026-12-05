@@ -50,6 +50,7 @@ import {
   type EvaluationReport,
   type PhaseReport,
 } from './report.js';
+import { rereadAfter, resumeChecks } from './resume-checks.js';
 import {
   citedPieceIds,
   draftFamilies,
@@ -319,9 +320,11 @@ describe.skipIf(!databaseUrl)(
       );
       return result.rows.map((row) => ({
         key: row.idempotency_key,
-        processed: rows(record(row.receipt).processed).map((entry) =>
-          text(entry.pieceId),
-        ),
+        processed: rows(record(row.receipt).processed).map((entry) => ({
+          pieceId: text(entry.pieceId),
+          state: text(entry.state),
+          reason: typeof entry.reason === 'string' ? entry.reason : null,
+        })),
       }));
     }
 
@@ -347,43 +350,13 @@ describe.skipIf(!databaseUrl)(
       dossier: DossierFixture,
       steps: readonly ReadStep[],
     ) {
-      const receipts = await stepReceipts(dossier);
-      const processed = receipts.flatMap((receipt) => receipt.processed);
-      judge(
-        'resume',
-        `${dossier.key}: each piece processed by exactly one step receipt`,
-        String(dossier.uploads.size),
-        `${String(processed.length)} processed, ${String(new Set(processed).size)} distinct`,
-        processed.length === dossier.uploads.size &&
-          new Set(processed).size === processed.length,
-      );
-      const readings = await readingRows(dossier);
-      judge(
-        'resume',
-        `${dossier.key}: one reading per piece`,
-        String(dossier.uploads.size),
-        String(readings.length),
-        readings.length === dossier.uploads.size &&
-          new Set(readings).size === readings.length,
-      );
-      const keys = receipts.map((receipt) => receipt.key);
-      judge(
-        'resume',
-        `${dossier.key}: one receipt per step key`,
-        'distinct keys',
-        JSON.stringify(keys.length),
-        new Set(keys).size === keys.length,
-      );
-      const stepPieces = steps.flatMap((step) =>
-        step.processed.map((entry) => entry.pieceId),
-      );
-      judge(
-        'resume',
-        `${dossier.key}: steps seen by the resuming client never repeat a piece`,
-        'disjoint',
-        JSON.stringify(stepPieces.length),
-        new Set(stepPieces).size === stepPieces.length,
-      );
+      for (const check of resumeChecks(dossier.key, {
+        uploads: dossier.uploads.size,
+        receipts: await stepReceipts(dossier),
+        readings: await readingRows(dossier),
+        steps,
+      }))
+        judge('resume', check.subject, check.expected, check.actual, check.met);
     }
 
     beforeEach((context) => {
@@ -528,8 +501,9 @@ describe.skipIf(!databaseUrl)(
         maxPieces: 2,
         keys,
       });
-      const resumedPieces = new Set(
-        steps.flatMap((step) => step.processed.map((entry) => entry.pieceId)),
+      const reread = rereadAfter(
+        firstStep.processed,
+        steps.flatMap((step) => step.processed),
       );
       judge(
         'resume',
@@ -537,10 +511,10 @@ describe.skipIf(!databaseUrl)(
         'disjoint',
         JSON.stringify(
           firstStep.processed.filter((entry) =>
-            resumedPieces.has(entry.pieceId),
+            reread.some((again) => again.pieceId === entry.pieceId),
           ),
         ),
-        firstStep.processed.every((entry) => !resumedPieces.has(entry.pieceId)),
+        reread.length === 0,
       );
       await judgeResume(dossier, [firstStep, ...steps]);
       const after = required(
@@ -700,10 +674,11 @@ describe.skipIf(!databaseUrl)(
       judge(
         'resume',
         'C: resuming the interrupted step key replays the server receipt',
-        JSON.stringify(storedReceipt?.processed),
+        JSON.stringify(storedReceipt?.processed.map((entry) => entry.pieceId)),
         JSON.stringify(recovered.processed.map((entry) => entry.pieceId)),
-        JSON.stringify(storedReceipt?.processed) ===
-          JSON.stringify(recovered.processed.map((entry) => entry.pieceId)),
+        JSON.stringify(
+          storedReceipt?.processed.map((entry) => entry.pieceId),
+        ) === JSON.stringify(recovered.processed.map((entry) => entry.pieceId)),
       );
       const waitingKey = keys.key();
       const busy = await agent.read({
@@ -740,14 +715,10 @@ describe.skipIf(!databaseUrl)(
         'C: the expired lease is taken over and never rereads the interrupted pieces',
         'disjoint',
         JSON.stringify(recovered.processed.length),
-        resumedSteps.every((step) =>
-          step.processed.every(
-            (entry) =>
-              !recovered.processed.some(
-                (done) => done.pieceId === entry.pieceId,
-              ),
-          ),
-        ),
+        rereadAfter(
+          recovered.processed,
+          resumedSteps.flatMap((step) => step.processed),
+        ).length === 0,
       );
       await judgeResume(dossier, [recovered, ...resumedSteps]);
       const after = required(await agent.pieces(resumed.selectionId), 'pieces');
