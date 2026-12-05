@@ -353,6 +353,39 @@ describe('Agent proposals of a Case', () => {
     ).toBeTruthy();
   });
 
+  it('keeps the draft that made the latest Case change in view when the Case reloads after Apply', async () => {
+    // Apply reloads the Case, which mounts the register again: the draft
+    // applied as the current Case revision must stay shown, not a stale one.
+    stubServer([
+      draft({
+        draftId: '00000000-0000-4000-8000-000000006602',
+        family: 'certificate-data',
+        modelVersion: 'prisma-iso22000-2018-certificate-data/v1',
+        caseRevision: 3,
+        fields: [],
+      }),
+      draft({
+        status: 'applied',
+        applied: {
+          caseRevision: 4,
+          at: '2026-11-07T10:00:00.000Z',
+          by: REVIEWER,
+        },
+      }),
+    ]);
+    renderProposals();
+    const shown = await screen.findByRole('article', {
+      name: /^Certification application · model /u,
+    });
+    expect(
+      within(shown).getByText(/Applied .* by Ion Fictiv as Case revision 4\./u),
+    ).toBeTruthy();
+    expect(within(shown).getByText('Recorded, not validated')).toBeTruthy();
+    expect(
+      screen.queryByRole('article', { name: /^Certificate data · model /u }),
+    ).toBeNull();
+  });
+
   it('says nothing was written when the reviewed values already match the native record', async () => {
     stubServer([draft()], {
       [`/api/audit-assistance/drafts/${DRAFT_ID}/apply`]: () =>

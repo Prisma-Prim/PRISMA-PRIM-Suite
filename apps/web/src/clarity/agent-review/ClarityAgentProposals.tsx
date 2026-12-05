@@ -305,8 +305,13 @@ export function ClarityAgentProposals({
       />
     );
   const { drafts } = view.value;
+  // Apply reloads the Case and mounts this register again: the draft whose
+  // apply made the current Case revision stays in view, with its outcome.
   const selected =
     drafts.find((draft) => draft.draftId === chosen) ??
+    drafts.find(
+      (draft) => draft.applied?.caseRevision === draft.currentCaseRevision,
+    ) ??
     drafts.find((draft) => draft.status === 'in_review') ??
     drafts[0];
   const sending = feedback.status === 'sending';
