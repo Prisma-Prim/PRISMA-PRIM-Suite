@@ -11519,10 +11519,13 @@ components:
                 items:
                   type: object
                   additionalProperties: false
-                  required: [key, status, outcome, codes, review]
+                  required: [key, status, proposedValue, outcome, codes, review]
                   properties:
                     key: { type: string }
                     status: { type: string, enum: [proposed, to_complete] }
+                    proposedValue:
+                      type: [string, 'null']
+                      description: The proposed value, unless validation rejected it; as the human channel shows it.
                     outcome:
                       { type: string, enum: [accepted, flagged, rejected] }
                     codes:
@@ -11534,10 +11537,14 @@ components:
                         - type: 'null'
                         - type: object
                           additionalProperties: false
-                          required: [decision, reasonCode, scope]
+                          required:
+                            [decision, replacementValue, reasonCode, scope]
                           properties:
                             decision:
                               { type: string, enum: [accept, reject, correct] }
+                            replacementValue:
+                              type: [string, 'null']
+                              description: The person's value for a correction; null for any other decision.
                             reasonCode: { type: [string, 'null'] }
                             scope:
                               {

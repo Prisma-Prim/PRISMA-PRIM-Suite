@@ -186,10 +186,12 @@ describe.skipIf(!databaseUrl)(
         {
           key: 'reportDate',
           status: 'proposed',
+          proposedValue: '2026-10-03',
           outcome: 'accepted',
           codes: [],
           review: {
             decision: 'accept',
+            replacementValue: null,
             reasonCode: null,
             scope: 'case_exception',
           },

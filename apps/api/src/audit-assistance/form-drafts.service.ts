@@ -643,11 +643,22 @@ export class AuditFormDrafts {
                   return {
                     key: field.fieldKey,
                     status: field.status,
+                    // The human channel's rule: what the agent proposed,
+                    // unless validation rejected it.
+                    proposedValue:
+                      field.status === 'proposed' &&
+                      field.outcome !== 'rejected'
+                        ? field.value
+                        : null,
                     outcome: field.outcome,
                     codes: field.codes,
                     review: review
                       ? {
                           decision: review.decision,
+                          replacementValue:
+                            review.decision === 'correct'
+                              ? review.replacementValue
+                              : null,
                           reasonCode: review.reasonCode,
                           scope: review.scope,
                         }
