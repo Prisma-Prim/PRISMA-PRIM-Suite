@@ -390,6 +390,8 @@ export class AuditAgentService {
             ...issueSummary(piece.reading?.issues ?? []),
             ...locatorSummary(piece.reading?.passages ?? []),
             reason: pieceReason(piece),
+            attemptsUsed: piece.attemptsUsed,
+            attemptsLeft: piece.attemptsLeft,
             ...pieceFacts(piece),
           })),
           blockers: blocking
@@ -398,6 +400,8 @@ export class AuditAgentService {
               pieceId: piece.pieceId,
               state: piece.state,
               reason: pieceReason(piece),
+              attemptsUsed: piece.attemptsUsed,
+              attemptsLeft: piece.attemptsLeft,
             })),
           blockersTruncated: blocking.length > AGENT_READ_LIMITS.blockers,
           truncated: next < view.pieces.length,

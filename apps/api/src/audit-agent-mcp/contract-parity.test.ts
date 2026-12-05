@@ -3,6 +3,7 @@ import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { AGENT_READ_LIMITS } from '../audit-assistance/audit-agent-pages.js';
+import { MAX_READING_ATTEMPTS } from '../audit-assistance/dossier-pieces.js';
 import { boundedCodes } from '../audit-assistance/draft-validation.js';
 import { nativeFieldValues } from '../audit-assistance/form-models.js';
 import { applicationFacts as sampleFacts } from '../certification/certification.test-support.js';
@@ -275,6 +276,13 @@ describe('agent channel parity: server ≤ MCP ≤ OpenAPI', () => {
       'items',
       'properties',
     );
+    const processed = output(
+      'read_dossier_pieces',
+      'properties',
+      'processed',
+      'items',
+      'properties',
+    );
     const pairs: [string, unknown, number][] = [
       [
         'dossiers',
@@ -297,6 +305,26 @@ describe('agent channel parity: server ≤ MCP ≤ OpenAPI', () => {
         'locators',
         plain(plain(piece.properties).locators).maxItems,
         L.pieceLocators,
+      ],
+      [
+        'piece attemptsUsed',
+        plain(plain(piece.properties).attemptsUsed).maximum,
+        MAX_READING_ATTEMPTS,
+      ],
+      [
+        'piece attemptsLeft',
+        plain(plain(piece.properties).attemptsLeft).maximum,
+        MAX_READING_ATTEMPTS,
+      ],
+      [
+        'processed attemptsUsed',
+        plain(processed.attemptsUsed).maximum,
+        MAX_READING_ATTEMPTS,
+      ],
+      [
+        'processed attemptsLeft',
+        plain(processed.attemptsLeft).maximum,
+        MAX_READING_ATTEMPTS,
       ],
       ['candidates', plain(field.candidates).maxItems, L.findingCandidates],
       ['comparisons', plain(field.comparisons).maxItems, L.findingComparisons],

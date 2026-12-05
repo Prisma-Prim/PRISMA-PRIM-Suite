@@ -11373,6 +11373,8 @@ components:
                 locatorCount,
                 locatorsTruncated,
                 reason,
+                attemptsUsed,
+                attemptsLeft,
                 provenance,
                 origin,
                 approval,
@@ -11423,17 +11425,37 @@ components:
               locatorCount: { type: integer, minimum: 0 }
               locatorsTruncated: { type: boolean }
               reason: { type: [string, 'null'] }
+              attemptsUsed:
+                type: integer
+                minimum: 0
+                maximum: 2
+                description: Readings of the piece PRISMA started.
+              attemptsLeft:
+                type: integer
+                minimum: 0
+                maximum: 2
+                description: Readings a later step may still start; a piece is read at most twice, the second time only after a transient failure.
         blockers:
           type: array
           maxItems: 200
           items:
             type: object
             additionalProperties: false
-            required: [pieceId, state, reason]
+            required: [pieceId, state, reason, attemptsUsed, attemptsLeft]
             properties:
               pieceId: { type: string, format: uuid }
               state: { $ref: '#/components/schemas/AuditAgentPieceState' }
               reason: { type: [string, 'null'] }
+              attemptsUsed:
+                type: integer
+                minimum: 0
+                maximum: 2
+                description: Readings of the piece PRISMA started.
+              attemptsLeft:
+                type: integer
+                minimum: 0
+                maximum: 2
+                description: Readings a later step may still start; a piece is read at most twice, the second time only after a transient failure.
     AuditAgentReadingStepRequest:
       type: object
       additionalProperties: false
@@ -11459,11 +11481,21 @@ components:
           items:
             type: object
             additionalProperties: false
-            required: [pieceId, state, reason]
+            required: [pieceId, state, reason, attemptsUsed, attemptsLeft]
             properties:
               pieceId: { type: string, format: uuid }
               state: { $ref: '#/components/schemas/AuditAgentPieceState' }
               reason: { type: [string, 'null'] }
+              attemptsUsed:
+                type: integer
+                minimum: 0
+                maximum: 2
+                description: Readings of the piece PRISMA started.
+              attemptsLeft:
+                type: integer
+                minimum: 0
+                maximum: 2
+                description: Readings a later step may still start; a piece is read at most twice, the second time only after a transient failure.
         timeBudgetReached: { type: boolean }
         nextAction: { type: string, enum: [continue_reading, reading_finished] }
         remaining: { type: integer, minimum: 0 }
@@ -11505,6 +11537,7 @@ components:
                 candidatesTruncated,
                 comparisons,
                 comparisonsTruncated,
+                analysisComplete,
               ]
             properties:
               field: { type: string }
@@ -11516,6 +11549,9 @@ components:
                 items: { type: string }
               candidatesTruncated: { type: boolean }
               comparisonsTruncated: { type: boolean }
+              analysisComplete:
+                type: boolean
+                description: False when PRISMA's analysis stopped at its bounds before finishing this field, so a candidate or a conflict may be missing.
               evidence:
                 {
                   type: string,
