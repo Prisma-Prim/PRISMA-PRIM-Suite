@@ -4,6 +4,7 @@ import {
   ConflictException,
   Inject,
   Injectable,
+  InternalServerErrorException,
   NotFoundException,
 } from '@nestjs/common';
 import { DrizzleQueryError, and, eq, sql } from 'drizzle-orm';
@@ -31,6 +32,7 @@ import {
 import { idempotencyConflict } from './audit-agent.service.js';
 import {
   AuditDossierPieces,
+  PIECE_STATES,
   STATE_LISTING,
   pieceReason,
   type DossierPiece,
@@ -70,6 +72,75 @@ export interface ReadingStepReceipt {
   timeBudgetReached: boolean;
   /** Another step, with a new idempotency key, or nothing left to read. */
   nextAction: 'continue_reading' | 'reading_finished';
+}
+
+function stepProgress({
+  toRead: remaining,
+  dossierState,
+  counts,
+}: DossierView): Pick<
+  ReadingStepReceipt,
+  'remaining' | 'dossierState' | 'counts' | 'nextAction'
+> {
+  return {
+    remaining,
+    dossierState,
+    counts,
+    nextAction: remaining > 0 ? 'continue_reading' : 'reading_finished',
+  };
+}
+
+function visibleReceipt(
+  stored: unknown,
+  view: DossierView,
+): ReadingStepReceipt {
+  if (
+    typeof stored !== 'object' ||
+    stored === null ||
+    !('processed' in stored) ||
+    !Array.isArray(stored.processed) ||
+    !('timeBudgetReached' in stored) ||
+    typeof stored.timeBudgetReached !== 'boolean'
+  )
+    throw new InternalServerErrorException();
+
+  const visible = new Set(view.pieces.map((piece) => piece.pieceId));
+  const entries: unknown[] = stored.processed;
+  const processed: ReadingStepReceipt['processed'] = [];
+  for (const entry of entries) {
+    if (
+      typeof entry !== 'object' ||
+      entry === null ||
+      !('pieceId' in entry) ||
+      typeof entry.pieceId !== 'string'
+    )
+      throw new InternalServerErrorException();
+    if (!visible.has(entry.pieceId)) continue;
+    if (
+      !('state' in entry) ||
+      !('reason' in entry) ||
+      (entry.reason !== null && typeof entry.reason !== 'string') ||
+      !('attemptsUsed' in entry) ||
+      typeof entry.attemptsUsed !== 'number' ||
+      !('attemptsLeft' in entry) ||
+      typeof entry.attemptsLeft !== 'number'
+    )
+      throw new InternalServerErrorException();
+    const state = PIECE_STATES.find((state) => state === entry.state);
+    if (!state) throw new InternalServerErrorException();
+    processed.push({
+      pieceId: entry.pieceId,
+      state,
+      reason: entry.reason,
+      attemptsUsed: entry.attemptsUsed,
+      attemptsLeft: entry.attemptsLeft,
+    });
+  }
+  return {
+    processed,
+    ...stepProgress(view),
+    timeBudgetReached: stored.timeBudgetReached,
+  };
 }
 
 /**
@@ -231,6 +302,27 @@ export class AuditReadingSteps {
     return row;
   }
 
+  private async replayWithinTransaction(
+    trace: InteractionTrace,
+    scope: SelectionScope,
+    storedReceipt: unknown,
+  ) {
+    const current = await hidden(() =>
+      this.dossierPieces.listWithinTransaction(
+        trace.actor,
+        scope,
+        true,
+        STATE_LISTING,
+      ),
+    );
+    const receipt = visibleReceipt(storedReceipt, current);
+    trace.outcome = 'replayed';
+    await this.interactions.recordWithinTransaction(trace, {
+      companyId: scope.companyId,
+    });
+    return receipt;
+  }
+
   step(
     actor: ActorContext,
     labels: DeclaredAgentLabels,
@@ -280,11 +372,12 @@ export class AuditReadingSteps {
       const stored = await this.receipt(actor, job.id, key);
       if (stored) {
         if (stored.fingerprint !== fingerprint) throw idempotencyConflict();
-        trace.outcome = 'replayed';
-        await this.interactions.recordWithinTransaction(trace, {
-          companyId: scope.companyId,
-        });
-        return { kind: 'replay' as const, receipt: stored.receipt };
+        const receipt = await this.replayWithinTransaction(
+          trace,
+          scope,
+          stored.receipt,
+        );
+        return { kind: 'replay' as const, receipt };
       }
       const now = this.clock.now();
       if (
@@ -365,11 +458,7 @@ export class AuditReadingSteps {
         const stored = await this.receipt(actor, job.id, key);
         if (stored) {
           if (stored.fingerprint !== fingerprint) throw idempotencyConflict();
-          trace.outcome = 'replayed';
-          await this.interactions.recordWithinTransaction(trace, {
-            companyId: scope.companyId,
-          });
-          return stored.receipt;
+          return this.replayWithinTransaction(trace, scope, stored.receipt);
         }
         const now = this.clock.now();
         const current = await hidden(() =>
@@ -480,14 +569,10 @@ export class AuditReadingSteps {
               ]
             : [];
         });
-        const remaining = after.toRead;
         const receipt: ReadingStepReceipt = {
           processed,
-          remaining,
-          dossierState: after.dossierState,
-          counts: after.counts,
+          ...stepProgress(after),
           timeBudgetReached,
-          nextAction: remaining > 0 ? 'continue_reading' : 'reading_finished',
         };
         await this.database.connection
           .update(auditReadingJobs)

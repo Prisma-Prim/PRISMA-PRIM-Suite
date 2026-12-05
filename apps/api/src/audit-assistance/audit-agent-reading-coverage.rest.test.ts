@@ -585,12 +585,19 @@ describe.skipIf(!databaseUrl)(
       );
       const takeover = await json(await step(takeoverKey), 200);
 
-      // The interrupted client resumes with its key and gets the server's receipt.
+      // The interrupted client gets its recorded results and current progress.
       const resumed = await json(await step(interruptedKey), 200);
       const stored = (await receipts()).find(
         (entry) => entry.key === interruptedKey,
       );
-      expect(resumed).toEqual(record(stored?.receipt));
+      const current = await world.pieces(large);
+      expect(resumed).toEqual({
+        ...record(stored?.receipt),
+        counts: current.counts,
+        dossierState: current.dossierState,
+        remaining: LARGE_DOSSIER_PIECES - 15,
+        nextAction: 'continue_reading',
+      });
 
       const steps = [first, resumed, takeover];
       while (steps.at(-1)?.remaining !== 0)
