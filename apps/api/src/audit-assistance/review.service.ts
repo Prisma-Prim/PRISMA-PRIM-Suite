@@ -23,6 +23,7 @@ import {
   hidden,
   type CaseScope,
 } from './audit-agent-scope.js';
+import { renderCertificationRegister } from '../certification/certification-register-pdf.js';
 import { normalizeValue } from './draft-validation.js';
 import {
   AUDIT_FORM_FAMILIES,
@@ -47,6 +48,7 @@ import {
   type ReviewReceipt,
   type ReviewView,
 } from './review-contract.js';
+import { reviewExport, reviewExportLanguage } from './review-export.js';
 import { conflict, idempotencyKey, pathId, refused } from './review-http.js';
 import {
   AuditPieceProvenance,
@@ -285,55 +287,98 @@ export class AuditDraftReviews {
               )
               .limit(DRAFT_LIST_LIMIT)
           : [];
-        const { fields, reviews } = await this.fieldsWithinTransaction(actor, {
-          companyId: scope.companyId,
-          draftIds: drafts.map((draft) => draft.id),
-        });
-        const steps = await this.database.connection
-          .select()
-          .from(certificationStepVersions)
-          .where(
-            and(
-              eq(certificationStepVersions.workspaceId, actor.workspaceId),
-              eq(certificationStepVersions.companyId, scope.companyId),
-              eq(certificationStepVersions.caseId, caseId),
-            ),
-          )
-          .orderBy(asc(certificationStepVersions.caseRevision));
-        const visible = drafts.length
-          ? await this.provenance.visibleWithinTransaction(actor, scope, false)
-          : new Map<string, StandingPiece>();
-        const rules = await this.namedRulesWithinTransaction(
-          actor,
-          scope.companyId,
-          fields.flatMap((field) => ruleCodes(field.codes)),
-        );
-        const person = await this.receipts.peopleWithinTransaction(actor, [
-          ...reviews.map((review) => review.actorMembershipId),
-          ...drafts.flatMap((draft) => draft.appliedBy ?? []),
-        ]);
         return {
           caseId,
           currentCaseRevision: scope.caseRow.revision,
-          drafts: drafts.map((draft) =>
-            draftView({
-              draft,
-              currentCaseRevision: scope.caseRow.revision,
-              fields: fields.filter((field) => field.draftId === draft.id),
-              reviews: reviews.filter((review) => review.draftId === draft.id),
-              nativeValues: nativeFieldValues(
-                nativeRecord(steps, draft.family),
-              ),
-              nativeStep: nativeStep(steps, draft.family),
-              visible,
-              rules,
-              person,
-            }),
-          ),
+          drafts: await this.viewsWithinTransaction(actor, scope, drafts),
         };
       },
       { isolationLevel: 'repeatable read' },
     );
+  }
+
+  /** The views of drafts of one Case, read in the caller's transaction. */
+  private async viewsWithinTransaction(
+    actor: ActorContext,
+    scope: CaseScope,
+    drafts: readonly DraftRow[],
+  ): Promise<DraftView[]> {
+    const caseId = scope.caseRow.id;
+    const { fields, reviews } = await this.fieldsWithinTransaction(actor, {
+      companyId: scope.companyId,
+      draftIds: drafts.map((draft) => draft.id),
+    });
+    const steps = await this.database.connection
+      .select()
+      .from(certificationStepVersions)
+      .where(
+        and(
+          eq(certificationStepVersions.workspaceId, actor.workspaceId),
+          eq(certificationStepVersions.companyId, scope.companyId),
+          eq(certificationStepVersions.caseId, caseId),
+        ),
+      )
+      .orderBy(asc(certificationStepVersions.caseRevision));
+    const visible = drafts.length
+      ? await this.provenance.visibleWithinTransaction(actor, scope, false)
+      : new Map<string, StandingPiece>();
+    const rules = await this.namedRulesWithinTransaction(
+      actor,
+      scope.companyId,
+      fields.flatMap((field) => ruleCodes(field.codes)),
+    );
+    const person = await this.receipts.peopleWithinTransaction(actor, [
+      ...reviews.map((review) => review.actorMembershipId),
+      ...drafts.flatMap((draft) => draft.appliedBy ?? []),
+    ]);
+    return drafts.map((draft) =>
+      draftView({
+        draft,
+        currentCaseRevision: scope.caseRow.revision,
+        fields: fields.filter((field) => field.draftId === draft.id),
+        reviews: reviews.filter((review) => review.draftId === draft.id),
+        nativeValues: nativeFieldValues(nativeRecord(steps, draft.family)),
+        nativeStep: nativeStep(steps, draft.family),
+        visible,
+        rules,
+        person,
+      }),
+    );
+  }
+
+  /**
+   * One draft laid out as the non-official review export (PRD §7): the same
+   * view the Case's drafts list, under the same live authority and Company
+   * scope; a hidden or missing draft is the same 404.
+   */
+  async exportDraft(
+    actor: ActorContext,
+    draftIdValue: unknown,
+    query: unknown,
+  ): Promise<{ bytes: Uint8Array; fileName: string }> {
+    const draftId = pathId(draftIdValue);
+    const language = reviewExportLanguage(query);
+    const { view, orderReference } = await this.database.transaction(
+      async () => {
+        const companyId = await this.companyWithinTransaction(actor, false);
+        const { draft, scope } = await this.draftWithinTransaction(actor, {
+          companyId,
+          draftId,
+          lock: false,
+          lockDraft: false,
+        });
+        const [view] = await this.viewsWithinTransaction(actor, scope, [draft]);
+        if (!view) throw new InternalServerErrorException();
+        return { view, orderReference: scope.caseRow.orderReference };
+      },
+      { isolationLevel: 'repeatable read' },
+    );
+    return {
+      bytes: await renderCertificationRegister(
+        reviewExport(view, { orderReference, language }),
+      ),
+      fileName: `agent-proposal-${draftId.slice(0, 8)}.pdf`,
+    };
   }
 
   private async namedRulesWithinTransaction(

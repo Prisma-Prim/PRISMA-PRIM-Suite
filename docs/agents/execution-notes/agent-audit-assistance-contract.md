@@ -54,6 +54,7 @@ Families: `certification-application`, `stage-1-plan`, `stage-2-plan`, `stage-1-
 | Method and path                                         | Body                                                                   | Response                                                    |
 | ------------------------------------------------------- | ---------------------------------------------------------------------- | ----------------------------------------------------------- |
 | `GET /cases/:caseId/drafts`                             | —                                                                      | drafts with fields, citations with exact passages, native values, codes, reviews |
+| `GET /drafts/:draftId/export?language=en\|fr\|ro\|ru` | —                                                                      | the non-official review export (PDF) of one draft           |
 | `POST /drafts/:draftId/reviews`                         | `{expectedRevision, fieldKey, decision, replacementValue?, reasonCode?, scope, note?}` | `{draftId, revision}`                                       |
 | `POST /drafts/:draftId/apply`                           | `{expectedRevision}`                                                    | `{draftId, appliedCaseRevision}`; stale → 409               |
 | `GET /improvement/observations`                         | —                                                                      | grouped observations with recurrence                         |
@@ -198,6 +199,10 @@ type NativeStepView = {
     | 'no_validation_act'; // plans: recorded at most
 };
 ```
+
+### `GET /drafts/:draftId/export`
+
+Live authority and Company scope: those of `GET /cases/:caseId/drafts` for the draft's Case and family. A deterministic PDF (`application/pdf`, attachment `agent-proposal-<first 8 characters of the draft id>.pdf`, private no-store) rendered by the dossier register's renderer with the bundled DejaVu Sans fonts, in `language` `en` (default), `fr`, `ro` or `ru`; user-entered text is printed as entered. Every page carries the mark "Non-official draft for review — not a certification body document" (translated). Content: family, model version, Case order reference, draft identifier, submission time (UTC), draft status, bound Case revision, declared agent, native step and validation act; for each field its label, proposed value or "to complete" (or withheld when rejected by validation), current value, outcome, validation codes as text, and each citation with piece title, category and place in words, exact quote, provenance, origin and approval. No signature block, certificate number or certification body layout. 400 `invalid_export` for any other query; 403 for an agent-audience credential; 404 identical for a hidden or missing draft; 422 or 503 from the renderer, never a partial PDF. Records no event: like the other human reads, it changes nothing.
 
 ### `POST /drafts/:draftId/reviews`
 

@@ -10690,6 +10690,53 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AuditAssistanceError'
+  /api/audit-assistance/drafts/{draftId}/export:
+    get:
+      operationId: exportAuditAssistanceDraft
+      tags:
+        - Agent Audit Assistance
+      summary: A draft as a non-official review export (PDF)
+      description: Human channel for the ordinary web actor; a request presenting the audit agent audience is refused with 403 before any read. Same authority and Company scope as the Case's drafts (Case Certification read and the native authority of the draft's family). A deterministic PDF in the asked language, marked on every page "Non-official draft for review — not a certification body document", with the family, model version, Case order reference, draft identifier, submission time and native step, and for each field its label, proposed value or "to complete", current value, validation outcome and codes, and each citation with piece title, place, exact quote, provenance, origin and approval. No signature block, certificate number or certification body layout. Records no event.
+      parameters:
+        - in: path
+          name: draftId
+          required: true
+          schema: { type: string, format: uuid }
+        - in: query
+          name: language
+          required: false
+          schema:
+            type: string
+            enum: [en, fr, ro, ru]
+            default: en
+        - $ref: '#/components/parameters/RequiredCompanyContextId'
+      responses:
+        '200':
+          description: The review export, private no-store, as an attachment named agent-proposal-<first 8 characters of the draft id>.pdf.
+          headers:
+            Cache-Control:
+              schema:
+                const: private, no-store
+            Content-Disposition:
+              schema:
+                type: string
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '400':
+          description: '`invalid_export`: a query other than language=en, fr, ro or ru.'
+        '401':
+          description: No verified identity.
+        '403':
+          description: An audit agent audience credential was presented.
+        '404':
+          description: Draft missing, of another Company, or without the current authority; one identical refusal.
+        '422':
+          description: The draft's text or layout cannot be rendered with the bundled fonts.
+        '503':
+          description: The PDF could not be rendered; no partial PDF is returned.
   /api/audit-assistance/drafts/{draftId}/reviews:
     post:
       operationId: reviewAuditAssistanceDraftField

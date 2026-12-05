@@ -8,7 +8,9 @@ import {
   Injectable,
   Param,
   Post,
+  Query,
   Req,
+  StreamableFile,
   UseGuards,
   type CanActivate,
   type ExecutionContext,
@@ -111,6 +113,27 @@ export class AuditAssistanceWebController {
     @Param('caseId') caseId: string,
   ) {
     return this.reviews.caseDrafts(requireActorContext(request), caseId);
+  }
+
+  /** A draft as the non-official review export (PRD §7), a PDF in the asked language. */
+  @Header('Cache-Control', 'private, no-store')
+  @Header('X-Content-Type-Options', 'nosniff')
+  @Get('drafts/:draftId/export')
+  async exportDraft(
+    @Req() request: ActorContextRequest,
+    @Param('draftId') draftId: string,
+    @Query() query: unknown,
+  ) {
+    const exported = await this.reviews.exportDraft(
+      requireActorContext(request),
+      draftId,
+      query,
+    );
+    return new StreamableFile(exported.bytes, {
+      type: 'application/pdf',
+      length: exported.bytes.length,
+      disposition: `attachment; filename="${exported.fileName}"`,
+    });
   }
 
   @Post('drafts/:draftId/reviews')

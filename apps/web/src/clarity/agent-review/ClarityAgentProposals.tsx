@@ -1,4 +1,4 @@
-import { Bot, RefreshCw } from 'lucide-react';
+import { Bot, FileDown, RefreshCw } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 import {
   conflictCode,
@@ -6,7 +6,10 @@ import {
   type ApiResult,
 } from '../../api/authenticated-api-client';
 import { useScopedOperation } from '../../api/use-scoped-operation';
-import { useInterfaceLocale } from '../../localization/interface-locale';
+import {
+  useInterfaceLocale,
+  type InterfaceLocale,
+} from '../../localization/interface-locale';
 import { formatMessage } from '../../localization/messages';
 import { ClarityBadge, type ClarityTone } from '../components/ClarityBadge';
 import { ClarityButton } from '../components/ClarityButton';
@@ -85,6 +88,14 @@ export function applyBlock(
   return decided.length === 0 ? 'applyNothing' : null;
 }
 
+/** The review export's languages: one per interface locale. */
+const EXPORT_LANGUAGE = {
+  en: 'en',
+  fr: 'fr',
+  ro: 'ro',
+  ru: 'ru',
+} as const satisfies Record<InterfaceLocale, 'en' | 'fr' | 'ro' | 'ru'>;
+
 /**
  * Agent proposals of one Certification Case (agent audit assistance §9): each
  * draft per family with its fields against the current native values, their
@@ -106,7 +117,7 @@ export function ClarityAgentProposals({
   onApplied: () => void;
 }>) {
   const t = useAgentReviewCopy();
-  const { formatDateTime } = useInterfaceLocale();
+  const { formatDateTime, locale } = useInterfaceLocale();
   const transport = useAgentReviewTransport(access);
   const owner = `${transport.scope}:${caseId}`;
   const reads = useScopedOperation(`${owner}:read`);
@@ -117,6 +128,7 @@ export function ClarityAgentProposals({
   const [chosen, setChosen] = useState<string>();
   const [confirming, setConfirming] = useState<string>();
   const [originalFailed, setOriginalFailed] = useState(false);
+  const [exportFailed, setExportFailed] = useState<string>();
 
   async function load() {
     const signal = reads.begin();
@@ -289,6 +301,36 @@ export function ClarityAgentProposals({
     }
   }
 
+  /** The draft as the non-official review export, in the interface language. */
+  async function exportDraft(draftId: string) {
+    const signal = downloads.begin();
+    if (!signal) return;
+    setExportFailed(undefined);
+    try {
+      const result = await transport.download(
+        signal,
+        `/audit-assistance/drafts/${encodeURIComponent(draftId)}/export?language=${EXPORT_LANGUAGE[locale]}`,
+      );
+      if (signal.aborted) return;
+      if (
+        result.status !== 'ok' ||
+        result.value.type.split(';')[0] !== 'application/pdf'
+      ) {
+        setExportFailed(draftId);
+        return;
+      }
+      const url = URL.createObjectURL(result.value);
+      const link = document.createElement('a');
+      link.href = url;
+      // The server's name for the export of this draft.
+      link.download = `agent-proposal-${draftId.slice(0, 8)}.pdf`;
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      if (!signal.aborted) setExportFailed(draftId);
+    }
+  }
+
   if (view.status === 'loading')
     return <ClarityLoadingState label={t('loading')} />;
   if (view.status !== 'ready')
@@ -368,6 +410,8 @@ export function ClarityAgentProposals({
             disabled={busy || sending}
             feedback={feedback}
             originalFailed={originalFailed}
+            exportFailed={exportFailed === selected.draftId}
+            onExport={() => void exportDraft(selected.draftId)}
             onDecide={(fieldKey, decision) =>
               decide(selected, fieldKey, decision)
             }
@@ -408,6 +452,8 @@ function DraftDetail({
   disabled,
   feedback,
   originalFailed,
+  exportFailed,
+  onExport,
   onDecide,
   onApply,
   onRetry,
@@ -417,6 +463,8 @@ function DraftDetail({
   disabled: boolean;
   feedback: Feedback;
   originalFailed: boolean;
+  exportFailed: boolean;
+  onExport: () => void;
   onDecide: (fieldKey: string, decision: FieldDecision) => void;
   onApply: () => void;
   onRetry: (command: Command) => void;
@@ -483,7 +531,12 @@ function DraftDetail({
           {formatMessage(t('progress'), { done, total: cited.length })}
           <progress value={done} max={Math.max(cited.length, 1)} />
         </label>
+        <ClarityButton size="small" variant="quiet" onClick={onExport}>
+          <FileDown aria-hidden="true" />
+          {t('exportDraft')}
+        </ClarityButton>
       </header>
+      {exportFailed && <p role="alert">{t('exportFailed')}</p>}
       {stale && (
         <p className="clarity-agent-warning" role="note">
           {formatMessage(t('staleNotice'), {

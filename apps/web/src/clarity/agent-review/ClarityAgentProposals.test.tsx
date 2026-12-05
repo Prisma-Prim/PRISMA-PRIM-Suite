@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { deterministicBrowserIdentity } from '../../access-composition';
 import type { ActorContext } from '../../access-types';
 import {
@@ -384,6 +384,70 @@ describe('Agent proposals of a Case', () => {
     expect(
       screen.queryByRole('article', { name: /^Certificate data · model /u }),
     ).toBeNull();
+  });
+
+  it('downloads the draft’s non-official review export in the interface language', async () => {
+    const fetch = stubServer([draft()]);
+    const pdf = new TextEncoder().encode('%PDF-1.7 fictional');
+    const drafts = fetch.getMockImplementation();
+    fetch.mockImplementation(async (input, init) => {
+      const url = new URL(input.toString(), window.location.origin);
+      if (url.pathname.endsWith(`/audit-assistance/drafts/${DRAFT_ID}/export`))
+        return new Response(pdf, {
+          headers: { 'content-type': 'application/pdf' },
+        });
+      return drafts ? drafts(input, init) : new Response(null, { status: 404 });
+    });
+    const saved = vi.fn();
+    const click = vi
+      .spyOn(HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(function (this: HTMLAnchorElement) {
+        saved(this.download);
+      });
+    // jsdom has no object URLs; the saved file name is what matters here.
+    Object.defineProperty(URL, 'createObjectURL', {
+      configurable: true,
+      value: () => 'blob:fictional',
+    });
+    Object.defineProperty(URL, 'revokeObjectURL', {
+      configurable: true,
+      value: () => undefined,
+    });
+    onTestFinished(() => click.mockRestore());
+    renderProposals();
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: 'Export for review (non-official)',
+      }),
+    );
+    await waitFor(() =>
+      expect(saved).toHaveBeenCalledWith(
+        `agent-proposal-${DRAFT_ID.slice(0, 8)}.pdf`,
+      ),
+    );
+    const exported = fetch.mock.calls
+      .map(([input]) => new URL(input.toString(), window.location.origin))
+      .find((url) => url.pathname.endsWith('/export'));
+    expect(exported?.pathname).toBe(
+      `/api/audit-assistance/drafts/${DRAFT_ID}/export`,
+    );
+    expect(exported?.searchParams.get('language')).toBe('en');
+    expect(
+      screen.queryByText('The review export could not be downloaded.'),
+    ).toBeNull();
+  });
+
+  it('says plainly when the review export cannot be downloaded', async () => {
+    stubServer([draft()]);
+    renderProposals();
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: 'Export for review (non-official)',
+      }),
+    );
+    expect(
+      await screen.findByText('The review export could not be downloaded.'),
+    ).toBeTruthy();
   });
 
   it('says nothing was written when the reviewed values already match the native record', async () => {

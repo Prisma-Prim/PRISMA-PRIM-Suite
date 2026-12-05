@@ -76,7 +76,7 @@ PRISMA owns the registry in `apps/api/src/audit-assistance/form-models.ts`. Each
 | `stage-2-report`            | Stage 2 report                    | `prisma-iso22000-2018-stage2-report/v1` | report date                                                                                       | summary, attachments, approval                                                   |
 | `certificate-data`          | Certificate data agreement (one language) | `prisma-iso22000-2018-certificate-data/v1` | holder name, address, scope, agreement date                                             | agreement attachment                                                              |
 
-`prisma-iso22000-2018-application/v1` is retained as superseded; a draft against it is refused as stale. Certification body layouts are not provided in the repository: every model has `certificationBodyLayout: 'unqualified'`, and no certification body rendering is produced. The draft output is the native command payload preview and a non-official review export.
+`prisma-iso22000-2018-application/v1` is retained as superseded; a draft against it is refused as stale. Certification body layouts are not provided in the repository: every model has `certificationBodyLayout: 'unqualified'`, and no certification body rendering is produced. The draft output is the native command payload preview and a non-official review export (`GET /api/audit-assistance/drafts/:draftId/export`, a PDF marked on every page as a non-official draft for review, not a certification body document).
 
 ## 8. Draft validation
 

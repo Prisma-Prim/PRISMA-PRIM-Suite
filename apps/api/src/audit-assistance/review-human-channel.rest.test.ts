@@ -2,6 +2,10 @@ import { randomUUID } from 'node:crypto';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
+  compactPdfText,
+  inspectCommercialPdf,
+} from '../commercial-pdf/pdf-inspection.test-support.mjs';
+import {
   CERTIFICATION_OWNER,
   openCertificationFixture,
   record,
@@ -653,6 +657,86 @@ describe.skipIf(!databaseUrl)(
           .status,
       ).toBe(404);
       expect(await applicationVersions()).toBe(1);
+    });
+
+    it('exports a draft as a non-official review PDF within its Company only', async () => {
+      const exported = await human(`/drafts/${draftId}/export?language=en`);
+      expect(exported.status).toBe(200);
+      expect(exported.headers.get('content-type')).toMatch(
+        /^application\/pdf/u,
+      );
+      expect(exported.headers.get('content-disposition')).toBe(
+        `attachment; filename="agent-proposal-${draftId.slice(0, 8)}.pdf"`,
+      );
+      const pages = await inspectCommercialPdf(
+        new Uint8Array(await exported.arrayBuffer()),
+      );
+      const mark = compactPdfText(
+        'Non-official draft for review — not a certification body document',
+      );
+      // The mark is on every page, before anything else.
+      for (const page of pages)
+        expect(compactPdfText(page.text)).toContain(mark);
+      const content = compactPdfText(pages.map((page) => page.text).join('\n'));
+      for (const value of [
+        'Agent proposal for review: Certification application',
+        APPLICATION_V2,
+        draftId,
+        'Legal name',
+        '“Legal name: Lactis Demo SRL”',
+        'Case attachment: Application questionnaire · Page 1',
+        'Recorded, not validated',
+      ])
+        expect(content, value).toContain(compactPdfText(value));
+      for (const absent of ['case:questionnaire', 'page:1', 'Signature'])
+        expect(content, absent).not.toContain(compactPdfText(absent));
+
+      const french = await human(`/drafts/${draftId}/export?language=fr`);
+      expect(french.status).toBe(200);
+      expect(
+        compactPdfText(
+          (
+            await inspectCommercialPdf(
+              new Uint8Array(await french.arrayBuffer()),
+            )
+          )
+            .map((page) => page.text)
+            .join('\n'),
+        ),
+      ).toContain(
+        compactPdfText(
+          'Brouillon non officiel pour revue — pas un document de l’organisme de certification',
+        ),
+      );
+      expect(
+        await code(await human(`/drafts/${draftId}/export?language=de`), 400),
+      ).toBe('invalid_export');
+
+      const foreign = await human(`/drafts/${draftId}/export`, {
+        company: otherCompany,
+      });
+      const missing = await human(`/drafts/${randomUUID()}/export`, {
+        company: otherCompany,
+      });
+      expect(foreign.status).toBe(404);
+      expect(missing.status).toBe(404);
+      expect(await foreign.text()).toBe(await missing.text());
+      expect((await human(`/drafts/${randomUUID()}/export`)).status).toBe(404);
+
+      const payload = Buffer.from(
+        JSON.stringify({ aud: [AGENT_AUDIENCE], sub: 'fictional' }),
+      ).toString('base64url');
+      const agentToken = await fetch(
+        `${origin}/api/audit-assistance/drafts/${draftId}/export`,
+        {
+          headers: {
+            ...identity(CERTIFICATION_OWNER),
+            'x-company-context-id': fixture.companyId,
+            authorization: `Bearer e30.${payload}.fictional`,
+          },
+        },
+      );
+      expect(agentToken.status).toBe(403);
     });
 
     it('applies the reviewed values once, as recorded and not validated', async () => {
