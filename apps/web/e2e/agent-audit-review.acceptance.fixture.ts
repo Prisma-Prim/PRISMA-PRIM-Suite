@@ -253,8 +253,8 @@ export async function prepareAgentAuditCase(
       expect(response.status(), bundle).toBe(201);
     }
   }
-  // Ada links project sources; the Workspace Owner may propose application
-  // rules from Settings, where he alone may approve them.
+  // Ada links project sources; the Workspace Owner also holds the
+  // application's native authority, so he can record a competing version.
   await grant(manager, ['document-project-organizer']);
   await grant(approver, ['certification-programme-manager']);
 

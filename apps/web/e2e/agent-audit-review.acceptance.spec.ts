@@ -557,6 +557,12 @@ test('agent proposals are reviewed, corrected, applied, refused when stale and i
         label: 'Wrong source',
       });
       await form.getByRole('radio', { name: 'Recurring error' }).check();
+      // The reviewer learns, before recording, that PRISMA will ask once.
+      await expect(
+        form.getByRole('group', { name: 'Applies to' }),
+      ).toHaveAccessibleDescription(
+        'Recurring: PRISMA will ask you once, in Settings, to confirm the rules it suggests from this correction.',
+      );
       await form
         .getByLabel('Note (optional)')
         .fill('Fictional: the invoice names the warehouse.');
@@ -720,96 +726,87 @@ test('agent proposals are reviewed, corrected, applied, refused when stale and i
       await capture(page, info, 'native-application-manual', article);
     });
 
-    await test.step('Agent improvement: a recurring observation, a rule its proposer may not approve, approved by another member, then revoked', async () => {
-      // Ada proposes a rule from her correction; the Workspace Owner decides.
-      const proposed = await page.request.post(
-        `${api}/audit-assistance/improvement/rules`,
-        {
-          headers: { ...headers(manager), 'idempotency-key': randomUUID() },
-          data: {
-            kind: 'agent_guidance',
-            family: 'certification-application',
-            fieldKey: 'declaredAddress',
-            parameters: { preferPieceCategories: ['case:questionnaire'] },
-            instruction:
-              'Fictional: take the registered address from the questionnaire, never from an invoice.',
-            sourceReviewIds: [correctionReview],
-          },
-        },
-      );
-      expect(proposed.status(), await proposed.text()).toBe(201);
-
-      member = owner;
+    await test.step('Agent improvement: PRISMA asks Ada once about her recurring correction; she confirms, then disables and re-enables a rule in one step each', async () => {
+      // Nobody proposes anything: the recurring correction made the
+      // suggestions, and Ada, who holds the application's native authority,
+      // answers the question about them herself.
       await openClarity(page, '/');
       await selectOption(
         page.getByRole('combobox', { name: 'Active Company', exact: true }),
         journey.companyId,
       );
       const section = await openSettingsSection(page, 'Agent improvement');
-      const group = section.getByRole('listitem').filter({
-        hasText: 'Certification application · Address · Wrong source',
-      });
-      await expect(group).toContainText('Recurring');
-      await expect(group).toContainText('Marked recurring by a reviewer');
-      await group.getByRole('checkbox').check();
-      const form = section.getByRole('form', { name: 'Propose a rule' });
-      await form.getByRole('radio', { name: 'Agent guidance' }).check();
-      // Categories are chosen in words, the way the rule cards name them.
-      const questionnaire = 'Case attachment: Application questionnaire';
-      await form
-        .getByRole('group', { name: 'Preferred document categories' })
-        .getByRole('checkbox', { name: questionnaire })
-        .check();
-      await expect(form).not.toContainText('case:');
-      await expect(form).not.toContainText('document:');
-      const ownInstruction =
-        'Fictional owner rule: compare the address with the questionnaire.';
-      await form.getByLabel('Instruction to the agent').fill(ownInstruction);
-      await capture(page, info, 'improvement-rule-form', form);
-      await form.getByRole('button', { name: 'Propose rule' }).click();
-      await expect(section.getByRole('status')).toContainText(
-        'Rule proposed. Another member must approve it.',
-      );
-      await expect(page.locator(':focus')).toContainText('Rule proposed.');
-
-      const rule = (instruction: string) =>
-        section.locator('.clarity-agent-rule').filter({ hasText: instruction });
-      await expect(rule(ownInstruction)).toContainText(questionnaire);
-      const decide = async (instruction: string, decision: string) => {
-        await rule(instruction)
-          .getByRole('button', { name: decision, exact: true })
-          .click();
-        await page
-          .getByRole('dialog')
-          .or(page.getByRole('alertdialog'))
-          .getByRole('button', { name: decision, exact: true })
-          .click();
+      const questionName = {
+        name: 'Certification application · Address',
+        exact: true,
       };
-      await decide(ownInstruction, 'Approve');
-      await expect(section.getByRole('alert')).toContainText(
-        'Refused: the member who proposed a rule cannot approve it.',
+      const answers = section.getByRole('group', questionName);
+      // `has` is queried inside each list item, so it starts from the page.
+      const question = section
+        .getByRole('listitem')
+        .filter({ has: page.getByRole('group', questionName) });
+      await expect(question).toContainText(
+        `Corrections: 1 · Dossiers: ${journey.orderReference} · Reasons: Wrong source`,
       );
-      await expect(rule(ownInstruction)).toContainText('Proposed');
-      // Each confirmation closes while its opener is disabled: focus lands on
-      // the outcome shown on the rule, never back on the page.
-      const focused = page.locator(':focus');
-      await expect(focused).toContainText(
-        'Refused: the member who proposed a rule cannot approve it.',
+      await expect(question).toContainText(
+        `Regression case: Expected value: ${REGISTERED_ADDRESS}`,
       );
-      await capture(page, info, 'improvement-proposer-refused', section);
+      await expect(question).not.toContainText(RAW_CODE);
+      // The rules and the corrections wait collapsed below the questions.
+      const showRules = section.getByRole('button', { name: /^Show rules/u });
+      await expect(showRules).toHaveAttribute('aria-expanded', 'false');
+      await expect(
+        section.getByRole('button', { name: /^Show corrections/u }),
+      ).toHaveAttribute('aria-expanded', 'false');
+      await capture(page, info, 'improvement-question', section);
 
-      const adaInstruction =
-        'Fictional: take the registered address from the questionnaire, never from an invoice.';
-      await decide(adaInstruction, 'Approve');
-      await expect(rule(adaInstruction)).toContainText('Approved');
-      await expect(rule(adaInstruction)).toContainText('Workspace Owner');
-      await expect(focused).toHaveText('Rule approved.');
-      await expect(rule(adaInstruction).locator(':focus')).toHaveCount(1);
-      await capture(page, info, 'improvement-approved', section);
-      await decide(adaInstruction, 'Revoke');
-      await expect(rule(adaInstruction)).toContainText('Revoked');
-      await expect(focused).toHaveText('Rule revoked.');
-      await capture(page, info, 'improvement-revoked', section);
+      await answers
+        .getByRole('button', { name: 'Confirm', exact: true })
+        .click();
+      // The answered question leaves the list: its outcome takes its place
+      // at the head of the section and takes the focus.
+      await expect(answers).toHaveCount(0);
+      await expect(page.locator(':focus')).toHaveText(
+        'Confirmed: the rules now apply.',
+      );
+      const confirmed = records(
+        (await journey.read(manager, '/audit-assistance/improvement/rules'))
+          .rules,
+      ).filter((rule) => rule.fieldKey === 'declaredAddress');
+      expect(confirmed.length).toBeGreaterThan(0);
+      for (const rule of confirmed) {
+        expect(rule.status).toBe('active');
+        expect(rule.sourceReviewIds).toContain(correctionReview);
+        expect(records(rule.history).map((entry) => entry.decision)).toEqual([
+          'confirm',
+        ]);
+      }
+
+      await showRules.click();
+      const regression = section.locator('.clarity-agent-rule').filter({
+        hasText: 'Regression case · Certification application · Address',
+      });
+      await expect(
+        regression.getByText('Active', { exact: true }),
+      ).toBeVisible();
+      await expect(regression).toContainText(' · Confirmed · In PRISMA');
+      await capture(page, info, 'improvement-confirmed', section);
+      await regression
+        .getByRole('button', { name: 'Disable', exact: true })
+        .click();
+      await expect(
+        regression.getByText('Disabled', { exact: true }),
+      ).toBeVisible();
+      await expect(page.getByRole('alertdialog')).toHaveCount(0);
+      await expect(page.locator(':focus')).toHaveText('Rule disabled.');
+      await capture(page, info, 'improvement-disabled', section);
+      await regression
+        .getByRole('button', { name: 'Re-enable', exact: true })
+        .click();
+      await expect(
+        regression.getByText('Active', { exact: true }),
+      ).toBeVisible();
+      await expect(page.locator(':focus')).toHaveText('Rule re-enabled.');
     });
 
     await test.step("another Company's dossier stays invisible to Ada in both channels", async () => {

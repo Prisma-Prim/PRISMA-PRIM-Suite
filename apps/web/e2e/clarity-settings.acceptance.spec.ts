@@ -291,9 +291,10 @@ test('administers access from the Settings console and switches the interface la
   await expect(page).toHaveURL(/#settings$/u);
   await expect(screenTitle(page)).toHaveText('Settings');
   const home = page.getByRole('region', { name: 'All settings' });
-  // Access sections, plus Sales stages and Procedure deadlines (#1547) and
-  // Agent improvement (agent audit assistance, PRD §5).
-  await expect(home.getByRole('link')).toHaveCount(8);
+  // Access sections, plus Sales stages and Procedure deadlines (#1547).
+  // Agent improvement needs the native authority of a form family (PRD §5),
+  // which this administrator does not hold.
+  await expect(home.getByRole('link')).toHaveCount(7);
   await expect(
     page.getByRole('navigation', { name: 'Settings sections' }),
   ).toBeVisible({ visible: !isPhoneLayout(page) });
