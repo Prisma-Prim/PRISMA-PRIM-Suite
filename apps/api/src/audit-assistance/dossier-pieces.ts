@@ -22,7 +22,10 @@ import { DocumentFamilyAccess } from '../documents/document-family-access.js';
 import type { DocumentType } from '../documents/document-family-policy.js';
 import { DOSSIER_ANALYSIS_PIPELINE_VERSION } from '../dossier-analysis-engine/index.js';
 import { DossierInventoryService } from '../dossier-analysis/inventory.service.js';
-import { DossierSourceAccess } from '../dossier-analysis/source-access.js';
+import {
+  DossierSourceAccess,
+  type DossierAccess,
+} from '../dossier-analysis/source-access.js';
 import type { CaseScope } from './audit-agent-scope.js';
 import { READING_RUNTIME, type ReadingRuntime } from './reading-runtime.js';
 
@@ -586,19 +589,29 @@ export class AuditDossierPieces {
    * The caller owns the transaction; `write` requires Dossier Analysis write
    * authority and locks every listed piece.
    */
-  async listWithinTransaction(
+  listWithinTransaction(
     actor: ActorContext,
     scope: CaseScope,
     write: boolean,
     detail: ListingDetail = FULL_LISTING,
   ): Promise<DossierView> {
+    return this.listUnder(actor, scope, write ? 'write' : 'read', detail);
+  }
+
+  /**
+   * The listing under `access`. A locked read keeps every grant behind the
+   * pieces it shows share-locked until the caller's transaction ends, for a
+   * write that relies on what the actor sees.
+   */
+  async listUnder(
+    actor: ActorContext,
+    scope: CaseScope,
+    access: DossierAccess,
+    detail: ListingDetail = FULL_LISTING,
+  ): Promise<DossierView> {
     const { companyId, project, caseRow } = scope;
     const parserVersion = this.runtime.parserVersion();
-    const inventory = await this.inventory.listWithinTransaction(
-      actor,
-      project.id,
-      write,
-    );
+    const inventory = await this.inventory.listUnder(actor, project.id, access);
     // Direct Project documents and this Case's own attachments only.
     const items = inventory.items.filter(
       (item) => item.caseId === null || item.caseId === caseRow.id,
@@ -826,7 +839,8 @@ export class AuditDossierPieces {
     return dossierView(result, {
       parserVersion,
       wholeDossierVisible:
-        detail.coverage && (await this.wholeDossierVisible(actor, write)),
+        detail.coverage &&
+        (await this.wholeDossierVisible(actor, access !== 'read')),
     });
   }
 

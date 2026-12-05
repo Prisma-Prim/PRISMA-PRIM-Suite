@@ -90,13 +90,17 @@ export class AuditPieceProvenance {
     @Inject(SERVER_CLOCK) private readonly clock: ServerClock,
   ) {}
 
-  /** The Case's dossier pieces the actor may see now, by piece id. */
+  /**
+   * The Case's dossier pieces the actor may see now, by piece id. `lock`
+   * keeps the grants that show them share-locked until the caller's
+   * transaction ends, for a write that relies on them.
+   */
   async visibleWithinTransaction(
     actor: ActorContext,
     scope: CaseScope,
-    write: boolean,
+    lock: boolean,
   ): Promise<Map<string, StandingPiece>> {
-    return (await this.standingWithinTransaction(actor, scope, write)).pieces;
+    return (await this.standingWithinTransaction(actor, scope, lock)).pieces;
   }
 
   /**
@@ -106,13 +110,13 @@ export class AuditPieceProvenance {
   private async standingWithinTransaction(
     actor: ActorContext,
     scope: CaseScope,
-    write: boolean,
+    lock: boolean,
   ): Promise<{
     pieces: Map<string, StandingPiece>;
     originalsEstablished: boolean;
   }> {
     const view = await hidden(() =>
-      this.pieces.listWithinTransaction(actor, scope, write),
+      this.pieces.listUnder(actor, scope, lock ? 'locked-read' : 'read'),
     );
     const declarations = await this.database.connection
       .select()

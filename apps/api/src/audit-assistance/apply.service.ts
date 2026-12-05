@@ -273,14 +273,17 @@ export class AuditDraftApplication {
       // Evidence can change after submission. The native command holds the
       // Case for update, so a provenance declaration either precedes this
       // read or waits for this transaction; a refusal rolls the write back.
-      // The submission's recorded outcome stays as it was.
+      // The read share-locks the grants that show the cited pieces, so their
+      // withdrawal either precedes it or waits for this transaction too. It
+      // locks grant rows only, never another Case of the Project, after this
+      // Case. The submission's recorded outcome stays as it was.
       const failures = evidenceFailures({
         fields,
         decisions,
         visible: await this.provenance.visibleWithinTransaction(
           actor,
           scope,
-          false,
+          true,
         ),
       });
       if (failures.length)
