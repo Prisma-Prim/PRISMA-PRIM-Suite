@@ -201,10 +201,16 @@ function analyses(view: DossierView, sources: readonly EvidenceSource[]) {
     sources: evidenceSources,
     missingDocuments: [],
   });
+  const generatedSources = sources.filter(
+    (source) => !evidencePieces.has(source.id),
+  );
   const listed =
-    evidenceSources.length === sources.length
+    generatedSources.length === 0
       ? result
-      : analyzeDossier({ sources: [...sources], missingDocuments: [] });
+      : analyzeDossier({
+          sources: [...evidenceSources, ...generatedSources],
+          missingDocuments: [],
+        });
   ANALYSES.set(key, { result, listed });
   for (const oldest of ANALYSES.keys()) {
     if (ANALYSES.size <= ANALYSES_KEPT) break;
