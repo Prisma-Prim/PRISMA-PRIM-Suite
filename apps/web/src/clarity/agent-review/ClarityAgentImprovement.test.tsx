@@ -1,6 +1,11 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { render as renderInLocale } from '@testing-library/react';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { deterministicBrowserIdentity } from '../../access-composition';
 import type { ActorContext } from '../../access-types';
+import {
+  InterfaceLocaleProvider,
+  interfaceLocaleStorageKey,
+} from '../../localization/interface-locale';
 import {
   fireEvent,
   render,
@@ -233,6 +238,7 @@ function decided(body: unknown): Response {
 function stubServer(
   options: Readonly<{
     observations?: unknown;
+    rules?: unknown;
     decide?: (body: unknown) => Response;
   }> = {},
 ) {
@@ -243,7 +249,7 @@ function stubServer(
       if (pathname.endsWith('/audit-assistance/improvement/observations'))
         return Response.json(options.observations ?? observations);
       if (pathname.endsWith('/audit-assistance/improvement/rules'))
-        return Response.json(rules);
+        return Response.json(options.rules ?? rules);
       return new Response(null, { status: 404 });
     }
     const body: unknown = JSON.parse(String(init?.body));
@@ -853,5 +859,90 @@ describe('Agent improvement settings', () => {
     fireEvent.click(other.getByRole('button', { name: 'Propose rule' }));
     await waitFor(() => expect(writes).toHaveLength(1));
     expect(writes[0]?.body).not.toHaveProperty('lineageId');
+  });
+});
+
+describe('Agent improvement in another interface language', () => {
+  /** The settings section in French, the language of these expectations. */
+  function renderInFrench() {
+    localStorage.setItem(interfaceLocaleStorageKey, 'fr');
+    onTestFinished(() => localStorage.setItem(interfaceLocaleStorageKey, 'en'));
+    return renderInLocale(
+      <InterfaceLocaleProvider>
+        <ClarityAgentImprovement
+          actor={actor}
+          identity={deterministicBrowserIdentity()}
+        />
+      </InterfaceLocaleProvider>,
+    );
+  }
+
+  it('states what a rule changes with the language’s own punctuation', async () => {
+    stubServer();
+    renderInFrench();
+    expect(
+      await screen.findByText(
+        'Cas de régression : Valeur attendue : Lactis Demo SRL',
+      ),
+    ).toBeTruthy();
+  });
+
+  it('names the rule version a new version follows in words of the language', async () => {
+    stubServer();
+    renderInFrench();
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: /^Afficher les corrections/u,
+      }),
+    );
+    fireEvent.click(
+      screen.getByLabelText(
+        'Demande de certification · Dénomination légale · Mauvaise source',
+      ),
+    );
+    const form = within(
+      screen.getByRole('form', { name: 'Proposer une règle' }),
+    );
+    fireEvent.click(
+      within(
+        form.getByText('Version').closest('.clarity-field') ?? document.body,
+      ).getByRole('combobox'),
+    );
+    expect(
+      within(screen.getByRole('listbox'))
+        .getAllByRole('option')
+        .map((option) => option.textContent),
+    ).toContain(
+      'Nouvelle version de la règle Contrôle automatique, après la version 1',
+    );
+  });
+
+  it('names the native field a rule compares with, and its form, in one phrase', async () => {
+    stubServer({
+      rules: {
+        ...rules,
+        questions: [],
+        rules: [
+          rule(ACTIVE_RULE, {
+            status: 'active',
+            parameters: {
+              check: 'match_native_field',
+              family: 'certification-application',
+              fieldKey: 'declaredLegalName',
+            },
+          }),
+        ],
+      },
+    });
+    renderInFrench();
+    fireEvent.click(
+      await screen.findByRole('button', { name: /^Afficher les règles/u }),
+    );
+    expect(
+      await screen.findByText(
+        'Égale au champ Dénomination légale (formulaire : Demande de certification)',
+        { exact: false },
+      ),
+    ).toBeTruthy();
   });
 });

@@ -999,7 +999,8 @@ export function ClarityAgentImprovement(access: AgentReviewAccess) {
                         ...lineages.map((rule) => ({
                           value: rule.lineageId,
                           label: formatMessage(t('lineageVersion'), {
-                            title: `${ruleKindLabel(t, rule.kind)} v${rule.version}`,
+                            kind: ruleKindLabel(t, rule.kind),
+                            version: rule.version,
                           }),
                         })),
                       ]}
@@ -1290,7 +1291,10 @@ function effectText(
   category: (value: string) => string,
 ): string {
   return [
-    `${ruleKindLabel(t, rule.kind)}: ${parametersText(t, rule, category)}`,
+    formatMessage(t('ruleEffect'), {
+      kind: ruleKindLabel(t, rule.kind),
+      parameters: parametersText(t, rule, category),
+    }),
     rule.severity === null ? null : t(`severity_${rule.severity}`),
     rule.instruction,
   ]
@@ -1314,7 +1318,8 @@ function parametersText(
         return t('parametersConflict');
       case 'match_native_field':
         return formatMessage(t('parametersMatch'), {
-          field: `${familyLabel(t, parameters.family)} · ${fieldLabel(t, parameters.fieldKey)}`,
+          field: fieldLabel(t, parameters.fieldKey),
+          family: familyLabel(t, parameters.family),
         });
     }
   }
