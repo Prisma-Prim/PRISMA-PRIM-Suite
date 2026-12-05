@@ -7,6 +7,7 @@ import {
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { describe, expect, it } from 'vitest';
+import { errorOf } from './bridge.test-support.js';
 import { DEFAULT_RETRY_AFTER_SECONDS } from './rest-client.js';
 import {
   createAuditAgentMcpServer,
@@ -766,6 +767,30 @@ describe('real MCP client to the fixed-origin agent channel', () => {
           arguments: { selectionId, idempotencyKey },
         });
         expect(result).toEqual(failure(code));
+      },
+    );
+  });
+
+  it('names an expired selection and says to select the dossier again', async () => {
+    await withBridge(
+      (response) =>
+        json(
+          response,
+          { code: 'selection_expired', message: HIDDEN, next: HIDDEN },
+          409,
+        ),
+      async (client) => {
+        const result = await client.callTool({
+          name: 'get_dossier_pieces',
+          arguments: { selectionId },
+        });
+        expect(result).toMatchObject({ isError: true });
+        const error = errorOf(result);
+        expect(error).toMatchObject({ error: 'selection_expired' });
+        expect(JSON.stringify(error)).toContain(
+          'select_audit_dossier with a new idempotencyKey',
+        );
+        expect(JSON.stringify(result)).not.toContain(HIDDEN);
       },
     );
   });

@@ -54,9 +54,13 @@ function retryGuidance(
   };
 }
 
+/** An expired selection is never renewed: the agent selects again. */
+const SELECT_AGAIN =
+  'The selection expired: call select_audit_dossier with a new idempotencyKey, then repeat this call with the new selectionId.';
+
 function failure(
   code: AuditAgentToolErrorCode,
-  retry: RetryGuidance | null = null,
+  retry: RetryGuidance | { readonly next: string } | null = null,
 ): CallToolResult {
   return {
     isError: true,
@@ -116,6 +120,8 @@ export function createAuditAgentMcpServer(
     } catch (error) {
       // Never expose upstream bodies, credentials, hidden IDs or dossier text.
       if (!(error instanceof AuditAgentRestFailure)) return failure('failed');
+      if (error.code === 'selection_expired')
+        return failure(error.code, { next: SELECT_AGAIN });
       return failure(
         error.code,
         error.retryAfterSeconds === null

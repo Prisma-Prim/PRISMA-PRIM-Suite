@@ -23,7 +23,11 @@ import { certificationCases } from '../database/schema/certification.js';
 import { FIELDS } from '../dossier-analysis-engine/index.js';
 import { DossierSourceAccess } from '../dossier-analysis/source-access.js';
 import type { DeclaredAgentLabels } from './audit-agent-identity.js';
-import { AuditAgentScope, hidden } from './audit-agent-scope.js';
+import {
+  AuditAgentScope,
+  hidden,
+  selectionExpired,
+} from './audit-agent-scope.js';
 import {
   AuditDossierPieces,
   pieceReason,
@@ -197,6 +201,8 @@ export class AuditAgentService {
             existing.companyId !== companyId
           )
             throw idempotencyConflict();
+          // A stored receipt is never an expired selection handed back as live.
+          if (this.scope.expired(existing)) throw selectionExpired();
           await this.scope.caseWithinTransaction(actor, existing.caseId, {
             lock: true,
             dossierWrite: false,

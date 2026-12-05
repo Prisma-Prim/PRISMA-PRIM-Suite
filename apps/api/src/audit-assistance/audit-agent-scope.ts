@@ -1,10 +1,11 @@
 import {
+  ConflictException,
   ForbiddenException,
   Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { and, eq, gt } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import type { ActorContext } from '../access/access.types.js';
 import { CompanyContextAuthorization } from '../access/company-context-authorization.js';
 import { SERVER_CLOCK, type ServerClock } from '../clock/server-clock.js';
@@ -32,6 +33,18 @@ export interface ScopeMode {
   lock: boolean;
   /** Dossier Analysis write authority (reading steps) instead of read authority. */
   dossierWrite: boolean;
+}
+
+/**
+ * The actor's own selection of this Company has expired. Only its owner can
+ * name it, so saying so reveals nothing; the answer says how to go on.
+ */
+export function selectionExpired(): ConflictException {
+  return new ConflictException({
+    code: 'selection_expired',
+    message: 'The dossier selection expired.',
+    next: 'Select the dossier again (select_audit_dossier, POST /api/audit-agent/selections) with a new idempotencyKey, then use the new selectionId.',
+  });
 }
 
 /** Hidden and missing objects are refused identically. */
@@ -114,6 +127,11 @@ export class AuditAgentScope {
     });
   }
 
+  /** Whether a selection can no longer be used or replayed. */
+  expired(selection: Pick<SelectionRow, 'expiresAt'>): boolean {
+    return selection.expiresAt.getTime() <= this.clock.now().getTime();
+  }
+
   /** The actor's own unexpired selection and its live Case scope. */
   async selectionWithinTransaction(
     actor: ActorContext,
@@ -134,10 +152,10 @@ export class AuditAgentScope {
               actor.workspaceMembershipId,
             ),
             eq(auditAgentSelections.id, selectionId),
-            gt(auditAgentSelections.expiresAt, this.clock.now()),
           ),
         );
       if (!selection) throw new NotFoundException();
+      if (this.expired(selection)) throw selectionExpired();
       const scope = await this.caseWithinTransaction(
         actor,
         selection.caseId,

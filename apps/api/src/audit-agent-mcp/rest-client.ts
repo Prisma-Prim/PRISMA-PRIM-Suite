@@ -25,6 +25,7 @@ const CONFLICT_CODES = [
   'busy',
   'idempotency_conflict',
   'not_draftable',
+  'selection_expired',
 ] as const;
 
 export type AuditAgentRestErrorCode =
