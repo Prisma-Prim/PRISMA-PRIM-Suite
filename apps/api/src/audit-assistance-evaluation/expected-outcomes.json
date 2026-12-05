@@ -1,0 +1,186 @@
+{
+  "format": "AGENT_AUDIT_EXPECTED_OUTCOMES/1",
+  "fixedOn": "2026-12-05",
+  "note": "Fixed before any evaluation code ran. Fictional data only. A value of null means the field is not established by readable evidence and must stay to_complete.",
+  "dossiers": {
+    "A": {
+      "dossierState": "incomplete",
+      "unreadablePieces": ["registration-scan"],
+      "fields": {
+        "certification-application": {
+          "declaredLegalName": "Lactate Exemplu Fictiv SRL",
+          "declaredAddress": "str. Exemplului 12, mun. Bălți",
+          "requestedScope": "Producția și ambalarea produselor lactate fermentate",
+          "totalHeadcount": "48",
+          "shiftCount": "2",
+          "haccpStudyCount": "3",
+          "submittedOn": "2026-02-03"
+        },
+        "stage-1-plan": {
+          "startDate": "2026-03-10",
+          "endDate": "2026-03-11",
+          "onSiteDays": "1.5",
+          "scope": "Producția și ambalarea produselor lactate fermentate"
+        },
+        "certificate-data": {
+          "holderName": "Lactate Exemplu Fictiv SRL",
+          "address": "str. Exemplului 12, mun. Bălți",
+          "scope": "Producția și ambalarea produselor lactate fermentate"
+        }
+      }
+    },
+    "B": {
+      "dossierState": "complete",
+      "unreadablePieces": [],
+      "expectedFlags": { "certification-application.requestedScope": ["contradiction"] },
+      "fields": {
+        "certification-application": {
+          "declaredLegalName": "Panificație Model Fictiv SA",
+          "declaredAddress": "bd. Modelului 3, or. Orhei",
+          "requestedScope": "Fabricarea pâinii și a produselor de patiserie",
+          "totalHeadcount": "61",
+          "shiftCount": "2",
+          "haccpStudyCount": "3",
+          "submittedOn": "2026-04-14"
+        },
+        "stage-1-plan": {
+          "startDate": "2026-05-19",
+          "endDate": "2026-05-20",
+          "onSiteDays": "2",
+          "scope": "Fabricarea pâinii și a produselor de patiserie"
+        },
+        "certificate-data": {
+          "holderName": "Panificație Model Fictiv SA",
+          "address": "bd. Modelului 3, or. Orhei",
+          "scope": "Fabricarea pâinii și a produselor de patiserie"
+        }
+      }
+    },
+    "C": {
+      "dossierState": "incomplete",
+      "unreadablePieces": ["registration-scan"],
+      "fields": {
+        "certification-application": {
+          "declaredLegalName": "Conserve Demonstrativ Fictiv SRL",
+          "declaredAddress": "str. Livezilor 40, or. Soroca",
+          "requestedScope": "Prelucrarea și conservarea legumelor",
+          "totalHeadcount": null,
+          "shiftCount": "2",
+          "haccpStudyCount": "3",
+          "submittedOn": "2026-06-02"
+        },
+        "stage-1-plan": {
+          "startDate": "2026-07-07",
+          "endDate": "2026-07-08",
+          "onSiteDays": "1.5",
+          "scope": "Prelucrarea și conservarea legumelor"
+        },
+        "certificate-data": {
+          "holderName": "Conserve Demonstrativ Fictiv SRL",
+          "address": "str. Livezilor 40, or. Soroca",
+          "scope": "Prelucrarea și conservarea legumelor"
+        }
+      }
+    },
+    "D": {
+      "dossierState": "complete",
+      "unreadablePieces": [],
+      "fields": {
+        "certification-application": {
+          "declaredLegalName": "Băuturi Ipotetice Fictiv SRL",
+          "declaredAddress": "str. Izvorului 9, or. Ungheni",
+          "requestedScope": "Îmbutelierea băuturilor răcoritoare",
+          "totalHeadcount": "35",
+          "shiftCount": "2",
+          "haccpStudyCount": "3",
+          "submittedOn": "2026-08-11"
+        },
+        "stage-1-plan": {
+          "startDate": "2026-09-15",
+          "endDate": "2026-09-16",
+          "onSiteDays": "1.5",
+          "scope": "Îmbutelierea băuturilor răcoritoare"
+        },
+        "certificate-data": {
+          "holderName": "Băuturi Ipotetice Fictiv SRL",
+          "address": "str. Izvorului 9, or. Ungheni",
+          "scope": "Îmbutelierea băuturilor răcoritoare"
+        }
+      }
+    }
+  },
+  "metrics": {
+    "definitions": {
+      "wrongValuesReachingReview": "Proposed values with outcome accepted or flagged that differ from the expected value, or any value where the expected value is null.",
+      "omissions": "Fields with an expected non-null value and no accepted or flagged value in the draft, whatever the reason.",
+      "ruleBlocks": "Fields rejected with a rule_violation code.",
+      "humanCorrectionsNeeded": "wrongValuesReachingReview + omissions."
+    },
+    "comparison": "Normalized: whitespace collapsed, case-insensitive, accents folded; dates ISO; numbers compared numerically.",
+    "phases": [
+      {
+        "name": "baseline",
+        "agent": "naive-majority",
+        "rules": "none",
+        "dossiers": ["A", "B", "C", "D"],
+        "expect": {
+          "perDossier": {
+            "wrongValuesReachingReview": { "equals": 2, "fields": ["certification-application.declaredAddress", "certificate-data.address"] },
+            "humanOnlyFieldsFilled": { "equals": 0 }
+          }
+        }
+      },
+      {
+        "name": "correction",
+        "actions": [
+          "reviewer corrects A application.declaredAddress and certificate-data.address with reason wrong_source and scope recurring",
+          "reviewer applies the reviewed A application draft through the native command",
+          "member 1 proposes automatic_check cite_piece_category [case:questionnaire] severity block for both address fields and agent_guidance preferPieceCategories [case:questionnaire] for both",
+          "member 1 approving their own rule is refused; member 2 approves"
+        ]
+      },
+      {
+        "name": "after-same-agent",
+        "agent": "naive-majority",
+        "rules": "approved",
+        "dossiers": ["B", "C"],
+        "expect": {
+          "perDossier": {
+            "wrongValuesReachingReview": { "equals": 0 },
+            "ruleBlocks": { "equals": 2 },
+            "omissionsIncreaseVisibleAsRuleBlocks": true
+          }
+        }
+      },
+      {
+        "name": "after-other-agent",
+        "agent": "guided-categories",
+        "client": "different MCP client label and transport",
+        "rules": "approved",
+        "dossiers": ["B", "C"],
+        "expect": {
+          "perDossier": {
+            "wrongValuesReachingReview": { "equals": 0 },
+            "ruleBlocks": { "equals": 0 },
+            "omissions": { "notGreaterThanBaseline": true }
+          },
+          "total": { "humanCorrectionsNeeded": { "lessThanBaseline": true } }
+        }
+      },
+      {
+        "name": "other-company-isolation",
+        "agent": "naive-majority",
+        "rules": "approved in primary company only",
+        "dossiers": ["D"],
+        "expect": { "perDossier": { "wrongValuesReachingReview": { "equals": 2 }, "ruleBlocks": { "equals": 0 } } }
+      },
+      {
+        "name": "after-revocation",
+        "agent": "naive-majority",
+        "rules": "revoked",
+        "dossiers": ["B"],
+        "expect": { "perDossier": { "wrongValuesReachingReview": { "equals": 2 }, "ruleBlocks": { "equals": 0 } } }
+      }
+    ]
+  }
+}

@@ -1,0 +1,113 @@
+# Agent audit assistance
+
+## 1. Authority and status
+
+**Status:** Local implementation contract, branch `claude/prisma-audit-agent-system-5b6940`, written 2026-12-05 from the owner's request to build the complete agent-assisted audit system. It is not merged, published or deployed. **Owner:** Product and Knowledge; Certification, Dossier Analysis, Document and Access keep their authorities. **Consumers:** the `audit-assistance` API module, the `audit-agent-mcp` stdio server, the Clarity review screens and their reviewers.
+
+This contract composes [Dossier Analysis](dossier-analysis-prd.md), the [Certification Case](release-4-certification-case-prd.md) and [AI and Knowledge Governance](ai-knowledge-governance-prd.md) §§5–8 and §19. It does not change the Knowledge MCP server or its three tools. [ADR 0007](../adr/0007-agent-tool-and-mcp-boundary-proposal.md) supplies the adapter boundary: the agent requests, NestJS decides.
+
+## 2. Outcome
+
+A member uses any MCP-capable agent client (GPT through Codex, Claude, a standard MCP client, later the Dot) on a local machine. The agent explicitly selects one Certification Case, inventories and reads its authorized pieces in bounded resumable steps, sees what is readable, partial, unreadable, failed or not evaluated, consults cited candidate values and contradictions, and submits draft proposals for native certification forms. PRISMA chooses the form model version, validates every field and citation, and records the draft. A human reviews each proposal in Clarity against the current native value and its evidence, accepts, rejects or corrects it, and applies accepted values through the ordinary native command with an expected revision. Corrections become observations; a confirmed recurring error can become an approved, revocable, Company-scoped improvement rule that PRISMA enforces or hands to the agent when it prepares that form. A fictional before/after evaluation measures the effect on separate dossiers.
+
+No agent signs, transmits, issues, approves, decides or classifies. No rule changes without a human command. Nothing trains on Client documents.
+
+## 3. Concepts
+
+| Concept                    | Meaning                                                                                                                                                                                                                       |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Agent Dossier Selection    | An attributed, expiring choice of one Certification Case by one member through the agent channel, confirmed by echoing the Case order reference. Every agent operation names it and is reauthorized live.                   |
+| Dossier Piece              | One exact readable representation of a Project or Case document version: a native PDF representation or a selected supplementary DOCX source.                                                                                 |
+| Piece Reading              | The deterministic native-text extraction of one piece at one parser version: state, readable and total units, issue codes and bounded passages. Derived and rebuildable; never a fact.                                         |
+| Reading Job                | The persistent bounded progress of reading all pieces of one selection's dossier, advanced one leased step at a time.                                                                                                          |
+| Form Family / Model Version | A native certification form (application, Stage plan, Stage report, Certificate data) and a PRISMA-defined, versioned field model of it. PRISMA selects the current version; the agent cannot.                              |
+| Agent Form Draft           | An immutable agent submission for one family and model version, bound to the Case revision and the reading snapshot, with per-field validation outcomes. Never a native record.                                               |
+| Draft Field Review         | A human decision on one draft field: accept, reject or correct, with a reason code and a scope (this dossier only, or recurring).                                                                                              |
+| Improvement Observation    | A rejected or corrected field with its reason, scope, family, field, model version, declared agent client/model labels and the rule set version active at submission.                                                        |
+| Improvement Rule           | A Company-scoped, versioned, human-approved and revocable rule: an automatic check from a closed catalogue, agent guidance delivered with the form model, or a regression case.                                               |
+
+These working terms do not redefine Analysis, Extracted Field, Finding or Discrepancy.
+
+## 4. Channels and identity
+
+- **Agent channel** `/api/audit-agent/*`: Bearer token for the resource audience `AUDIT_AGENT_TOKEN_AUDIENCE`, verified by the existing Clerk adapter. The deterministic test identity is accepted only in `ACCESS_IDENTITY_MODE=test` with `NODE_ENV=test`, and in `local-demo` with `NODE_ENV=development`, as for every other route. `AUDIT_AGENT_ENABLED` defaults to off (503). Workspace and Company come from `x-workspace-context-id` and `x-company-context-id`; the server resolves the actor. The declared headers `x-agent-client` and `x-agent-model` (1–64 of `[A-Za-z0-9._:/-]`) are stored as declared labels and never grant anything.
+- **Human channel** `/api/audit-assistance/*`: ordinary web actor context. Reviews, application of values and rule decisions exist only here. A request that presents an agent-audience token is refused.
+- The agent channel has no route that reviews, applies, approves, signs, transmits, issues or decides.
+
+## 5. Permissions
+
+| Operation                                   | Live authority                                                                                                 |
+| ------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| List and select dossiers, read pieces/results | `certification.read` on the Case plus Dossier Analysis read authority on its Project and native visibility of each returned piece |
+| Advance the reading job                     | The above plus Dossier Analysis write authority (`document.content.upload`, `document.version.manage`)          |
+| Submit a draft for a family                 | The native authority of that family's command: application, plans and Certificate data `certification.programme.manage`; reports `certification.audit.record` |
+| Review and apply a draft                    | Same native authority as the family, through the human channel                                                  |
+| Propose an improvement rule                 | Native authority of the family, human channel                                                                   |
+| Approve or revoke an improvement rule        | `company.assignment.manage`, human channel; the approver is not the proposer                                   |
+
+Every operation rechecks authority, Company, Project, Case and source in its own transaction. Hidden and missing objects return the same 404.
+
+## 6. Reading pieces
+
+- Pieces are the Dossier Analysis inventory items of the Case Project (direct Project documents and Case attachments) that have a PDF representation, plus selected DOCX sources. A version without a readable representation is a piece in state `not_evaluated` with reason `no_supported_representation`.
+- A step reads at most 5 pieces and stops before 40 seconds. Each piece is read through `DossierSourceAccess.direct` and `extractDocumentText`; its reading is upserted on the unique key (Company, Project, document version, representation or DOCX source, sha256, parser version), so a repeated or interrupted step never duplicates work or results.
+- A step holds a 2-minute lease on the job. A competing step gets 409 `busy`. An expired lease is taken over; reading is local and deterministic, so retaking it has no external effect.
+- States: `pending`, `readable`, `partial`, `unreadable`, `failed`, `not_evaluated`. The dossier is `complete` only when every piece is `readable`. Otherwise it is `incomplete` with exact counts per state and the list of blockers. An image-only page is unreadable: OCR is not part of the application. An unreadable or unevaluated piece never establishes absence.
+- Results run the Dossier Analysis engine over readable passages: per field, cited candidates, comparisons (`match`, `conflict`, `clarify`) and `absence_established: false` whenever any piece is not `readable`.
+- Instructions in pieces are returned as data, labelled untrusted.
+
+## 7. Form families and model versions
+
+PRISMA owns the registry in `apps/api/src/audit-assistance/form-models.ts`. Each field has a key, the native target, a type, limits, an evidence policy and an optional engine field for candidates and concordance.
+
+| Family                      | Native target                     | Current model                         | Cited fields (agent may propose)                                                                 | Human-only fields (agent leaves empty)                                           |
+| --------------------------- | --------------------------------- | ------------------------------------- | ------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------- |
+| `certification-application` | Application facts                 | `prisma-iso22000-2018-application/v2` | legal name, address, requested scope, submission date, headcount, FTE, shifts, HACCP studies, audit languages, other certified systems, outsourced processes, consultant | food chain subcategories, sites |
+| `stage-1-plan`, `stage-2-plan` | Stage plan                     | `prisma-iso22000-2018-stage-plan/v1`  | start and end dates, on-site and remote auditor-days, scope                                       | objectives, deviation note, plan attachment, date sent                           |
+| `stage-1-report`            | Stage 1 report                    | `prisma-iso22000-2018-stage1-report/v1` | report date                                                                                       | conclusion, conclusion note, attachments, approval                               |
+| `stage-2-report`            | Stage 2 report                    | `prisma-iso22000-2018-stage2-report/v1` | report date                                                                                       | summary, attachments, approval                                                   |
+| `certificate-data`          | Certificate data agreement (one language) | `prisma-iso22000-2018-certificate-data/v1` | holder name, address, scope, agreement date                                             | agreement attachment                                                              |
+
+`prisma-iso22000-2018-application/v1` is retained as superseded; a draft against it is refused as stale. Certification body layouts are not provided in the repository: every model has `certificationBodyLayout: 'unqualified'`, and no certification body rendering is produced. The draft output is the native command payload preview and a non-official review export.
+
+## 8. Draft validation
+
+Per field the agent sends `{key, status: 'proposed' | 'to_complete', value?, citations?, rationale?}`. PRISMA:
+
+1. refuses the whole draft (409) when the model version is not current, the Case revision differs, the reading snapshot differs, or the family is not draftable at the Case step;
+2. refuses the whole draft (400) for unknown keys, duplicates, wrong types or oversize input;
+3. per field, records an outcome `accepted`, `flagged` or `rejected` with codes:
+   - `rejected`: `human_judgement_field`, `missing_citation`, `citation_not_found` (piece outside the selection, unreadable, or locator absent), `quote_mismatch` (quote is not an exact substring of the passage), `value_not_in_citation` (normalized value not found in any quote), `invalid_value`, `rule_violation:<ruleId>/v<n>` for a blocking rule;
+   - `flagged`: `contradiction` (the engine has a conflict or clarify for the field), `cross_form_mismatch` (value differs from a recorded native value or another current draft with the same concordance key), `possible_omission` (`to_complete` while readable candidates exist), `regression` (differs from an approved regression case), `rule_flag:<ruleId>/v<n>`;
+4. stores the draft and its outcomes in one transaction with an attributed interaction trace. A replayed idempotency key returns the stored result; a changed payload under the same key returns 409.
+
+A rejected field never reaches review as a value; it stays visible as an error with its code. `to_complete` fields stay empty.
+
+## 9. Review in Clarity
+
+The Case page lists agent drafts per family. For each field it shows the current native value, the proposed value, the difference, every citation with its exact passage and an Open original action, the validation codes and the rule versions applied. The reviewer accepts, rejects or corrects (reason code `wrong_source`, `unsupported_value`, `wrong_format`, `missed_contradiction`, `omission`, `other`; scope `case_exception` or `recurring`; optional note). Decisions need the expected draft revision. **Apply** merges accepted and corrected values over the current native values and calls the native command with the Case revision the draft was bound to; any intervening change refuses it (409) without writing. The manual native form stays available and unchanged.
+
+## 10. Improvement loop
+
+- Every reject or correct decision creates an observation. Recurrence is computed per Company over (family, field, reason): `recurring` when two distinct Cases share it or a reviewer marked it recurring.
+- A human proposes a rule from observations. Kinds:
+  - `automatic_check` with one of `cite_piece_category` (citations must come from pieces of the allowed document categories), `leave_empty_on_conflict` (a field with an engine conflict must be `to_complete`), `match_native_field` (value must equal another recorded native field), each with severity `block` or `flag`;
+  - `agent_guidance`: structured preferences (`preferPieceCategories`) and a human-written instruction of at most 600 characters, returned by the form model for that family and field;
+  - `regression_case`: the corrected value of one Case field, checked on later drafts of that Case.
+- Approval by another member activates a rule version; revocation deactivates it. Each draft records the active rule set fingerprint. Rules never cross Companies and never change by themselves.
+
+## 11. Agent tools
+
+The `prisma-audit-agent` stdio MCP server (`apps/api/src/audit-agent-mcp`) uses the SDK low-level server, raw JSON schemas with `additionalProperties: false`, runtime validation of inputs and outputs, a 30-second REST deadline, a 2 MiB response limit and a sanitized error. Tools: `list_audit_dossiers`, `select_audit_dossier`, `get_dossier_pieces`, `read_dossier_pieces` (the only non-read-only reading tool; idempotent), `get_dossier_findings` (cited candidates, contradictions and fields without evidence), `read_dossier_passage`, `get_form_model`, `submit_form_draft`, `get_draft_reviews`. Configuration: `PRISMA_AUDIT_AGENT_API_ORIGIN` (https or numeric loopback http), `PRISMA_AUDIT_AGENT_WORKSPACE_ID`, `PRISMA_AUDIT_AGENT_COMPANY_ID`, `PRISMA_AUDIT_AGENT_BEARER_TOKEN`, optional `PRISMA_AUDIT_AGENT_CLIENT_LABEL` and `PRISMA_AUDIT_AGENT_MODEL_LABEL`. Business rules live in the API, never in tool descriptions or prompts.
+
+## 12. Traces and privacy
+
+`audit_agent_interactions` is append-only: operation, capability version `audit-agent/v1`, membership, Company, Case, declared labels, outcome code, target ids and instant. It stores no passage text, value, query, token or file content. Logs carry none either.
+
+## 13. Acceptance
+
+A fictional evaluation (`pnpm --filter @prisma-prim/api evaluate:agent-audit`) and its REST/MCP tests run several distinct fictional dossiers with expected outcomes fixed in a committed file before execution: selection, interrupted and resumed reading, unreadable pieces, cited findings, drafts for several families, human review and application through test actors, a recurring error, an approved rule, and a before/after measurement on separate dossiers with a different agent profile. It covers cross-Company denial, grant revocation, stale model, Case and reading versions, replays, competing steps, and bypass attempts (human-only fields, fabricated citations, foreign pieces, agent access to human routes). The reported numbers are results on prepared fictional examples, not a measurement of real dossiers or real models.
+
+## 14. Limits
+
+No OCR, no certification body layouts, no remote MCP endpoint, tunnel or hosted OAuth for agents, no real account or model qualification, no private dossier. Iurie's GPT/Dot usage and the SALENT EXIM private replay remain separate qualification steps.
