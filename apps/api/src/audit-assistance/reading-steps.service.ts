@@ -41,6 +41,8 @@ import {
   PIECE_TIME_LIMIT_MS,
   READING_LEASE_MS,
   READING_STEP_BUDGET_MS,
+  STEP_OPENING_LOCK_WAIT_MS,
+  busyRetryAfterSeconds,
 } from './reading-time-bounds.js';
 
 type JobRow = typeof auditReadingJobs.$inferSelect;
@@ -58,11 +60,31 @@ export interface ReadingStepReceipt {
   nextAction: 'continue_reading' | 'reading_finished';
 }
 
-function busy(): ConflictException {
+/**
+ * Another step holds the dossier. `retryAfterSeconds` says when the same
+ * call, with the same idempotency key, returns that step's stored result or
+ * starts the next step.
+ */
+function busy(retryAfterSeconds: number): ConflictException {
   return new ConflictException({
     code: 'busy',
-    message: 'Another reading step holds this dossier; retry shortly.',
+    message: `Another reading step holds this dossier; retry with the same idempotency key in ${retryAfterSeconds} seconds.`,
+    retryAfterSeconds,
   });
+}
+
+/** `lock_timeout` ran out while waiting for a lock. */
+const LOCK_NOT_AVAILABLE = '55P03';
+
+/** The SQLSTATE of a PostgreSQL error, through Drizzle's wrapper. */
+function postgresCode(error: unknown): string | null {
+  const cause = error instanceof DrizzleQueryError ? error.cause : error;
+  return typeof cause === 'object' &&
+    cause !== null &&
+    'code' in cause &&
+    typeof cause.code === 'string'
+    ? cause.code
+    : null;
 }
 
 function readingState(extraction: TextExtraction) {
@@ -86,18 +108,10 @@ const NOT_STORABLE = 'text_not_storable';
  * error, which leaves the step to be retried.
  */
 function refusedValues(error: unknown): boolean {
-  const cause = error instanceof DrizzleQueryError ? error.cause : error;
-  if (
-    typeof cause !== 'object' ||
-    cause === null ||
-    !('code' in cause) ||
-    typeof cause.code !== 'string'
-  )
-    return false;
+  const code = postgresCode(error);
   return (
-    cause.code.startsWith('22') ||
-    cause.code === '23514' ||
-    cause.code.startsWith('54')
+    code !== null &&
+    (code.startsWith('22') || code === '23514' || code.startsWith('54'))
   );
 }
 
@@ -212,6 +226,10 @@ export class AuditReadingSteps {
     const mode = { lock: true, dossierWrite: true } as const;
 
     const first = await this.write(async () => {
+      // Opening never waits long behind another step: it answers busy instead.
+      await this.database.connection.execute(
+        sql`SELECT set_config('lock_timeout', ${`${STEP_OPENING_LOCK_WAIT_MS}ms`}, true)`,
+      );
       const scope = await this.scope.selectionWithinTransaction(
         actor,
         selectionId,
@@ -236,7 +254,9 @@ export class AuditReadingSteps {
         job.leaseExpiresAt !== null &&
         job.leaseExpiresAt > now
       )
-        throw busy();
+        throw busy(
+          busyRetryAfterSeconds({ now, leaseExpiresAt: job.leaseExpiresAt }),
+        );
       const view = await hidden(() =>
         this.dossierPieces.listWithinTransaction(actor, scope, true),
       );
@@ -267,6 +287,15 @@ export class AuditReadingSteps {
         })
         .where(eq(auditReadingJobs.id, job.id));
       return { kind: 'new' as const, jobId: job.id, loaded };
+    }).catch((error: unknown) => {
+      if (postgresCode(error) === LOCK_NOT_AVAILABLE)
+        throw busy(
+          busyRetryAfterSeconds({
+            now: this.clock.now(),
+            leaseExpiresAt: null,
+          }),
+        );
+      throw error;
     });
     if (first.kind === 'replay') return first.receipt;
 
@@ -303,7 +332,13 @@ export class AuditReadingSteps {
           mode,
         );
         const job = await this.lockedJob(scope);
-        if (job.id !== first.jobId) throw busy();
+        if (job.id !== first.jobId)
+          throw busy(
+            busyRetryAfterSeconds({
+              now: this.clock.now(),
+              leaseExpiresAt: null,
+            }),
+          );
         await this.lockKey(actor, key);
         const stored = await this.receipt(actor, job.id, key);
         if (stored) {

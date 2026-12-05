@@ -12,6 +12,10 @@ const MAXIMUM_RESPONSE_BYTES = 2 * 1024 * 1024;
  * `audit-assistance/reading-time-bounds.ts`.
  */
 export const AGENT_REST_DEADLINE_MS = 45_000;
+/** The wait given with `timeout`, or with `busy` when the API gives none. */
+export const DEFAULT_RETRY_AFTER_SECONDS = 5;
+/** No wait is longer than one reading lease (`READING_LEASE_MS`). */
+const MAXIMUM_RETRY_AFTER_SECONDS = 60;
 
 /** The agent channel's 409 codes, the only upstream detail passed to an agent. */
 const CONFLICT_CODES = [
@@ -32,7 +36,11 @@ export type AuditAgentRestErrorCode =
   | 'failed';
 
 export class AuditAgentRestFailure extends Error {
-  constructor(readonly code: AuditAgentRestErrorCode) {
+  constructor(
+    readonly code: AuditAgentRestErrorCode,
+    /** For `busy` and `timeout`: seconds to wait before the same call. */
+    readonly retryAfterSeconds: number | null = null,
+  ) {
     super('The audit agent request could not be completed.');
   }
 }
@@ -132,14 +140,29 @@ function statusCode(status: number): AuditAgentRestErrorCode {
   }
 }
 
-async function conflictCode(
-  response: Response,
-): Promise<AuditAgentRestErrorCode> {
+/** A whole number of seconds within one lease, or the default wait. */
+function retryAfter(value: unknown): number {
+  return typeof value === 'number' &&
+    Number.isSafeInteger(value) &&
+    value >= 1 &&
+    value <= MAXIMUM_RETRY_AFTER_SECONDS
+    ? value
+    : DEFAULT_RETRY_AFTER_SECONDS;
+}
+
+async function conflict(response: Response): Promise<AuditAgentRestFailure> {
   const value = await readJson(response);
   if (!value || typeof value !== 'object' || !('code' in value))
-    return 'failed';
-  const code = value.code;
-  return CONFLICT_CODES.find((candidate) => candidate === code) ?? 'failed';
+    return new AuditAgentRestFailure('failed');
+  const code = CONFLICT_CODES.find((candidate) => candidate === value.code);
+  if (!code) return new AuditAgentRestFailure('failed');
+  if (code !== 'busy') return new AuditAgentRestFailure(code);
+  return new AuditAgentRestFailure(
+    code,
+    retryAfter(
+      'retryAfterSeconds' in value ? value.retryAfterSeconds : undefined,
+    ),
+  );
 }
 
 /**
@@ -150,10 +173,13 @@ export async function callAuditAgentRest({
   configuration,
   call,
   signal,
+  deadlineMs = AGENT_REST_DEADLINE_MS,
 }: {
   configuration: AuditAgentMcpConfiguration;
   call: AuditAgentRestCall;
   signal: AbortSignal;
+  /** `AGENT_REST_DEADLINE_MS` except in test wiring. */
+  deadlineMs?: number;
 }): Promise<unknown> {
   const url = new URL(call.path, configuration.apiOrigin);
   // WHATWG URL normalizes dot segments: a path must never select another API.
@@ -161,7 +187,7 @@ export async function callAuditAgentRest({
     throw new AuditAgentRestFailure('failed');
   if (call.method === 'GET')
     for (const [name, value] of call.query) url.searchParams.set(name, value);
-  const deadline = AbortSignal.timeout(AGENT_REST_DEADLINE_MS);
+  const deadline = AbortSignal.timeout(deadlineMs);
   try {
     const response = await fetch(url, {
       method: call.method,
@@ -173,15 +199,14 @@ export async function callAuditAgentRest({
       signal: AbortSignal.any([signal, deadline]),
     });
     if (response.ok) return await readJson(response);
-    if (response.status === 409)
-      throw new AuditAgentRestFailure(await conflictCode(response));
+    if (response.status === 409) throw await conflict(response);
     await response.body?.cancel();
     throw new AuditAgentRestFailure(statusCode(response.status));
   } catch (error) {
     if (error instanceof AuditAgentRestFailure) throw error;
     // Never expose upstream bodies, credentials or transport details.
-    throw new AuditAgentRestFailure(
-      deadline.aborted && !signal.aborted ? 'timeout' : 'failed',
-    );
+    throw deadline.aborted && !signal.aborted
+      ? new AuditAgentRestFailure('timeout', DEFAULT_RETRY_AFTER_SECONDS)
+      : new AuditAgentRestFailure('failed');
   }
 }

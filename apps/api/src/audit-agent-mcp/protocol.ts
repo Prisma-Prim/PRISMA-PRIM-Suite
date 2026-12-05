@@ -381,7 +381,7 @@ const MAX_PIECES = integer(1, MAX_PIECES_PER_STEP);
 const readDossierPieces = defineTool({
   name: 'read_dossier_pieces',
   description:
-    'Advance the persistent reading of the selected dossier by one bounded step of at most maxPieces pieces, then report each processed piece with its state and blocking reason, how many pieces remain, the dossier state and nextAction. A step stops starting pieces once its time budget is used (timeBudgetReached); what it read is saved. While nextAction is continue_reading, call it again with a new idempotencyKey; reuse a key only to resume that interrupted step. A piece over its time limit is failed with reason time_limit: a blocker, never proof that information is absent. Reading extracts text inside PRISMA and changes no Case or document. When the result is busy, another step is running: wait, then retry.',
+    'Advance the persistent reading of the selected dossier by one bounded step of at most maxPieces pieces, then report each processed piece with its state and blocking reason, how many pieces remain, the dossier state and nextAction. A step stops starting pieces once its time budget is used (timeBudgetReached); what it read is saved. While nextAction is continue_reading, call it again with a new idempotencyKey; reuse a key only to resume that interrupted step. A piece over its time limit is failed with reason time_limit: a blocker, never proof that information is absent. Reading extracts text inside PRISMA and changes no Case or document. On busy (another step holds the dossier) or timeout, wait retryAfterSeconds, then call again with the same idempotencyKey: you get the saved result of that step, or the next step.',
   annotations: IDEMPOTENT_WRITE,
   input: record(
     {

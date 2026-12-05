@@ -66,3 +66,29 @@ export const COMMON_CLIENT_TOOL_TIMEOUT_MS = 60_000;
  * than one retry wait.
  */
 export const READING_LEASE_MS = 60_000;
+
+/**
+ * Seconds after which a step refused as `busy` should be retried with the same
+ * idempotency key: when the lease holder's own caller reaches its REST
+ * deadline, or, once that has passed, when the lease expires. Without a known
+ * lease (a lock wait ran out) it is the opening lock wait.
+ */
+export function busyRetryAfterSeconds(input: {
+  now: Date;
+  leaseExpiresAt: Date | null;
+}): number {
+  const now = input.now.getTime();
+  if (input.leaseExpiresAt === null)
+    return Math.ceil(STEP_OPENING_LOCK_WAIT_MS / 1000);
+  const expiresAt = input.leaseExpiresAt.getTime();
+  const holderDeadline =
+    expiresAt -
+    READING_LEASE_MS +
+    READING_STEP_BUDGET_MS +
+    STEP_TRANSACTION_ALLOWANCE_MS;
+  const retryAt = now < holderDeadline ? holderDeadline : expiresAt;
+  return Math.min(
+    Math.ceil(READING_LEASE_MS / 1000),
+    Math.max(1, Math.ceil((retryAt - now) / 1000)),
+  );
+}

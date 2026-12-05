@@ -7,7 +7,11 @@ import {
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { describe, expect, it } from 'vitest';
-import { createAuditAgentMcpServer } from './server.js';
+import { DEFAULT_RETRY_AFTER_SECONDS } from './rest-client.js';
+import {
+  createAuditAgentMcpServer,
+  type AuditAgentMcpWiring,
+} from './server.js';
 
 const workspaceId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1';
 const companyId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2';
@@ -95,6 +99,7 @@ async function withBridge(
     close: () => Promise<void>,
   ) => Promise<void>,
   environment: (origin: string) => Record<string, string> = bearerEnvironment,
+  wiring: AuditAgentMcpWiring = {},
 ) {
   const requests: Captured[] = [];
   const http = createServer((request, response) => {
@@ -117,6 +122,7 @@ async function withBridge(
     throw new Error('No test listener.');
   const server = createAuditAgentMcpServer(
     environment(`http://127.0.0.1:${address.port}`),
+    wiring,
   );
   const client = new Client({ name: 'audit-contract-client', version: '1' });
   const [clientTransport, serverTransport] =
@@ -164,6 +170,21 @@ function failure(code: string) {
     content: [{ type: 'text', text: JSON.stringify({ error: code }) }],
   };
 }
+
+/** `busy` or `timeout`, with the wait and the exact next call. */
+function retryFailure(code: string, seconds: number, next: string) {
+  return {
+    isError: true,
+    content: [
+      {
+        type: 'text',
+        text: JSON.stringify({ error: code, retryAfterSeconds: seconds, next }),
+      },
+    ],
+  };
+}
+const SAME_STEP =
+  'read_dossier_pieces again with the same arguments, including the same idempotencyKey.';
 
 const toolCases = [
   {
@@ -733,7 +754,6 @@ describe('real MCP client to the fixed-origin agent channel', () => {
     'stale_case',
     'stale_model',
     'stale_reading',
-    'busy',
     'idempotency_conflict',
     'not_draftable',
   ])('returns the typed conflict code %s', async (code) => {
@@ -747,6 +767,107 @@ describe('real MCP client to the fixed-origin agent channel', () => {
         });
         expect(result).toEqual(failure(code));
       },
+    );
+  });
+
+  it('returns busy with the wait from the API and the exact call to make next', async () => {
+    await withBridge(
+      (response) =>
+        json(
+          response,
+          { code: 'busy', message: HIDDEN, retryAfterSeconds: 12 },
+          409,
+        ),
+      async (client) => {
+        const result = await client.callTool({
+          name: 'read_dossier_pieces',
+          arguments: { selectionId, idempotencyKey },
+        });
+        expect(result).toEqual(
+          retryFailure('busy', 12, `Wait 12 seconds, then call ${SAME_STEP}`),
+        );
+        expect(JSON.stringify(result)).not.toContain(HIDDEN);
+      },
+    );
+  });
+
+  it.each([
+    ['no wait', {}],
+    ['a zero wait', { retryAfterSeconds: 0 }],
+    ['a wait longer than a lease', { retryAfterSeconds: 61 }],
+    ['a fractional wait', { retryAfterSeconds: 1.5 }],
+    ['a textual wait', { retryAfterSeconds: '12' }],
+  ])('replaces %s on busy by the default wait', async (_name, hint) => {
+    await withBridge(
+      (response) => json(response, { code: 'busy', ...hint }, 409),
+      async (client) => {
+        const result = await client.callTool({
+          name: 'read_dossier_pieces',
+          arguments: { selectionId, idempotencyKey },
+        });
+        expect(result).toEqual(
+          retryFailure(
+            'busy',
+            DEFAULT_RETRY_AFTER_SECONDS,
+            `Wait ${DEFAULT_RETRY_AFTER_SECONDS} seconds, then call ${SAME_STEP}`,
+          ),
+        );
+      },
+    );
+  });
+
+  it('answers timeout with the same-key retry, which then returns the step', async () => {
+    const reply = toolCases[3]?.reply;
+    let calls = 0;
+    await withBridge(
+      (response) => {
+        calls += 1;
+        // The first step outlives the deadline; the retry finds it stored.
+        if (calls > 1) json(response, reply);
+      },
+      async (client, requests) => {
+        const step = {
+          name: 'read_dossier_pieces',
+          arguments: { selectionId, maxPieces: 2, idempotencyKey },
+        };
+        expect(await client.callTool(step)).toEqual(
+          retryFailure(
+            'timeout',
+            DEFAULT_RETRY_AFTER_SECONDS,
+            `Wait ${DEFAULT_RETRY_AFTER_SECONDS} seconds, then call ${SAME_STEP}`,
+          ),
+        );
+        const retried = await client.callTool(step);
+        expect(retried.isError).not.toBe(true);
+        expect(retried.structuredContent).toEqual(reply);
+        expect(
+          requests.map((request) => request.headers['idempotency-key']),
+        ).toEqual([idempotencyKey, idempotencyKey]);
+      },
+      bearerEnvironment,
+      { restDeadlineMs: 200 },
+    );
+  });
+
+  it('tells a read-only tool to repeat the same call after a timeout', async () => {
+    await withBridge(
+      () => {},
+      async (client) => {
+        expect(
+          await client.callTool({
+            name: 'get_dossier_pieces',
+            arguments: { selectionId },
+          }),
+        ).toEqual(
+          retryFailure(
+            'timeout',
+            DEFAULT_RETRY_AFTER_SECONDS,
+            `Wait ${DEFAULT_RETRY_AFTER_SECONDS} seconds, then call get_dossier_pieces again with the same arguments.`,
+          ),
+        );
+      },
+      bearerEnvironment,
+      { restDeadlineMs: 200 },
     );
   });
 

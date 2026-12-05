@@ -1,4 +1,5 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
+import { performance } from 'node:perf_hooks';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { pdfWithNulGlyph } from '../document-text-extraction/hostile-text.test-support.js';
 import {
@@ -17,12 +18,16 @@ import {
   record,
   rows,
   text,
+  until,
   type CoverageWorld,
 } from './audit-agent-coverage.test-support.js';
 import type { ReadingRuntime } from './reading-runtime.js';
 import {
   PIECE_TIME_LIMIT_MS,
+  READING_LEASE_MS,
   READING_STEP_BUDGET_MS,
+  STEP_OPENING_LOCK_WAIT_MS,
+  STEP_TRANSACTION_ALLOWANCE_MS,
 } from './reading-time-bounds.js';
 
 /**
@@ -71,6 +76,24 @@ function timeLimited(): TextExtraction {
   };
 }
 
+/** One held extraction: the test sees it start and decides when it ends. */
+class Hold {
+  private markStarted = () => {};
+  private open = () => {};
+  readonly started = new Promise<void>((resolve) => {
+    this.markStarted = resolve;
+  });
+  readonly released = new Promise<void>((resolve) => {
+    this.open = resolve;
+  });
+  start() {
+    this.markStarted();
+  }
+  release() {
+    this.open();
+  }
+}
+
 type Script =
   | { readonly kind: 'answer'; readonly extraction: TextExtraction }
   | { readonly kind: 'slow'; readonly costMs: number };
@@ -84,6 +107,7 @@ type Script =
  */
 class ScriptedReadingRuntime implements ReadingRuntime {
   private readonly scripts = new Map<string, Script>();
+  private readonly holds = new Map<string, Hold[]>();
   private clock = 0;
   /** The time limit of every extraction started, in order. */
   readonly timeouts: number[] = [];
@@ -101,13 +125,30 @@ class ScriptedReadingRuntime implements ReadingRuntime {
     this.scripts.set(bytesKey(bytes), { kind: 'slow', costMs });
   }
 
+  /**
+   * The next extraction of these exact bytes waits, once started, until the
+   * test releases it: a step the test keeps running as long as it needs.
+   */
+  holdNext(bytes: Uint8Array): Hold {
+    const hold = new Hold();
+    const key = bytesKey(bytes);
+    this.holds.set(key, [...(this.holds.get(key) ?? []), hold]);
+    return hold;
+  }
+
   now() {
     return this.clock;
   }
 
   async extract(input: Parameters<ReadingRuntime['extract']>[0]) {
     this.timeouts.push(input.timeoutMs);
-    const script = this.scripts.get(bytesKey(input.bytes));
+    const key = bytesKey(input.bytes);
+    const hold = this.holds.get(key)?.shift();
+    if (hold) {
+      hold.start();
+      await hold.released;
+    }
+    const script = this.scripts.get(key);
     if (!script) return extractDocumentText(input);
     switch (script.kind) {
       case 'answer':
@@ -161,15 +202,40 @@ describe.skipIf(!databaseUrl)(
         });
       }
       const selection = await world.select(caseId);
-      const step = async () =>
-        json(
-          await world.agent(`/selections/${selection}/reading-steps`, {
-            method: 'POST',
-            body: { maxPieces: 5 },
-          }),
-          200,
-        );
-      return { selection, bytes, step };
+      const post = (options: { key?: string; signal?: AbortSignal } = {}) =>
+        world.agent(`/selections/${selection}/reading-steps`, {
+          method: 'POST',
+          body: { maxPieces: 5 },
+          ...options,
+        });
+      const step = async () => json(await post(), 200);
+      return { caseId, projectId, selection, bytes, post, step };
+    }
+
+    /** The lease held on a Case's reading job, if any. */
+    async function leaseOf(caseId: string) {
+      const result = await world.fixture.databasePool.query<{
+        lease: string | null;
+      }>(
+        'SELECT lease_id::text AS lease FROM audit_reading_jobs WHERE case_id = $1',
+        [caseId],
+      );
+      return result.rows[0]?.lease ?? null;
+    }
+
+    /** Retries a call while it answers busy; returns the first stored result. */
+    async function eventually(call: () => Promise<Response>) {
+      let body: unknown = null;
+      await until(async () => {
+        const response = await call();
+        if (response.status === 409) {
+          await response.body?.cancel();
+          return false;
+        }
+        body = await json(response, 200);
+        return true;
+      }, 'the step to be stored');
+      return record(body);
     }
 
     beforeAll(async () => {
@@ -423,6 +489,131 @@ describe.skipIf(!databaseUrl)(
         dossierState: 'complete',
         counts: { readable: 5, pending: 0 },
       });
+    });
+
+    it('answers a same-key retry during a step slower than its caller with busy and a wait, then with the stored result', async () => {
+      const read = await dossier('Fictional Slow Caller Dairy', [
+        'FICTIONAL HELD PIECE - no official value',
+      ]);
+      const [bytes] = read.bytes;
+      if (!bytes) throw new Error('Expected the held piece.');
+      const hold = runtime.holdNext(bytes);
+      try {
+        const key = randomUUID();
+        const caller = new AbortController();
+        const first = read.post({ key, signal: caller.signal }).then(
+          () => 'answered',
+          () => 'caller gone',
+        );
+        await hold.started;
+        // The caller's deadline passes: it stops waiting, the step goes on.
+        caller.abort();
+        expect(await first).toBe('caller gone');
+
+        // The holder's own REST deadline is the earliest useful retry.
+        const wait =
+          (READING_STEP_BUDGET_MS + STEP_TRANSACTION_ALLOWANCE_MS) / 1000;
+        expect(await json(await read.post({ key }), 409)).toMatchObject({
+          code: 'busy',
+          retryAfterSeconds: wait,
+        });
+        // A concurrent step with another key is refused the same way.
+        expect(await json(await read.post(), 409)).toMatchObject({
+          code: 'busy',
+          retryAfterSeconds: wait,
+        });
+
+        hold.release();
+        const stored = await eventually(() => read.post({ key }));
+        expect(stored).toMatchObject({
+          processed: [{ state: 'readable', reason: null }],
+          remaining: 0,
+          nextAction: 'reading_finished',
+        });
+        expect(await json(await read.post({ key }), 200)).toEqual(stored);
+        expect(await leaseOf(read.caseId)).toBeNull();
+      } finally {
+        hold.release();
+      }
+    });
+
+    it('lets a step take over an expired lease, keeps it when the stalled step finishes, and stores each piece once', async () => {
+      const read = await dossier('Fictional Stalled Step Dairy', [
+        'FICTIONAL TAKEN OVER PIECE - no official value',
+      ]);
+      const [bytes] = read.bytes;
+      if (!bytes) throw new Error('Expected the piece.');
+      const stalled = runtime.holdNext(bytes);
+      const takeover = runtime.holdNext(bytes);
+      try {
+        const first = read.post();
+        await stalled.started;
+        const stalledLease = await leaseOf(read.caseId);
+        expect(stalledLease).not.toBeNull();
+        // The first step outlives its lease.
+        await world.fixture.databasePool.query(
+          `UPDATE audit_reading_jobs
+              SET lease_expires_at = lease_expires_at - make_interval(secs => $2)
+            WHERE case_id = $1`,
+          [read.caseId, READING_LEASE_MS / 1000 + 1],
+        );
+        const second = read.post();
+        await takeover.started;
+        const takenOver = await leaseOf(read.caseId);
+        expect(takenOver).not.toBeNull();
+        expect(takenOver).not.toBe(stalledLease);
+
+        stalled.release();
+        expect(await json(await first, 200)).toMatchObject({ remaining: 0 });
+        // The late step leaves the new holder's lease in place.
+        expect(await leaseOf(read.caseId)).toBe(takenOver);
+        expect(await json(await read.post(), 409)).toMatchObject({
+          code: 'busy',
+        });
+
+        takeover.release();
+        expect(await json(await second, 200)).toMatchObject({
+          remaining: 0,
+          nextAction: 'reading_finished',
+        });
+        expect(await leaseOf(read.caseId)).toBeNull();
+        const readings = await world.fixture.databasePool.query<{
+          total: number;
+        }>(
+          'SELECT count(*)::int AS total FROM audit_piece_readings WHERE project_id = $1',
+          [read.projectId],
+        );
+        expect(readings.rows[0]?.total).toBe(1);
+      } finally {
+        stalled.release();
+        takeover.release();
+      }
+    });
+
+    it('answers busy after its opening lock wait instead of waiting out the caller', async () => {
+      const read = await dossier('Fictional Locked Dairy', [
+        'FICTIONAL LOCKED PIECE - no official value',
+      ]);
+      const hold = await world.fixture.holdTable('audit_reading_jobs', 'SHARE');
+      try {
+        const started = performance.now();
+        // The caller gives up when the step's transactions would have.
+        const refused = await json(
+          await read.post({
+            signal: AbortSignal.timeout(STEP_TRANSACTION_ALLOWANCE_MS),
+          }),
+          409,
+        );
+        const waited = performance.now() - started;
+        expect(refused).toMatchObject({
+          code: 'busy',
+          retryAfterSeconds: STEP_OPENING_LOCK_WAIT_MS / 1000,
+        });
+        expect(waited).toBeGreaterThanOrEqual(STEP_OPENING_LOCK_WAIT_MS - 250);
+      } finally {
+        await hold.release();
+      }
+      expect(await read.step()).toMatchObject({ remaining: 0 });
     });
   },
 );
