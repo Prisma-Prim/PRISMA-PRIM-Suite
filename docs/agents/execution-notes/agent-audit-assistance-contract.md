@@ -49,6 +49,8 @@ All responses are JSON; every write needs `Idempotency-Key`. Errors: 400 invalid
 
 Families: `certification-application`, `stage-1-plan`, `stage-2-plan`, `stage-1-report`, `stage-2-report`, `certificate-data`.
 
+Date grounding (`quotedDates` in `draft-validation.ts`, PRD §8): a proposed date is ISO; a quote grounds it when it writes that date as ISO, as a day-first numeric date (`.`, `/` or `-`, one or two digits for day and month, four for the year) or with a Romanian, Russian genitive, French or English month name after the day. Two-digit years and month-first readings are never used.
+
 ## Human channel (`/api/audit-assistance`)
 
 | Method and path                                         | Body                                                                   | Response                                                    |

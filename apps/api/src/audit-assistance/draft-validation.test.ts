@@ -174,11 +174,84 @@ describe('checkDraftKeys', () => {
 });
 
 describe('value grounding', () => {
-  it('reads only unambiguous dates', () => {
-    expect(quotedDates('on 2026-11-03 and 03.11.2026')).toEqual(['2026-11-03']);
-    expect(quotedDates('on 23.11.2026')).toEqual(['2026-11-23']);
-    expect(quotedDates('on 05.05.2026')).toEqual(['2026-05-05']);
+  it('reads ISO dates and invalid calendar dates as before', () => {
+    expect(quotedDates('on 2026-11-03')).toEqual(['2026-11-03']);
     expect(quotedDates('on 2026-02-30')).toEqual([]);
+    expect(quotedDates('on 31.02.2026 or 30 februarie 2026')).toEqual([]);
+  });
+
+  // Every dossier language (ro, ru, fr, en as written in Moldova) puts the
+  // day first, so a numeric date is never read month first.
+  it.each([
+    ['dotted', 'on 10.03.2026', '2026-03-10'],
+    ['slashed', 'on 10/03/2026', '2026-03-10'],
+    ['dashed', 'on 10-03-2026', '2026-03-10'],
+    ['dotted, both parts at most 12', 'on 03.11.2026', '2026-11-03'],
+    ['single-digit day and month', 'on 1.3.2026', '2026-03-01'],
+    ['single-digit month', 'on 23/3/2026', '2026-03-23'],
+    ['at the end of a sentence', 'Signed 05.05.2026.', '2026-05-05'],
+  ])('reads a %s numeric date day first', (_form, quote, iso) => {
+    expect(quotedDates(quote)).toEqual([iso]);
+  });
+
+  it.each([
+    ['Romanian', 'Data cererii: 10 martie 2026', '2026-03-10'],
+    ['Romanian, capitalized', '1 Decembrie 2026', '2026-12-01'],
+    ['Romanian, May', 'încheiat la 10 mai 2026', '2026-05-10'],
+    ['Russian genitive', 'от 10 марта 2026 г.', '2026-03-10'],
+    ['Russian genitive in quotes', '«10» марта 2026 г.', '2026-03-10'],
+    ['Russian, May', '3 мая 2026', '2026-05-03'],
+    ['French', 'le 10 mars 2026', '2026-03-10'],
+    ['French with accents', '14 février 2026', '2026-02-14'],
+    ['French without accents', '14 fevrier 2026', '2026-02-14'],
+    ['French August', '2 août 2026 et 3 aout 2026', '2026-08-02'],
+    ['French first day', 'le 1er juin 2026', '2026-06-01'],
+    ['English', 'on 10 March 2026', '2026-03-10'],
+    ['English ordinal', 'on the 2nd September, 2026', '2026-09-02'],
+  ])('reads a %s month name', (_language, quote, iso) => {
+    expect(quotedDates(quote)[0]).toBe(iso);
+  });
+
+  it('reads every date of a quote', () => {
+    expect(quotedDates('2 août 2026 et 3 aout 2026')).toEqual([
+      '2026-08-02',
+      '2026-08-03',
+    ]);
+    expect(quotedDates('from 2026-11-03 to 05.11.2026')).toEqual([
+      '2026-11-03',
+      '2026-11-05',
+    ]);
+  });
+
+  it('never matches another day or month', () => {
+    const date = modelField('submittedOn');
+    for (const [quote, iso, others] of [
+      ['10.03.2026', '2026-03-10', ['2026-10-03', '2026-03-11', '2026-04-10']],
+      ['10/03/2026', '2026-03-10', ['2026-10-03']],
+      ['1.3.2026', '2026-03-01', ['2026-01-03', '2026-03-10']],
+      ['10 martie 2026', '2026-03-10', ['2026-10-03', '2026-04-10']],
+      ['10 марта 2026', '2026-03-10', ['2026-10-03', '2026-05-10']],
+      ['10 mai 2026', '2026-05-10', ['2026-03-10', '2026-10-05']],
+      ['10 March 2026', '2026-03-10', ['2026-10-03', '2026-03-01']],
+    ] as const) {
+      expect(grounded(date, iso, [quote])).toBe(true);
+      for (const other of others)
+        expect(grounded(date, other, [quote])).toBe(false);
+    }
+  });
+
+  it.each([
+    ['a two-digit year', 'on 10.03.26'],
+    ['a longer day', 'ref 110.03.2026'],
+    ['a longer year', 'ref 10.03.20261'],
+    ['mixed separators', 'on 10.03/2026'],
+    ['a part of a longer number', 'ref 2.10.03.2026'],
+    ['a month name without a year', 'on 10 martie'],
+    ['a word starting with a month name', '10 marsupials 2026'],
+    ['a word ending with a month name', '10 primai 2026'],
+    ['a year-first dotted date', '2026.03.10'],
+  ])('reads no date from %s', (_case, quote) => {
+    expect(quotedDates(quote)).toEqual([]);
   });
 
   it('reads numbers with either decimal separator', () => {
@@ -303,13 +376,51 @@ describe('validateDraft', () => {
       locator: 'page:2',
       quote: 'audit on 03.11.2026',
     };
-    // 03.11 could be read either way: not grounded.
+    // Day first: 03.11.2026 is 3 November, never 11 March.
     expect(
       only(
         validateDraft(input([proposed('submittedOn', '2026-11-03', [date])])),
+      ),
+    ).toMatchObject({ outcome: 'accepted', codes: [] });
+    expect(
+      only(
+        validateDraft(input([proposed('submittedOn', '2026-03-11', [date])])),
       ).codes,
     ).toEqual(['value_not_in_citation']);
   });
+
+  it.each([
+    ['a dotted date', 'Data depunerii cererii: 10.03.2026'],
+    ['a Romanian month name', 'Cererea a fost depusă la 10 martie 2026.'],
+  ])(
+    'accepts a submission date cited from a fictional passage with %s',
+    (_form, passage) => {
+      const piece = '00000000-0000-5000-8000-0000000000d7';
+      const pieces = new Map<string, CitablePiece>([
+        [
+          piece,
+          {
+            pieceId: piece,
+            category: 'case:questionnaire',
+            provenance: 'as_uploaded',
+            passages: new Map([['page:1', passage]]),
+          },
+        ],
+      ]);
+      const citation = [{ pieceId: piece, locator: 'page:1', quote: passage }];
+      const submitted = (value: string) =>
+        only(
+          validateDraft(
+            input([proposed('submittedOn', value, citation)], { pieces }),
+          ),
+        );
+      expect(submitted('2026-03-10')).toMatchObject({
+        outcome: 'accepted',
+        codes: [],
+      });
+      expect(submitted('2026-10-03').codes).toEqual(['value_not_in_citation']);
+    },
+  );
 
   it('rejects an invalid typed value', () => {
     const numbers = { pieceId: PIECE, locator: 'page:2', quote: '42 people' };

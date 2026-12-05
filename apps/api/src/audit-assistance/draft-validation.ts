@@ -267,23 +267,114 @@ export function normalizeValue(field: FormField, raw: string): string | null {
   }
 }
 
-/** Every unambiguous calendar date written in a quote, as ISO dates. */
+/**
+ * Month names of the dossier languages, folded as `fold` folds a quote:
+ * Romanian, Russian in the genitive a date uses, French and English.
+ */
+const MONTH_NAMES: ReadonlyMap<string, number> = new Map(
+  [
+    ...[
+      'ianuarie',
+      'februarie',
+      'martie',
+      'aprilie',
+      'mai',
+      'iunie',
+      'iulie',
+      'august',
+      'septembrie',
+      'octombrie',
+      'noiembrie',
+      'decembrie',
+    ].map((name, index) => [name, index + 1] as const),
+    ...[
+      'января',
+      'февраля',
+      'марта',
+      'апреля',
+      'мая',
+      'июня',
+      'июля',
+      'августа',
+      'сентября',
+      'октября',
+      'ноября',
+      'декабря',
+    ].map((name, index) => [name, index + 1] as const),
+    ...[
+      'janvier',
+      'février',
+      'mars',
+      'avril',
+      'mai',
+      'juin',
+      'juillet',
+      'août',
+      'septembre',
+      'octobre',
+      'novembre',
+      'décembre',
+    ].map((name, index) => [name, index + 1] as const),
+    ...[
+      'january',
+      'february',
+      'march',
+      'april',
+      'may',
+      'june',
+      'july',
+      'august',
+      'september',
+      'october',
+      'november',
+      'december',
+    ].map((name, index) => [name, index + 1] as const),
+  ].map(([name, month]): [string, number] => [fold(name), month]),
+);
+
+/** A day, its month name and a four-digit year, in a folded quote. */
+const NAMED_DATE = new RegExp(
+  // The day may carry an ordinal (1er, 2nd) or closing quotes («10» марта).
+  `(?<![\\p{L}\\p{N}.,/-])(\\d{1,2})(?:er|st|nd|rd|th)?[»"”']?\\s(${[
+    ...MONTH_NAMES.keys(),
+  ]
+    .sort((left, right) => right.length - left.length)
+    .join('|')})(?!\\p{L}),?\\s(\\d{4})(?!\\d)`,
+  'gu',
+);
+
+/** The ISO date of a day, month and year read from a quote, when it exists. */
+function isoDate(year: string, month: number, day: number): string | null {
+  const iso = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+  return calendarDate(iso) ? iso : null;
+}
+
+/**
+ * Every calendar date written in a quote, as ISO dates. Every dossier
+ * language puts the day first, so a dotted, slashed or dashed numeric date
+ * is always read day, month, year; a two-digit year is never read.
+ */
 export function quotedDates(quote: string): string[] {
   const dates: string[] = [];
+  const add = (date: string | null) => {
+    if (date !== null) dates.push(date);
+  };
   for (const match of quote.matchAll(
     /(?<![\d.\-/])(\d{4})-(\d{2})-(\d{2})(?![\d\-/])/gu,
   )) {
-    const iso = `${match[1]}-${match[2]}-${match[3]}`;
-    if (calendarDate(iso)) dates.push(iso);
+    const [, year = '', month = '', day = ''] = match;
+    add(isoDate(year, Number(month), Number(day)));
   }
   for (const match of quote.matchAll(
-    /(?<![\d.\-/])(\d{2})\.(\d{2})\.(\d{4})(?![\d.]\d)/gu,
+    /(?<![\d.\-/])(\d{1,2})([./-])(\d{1,2})\2(\d{4})(?!\d)(?![.\-/]\d)/gu,
   )) {
-    const [, day = '', month = '', year = ''] = match;
-    // Day and month both ≤ 12 and different could be read either way.
-    if (Number(day) <= 12 && Number(month) <= 12 && day !== month) continue;
-    const iso = `${year}-${month}-${day}`;
-    if (calendarDate(iso)) dates.push(iso);
+    const [, day = '', , month = '', year = ''] = match;
+    add(isoDate(year, Number(month), Number(day)));
+  }
+  for (const match of fold(quote).matchAll(NAMED_DATE)) {
+    const [, day = '', name = '', year = ''] = match;
+    const month = MONTH_NAMES.get(name);
+    if (month !== undefined) add(isoDate(year, month, Number(day)));
   }
   return dates;
 }
