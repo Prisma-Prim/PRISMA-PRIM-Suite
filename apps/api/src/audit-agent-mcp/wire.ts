@@ -111,13 +111,21 @@ const UUID_EXPRESSION = new RegExp(UUID_PATTERN, 'u');
 
 /** PRISMA identifiers and idempotency keys, in canonical lowercase spelling. */
 export const uuid: Codec<string> = {
-  schema: { type: 'string', pattern: UUID_PATTERN },
+  schema: { type: 'string', format: 'uuid', pattern: UUID_PATTERN },
   read(value) {
     if (typeof value !== 'string' || !UUID_EXPRESSION.test(value))
       invalidValue();
     return value.toLowerCase();
   },
 };
+
+/** A UUID read as `uuid` is, described for agents. */
+export function describedUuid(description: string): Codec<string> {
+  return {
+    schema: { ...uuid.schema, description },
+    read: (value) => uuid.read(value),
+  };
+}
 
 export function integer(minimum: number, maximum: number): Codec<number> {
   return {
@@ -292,23 +300,6 @@ export function dictionary<T>(
           member(name, () => [key.read(name), item.read(entry)]),
         ),
       );
-    },
-  };
-}
-
-/** Exactly one of two closed object shapes, chosen by a discriminating key. */
-export function eitherOf<A, B>(
-  discriminator: string,
-  first: { readonly tag: string; readonly codec: ObjectCodec<A> },
-  second: { readonly tag: string; readonly codec: ObjectCodec<B> },
-): Codec<A | B> {
-  return {
-    schema: { oneOf: [first.codec.schema, second.codec.schema] },
-    read(value) {
-      const tag = entries(value).get(discriminator);
-      if (tag === first.tag) return first.codec.read(value);
-      if (tag === second.tag) return second.codec.read(value);
-      throw new InvalidAuditAgentValue([discriminator]);
     },
   };
 }

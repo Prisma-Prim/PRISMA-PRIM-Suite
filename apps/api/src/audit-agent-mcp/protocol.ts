@@ -3,8 +3,8 @@ import type { Tool, ToolAnnotations } from '@modelcontextprotocol/sdk/types.js';
 import {
   array,
   boolean,
+  describedUuid,
   dictionary,
-  eitherOf,
   integer,
   invalidValue,
   nullable,
@@ -14,6 +14,8 @@ import {
   timestamp,
   trueLiteral,
   uuid,
+  InvalidAuditAgentValue,
+  type Codec,
   type ObjectCodec,
 } from './wire.js';
 
@@ -105,6 +107,10 @@ const COUNT = integer(0, 1_000_000);
 const REVISION = integer(0, Number.MAX_SAFE_INTEGER);
 const CASE_REVISION = integer(1, 2_147_483_646);
 const MAX_PIECES_PER_STEP = 5;
+/** The key of one write: new for each new request, the same to resume it. */
+const IDEMPOTENCY_KEY = describedUuid(
+  'A new random UUID for each new request. Reuse the same key only to repeat this same request after a timeout, busy or failed answer: PRISMA then answers the stored result instead of acting twice.',
+);
 
 const READ_ONLY: ToolAnnotations = {
   readOnlyHint: true,
@@ -246,11 +252,15 @@ const selectAuditDossier = defineTool({
     "Select one Certification Case for this work by giving its caseId and confirming its exact order reference, as the member asked. PRISMA records an attributed, expiring selection and rechecks the member's authority on every later call that names it. Reuse the same idempotencyKey to resume an interrupted selection. Selecting reads and changes no dossier content.",
   annotations: IDEMPOTENT_WRITE,
   input: record(
-    { caseId: uuid, orderReference: ORDER_REFERENCE, idempotencyKey: uuid },
+    {
+      caseId: uuid,
+      orderReference: ORDER_REFERENCE,
+      idempotencyKey: IDEMPOTENCY_KEY,
+    },
     (row) => ({
       caseId: row.required('caseId', uuid),
       orderReference: row.required('orderReference', ORDER_REFERENCE),
-      idempotencyKey: row.required('idempotencyKey', uuid),
+      idempotencyKey: row.required('idempotencyKey', IDEMPOTENCY_KEY),
     }),
     REJECT,
   ),
@@ -391,12 +401,12 @@ const readDossierPieces = defineTool({
         schema: { ...MAX_PIECES.schema, default: MAX_PIECES_PER_STEP },
         read: (value) => MAX_PIECES.read(value),
       },
-      idempotencyKey: uuid,
+      idempotencyKey: IDEMPOTENCY_KEY,
     },
     (row) => ({
       selectionId: row.required('selectionId', uuid),
       maxPieces: row.optional('maxPieces', MAX_PIECES) ?? MAX_PIECES_PER_STEP,
-      idempotencyKey: row.required('idempotencyKey', uuid),
+      idempotencyKey: row.required('idempotencyKey', IDEMPOTENCY_KEY),
     }),
     { ...REJECT, optional: ['maxPieces'] },
   ),
@@ -727,44 +737,45 @@ const RATIONALE = text({ maxLength: 2000, nonBlank: true });
 // Proposed values travel in their text form; the form model parses them.
 const PROPOSED_VALUE = text({ maxLength: 4000, nonBlank: true });
 
-const PROPOSED_FIELD = record(
+/**
+ * One draft field. A proposed field carries its value; a field left to
+ * complete carries none. One flat object, checked when read, rather than a
+ * oneOf that agents fill in less reliably.
+ */
+const DRAFT_FIELD_SHAPE = record(
   {
     key: FIELD_KEY,
-    status: oneOf(['proposed']),
-    value: PROPOSED_VALUE,
+    status: DRAFT_FIELD_STATUS,
+    value: {
+      schema: {
+        ...PROPOSED_VALUE.schema,
+        description:
+          'The proposed value in the text form the form model describes. Required when status is proposed; omit it when status is to_complete.',
+      },
+      read: (value) => PROPOSED_VALUE.read(value),
+    },
     citations: CITATIONS,
     rationale: RATIONALE,
   },
   (row) => ({
     key: row.required('key', FIELD_KEY),
-    status: row.required('status', oneOf(['proposed'])),
-    value: row.required('value', PROPOSED_VALUE),
+    status: row.required('status', DRAFT_FIELD_STATUS),
+    value: row.optional('value', PROPOSED_VALUE),
     citations: row.optional('citations', CITATIONS),
     rationale: row.optional('rationale', RATIONALE),
   }),
-  { ...REJECT, optional: ['citations', 'rationale'] },
+  { ...REJECT, optional: ['value', 'citations', 'rationale'] },
 );
-const TO_COMPLETE_FIELD = record(
-  {
-    key: FIELD_KEY,
-    status: oneOf(['to_complete']),
-    citations: CITATIONS,
-    rationale: RATIONALE,
+const DRAFT_FIELD: Codec<ReturnType<typeof DRAFT_FIELD_SHAPE.read>> = {
+  schema: DRAFT_FIELD_SHAPE.schema,
+  read(value) {
+    const field = DRAFT_FIELD_SHAPE.read(value);
+    // A proposal needs its value; a field left to complete has none.
+    if ((field.status === 'proposed') !== (field.value !== undefined))
+      throw new InvalidAuditAgentValue(['value']);
+    return field;
   },
-  (row) => ({
-    key: row.required('key', FIELD_KEY),
-    status: row.required('status', oneOf(['to_complete'])),
-    citations: row.optional('citations', CITATIONS),
-    rationale: row.optional('rationale', RATIONALE),
-  }),
-  { ...REJECT, optional: ['citations', 'rationale'] },
-);
-// A proposed field carries its value; a field left to complete carries none.
-const DRAFT_FIELD = eitherOf(
-  'status',
-  { tag: 'proposed', codec: PROPOSED_FIELD },
-  { tag: 'to_complete', codec: TO_COMPLETE_FIELD },
-);
+};
 const DRAFT_FIELDS = array(DRAFT_FIELD, { minItems: 1, maxItems: 64 });
 
 // PRISMA stores at most 40 codes per field; past 39, the last one is the
@@ -789,12 +800,12 @@ const VALIDATED_FIELD = record(
 const submitFormDraft = defineTool({
   name: 'submit_form_draft',
   description:
-    'Submit a draft proposal for one form family of the selected dossier, bound to the modelVersion, caseRevision and readingSnapshotHash returned by get_form_model, with exact quotes from dossier passages as citations. PRISMA validates every field and citation, records the draft with a per-field outcome and codes, and keeps it for human review; nothing is applied to the Case. Reuse the same idempotencyKey to resume an interrupted submission.',
+    'Submit a draft proposal for one form family of the selected dossier, bound to the modelVersion, caseRevision and readingSnapshotHash returned by get_form_model, with exact quotes from dossier passages as citations. Cite pieces declared original wherever the dossier has them: a citation of a technical copy is flagged, and a piece declared generated is refused as evidence (get_dossier_pieces and every candidate give provenance and origin). PRISMA validates every field and citation, records the draft with a per-field outcome and codes, and keeps it for human review; nothing is applied to the Case. Reuse the same idempotencyKey to resume an interrupted submission.',
   annotations: IDEMPOTENT_WRITE,
   input: record(
     {
       selectionId: uuid,
-      idempotencyKey: uuid,
+      idempotencyKey: IDEMPOTENCY_KEY,
       family: FAMILY,
       modelVersion: MODEL_VERSION,
       caseRevision: CASE_REVISION,
@@ -803,7 +814,7 @@ const submitFormDraft = defineTool({
     },
     (row) => ({
       selectionId: row.required('selectionId', uuid),
-      idempotencyKey: row.required('idempotencyKey', uuid),
+      idempotencyKey: row.required('idempotencyKey', IDEMPOTENCY_KEY),
       family: row.required('family', FAMILY),
       modelVersion: row.required('modelVersion', MODEL_VERSION),
       caseRevision: row.required('caseRevision', CASE_REVISION),

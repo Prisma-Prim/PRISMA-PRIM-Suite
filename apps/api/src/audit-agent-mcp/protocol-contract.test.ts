@@ -401,3 +401,49 @@ describe('item 12: errors say whether to retry and what to do next', () => {
     );
   });
 });
+
+describe('item 13: write keys and a flat draft field schema', () => {
+  it('declares every idempotencyKey as a described UUID', async () => {
+    const tools = await toolSchemas();
+    for (const name of [
+      'select_audit_dossier',
+      'read_dossier_pieces',
+      'submit_form_draft',
+    ]) {
+      const key = at(
+        tools.get(name)?.inputSchema,
+        'properties',
+        'idempotencyKey',
+      );
+      expect(key.format, name).toBe('uuid');
+      expect(String(key.description), name).toContain('same');
+    }
+  });
+
+  it('asks for citations of originals in the draft tool description', async () => {
+    const tools = await toolSchemas();
+    const description = String(tools.get('submit_form_draft')?.description);
+    expect(description).toContain('original');
+    expect(description).toContain('technical cop');
+    expect(description).toContain('generated');
+  });
+
+  it('describes a draft field as one object, without oneOf', async () => {
+    const tools = await toolSchemas();
+    const item = at(
+      tools.get('submit_form_draft')?.inputSchema,
+      'properties',
+      'fields',
+      'items',
+    );
+    expect(JSON.stringify(item)).not.toContain('oneOf');
+    expect(item.type).toBe('object');
+    expect(Object.keys(plain(item.properties)).sort()).toEqual([
+      'citations',
+      'key',
+      'rationale',
+      'status',
+      'value',
+    ]);
+  });
+});
