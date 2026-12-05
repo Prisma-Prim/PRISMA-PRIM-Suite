@@ -362,3 +362,14 @@ type ProvenanceReceipt = { pieceId: string; provenance: ProvenanceCommand['kind'
 ```
 
 Authority: Case `certification.read` plus the Dossier Analysis write authority of the Project. Appends one `audit_piece_provenance_declarations` row; the replay key is that table's own (workspace, actor, key). 400 `invalid_provenance`, `piece_not_declarable` (no preserved source to name); 404 a hidden, missing or unselected piece; 409 `idempotency_conflict`.
+
+## Addendum 2026-12-05: original, copy, origin, approval, validation (PRD §6.1)
+
+This addendum extends the shapes above; where it conflicts, it wins.
+
+- New table `audit_piece_provenance_declarations` (append-only, owned by the API core schema): id, workspace_id, company_id, project_id, case_id, document_id, version_id, representation_id null, docx_source_id null, sha256, kind (`declared_original|declared_technical_copy|declared_generated`), original_sha256 null (hex64, only for technical copies), note null (≤500), actor_membership_id, idempotency_key, fingerprint, recorded_at. Unique (workspace_id, actor_membership_id, idempotency_key). The latest declaration for the exact piece identity applies.
+- Every piece object (agent `GET /selections/:id/pieces`, findings candidates, human draft citations) adds `provenance` (`as_uploaded|declared_original|declared_technical_copy|declared_generated`), `origin` (`received|generated`), `approval` (`official|draft|superseded`, from the native version status) and `sha256`.
+- `GET /selections/:id/pieces` adds `originalsEstablished` (true only when every readable piece is `declared_original`) and `provenanceCounts`.
+- Draft validation adds `generated_source` (rejected) and `technical_copy_evidence` (flagged).
+- `GET /selections/:id/form-models/:family` and the human drafts read add `nativeStep: {state:'not_recorded'|'recorded'|'validated', validationAct: 'application_review_accepted'|'stage_report_certification_body_approval'|'certificate_draft_approved'|'no_validation_act'}`. Apply never produces `validated`.
+- Human route `POST /api/audit-assistance/cases/:caseId/pieces/:pieceId/provenance` with `{kind, originalSha256?, note?}` (Idempotency-Key; authority: Case `certification.read` plus the Dossier Analysis write authority), returning `{pieceId, provenance}`. No agent-channel route declares provenance.
