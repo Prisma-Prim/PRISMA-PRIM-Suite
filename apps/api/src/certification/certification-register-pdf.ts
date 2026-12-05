@@ -3,6 +3,7 @@ import fontkit from '@pdf-lib/fontkit';
 import { PDFDocument, rgb, type PDFFont, type PDFPage } from 'pdf-lib';
 import {
   PDF_TEXT_SHAPING,
+  bundledGlyphCoverage,
   pdfCheckpoint,
   pdfGraphemes,
   qualifyPdfText,
@@ -21,6 +22,10 @@ export const CERTIFICATION_REGISTER_RENDERER =
 export interface RegisterPdfIdentity {
   creator: string;
   renderer: string;
+  prepareDocument?: (
+    document: RegisterDocument,
+    hasGlyph: (point: number) => boolean,
+  ) => RegisterDocument;
 }
 
 const CERTIFICATION_REGISTER_IDENTITY: RegisterPdfIdentity = {
@@ -88,12 +93,14 @@ interface Cell {
 }
 
 async function render(
-  register: RegisterDocument,
+  input: RegisterDocument,
   identity: RegisterPdfIdentity,
   signal?: AbortSignal,
 ): Promise<Uint8Array> {
   await pdfCheckpoint(signal);
   const fonts = await readBundledPdfFonts(signal);
+  const register =
+    identity.prepareDocument?.(input, bundledGlyphCoverage(fonts)) ?? input;
   const text = drawnText(register);
   for (const bytes of [fonts.regular, fonts.bold])
     await qualifyPdfText(bytes, text, signal);

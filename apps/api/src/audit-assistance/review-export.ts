@@ -22,6 +22,7 @@ import {
 export const AGENT_REVIEW_EXPORT_PDF: RegisterPdfIdentity = {
   creator: 'PRISMA-PRIM Suite agent review export',
   renderer: 'AGENT_REVIEW_EXPORT_PDF',
+  prepareDocument: printableDocument,
 };
 
 /**
@@ -142,15 +143,24 @@ const DRAWN_SCRIPT =
  * Text the shared renderer accepts, so one character never refuses the whole
  * export: format and control characters (soft hyphen, zero-width space, byte
  * order mark) are dropped, and a character of another script, a lone
- * surrogate or an unsupported cluster becomes a visible placeholder. Line
- * breaks and tabs stay. The same text always yields the same result.
+ * surrogate, an uncovered glyph or an unsupported cluster becomes a visible
+ * placeholder. Line breaks and tabs stay.
  */
-export function printableText(text: string): string {
+export function printableText(
+  text: string,
+  hasGlyph?: (point: number) => boolean,
+): string {
   const kept = [...text.normalize('NFC')]
     .map((character) => {
       if (character === '\n' || character === '\t') return character;
       if (/[\p{Cc}\p{Cf}]/u.test(character)) return '';
-      if (/\p{Cs}/u.test(character) || !DRAWN_SCRIPT.test(character))
+      const point = character.codePointAt(0);
+      if (
+        point === undefined ||
+        /\p{Cs}/u.test(character) ||
+        !DRAWN_SCRIPT.test(character) ||
+        (hasGlyph !== undefined && !hasGlyph(point))
+      )
         return PLACEHOLDER;
       return character;
     })
@@ -164,24 +174,28 @@ export function printableText(text: string): string {
     .join('');
 }
 
-function printableDocument(document: RegisterDocument): RegisterDocument {
+function printableDocument(
+  document: RegisterDocument,
+  hasGlyph?: (point: number) => boolean,
+): RegisterDocument {
+  const print = (text: string) => printableText(text, hasGlyph);
   return {
     ...document,
-    title: printableText(document.title),
-    notice: printableText(document.notice),
-    subject: printableText(document.subject),
+    title: print(document.title),
+    notice: print(document.notice),
+    subject: print(document.subject),
     blocks: document.blocks.map((block): RegisterBlock => {
       switch (block.kind) {
         case 'section':
         case 'paragraph':
-          return { ...block, text: printableText(block.text) };
+          return { ...block, text: print(block.text) };
         case 'entry':
           return {
             ...block,
-            title: block.title === null ? null : printableText(block.title),
+            title: block.title === null ? null : print(block.title),
             fields: block.fields.map((field) => ({
-              label: printableText(field.label),
-              value: printableText(field.value),
+              label: print(field.label),
+              value: print(field.value),
             })),
           };
         case 'table':

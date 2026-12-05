@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { renderRegisterPdf } from '../certification/certification-register-pdf.js';
 import type { RegisterDocument } from '../certification/certification-register.js';
 import type { RegisterLanguage } from '../certification/certification-register.labels.js';
+import { inspectCommercialPdf } from '../commercial-pdf/pdf-inspection.test-support.mjs';
 import type { CitationView, DraftView } from './review-contract.js';
 import { AGENT_REVIEW_EXPORT_PDF, reviewExport } from './review-export.js';
 
@@ -189,5 +190,16 @@ describe('non-official review export', () => {
     await expect(
       renderRegisterPdf(document, AGENT_REVIEW_EXPORT_PDF),
     ).resolves.toBeInstanceOf(Uint8Array);
+  });
+
+  it('renders a placeholder for a missing glyph in Common-script text', async () => {
+    const document = reviewExport(draft('case:questionnaire', 'Studio 🧪'), {
+      orderReference: 'FICT-0001',
+      language: 'en',
+    });
+    const text = renderRegisterPdf(document, AGENT_REVIEW_EXPORT_PDF)
+      .then(inspectCommercialPdf)
+      .then((pages) => pages.map((page) => page.text).join('\n'));
+    await expect(text).resolves.toContain('Studio \u25A1');
   });
 });
