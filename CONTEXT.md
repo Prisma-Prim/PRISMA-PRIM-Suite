@@ -88,7 +88,7 @@ Behavior: [Agent audit assistance PRD](docs/product/agent-audit-assistance-prd.m
 _Avoid_: Draft form, AI form, filled form
 
 **Improvement Rule**:
-A Company-scoped, versioned automatic check, agent guidance or regression case, proposed and approved by different humans and revocable, that PRISMA applies to later Agent Form Drafts.
+A Company-scoped, versioned automatic check, agent guidance or regression case that PRISMA suggests from recurring human corrections (or a human proposes), that a member with the native authority of its form family confirms, and that can be disabled and re-enabled; PRISMA applies the active ones to later Agent Form Drafts. An agent never creates or changes one.
 _Avoid_: Prompt, learned rule, model training
 
 ## Services and pricing

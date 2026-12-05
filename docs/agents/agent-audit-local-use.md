@@ -19,7 +19,7 @@ The screens are in Clarity:
 - **Projects** → Project → **Certification** tab → Case → **Agent proposals**: drafts per form family, each field with its current value, proposed value, cited passage, piece provenance, origin and approval, validation result, Accept, Reject, Correct and **Apply reviewed values**.
 - Same draft → **Export for review (non-official)**: a PDF of the draft in the interface language, marked on every page as a non-official draft for review and not a certification body document.
 - Same Case → **Dossier pieces**: each piece's reading state, provenance, origin and approval, with **Declare provenance**.
-- **Settings** → **Agent improvement** (in the projects, missions and Tasks group): observations, rule proposals, approval and revocation. Only a member holding `company.assignment.manage` sees it.
+- **Settings** → **Agent improvement** (in the projects, missions and Tasks group): first the **Questions** PRISMA asks about rules it suggested from recurring corrections, each answered with **Confirm**, **Not now** or **Never**; then, collapsed, the active and disabled rules with **Disable** and **Re-enable**, the observations and the manual rule proposal. A member sees it when the Company grants them the native authority of at least one form family (programme manager or auditor, with the certification reader grant), the authority the server checks.
 
 ## 2. Start the MCP server
 
@@ -51,7 +51,7 @@ The tools, in workflow order (the server also returns this order in its instruct
 4. `read_dossier_pieces`: one bounded reading step (at most 5 pieces); repeat with a new `idempotencyKey` until `remaining` is 0.
 5. `get_dossier_findings`: cited candidates, contradictions and fields without evidence.
 6. `read_dossier_passage`: the exact text behind a citation, by `pieceId` and `locator`.
-7. `get_form_model`: fields, `modelVersion`, `caseRevision`, `readingSnapshotHash` and approved guidance of a form family.
+7. `get_form_model`: fields, `modelVersion`, `caseRevision`, `readingSnapshotHash` and active guidance of a form family.
 8. `submit_form_draft`: a draft bound to those three values, with exact quotes.
 9. `get_draft_reviews`: the human decisions on the drafts.
 
@@ -168,7 +168,7 @@ It measures scripted agents on fictional dossiers, not a real model or a real do
 - The agent proposes; it never signs, transmits, issues, approves, decides or classifies a certification, and it has no route that reviews, applies or approves.
 - A person accepts, rejects or corrects every field. **Apply reviewed values** only records the reviewed values through the native command at the Case revision the draft was bound to; the step then shows **Recorded, not validated**. Validation stays the native professional act (application review, Stage report approval, certificate decision).
 - A field of human judgement proposed by the agent is rejected, and Apply never writes it.
-- A rule applies only after a member other than its proposer approves it, and stops when revoked.
+- PRISMA suggests rules from corrections marked recurring; a rule applies only once a member with the family's authority confirms it (the reviewer who made the correction may), and stops when disabled. The agent never creates, confirms or changes a rule.
 - Provenance (original, technical copy, generated) is declared by a person; PRISMA never infers it.
 
 ## 8. Limits

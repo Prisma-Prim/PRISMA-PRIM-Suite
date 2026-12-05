@@ -25,8 +25,9 @@ Behaviour authority: [agent audit assistance PRD](../../product/agent-audit-assi
 - `audit_form_drafts`: id, workspace_id, company_id, project_id, case_id, selection_id, family, model_version, case_revision, reading_snapshot_hash, rule_set_fingerprint, actor_membership_id, declared_client, declared_model, idempotency_key, fingerprint, revision (starts 1, bumped by each review), status (`in_review|applied|superseded`), applied_case_revision null, applied_at null, applied_by null, created_at. Unique (workspace_id, actor_membership_id, idempotency_key).
 - `audit_form_draft_fields`: draft_id, field_key, status (`proposed|to_complete`), value null, citations jsonb, rationale null, outcome (`accepted|flagged|rejected`), codes text[]. PK (draft_id, field_key). Immutable.
 - `audit_draft_field_reviews`: id, draft_id, field_key, draft_revision, decision (`accept|reject|correct`), replacement_value null, reason_code null (`wrong_source|unsupported_value|wrong_format|missed_contradiction|omission|other`, required for reject and correct), scope (`case_exception|recurring`), note null, actor_membership_id, recorded_at. Unique (draft_id, draft_revision). Append-only.
-- `audit_improvement_rules`: id, workspace_id, company_id, lineage_id, version, kind (`automatic_check|agent_guidance|regression_case`), family, field_key, parameters jsonb, instruction null, severity (`block|flag`) null, status (`proposed|approved|revoked|superseded`), source_review_ids uuid[], proposed_by, proposed_at, decided_by null, decided_at null, revoked_by null, revoked_at null. Unique (lineage_id, version).
-- `audit_assistance_events`: id, workspace_id, company_id, actor_membership_id, idempotency_key, fingerprint, action (`draft.reviewed|draft.applied|rule.proposed|rule.approved|rule.revoked`), target_id, receipt jsonb, recorded_at. Unique (workspace_id, actor_membership_id, idempotency_key). Append-only.
+- `audit_improvement_rules`: id, workspace_id, company_id, lineage_id, version, kind (`automatic_check|agent_guidance|regression_case`), family, field_key, parameters jsonb, instruction null, severity (`block|flag`) null, status (`suggested|active|disabled|dismissed`), source_review_ids uuid[] (1..100, only ever grows), proposed_by, proposed_at. Unique (lineage_id, version). A trigger allows only `status` and growing `source_review_ids` to change, along suggested → active or dismissed, active → disabled, disabled → active; rows are never deleted.
+- `audit_improvement_rule_decisions`: id, sequence (identity, the history order), workspace_id, company_id, rule_id, decision (`confirm|postpone|dismiss|disable|enable`), channel (`^[a-z][a-z_]{0,39}$`, today `human_channel`), actor_membership_id, recorded_at. Append-only.
+- `audit_assistance_events`: id, workspace_id, company_id, actor_membership_id, idempotency_key, fingerprint, action (`draft.reviewed|draft.applied|rule.proposed|rule.decided`), target_id, receipt jsonb, recorded_at. Unique (workspace_id, actor_membership_id, idempotency_key). Append-only.
 - `audit_agent_interactions`: id, workspace_id, company_id, actor_membership_id, operation, capability_version, case_id null, declared_client null, declared_model null, outcome, target_ids jsonb, recorded_at. Append-only.
 
 Append-only and immutable rows are enforced by triggers, following `drizzle/0120_dossier_analysis.sql`.
@@ -76,7 +77,7 @@ A citation whose `locator` or `quote` is blank after trimming is refused with 40
 | `GET /improvement/observations`                         | —                                                                      | grouped observations with recurrence                         |
 | `GET /improvement/rules`                                | —                                                                      | rules with versions and status                               |
 | `POST /improvement/rules`                               | `{kind, family, fieldKey, parameters, instruction?, severity?, sourceReviewIds, lineageId?}` | `{ruleId, version}`                                         |
-| `POST /improvement/rules/:ruleId/decision`              | `{decision:'approve'|'revoke'}`                                         | `{ruleId, status}`                                          |
+| `POST /improvement/rules/decisions`                     | `{decision, ruleIds}`                                                  | `{decision, rules: [{ruleId, status}]}`                     |
 
 ## MCP tools (`prisma-audit-agent`)
 
@@ -122,7 +123,7 @@ type ReasonCode =
   | 'other';
 type ReviewScope = 'case_exception' | 'recurring';
 type RuleKind = 'automatic_check' | 'agent_guidance' | 'regression_case';
-type RuleStatus = 'proposed' | 'approved' | 'revoked' | 'superseded';
+type RuleStatus = 'suggested' | 'active' | 'disabled' | 'dismissed';
 type Person = { membershipId: string; displayName: string };
 ```
 
@@ -254,7 +255,7 @@ type ApplyReceipt = { draftId: string; appliedCaseRevision: number };
 
 ### `GET /improvement/observations`
 
-Live authority: an active Company and `certification.read`, plus `company.assignment.manage` (every family) or the native authority of the family (that family only).
+Live authority: an active Company and `certification.read`, plus the native authority of the family (that family only). A member without any family authority is refused with 403.
 
 ```ts
 type ObservationGroups = { groups: ObservationGroup[] }; // most recurring first
@@ -266,6 +267,7 @@ type ObservationGroup = {
   reviewCount: number;
   recurring: boolean; // caseCount >= 2 or markedRecurring
   markedRecurring: boolean; // a reviewer chose scope 'recurring'
+  sourceRule: 'derived' | 'not_derived' | null; // recurring: whether PRISMA derived a cited piece category; null otherwise
   lastRecordedAt: string;
   observations: Observation[]; // newest first, at most 20
 };
@@ -288,10 +290,23 @@ type Observation = {
 
 ### `GET /improvement/rules`
 
-Same authority as observations. Every version of every lineage of the active Company, lineages by latest activity, newest version first.
+Same authority as observations. The questions PRISMA asks about its suggestions, then every version of every lineage of the active Company, lineages by latest activity, newest version first.
 
 ```ts
-type ImprovementRules = { rules: RuleView[] };
+type ImprovementRules = { questions: RuleQuestion[]; rules: RuleView[] };
+// One question per family and field with suggested rules, split to at most 20 rules
+// so one answer decides it; postponed questions last.
+// Clarity renders the sentence from these facts in the member's language; no text is stored.
+type RuleQuestion = {
+  family: FormFamily;
+  fieldKey: string;
+  ruleIds: string[]; // the suggested rules a confirmation activates
+  corrections: number;
+  orderReferences: string[];
+  reasonCodes: ReasonCode[];
+  sourceCategory: PieceCategory | null; // the one category PRISMA derived, if any
+  postponedAt: string | null;
+};
 type RuleView = {
   ruleId: string;
   lineageId: string;
@@ -304,9 +319,9 @@ type RuleView = {
   severity: 'block' | 'flag' | null; // automatic_check only
   status: RuleStatus;
   sourceReviewIds: string[];
-  proposed: { by: Person; at: string };
-  decided: { by: Person; at: string } | null; // approval
-  revoked: { by: Person; at: string } | null;
+  proposed: { by: Person; at: string }; // the member whose correction, or proposal, it came from
+  origin: { reviewId: string; caseId: string; orderReference: string; reasonCode: ReasonCode; recordedAt: string }[]; // newest first
+  history: { decision: RuleDecision; channel: string; by: Person; at: string }[]; // oldest first
 };
 type PieceCategory = string; // /^(case|document):[a-z0-9_-]{1,60}$/
 // The one decoder is `parseRuleParameters` in `rule-parameters.ts`; exact keys only.
@@ -329,22 +344,27 @@ type ProposeRule = {
   parameters: RuleParameters; // the variant of its kind, no other key
   instruction?: string; // agent_guidance: required, 1..600; otherwise absent
   severity?: 'block' | 'flag'; // automatic_check: required; otherwise absent
-  sourceReviewIds: string[]; // 1..50 reject or correct reviews of this family and field in the Company
+  sourceReviewIds: string[]; // 1..50 distinct reject or correct reviews of this family and field in the Company
   lineageId?: string; // a new version of an existing lineage of the same kind, family and field
 };
-type ProposedRule = { ruleId: string; lineageId: string; version: number; status: 'proposed' };
+type ProposedRule = { ruleId: string; lineageId: string; version: number; status: 'suggested' };
 ```
 
-Authority: the native authority of the family. 400 `invalid_rule` (shape, parameters, instruction or severity), `invalid_sources` (a source review that is not a reject or correct of this family and field in the Company). 404 unknown lineage. Appends `rule.proposed`.
+Authority: the native authority of the family. The rule is created as a suggestion; nothing applies until it is confirmed. 400 `invalid_rule` (shape, parameters, instruction or severity), `invalid_sources` (a source review that is not a reject or correct of this family and field in the Company; for a `regression_case`, no source of the named Case supporting it: a correction with the same normalized value, or a rejection for `expectedState: 'to_complete'`). 404 unknown lineage. New versions of one lineage are numbered one after another under a lineage lock. Appends `rule.proposed`.
 
-### `POST /improvement/rules/:ruleId/decision`
+Suggestions PRISMA derives itself are written in the transaction of the review decision (`POST /drafts/:draftId/reviews`), never by an agent route, and a replayed review derives nothing again: see PRD §10.
+
+### `POST /improvement/rules/decisions`
 
 ```ts
-type RuleDecision = { decision: 'approve' | 'revoke' };
-type RuleDecisionReceipt = { ruleId: string; status: 'approved' | 'revoked' };
+type RuleDecision = 'confirm' | 'postpone' | 'dismiss' | 'disable' | 'enable';
+type DecideRules = { decision: RuleDecision; ruleIds: string[] }; // 1..20 distinct, typically a question's ruleIds
+type RuleDecisionReceipt = { decision: RuleDecision; rules: { ruleId: string; status: RuleStatus }[] };
 ```
 
-Authority: `company.assignment.manage` on the active Company. 400 `invalid_decision`. 404 a rule of another Company or missing. 409 `approver_is_proposer` when the approver proposed the version, `not_proposed` to approve a version that is not proposed, `not_approved` to revoke a version that is not approved. Approval supersedes the lineage's previously approved version. Appends `rule.approved` or `rule.revoked`. No agent-channel route creates, changes, approves or revokes a rule.
+Transitions: `confirm` suggested → active, `postpone` keeps it suggested and moves its question last, `dismiss` suggested → dismissed, `disable` active → disabled, `enable` disabled → active. Authority: the native authority of each named rule's family on the active Company; the member whose correction a suggestion came from may confirm it. Each answer appends one decision row per rule with channel `human_channel`, the actor and the time, so another channel can later record its own confirmations. 400 `invalid_decision`. 403 without any family authority. 404 a rule of another Company or family, or missing. 409 `rule_state_changed` when a named rule is not in the status the decision starts from, `newer_version_active` when an older version would become active while a newer version of its lineage is active; activating a version disables an older active one and records that as its `disable`. Decisions on one lineage are serialized by a lineage lock. Appends `rule.decided`. No agent-channel route creates, changes, confirms or disables a rule.
+
+The rule set of a family (enforcement, guidance and fingerprint) is every active rule of the Company for that family, without a count limit.
 
 ### `GET /cases/:caseId/pieces`
 
