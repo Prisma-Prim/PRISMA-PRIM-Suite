@@ -1,4 +1,4 @@
-import { Bot, FileDown, RefreshCw } from 'lucide-react';
+import { Bot, FileDown, RefreshCw, TriangleAlert } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import {
   conflictCode,
@@ -364,7 +364,10 @@ export function ClarityAgentProposals({
         }
       />
     );
-  const { drafts } = view.value;
+  const entries = view.value.drafts;
+  const drafts = entries.flatMap((entry) =>
+    entry.readable ? [entry.draft] : [],
+  );
   // Apply reloads the Case and mounts this register again: the draft whose
   // apply made the current Case revision stays in view, with its outcome.
   const selected =
@@ -392,52 +395,73 @@ export function ClarityAgentProposals({
           {t('reload')}
         </ClarityButton>
       </div>
-      {drafts.length === 0 || !selected ? (
+      {entries.length === 0 ? (
         <ClarityEmptyState title={t('empty')} />
       ) : (
         <div className="clarity-agent-layout">
           <ul className="clarity-agent-drafts" aria-label={t('draftsList')}>
-            {drafts.map((draft) => (
-              <li key={draft.draftId}>
-                <button
-                  type="button"
-                  aria-current={
-                    draft.draftId === selected.draftId ? 'true' : undefined
-                  }
-                  onClick={() => setChosen(draft.draftId)}
-                >
-                  <Bot aria-hidden="true" />
-                  <span>
-                    <b>{familyLabel(t, draft.family)}</b>
-                    <small>
-                      {formatMessage(t('submitted'), {
-                        date: formatDateTime(draft.createdAt),
-                      })}
-                    </small>
-                  </span>
-                  <ClarityBadge tone={statusTone(draft)}>
-                    {statusLabel(t, draft)}
-                  </ClarityBadge>
-                </button>
-              </li>
-            ))}
+            {entries.map((entry, index) => {
+              if (!entry.readable)
+                return (
+                  <li
+                    key={`unreadable:${entry.draftId ?? index}`}
+                    className="clarity-agent-draft-unreadable"
+                  >
+                    <TriangleAlert aria-hidden="true" />
+                    <span>
+                      {entry.draftId === null
+                        ? t('draftUnreadableUnnamed')
+                        : formatMessage(t('draftUnreadable'), {
+                            id: entry.draftId,
+                          })}
+                    </span>
+                  </li>
+                );
+              const { draft } = entry;
+              return (
+                <li key={draft.draftId}>
+                  <button
+                    type="button"
+                    aria-current={
+                      draft.draftId === selected.draftId ? 'true' : undefined
+                    }
+                    onClick={() => setChosen(draft.draftId)}
+                  >
+                    <Bot aria-hidden="true" />
+                    <span>
+                      <b>{familyLabel(t, draft.family)}</b>
+                      <small>
+                        {formatMessage(t('submitted'), {
+                          date: formatDateTime(draft.createdAt),
+                        })}
+                      </small>
+                    </span>
+                    <ClarityBadge tone={statusTone(draft)}>
+                      {statusLabel(t, draft)}
+                    </ClarityBadge>
+                  </button>
+                </li>
+              );
+            })}
           </ul>
-          <DraftDetail
-            key={selected.draftId}
-            draft={selected}
-            disabled={busy || sending}
-            feedback={feedback}
-            originalFailed={originalFailed}
-            exportFailed={exportFailed === selected.draftId}
-            onExport={() => void exportDraft(selected.draftId)}
-            onDecide={(fieldKey, decision) =>
-              decide(selected, fieldKey, decision)
-            }
-            onApply={() => setConfirming(selected.draftId)}
-            onOpenNativeForm={() => onOpenNativeForm(selected.family)}
-            onRetry={(command) => void send(command)}
-            onOpenOriginal={(original) => void openOriginal(original)}
-          />
+          {selected && (
+            <DraftDetail
+              key={selected.draftId}
+              draft={selected}
+              disabled={busy || sending}
+              feedback={feedback}
+              originalFailed={originalFailed}
+              exportFailed={exportFailed === selected.draftId}
+              onExport={() => void exportDraft(selected.draftId)}
+              onDecide={(fieldKey, decision) =>
+                decide(selected, fieldKey, decision)
+              }
+              onApply={() => setConfirming(selected.draftId)}
+              onOpenNativeForm={() => onOpenNativeForm(selected.family)}
+              onRetry={(command) => void send(command)}
+              onOpenOriginal={(original) => void openOriginal(original)}
+            />
+          )}
         </div>
       )}
       {confirmed && (

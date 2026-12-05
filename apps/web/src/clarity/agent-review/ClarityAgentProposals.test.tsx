@@ -822,6 +822,48 @@ describe('Agent proposals: what the reviewer typed and what the server refused',
     expect(address.getByText('Same as the current value')).toBeTruthy();
   });
 
+  it('shows the readable proposals when one stored proposal cannot be read, and names the one it cannot show', async () => {
+    const broken = '00000000-0000-4000-8000-000000006609';
+    stubServer([
+      draft(),
+      draft({
+        draftId: broken,
+        family: 'certificate-data',
+        modelVersion: 'prisma-iso22000-2018-certificate-data/v1',
+        fields: [
+          citedField({
+            citations: [
+              {
+                ...citation({
+                  pieceId: COPY_PIECE,
+                  provenance: 'as_uploaded',
+                  origin: 'received',
+                  approval: 'official',
+                  quote: 'str. Depozitului 7',
+                }),
+                quote: '   ',
+              },
+            ],
+          }),
+        ],
+      }),
+    ]);
+    renderProposals();
+    expect(
+      await screen.findByRole('article', {
+        name: /^Certification application · model /u,
+      }),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(
+        `This proposal cannot be shown: its stored data is not valid. Proposal ${broken}.`,
+      ),
+    ).toBeTruthy();
+    expect(
+      screen.queryByText('Agent proposals could not be loaded.'),
+    ).toBeNull();
+  });
+
   it('states a native refusal in the interface language, never in the server’s English', async () => {
     stubServer([draft()], {
       [APPLY_PATH]: () =>

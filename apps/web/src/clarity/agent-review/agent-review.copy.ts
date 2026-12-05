@@ -292,6 +292,8 @@ const keys = [
   'nativeRefusal_forbidden',
   'nativeRefusal_unknown',
   'differsSpelling',
+  'draftUnreadable',
+  'draftUnreadableUnnamed',
   'field_declaredLegalName',
   'field_declaredAddress',
   'field_requestedScope',
@@ -688,6 +690,10 @@ export const agentReviewMessages = defineMessages(keys, {
       'Formularul nativ a refuzat aceste valori dintr-un motiv pe care acest ecran nu îl poate numi. Deschideți formularul nativ pentru a-l vedea.',
     differsSpelling:
       'Diferă de valoarea actuală doar prin majuscule sau diacritice',
+    draftUnreadable:
+      'Această propunere nu poate fi afișată: datele ei salvate nu sunt valide. Propunerea {id}.',
+    draftUnreadableUnnamed:
+      'O propunere nu poate fi afișată: datele ei salvate nu sunt valide.',
     field_declaredLegalName: 'Denumirea juridică',
     field_declaredAddress: 'Adresa',
     field_requestedScope: 'Domeniul solicitat',
@@ -1077,6 +1083,10 @@ export const agentReviewMessages = defineMessages(keys, {
       'Основная форма отклонила эти значения по причине, которую этот экран не может назвать. Откройте основную форму, чтобы её увидеть.',
     differsSpelling:
       'Отличается от текущего значения только регистром букв или диакритическими знаками',
+    draftUnreadable:
+      'Это предложение нельзя показать: его сохранённые данные недействительны. Предложение {id}.',
+    draftUnreadableUnnamed:
+      'Одно предложение нельзя показать: его сохранённые данные недействительны.',
     field_declaredLegalName: 'Юридическое наименование',
     field_declaredAddress: 'Адрес',
     field_requestedScope: 'Запрошенная область',
@@ -1474,6 +1484,10 @@ export const agentReviewMessages = defineMessages(keys, {
       'Le formulaire natif a refusé ces valeurs pour une raison que cet écran ne sait pas nommer. Ouvrez le formulaire natif pour la voir.',
     differsSpelling:
       'Diffère de la valeur actuelle uniquement par la casse ou les accents',
+    draftUnreadable:
+      'Cette proposition ne peut pas être affichée : ses données enregistrées ne sont pas valides. Proposition {id}.',
+    draftUnreadableUnnamed:
+      'Une proposition ne peut pas être affichée : ses données enregistrées ne sont pas valides.',
     field_declaredLegalName: 'Dénomination légale',
     field_declaredAddress: 'Adresse',
     field_requestedScope: 'Périmètre demandé',
@@ -1858,6 +1872,10 @@ export const agentReviewMessages = defineMessages(keys, {
       'The native form refused these values for a reason this screen cannot name. Open the native form to see it.',
     differsSpelling:
       'Differs from the current value only in letter case or accents',
+    draftUnreadable:
+      'This proposal cannot be shown: its stored data is not valid. Proposal {id}.',
+    draftUnreadableUnnamed:
+      'A proposal cannot be shown: its stored data is not valid.',
     field_declaredLegalName: 'Legal name',
     field_declaredAddress: 'Address',
     field_requestedScope: 'Requested scope',

@@ -73,6 +73,26 @@
   color: var(--clarity-muted);
 }
 
+/* A stored proposal that cannot be read: named, never selectable. */
+.clarity-agent-draft-unreadable {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  color: var(--clarity-ink);
+  background: var(--clarity-warning-soft);
+  border: 1px solid var(--clarity-warning);
+  border-radius: var(--clarity-radius-md);
+  overflow-wrap: anywhere;
+}
+
+.clarity-agent-draft-unreadable > svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--clarity-warning);
+}
+
 .clarity-agent-draft {
   display: grid;
   gap: 12px;

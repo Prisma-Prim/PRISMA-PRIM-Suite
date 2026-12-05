@@ -397,18 +397,39 @@ function draft(value: unknown): Draft {
   };
 }
 
+/**
+ * One listed draft: read whole, or withheld whole when any of its fields
+ * breaks the contract, so one bad stored draft never hides the others.
+ */
+export type DraftEntry =
+  | Readonly<{ readable: true; draft: Draft }>
+  | Readonly<{ readable: false; draftId: string | null }>;
+
 export type CaseDrafts = Readonly<{
   caseId: string;
   currentCaseRevision: number;
-  drafts: readonly Draft[];
+  drafts: readonly DraftEntry[];
 }>;
+
+function draftEntry(value: unknown): DraftEntry {
+  try {
+    return { readable: true, draft: draft(value) };
+  } catch {
+    // Its identifier is shown only when it is itself a valid identifier.
+    try {
+      return { readable: false, draftId: identifier(record(value).draftId) };
+    } catch {
+      return { readable: false, draftId: null };
+    }
+  }
+}
 
 export function caseDrafts(value: unknown): CaseDrafts {
   const x = record(value);
   return {
     caseId: identifier(x.caseId),
     currentCaseRevision: revision(x.currentCaseRevision),
-    drafts: list(x.drafts, 50).map(draft),
+    drafts: list(x.drafts, 50).map(draftEntry),
   };
 }
 
