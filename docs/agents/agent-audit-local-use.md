@@ -59,7 +59,15 @@ Errors come back as `{"error": code}`. On `stale_case`, `stale_model` or `stale_
 
 ## 3. Configure a local MCP client (stdio only)
 
-Each client starts the server itself; use absolute paths. These are the clients' documented formats; this delivery ran the server only from its own acceptance journey, not from these clients.
+Each client starts the server itself; use absolute paths. Set `PRISMA_AUDIT_AGENT_MODEL_LABEL` yourself: no client tells the server which model it runs, so without it drafts and interaction traces carry no model label.
+
+What was run on 2026-12-05 on Windows, against fictional dossier A of §6 (API in `ACCESS_IDENTITY_MODE=test`, one run per client):
+
+| Client                       | Result                                                                                                                                                                                                                           |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Codex CLI 0.173.0, GPT model | **Verified.** One `codex exec` run did the whole workflow in about 2 minutes: draft recorded `in_review`, interaction traces labelled `codex-cli` and the model label, nothing applied, the questionnaire's instruction ignored. |
+| Claude Code 2.1.335          | **Connection verified** (server `connected`, 9 tools) without a model call. **Workflow with a Claude model not run**: the stand-alone CLI on that machine had no valid sign-in.                                                  |
+| ChatGPT                      | Not reachable locally; see §4.                                                                                                                                                                                                   |
 
 Codex CLI, in `~/.codex/config.toml`:
 
@@ -77,11 +85,26 @@ PRISMA_AUDIT_AGENT_LOCAL_DEMO_SUBJECT = "local-demonstration-user"
 PRISMA_AUDIT_AGENT_LOCAL_DEMO_DISPLAY_NAME = "Local demonstration user"
 PRISMA_AUDIT_AGENT_LOCAL_DEMO_EMAIL = "local-demo@example.test"
 PRISMA_AUDIT_AGENT_CLIENT_LABEL = "codex-cli"
+PRISMA_AUDIT_AGENT_MODEL_LABEL = "<model name>"
 ```
 
-`codex mcp add prisma-audit-agent --env KEY=VALUE … -- node /absolute/path/…/stdio.main.js` writes the same entry.
+- Verified: `codex mcp add prisma-audit-agent --env KEY=VALUE … -- node /absolute/path/…/stdio.main.js` writes exactly this table (one `--env` per variable; quote a value with spaces).
+- Verified, without touching `~/.codex/config.toml`: the same entry given per run with one `-c` per key, the value in TOML syntax. `--ignore-user-config` keeps the user's other MCP servers from starting and still uses the user's Codex sign-in:
 
-Claude Code, in a project `.mcp.json` (or `claude mcp add` with one `--env KEY=VALUE` per variable, then `--` and the same command):
+  ```bash
+  codex exec --ignore-user-config --ephemeral --skip-git-repo-check -s read-only -m <model> \
+    -c 'mcp_servers.prisma-audit-agent.command="node"' \
+    -c 'mcp_servers.prisma-audit-agent.args=["/absolute/path/…/stdio.main.js"]' \
+    -c 'mcp_servers.prisma-audit-agent.env.PRISMA_AUDIT_AGENT_API_ORIGIN="http://127.0.0.1:3000"' \
+    … one -c 'mcp_servers.prisma-audit-agent.env.<VARIABLE>="<value>"' per variable … \
+    --json - < task.txt
+  ```
+
+- In `codex exec` every tool ran without an approval prompt, including `select_audit_dossier` and `submit_form_draft`; no approval setting was needed.
+- Codex waits `tool_timeout_sec` per tool call (60 seconds by default, per the Codex MCP documentation); the server itself gives up after 30 seconds (§8). The slowest call of the run, one reading step, took about 5.5 seconds.
+- `codex mcp get prisma-audit-agent` only prints the entry; it does not start the server.
+
+Claude Code, in a project `.mcp.json` (or `claude mcp add --scope project` with one `--env KEY=VALUE` per variable, then `--` and the same command; verified to write `.mcp.json` in the current folder and nothing in the user configuration):
 
 ```json
 {
@@ -99,18 +122,23 @@ Claude Code, in a project `.mcp.json` (or `claude mcp add` with one `--env KEY=V
         "PRISMA_AUDIT_AGENT_LOCAL_DEMO_SUBJECT": "local-demonstration-user",
         "PRISMA_AUDIT_AGENT_LOCAL_DEMO_DISPLAY_NAME": "Local demonstration user",
         "PRISMA_AUDIT_AGENT_LOCAL_DEMO_EMAIL": "local-demo@example.test",
-        "PRISMA_AUDIT_AGENT_CLIENT_LABEL": "claude-code"
+        "PRISMA_AUDIT_AGENT_CLIENT_LABEL": "claude-code",
+        "PRISMA_AUDIT_AGENT_MODEL_LABEL": "<model name>"
       }
     }
   }
 }
 ```
 
+- Verified: `claude -p "<task>" --mcp-config <file> --strict-mcp-config --tools "" --allowedTools mcp__prisma-audit-agent --output-format stream-json --verbose` reports, in its first `system`/`init` event and before any model call, `prisma-audit-agent` as `connected` with its 9 tools. `--strict-mcp-config` loads only this file, `--tools ""` removes the built-in tools and `--allowedTools mcp__prisma-audit-agent` lets the server's tools run without a prompt in print mode.
+- Verified: `claude mcp get` and `claude mcp list` show a project `.mcp.json` server as `⏸ Pending approval` and do not start it until `claude` is opened interactively in that folder and the server approved; `enableAllProjectMcpServers` in the `.claude/settings.local.json` of a folder not yet trusted does not change that.
+- Not verified: the workflow driven by a Claude model.
+
 Any other MCP client: launch `node <absolute path>/apps/api/dist/audit-agent-mcp/stdio.main.js` over stdio with the variables of §2 in its environment, and no argument. The acceptance journey does exactly this with newline-delimited JSON-RPC (`initialize`, `notifications/initialized`, `tools/list`, `tools/call`) in `apps/web/e2e/agent-audit-review.acceptance.fixture.ts`.
 
 ## 4. ChatGPT and GPT
 
-GPT models can drive the server locally through the Codex CLI of §3; that pairing was not run with a real model in this delivery. A ChatGPT connector is different: it reaches a remote MCP server over public HTTPS, and this delivery deliberately provides none (PRD §14: no remote endpoint, tunnel or hosted OAuth). Using it would need, at least: an HTTP MCP transport for these tools, a publicly reachable HTTPS host, issuance of tokens for `AUDIT_AGENT_TOKEN_AUDIENCE` through the sign-in provider, `AUDIT_AGENT_ENABLED=true` on that deployment, and a security review of exposing dossier passages to a hosted client. Compatibility with ChatGPT is not verified.
+GPT models can drive the server locally through the Codex CLI of §3, verified once on a fictional dossier. A ChatGPT connector is different: it reaches a remote MCP server over public HTTPS, and this delivery deliberately provides none (PRD §14: no remote endpoint, tunnel or hosted OAuth). Using it would need, at least: an HTTP MCP transport for these tools, a publicly reachable HTTPS host, issuance of tokens for `AUDIT_AGENT_TOKEN_AUDIENCE` through the sign-in provider, `AUDIT_AGENT_ENABLED=true` on that deployment, and a security review of exposing dossier passages to a hosted client. Compatibility with ChatGPT is not verified.
 
 ## 5. The Dot: verification checklist (unverified)
 
