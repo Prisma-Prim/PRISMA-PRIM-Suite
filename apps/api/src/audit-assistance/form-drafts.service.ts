@@ -1,0 +1,637 @@
+import { randomUUID } from 'node:crypto';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Inject,
+  Injectable,
+} from '@nestjs/common';
+import { and, desc, eq, inArray, sql } from 'drizzle-orm';
+import {
+  requireBoundedIdempotencyKey,
+  requireUuid,
+} from '../access/access-command-validation.js';
+import type { ActorContext } from '../access/access.types.js';
+import { CompanyContextAuthorization } from '../access/company-context-authorization.js';
+import { CertificationAuditService } from '../certification/certification-audit.service.js';
+import { CertificationService } from '../certification/certification.service.js';
+import { SERVER_CLOCK, type ServerClock } from '../clock/server-clock.js';
+import { commandFingerprint } from '../command/idempotent-command.js';
+import { DatabaseContext } from '../database/database-context.js';
+import {
+  auditDraftFieldReviews,
+  auditFormDraftFields,
+  auditFormDrafts,
+} from '../database/schema/audit-assistance.js';
+import type { DeclaredAgentLabels } from './audit-agent-identity.js';
+import {
+  AuditAgentScope,
+  hidden,
+  type SelectionScope,
+} from './audit-agent-scope.js';
+import { idempotencyConflict } from './audit-agent.service.js';
+import { AuditDossierPieces, type DossierView } from './dossier-pieces.js';
+import {
+  checkDraftKeys,
+  parseDraftSubmission,
+  validateDraft,
+  type CitablePiece,
+  type ConcordanceValue,
+} from './draft-validation.js';
+import { dossierFindings, engineEvidence } from './findings.js';
+import {
+  FAMILY_NATIVE_PERMISSION,
+  currentFormModel,
+  formFamily,
+  knownFormModel,
+  type AuditFormFamily,
+  type FormModelVersion,
+} from './form-models.js';
+import { AuditAgentInteractions, InteractionTrace } from './interactions.js';
+import { AuditNativeRecords, type NativeValues } from './native-records.js';
+import { AuditRuleSet } from './rule-set.js';
+
+const DRAFT_LIST_LIMIT = 50;
+
+function conflict(
+  code: 'stale_case' | 'stale_model' | 'stale_reading' | 'not_draftable',
+  message: string,
+) {
+  return new ConflictException({ code, message });
+}
+
+type FieldRow = typeof auditFormDraftFields.$inferSelect;
+
+function inModelOrder<T extends { key: string }>(
+  model: FormModelVersion | null,
+  fields: readonly T[],
+): T[] {
+  const order = (key: string) =>
+    model?.fields.findIndex((field) => field.key === key) ?? -1;
+  return [...fields].sort(
+    (a, b) => order(a.key) - order(b.key) || a.key.localeCompare(b.key),
+  );
+}
+
+function previewOf(fields: readonly FieldRow[]): Record<string, string> {
+  const preview: Record<string, string> = {};
+  for (const field of fields)
+    if (
+      field.status === 'proposed' &&
+      field.outcome !== 'rejected' &&
+      field.value !== null
+    )
+      preview[field.fieldKey] = field.value;
+  return preview;
+}
+
+function citablePieces(view: DossierView): Map<string, CitablePiece> {
+  const pieces = new Map<string, CitablePiece>();
+  for (const piece of view.pieces) {
+    const reading = piece.reading;
+    if (
+      reading === null ||
+      (reading.state !== 'readable' && reading.state !== 'partial')
+    )
+      continue;
+    pieces.set(piece.pieceId, {
+      pieceId: piece.pieceId,
+      category: piece.category,
+      provenance: piece.provenance,
+      passages: new Map(
+        reading.passages.map((passage) => [passage.locator, passage.text]),
+      ),
+    });
+  }
+  return pieces;
+}
+
+/** Form models, draft submission and draft reads of the agent channel (PRD §§7–8). */
+@Injectable()
+export class AuditFormDrafts {
+  constructor(
+    private readonly database: DatabaseContext,
+    private readonly scope: AuditAgentScope,
+    private readonly dossierPieces: AuditDossierPieces,
+    private readonly native: AuditNativeRecords,
+    private readonly ruleSet: AuditRuleSet,
+    private readonly authorization: CompanyContextAuthorization,
+    private readonly certification: CertificationService,
+    private readonly audit: CertificationAuditService,
+    private readonly interactions: AuditAgentInteractions,
+    @Inject(SERVER_CLOCK) private readonly clock: ServerClock,
+  ) {}
+
+  private read<T>(work: () => Promise<T>) {
+    return this.database.transaction(work, {
+      isolationLevel: 'repeatable read',
+    });
+  }
+
+  formModel(
+    actor: ActorContext,
+    labels: DeclaredAgentLabels,
+    selectionIdValue: unknown,
+    familyValue: unknown,
+  ) {
+    const trace = new InteractionTrace(actor, 'get_form_model', labels);
+    return this.interactions.traced(trace, () => {
+      const selectionId = requireUuid(selectionIdValue);
+      const family = formFamily(familyValue);
+      if (family === null) throw new BadRequestException('Unknown family.');
+      trace.targets = { selectionId, family };
+      const model = currentFormModel(family);
+      return this.read(async () => {
+        const scope = await this.scope.selectionWithinTransaction(
+          actor,
+          selectionId,
+          { lock: false, dossierWrite: false },
+        );
+        trace.caseId = scope.caseRow.id;
+        const view = await hidden(() =>
+          this.dossierPieces.listWithinTransaction(actor, scope, false),
+        );
+        const natives = await this.native.snapshotWithinTransaction(actor, {
+          companyId: scope.companyId,
+          caseId: scope.caseRow.id,
+        });
+        const rules = await this.ruleSet.forFamilyWithinTransaction(actor, {
+          companyId: scope.companyId,
+          family,
+        });
+        await this.interactions.recordWithinTransaction(trace, {
+          companyId: scope.companyId,
+        });
+        return {
+          family,
+          modelVersion: model.modelVersion,
+          certificationBodyLayout: model.certificationBodyLayout,
+          caseRevision: scope.caseRow.revision,
+          readingSnapshotHash: view.readingSnapshotHash,
+          ruleSetFingerprint: rules.fingerprint,
+          fields: model.fields.map((field) => ({
+            key: field.key,
+            type: field.type,
+            maxLength: field.maxLength,
+            evidence: field.evidence,
+            enumValues: field.type === 'enum' ? field.enumValues : null,
+            engineField: field.engineField,
+          })),
+          nativeValues: natives.values.get(family) ?? {},
+          nativeStep: natives.steps.get(family) ?? null,
+          guidance: rules.guidance,
+        };
+      });
+    });
+  }
+
+  submit(
+    actor: ActorContext,
+    labels: DeclaredAgentLabels,
+    selectionIdValue: unknown,
+    body: unknown,
+    keyValue: string | undefined,
+  ) {
+    const trace = new InteractionTrace(actor, 'submit_draft', labels);
+    return this.interactions.traced(trace, () => {
+      const selectionId = requireUuid(selectionIdValue);
+      const key = requireBoundedIdempotencyKey(keyValue, 200);
+      const parsed = parseDraftSubmission(body);
+      if (!parsed.ok)
+        throw new BadRequestException({
+          code: 'invalid_draft',
+          message: parsed.reason,
+        });
+      const submission = parsed.value;
+      const fingerprint = commandFingerprint({
+        operation: 'submit_draft',
+        selectionId,
+        submission,
+      });
+      trace.targets = { selectionId, family: submission.family };
+      return this.database.transaction(async () => {
+        const scope = await this.scope.selectionWithinTransaction(
+          actor,
+          selectionId,
+          { lock: true, dossierWrite: false },
+        );
+        trace.caseId = scope.caseRow.id;
+        const lockKey = JSON.stringify([
+          'audit-form-draft',
+          actor.workspaceId,
+          actor.workspaceMembershipId,
+          key,
+        ]);
+        await this.database.connection.execute(
+          sql`SELECT pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))`,
+        );
+        const [existing] = await this.database.connection
+          .select()
+          .from(auditFormDrafts)
+          .where(
+            and(
+              eq(auditFormDrafts.workspaceId, actor.workspaceId),
+              eq(
+                auditFormDrafts.actorMembershipId,
+                actor.workspaceMembershipId,
+              ),
+              eq(auditFormDrafts.idempotencyKey, key),
+            ),
+          );
+        if (existing) {
+          if (
+            existing.fingerprint !== fingerprint ||
+            existing.companyId !== scope.companyId ||
+            existing.selectionId !== selectionId
+          )
+            throw idempotencyConflict();
+          const fields = await this.database.connection
+            .select()
+            .from(auditFormDraftFields)
+            .where(
+              and(
+                eq(auditFormDraftFields.workspaceId, actor.workspaceId),
+                eq(auditFormDraftFields.companyId, scope.companyId),
+                eq(auditFormDraftFields.draftId, existing.id),
+              ),
+            );
+          trace.outcome = 'replayed';
+          trace.targets = { ...trace.targets, draftId: existing.id };
+          await this.interactions.recordWithinTransaction(trace, {
+            companyId: scope.companyId,
+          });
+          return {
+            draftId: existing.id,
+            revision: 1,
+            fields: inModelOrder(
+              knownFormModel(existing.family, existing.modelVersion),
+              fields.map((field) => ({
+                key: field.fieldKey,
+                status: field.status,
+                outcome: field.outcome,
+                codes: field.codes,
+              })),
+            ),
+            nativePayloadPreview: previewOf(fields),
+          };
+        }
+
+        const model = currentFormModel(submission.family);
+        if (submission.modelVersion !== model.modelVersion)
+          throw conflict(
+            'stale_model',
+            `The current model is ${model.modelVersion}; reload the form model.`,
+          );
+        const keys = checkDraftKeys(model, submission.fields);
+        if (!keys.ok)
+          throw new BadRequestException({
+            code: 'invalid_draft',
+            message: keys.reason,
+          });
+        if (scope.caseRow.revision !== submission.caseRevision)
+          throw conflict(
+            'stale_case',
+            'The Case changed; reload the form model.',
+          );
+        const view = await hidden(() =>
+          this.dossierPieces.listWithinTransaction(actor, scope, false),
+        );
+        if (view.readingSnapshotHash !== submission.readingSnapshotHash)
+          throw conflict(
+            'stale_reading',
+            'The dossier readings changed; reload the findings and form model.',
+          );
+        const natives = await this.native.valuesWithinTransaction(actor, {
+          companyId: scope.companyId,
+          caseId: scope.caseRow.id,
+        });
+        await this.requireDraftable(actor, scope, submission.family, natives);
+        const rules = await this.ruleSet.forFamilyWithinTransaction(actor, {
+          companyId: scope.companyId,
+          family: submission.family,
+        });
+        const concordance = [
+          ...nativeConcordance(natives),
+          ...(await this.draftConcordance(actor, scope, submission.family)),
+        ];
+        const validated = validateDraft({
+          model,
+          fields: submission.fields,
+          caseId: scope.caseRow.id,
+          pieces: citablePieces(view),
+          engine: engineEvidence(dossierFindings(view)),
+          concordance,
+          nativeValue: ({ family, fieldKey }) =>
+            natives.get(family)?.[fieldKey] ?? null,
+          rules: rules.rules,
+        });
+        const draftId = randomUUID();
+        const now = this.clock.now();
+        await this.database.connection.insert(auditFormDrafts).values({
+          id: draftId,
+          workspaceId: actor.workspaceId,
+          companyId: scope.companyId,
+          projectId: scope.project.id,
+          caseId: scope.caseRow.id,
+          selectionId,
+          family: submission.family,
+          modelVersion: model.modelVersion,
+          caseRevision: scope.caseRow.revision,
+          readingSnapshotHash: view.readingSnapshotHash,
+          ruleSetFingerprint: rules.fingerprint,
+          actorMembershipId: actor.workspaceMembershipId,
+          declaredClient: labels.client,
+          declaredModel: labels.model,
+          idempotencyKey: key,
+          fingerprint,
+          revision: 1,
+          status: 'in_review',
+          createdAt: now,
+        });
+        await this.database.connection.insert(auditFormDraftFields).values(
+          validated.fields.map((field) => ({
+            workspaceId: actor.workspaceId,
+            companyId: scope.companyId,
+            draftId,
+            fieldKey: field.key,
+            status: field.status,
+            value: field.value,
+            citations: field.citations,
+            rationale: field.rationale,
+            outcome: field.outcome,
+            codes: field.codes,
+          })),
+        );
+        trace.targets = { ...trace.targets, draftId };
+        await this.interactions.recordWithinTransaction(trace, {
+          companyId: scope.companyId,
+        });
+        return {
+          draftId,
+          revision: 1,
+          fields: inModelOrder(
+            model,
+            validated.fields.map((field) => ({
+              key: field.key,
+              status: field.status,
+              outcome: field.outcome,
+              codes: field.codes,
+            })),
+          ),
+          nativePayloadPreview: validated.nativePayloadPreview,
+        };
+      });
+    });
+  }
+
+  /** The family's native authority and the native draft context at the Case step. */
+  private async requireDraftable(
+    actor: ActorContext,
+    scope: SelectionScope,
+    family: AuditFormFamily,
+    natives: NativeValues,
+  ) {
+    const refused = () =>
+      conflict('not_draftable', 'This form is not draftable at the Case step.');
+    const holds = await this.authorization.hasPermissions(actor, {
+      permissions: [FAMILY_NATIVE_PERMISSION[family]],
+      prerequisites: [{ permissions: ['certification.read'] }],
+      lock: true,
+    });
+    if (!holds) throw refused();
+    const context = {
+      actor,
+      projectId: scope.project.id,
+      caseId: scope.caseRow.id,
+      expectedRevision: scope.caseRow.revision,
+    };
+    try {
+      switch (family) {
+        case 'certification-application':
+          await this.certification.applicationDraftContextWithinTransaction(
+            context,
+          );
+          return;
+        case 'stage-1-plan':
+          await this.audit.stageDraftContextWithinTransaction({
+            ...context,
+            step: 'stage_1_plan',
+          });
+          return;
+        case 'stage-2-plan':
+          await this.audit.stageDraftContextWithinTransaction({
+            ...context,
+            step: 'stage_2_plan',
+          });
+          return;
+        case 'stage-1-report':
+          await this.audit.stageDraftContextWithinTransaction({
+            ...context,
+            step: 'stage_1_report',
+          });
+          return;
+        case 'stage-2-report':
+          await this.audit.stageDraftContextWithinTransaction({
+            ...context,
+            step: 'stage_2_report',
+          });
+          return;
+        case 'certificate-data':
+          // The native command: an open or certified Case after the Stage 2 report.
+          if (
+            (scope.caseRow.status !== 'open' &&
+              scope.caseRow.status !== 'certified') ||
+            (natives.get('stage-2-report')?.reportDate ?? null) === null
+          )
+            throw refused();
+          return;
+      }
+    } catch (error) {
+      if (
+        error instanceof ConflictException ||
+        error instanceof ForbiddenException
+      )
+        throw refused();
+      throw error;
+    }
+  }
+
+  /** Values of the Case's other current drafts that carry a concordance key. */
+  private async draftConcordance(
+    actor: ActorContext,
+    scope: SelectionScope,
+    family: AuditFormFamily,
+  ): Promise<ConcordanceValue[]> {
+    const drafts = await this.database.connection
+      .select({
+        id: auditFormDrafts.id,
+        family: auditFormDrafts.family,
+        modelVersion: auditFormDrafts.modelVersion,
+      })
+      .from(auditFormDrafts)
+      .where(
+        and(
+          eq(auditFormDrafts.workspaceId, actor.workspaceId),
+          eq(auditFormDrafts.companyId, scope.companyId),
+          eq(auditFormDrafts.caseId, scope.caseRow.id),
+          eq(auditFormDrafts.status, 'in_review'),
+        ),
+      )
+      .orderBy(desc(auditFormDrafts.createdAt))
+      .limit(DRAFT_LIST_LIMIT);
+    const others = drafts.filter((draft) => draft.family !== family);
+    if (!others.length) return [];
+    const fields = await this.database.connection
+      .select()
+      .from(auditFormDraftFields)
+      .where(
+        and(
+          eq(auditFormDraftFields.workspaceId, actor.workspaceId),
+          eq(auditFormDraftFields.companyId, scope.companyId),
+          inArray(
+            auditFormDraftFields.draftId,
+            others.map((draft) => draft.id),
+          ),
+        ),
+      );
+    const values: ConcordanceValue[] = [];
+    for (const draft of others) {
+      const model = knownFormModel(draft.family, draft.modelVersion);
+      for (const field of fields) {
+        if (
+          field.draftId !== draft.id ||
+          field.status !== 'proposed' ||
+          field.outcome === 'rejected' ||
+          field.value === null
+        )
+          continue;
+        const concordanceKey =
+          model?.fields.find((entry) => entry.key === field.fieldKey)
+            ?.concordanceKey ?? null;
+        if (concordanceKey !== null)
+          values.push({
+            concordanceKey,
+            family: draft.family,
+            fieldKey: field.fieldKey,
+            value: field.value,
+          });
+      }
+    }
+    return values;
+  }
+
+  listDrafts(
+    actor: ActorContext,
+    labels: DeclaredAgentLabels,
+    selectionIdValue: unknown,
+  ) {
+    const trace = new InteractionTrace(actor, 'get_drafts', labels);
+    return this.interactions.traced(trace, () => {
+      const selectionId = requireUuid(selectionIdValue);
+      trace.targets = { selectionId };
+      return this.read(async () => {
+        const scope = await this.scope.selectionWithinTransaction(
+          actor,
+          selectionId,
+          { lock: false, dossierWrite: false },
+        );
+        trace.caseId = scope.caseRow.id;
+        const drafts = await this.database.connection
+          .select()
+          .from(auditFormDrafts)
+          .where(
+            and(
+              eq(auditFormDrafts.workspaceId, actor.workspaceId),
+              eq(auditFormDrafts.companyId, scope.companyId),
+              eq(auditFormDrafts.caseId, scope.caseRow.id),
+            ),
+          )
+          .orderBy(desc(auditFormDrafts.createdAt), desc(auditFormDrafts.id))
+          .limit(DRAFT_LIST_LIMIT);
+        const ids = drafts.map((draft) => draft.id);
+        const fields = ids.length
+          ? await this.database.connection
+              .select()
+              .from(auditFormDraftFields)
+              .where(
+                and(
+                  eq(auditFormDraftFields.workspaceId, actor.workspaceId),
+                  eq(auditFormDraftFields.companyId, scope.companyId),
+                  inArray(auditFormDraftFields.draftId, ids),
+                ),
+              )
+          : [];
+        const reviews = ids.length
+          ? await this.database.connection
+              .select()
+              .from(auditDraftFieldReviews)
+              .where(
+                and(
+                  eq(auditDraftFieldReviews.workspaceId, actor.workspaceId),
+                  eq(auditDraftFieldReviews.companyId, scope.companyId),
+                  inArray(auditDraftFieldReviews.draftId, ids),
+                ),
+              )
+              .orderBy(desc(auditDraftFieldReviews.draftRevision))
+          : [];
+        await this.interactions.recordWithinTransaction(trace, {
+          companyId: scope.companyId,
+        });
+        return {
+          drafts: drafts.map((draft) => ({
+            draftId: draft.id,
+            family: draft.family,
+            modelVersion: draft.modelVersion,
+            status: draft.status,
+            revision: draft.revision,
+            createdAt: draft.createdAt.toISOString(),
+            fields: inModelOrder(
+              knownFormModel(draft.family, draft.modelVersion),
+              fields
+                .filter((field) => field.draftId === draft.id)
+                .map((field) => {
+                  // Reviews are ordered newest first: the first is the latest.
+                  const review = reviews.find(
+                    (entry) =>
+                      entry.draftId === draft.id &&
+                      entry.fieldKey === field.fieldKey,
+                  );
+                  return {
+                    key: field.fieldKey,
+                    status: field.status,
+                    outcome: field.outcome,
+                    codes: field.codes,
+                    review: review
+                      ? {
+                          decision: review.decision,
+                          reasonCode: review.reasonCode,
+                          scope: review.scope,
+                        }
+                      : null,
+                  };
+                }),
+            ),
+          })),
+        };
+      });
+    });
+  }
+}
+
+/** Recorded native values of every family that carry a concordance key. */
+function nativeConcordance(natives: NativeValues): ConcordanceValue[] {
+  const values: ConcordanceValue[] = [];
+  for (const [family, recorded] of natives) {
+    for (const field of currentFormModel(family).fields) {
+      const value = recorded[field.key] ?? null;
+      if (field.concordanceKey !== null && value !== null)
+        values.push({
+          concordanceKey: field.concordanceKey,
+          family,
+          fieldKey: field.key,
+          value,
+        });
+    }
+  }
+  return values;
+}

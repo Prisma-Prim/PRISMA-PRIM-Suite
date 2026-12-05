@@ -1,0 +1,153 @@
+import {
+  Body,
+  Controller,
+  Get,
+  Headers,
+  HttpCode,
+  Param,
+  Post,
+  Query,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
+import { requireActorContext } from '../access/actor-context.adapter.js';
+import {
+  AuditAgentActorGuard,
+  requireDeclaredLabels,
+  type AuditAgentRequest,
+} from './audit-agent-identity.js';
+import { AuditAgentService } from './audit-agent.service.js';
+import { AuditFormDrafts } from './form-drafts.service.js';
+import { AuditReadingSteps } from './reading-steps.service.js';
+
+/** The read-and-draft agent channel (PRD §5): no route here writes native data. */
+@Controller('audit-agent')
+@UseGuards(AuditAgentActorGuard)
+export class AuditAgentController {
+  constructor(
+    private readonly agent: AuditAgentService,
+    private readonly readings: AuditReadingSteps,
+    private readonly drafts: AuditFormDrafts,
+  ) {}
+
+  @Get('dossiers')
+  dossiers(@Req() request: AuditAgentRequest) {
+    return this.agent.listDossiers(
+      requireActorContext(request),
+      requireDeclaredLabels(request),
+    );
+  }
+
+  @Post('selections')
+  select(
+    @Req() request: AuditAgentRequest,
+    @Body() body: unknown,
+    @Headers('idempotency-key') key: string | undefined,
+  ) {
+    return this.agent.select(
+      requireActorContext(request),
+      requireDeclaredLabels(request),
+      body,
+      key,
+    );
+  }
+
+  @Get('selections/:selectionId/pieces')
+  pieces(
+    @Req() request: AuditAgentRequest,
+    @Param('selectionId') selectionId: string,
+  ) {
+    return this.agent.pieces(
+      requireActorContext(request),
+      requireDeclaredLabels(request),
+      selectionId,
+    );
+  }
+
+  @Post('selections/:selectionId/reading-steps')
+  @HttpCode(200)
+  readingStep(
+    @Req() request: AuditAgentRequest,
+    @Param('selectionId') selectionId: string,
+    @Body() body: unknown,
+    @Headers('idempotency-key') key: string | undefined,
+  ) {
+    return this.readings.step(
+      requireActorContext(request),
+      requireDeclaredLabels(request),
+      selectionId,
+      body,
+      key,
+    );
+  }
+
+  @Get('selections/:selectionId/findings')
+  findings(
+    @Req() request: AuditAgentRequest,
+    @Param('selectionId') selectionId: string,
+    @Query() query: unknown,
+  ) {
+    return this.agent.findings(
+      requireActorContext(request),
+      requireDeclaredLabels(request),
+      selectionId,
+      query,
+    );
+  }
+
+  @Get('selections/:selectionId/passages')
+  passage(
+    @Req() request: AuditAgentRequest,
+    @Param('selectionId') selectionId: string,
+    @Query() query: unknown,
+  ) {
+    return this.agent.passage(
+      requireActorContext(request),
+      requireDeclaredLabels(request),
+      selectionId,
+      query,
+    );
+  }
+
+  @Get('selections/:selectionId/form-models/:family')
+  formModel(
+    @Req() request: AuditAgentRequest,
+    @Param('selectionId') selectionId: string,
+    @Param('family') family: string,
+  ) {
+    return this.drafts.formModel(
+      requireActorContext(request),
+      requireDeclaredLabels(request),
+      selectionId,
+      family,
+    );
+  }
+
+  @Post('selections/:selectionId/drafts')
+  submitDraft(
+    @Req() request: AuditAgentRequest,
+    @Param('selectionId') selectionId: string,
+    @Body() body: unknown,
+    @Headers('idempotency-key') key: string | undefined,
+  ) {
+    return this.drafts.submit(
+      requireActorContext(request),
+      requireDeclaredLabels(request),
+      selectionId,
+      body,
+      key,
+    );
+  }
+
+  @Get('selections/:selectionId/drafts')
+  listDrafts(
+    @Req() request: AuditAgentRequest,
+    @Param('selectionId') selectionId: string,
+  ) {
+    return this.drafts.listDrafts(
+      requireActorContext(request),
+      requireDeclaredLabels(request),
+      selectionId,
+    );
+  }
+}

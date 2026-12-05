@@ -1,0 +1,562 @@
+import { calendarDate } from '../certification/certification.validation.js';
+import type { FieldName } from '../dossier-analysis-engine/index.js';
+import {
+  formFamily,
+  languageList,
+  type AuditFormFamily,
+  type ConcordanceKey,
+  type FormField,
+  type FormModelVersion,
+} from './form-models.js';
+import type { PieceProvenance } from './dossier-pieces.js';
+import type { RuleParameters } from './rule-parameters.js';
+
+/** Pure validation of agent form drafts (agent audit assistance PRD §8). */
+
+export interface DraftCitation {
+  pieceId: string;
+  locator: string;
+  quote: string;
+}
+
+interface DraftFieldCommon {
+  key: string;
+  citations: DraftCitation[];
+  rationale: string | null;
+}
+export type DraftFieldInput =
+  | (DraftFieldCommon & { status: 'proposed'; value: string })
+  | (DraftFieldCommon & { status: 'to_complete' });
+
+export interface DraftSubmission {
+  family: AuditFormFamily;
+  modelVersion: string;
+  caseRevision: number;
+  readingSnapshotHash: string;
+  fields: DraftFieldInput[];
+}
+
+export type Parsed<T> = { ok: true; value: T } | { ok: false; reason: string };
+
+const UUID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
+const FIELD_KEY = /^[a-zA-Z][a-zA-Z0-9]{0,63}$/u;
+const MAX_FIELDS = 64;
+const MAX_CITATIONS = 10;
+const MAX_VALUE = 4000;
+const MAX_QUOTE = 4000;
+const MAX_RATIONALE = 2000;
+
+function record(value: unknown): Map<string, unknown> | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  return new Map(Object.entries(value));
+}
+
+function onlyKeys(map: Map<string, unknown>, allowed: readonly string[]) {
+  return [...map.keys()].every((key) => allowed.includes(key));
+}
+
+function boundedString(
+  value: unknown,
+  minimum: number,
+  maximum: number,
+): value is string {
+  return (
+    typeof value === 'string' &&
+    value.length >= minimum &&
+    value.length <= maximum
+  );
+}
+
+function parseCitation(value: unknown): DraftCitation | null {
+  const map = record(value);
+  if (!map || !onlyKeys(map, ['pieceId', 'locator', 'quote'])) return null;
+  const pieceId = map.get('pieceId');
+  const locator = map.get('locator');
+  const quote = map.get('quote');
+  if (
+    typeof pieceId !== 'string' ||
+    !UUID.test(pieceId) ||
+    !boundedString(locator, 1, 200) ||
+    !boundedString(quote, 1, MAX_QUOTE)
+  )
+    return null;
+  return { pieceId, locator, quote };
+}
+
+function parseField(value: unknown): DraftFieldInput | null {
+  const map = record(value);
+  if (
+    !map ||
+    !onlyKeys(map, ['key', 'status', 'value', 'citations', 'rationale'])
+  )
+    return null;
+  const key = map.get('key');
+  const status = map.get('status');
+  const rawCitations = map.get('citations') ?? [];
+  const rawRationale = map.get('rationale') ?? null;
+  if (typeof key !== 'string' || !FIELD_KEY.test(key)) return null;
+  if (!Array.isArray(rawCitations) || rawCitations.length > MAX_CITATIONS)
+    return null;
+  const citations: DraftCitation[] = [];
+  for (const entry of rawCitations) {
+    const citation = parseCitation(entry);
+    if (!citation) return null;
+    citations.push(citation);
+  }
+  if (
+    rawRationale !== null &&
+    (!boundedString(rawRationale, 1, MAX_RATIONALE) || !rawRationale.trim())
+  )
+    return null;
+  const rationale = rawRationale;
+  if (status === 'proposed') {
+    const proposed = map.get('value');
+    if (!boundedString(proposed, 1, MAX_VALUE) || !proposed.trim()) return null;
+    return { key, status, value: proposed, citations, rationale };
+  }
+  if (status === 'to_complete') {
+    const absent = map.get('value');
+    if (absent !== undefined && absent !== null) return null;
+    return { key, status, citations, rationale };
+  }
+  return null;
+}
+
+/** Whole-draft shape: unknown members, wrong JSON types and oversize input are refused. */
+export function parseDraftSubmission(body: unknown): Parsed<DraftSubmission> {
+  const map = record(body);
+  if (
+    !map ||
+    !onlyKeys(map, [
+      'family',
+      'modelVersion',
+      'caseRevision',
+      'readingSnapshotHash',
+      'fields',
+    ])
+  )
+    return { ok: false, reason: 'Unknown or missing draft members.' };
+  const family = formFamily(map.get('family'));
+  const modelVersion = map.get('modelVersion');
+  const caseRevision = map.get('caseRevision');
+  const readingSnapshotHash = map.get('readingSnapshotHash');
+  const rawFields = map.get('fields');
+  if (family === null) return { ok: false, reason: 'Unknown form family.' };
+  if (!boundedString(modelVersion, 1, 100))
+    return { ok: false, reason: 'Invalid model version.' };
+  if (
+    typeof caseRevision !== 'number' ||
+    !Number.isSafeInteger(caseRevision) ||
+    caseRevision < 1 ||
+    caseRevision > 2147483646
+  )
+    return { ok: false, reason: 'Invalid Case revision.' };
+  if (
+    typeof readingSnapshotHash !== 'string' ||
+    !/^[a-f0-9]{64}$/u.test(readingSnapshotHash)
+  )
+    return { ok: false, reason: 'Invalid reading snapshot.' };
+  if (
+    !Array.isArray(rawFields) ||
+    rawFields.length < 1 ||
+    rawFields.length > MAX_FIELDS
+  )
+    return { ok: false, reason: 'Invalid draft fields.' };
+  const fields: DraftFieldInput[] = [];
+  for (const entry of rawFields) {
+    const parsed = parseField(entry);
+    if (!parsed) return { ok: false, reason: 'Invalid draft field.' };
+    fields.push(parsed);
+  }
+  return {
+    ok: true,
+    value: { family, modelVersion, caseRevision, readingSnapshotHash, fields },
+  };
+}
+
+/** Keys must exist in the model, appear once, and fit the field's limit. */
+export function checkDraftKeys(
+  model: FormModelVersion,
+  fields: readonly DraftFieldInput[],
+): Parsed<null> {
+  const seen = new Set<string>();
+  for (const entry of fields) {
+    const field = model.fields.find((candidate) => candidate.key === entry.key);
+    if (!field) return { ok: false, reason: `Unknown field ${entry.key}.` };
+    if (seen.has(entry.key))
+      return { ok: false, reason: `Duplicate field ${entry.key}.` };
+    seen.add(entry.key);
+    if (entry.status === 'proposed' && entry.value.length > field.maxLength)
+      return { ok: false, reason: `Oversize field ${entry.key}.` };
+  }
+  return { ok: true, value: null };
+}
+
+/** Case-insensitive, accent-folded, whitespace-collapsed text for containment. */
+export function fold(value: string): string {
+  return value
+    .normalize('NFKD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/\s+/gu, ' ')
+    .trim();
+}
+
+/** Exact text up to Unicode composition and whitespace runs. */
+function canonical(value: string): string {
+  return value.normalize('NFC').replace(/\s+/gu, ' ').trim();
+}
+
+// eslint-disable-next-line no-control-regex -- the rule is the control set itself
+const SINGLE_LINE_CONTROL = /[\u0000-\u001f\u007f]/u;
+// eslint-disable-next-line no-control-regex -- the rule is the control set itself
+const MULTILINE_CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u;
+
+/** The canonical value of a well-typed proposal, or null when it is invalid. */
+export function normalizeValue(field: FormField, raw: string): string | null {
+  const value = raw.trim();
+  if (!value) return null;
+  switch (field.type) {
+    case 'text':
+      return SINGLE_LINE_CONTROL.test(value) ? null : value;
+    case 'multiline':
+      return MULTILINE_CONTROL.test(value) ? null : value;
+    case 'date':
+      return calendarDate(value) ? value : null;
+    case 'integer': {
+      if (!/^\d{1,9}$/u.test(value)) return null;
+      const number = Number(value);
+      return number >= field.minimum && number <= field.maximum
+        ? String(number)
+        : null;
+    }
+    case 'decimal': {
+      const match = /^(\d{1,9})(?:\.(\d+))?$/u.exec(value);
+      if (!match) return null;
+      const [, whole = '0', fraction = ''] = match;
+      // Trailing zeros carry no precision: 38.50 is 38.5.
+      const significant = fraction.replace(/0+$/u, '');
+      if (significant.length > field.maxDecimals) return null;
+      const number = Number(value);
+      if (
+        number < field.minimum ||
+        number > field.maximum ||
+        (!field.zeroAllowed && number <= 0)
+      )
+        return null;
+      return significant
+        ? `${String(Number(whole))}.${significant}`
+        : String(Number(whole));
+    }
+    case 'enum':
+      return field.enumValues.includes(value) ? value : null;
+    case 'language_list': {
+      const languages = languageList(value);
+      if (
+        languages.length < 1 ||
+        languages.length > 5 ||
+        languages.some(
+          (entry) => entry.length > 40 || SINGLE_LINE_CONTROL.test(entry),
+        ) ||
+        new Set(languages.map(fold)).size !== languages.length
+      )
+        return null;
+      return languages.join(', ');
+    }
+  }
+}
+
+/** Every unambiguous calendar date written in a quote, as ISO dates. */
+export function quotedDates(quote: string): string[] {
+  const dates: string[] = [];
+  for (const match of quote.matchAll(
+    /(?<![\d.\-/])(\d{4})-(\d{2})-(\d{2})(?![\d\-/])/gu,
+  )) {
+    const iso = `${match[1]}-${match[2]}-${match[3]}`;
+    if (calendarDate(iso)) dates.push(iso);
+  }
+  for (const match of quote.matchAll(
+    /(?<![\d.\-/])(\d{2})\.(\d{2})\.(\d{4})(?![\d.]\d)/gu,
+  )) {
+    const [, day = '', month = '', year = ''] = match;
+    // Day and month both ≤ 12 and different could be read either way.
+    if (Number(day) <= 12 && Number(month) <= 12 && day !== month) continue;
+    const iso = `${year}-${month}-${day}`;
+    if (calendarDate(iso)) dates.push(iso);
+  }
+  return dates;
+}
+
+/** Every number token of a quote, with `,` or `.` as its decimal separator. */
+export function quotedNumbers(quote: string): number[] {
+  return [...quote.matchAll(/(?<![\d.,])\d+(?:[.,]\d+)?(?![\d])/gu)].map(
+    (match) => Number(match[0].replace(',', '.')),
+  );
+}
+
+/** Whether the canonical value is written in at least one quote. */
+export function grounded(
+  field: FormField,
+  value: string,
+  quotes: readonly string[],
+): boolean {
+  switch (field.type) {
+    case 'text':
+    case 'multiline':
+    case 'enum': {
+      const needle = fold(value);
+      return quotes.some((quote) => fold(quote).includes(needle));
+    }
+    case 'date':
+      return quotes.some((quote) => quotedDates(quote).includes(value));
+    case 'integer':
+    case 'decimal': {
+      const number = Number(value);
+      return quotes.some((quote) => quotedNumbers(quote).includes(number));
+    }
+    case 'language_list':
+      return languageList(value).every((language) => {
+        const needle = fold(language);
+        return quotes.some((quote) => fold(quote).includes(needle));
+      });
+  }
+}
+
+/** A readable or partial piece of the selection, with its exact passages by locator. */
+export interface CitablePiece {
+  pieceId: string;
+  category: string;
+  /** The latest human declaration of the piece (PRD §6.1). */
+  provenance: PieceProvenance;
+  passages: ReadonlyMap<string, string>;
+}
+
+export interface EngineFieldEvidence {
+  candidates: number;
+  /** The engine recorded a `conflict` comparison for the field. */
+  conflict: boolean;
+  /** The engine recorded a `conflict` or `clarify` comparison for the field. */
+  contradiction: boolean;
+}
+
+/** A value with a concordance key: a recorded native value or another current draft's value. */
+export interface ConcordanceValue {
+  concordanceKey: ConcordanceKey;
+  family: AuditFormFamily;
+  fieldKey: string;
+  value: string;
+}
+
+/** An approved, non-revoked rule of the Company for this family. */
+export interface ActiveRule {
+  id: string;
+  version: number;
+  fieldKey: string;
+  kind: RuleParameters['kind'];
+  severity: 'block' | 'flag' | null;
+  /** Null when the stored parameters are not of the closed shape. */
+  parsed: RuleParameters | null;
+}
+
+export interface ValidatedField {
+  key: string;
+  status: 'proposed' | 'to_complete';
+  value: string | null;
+  citations: DraftCitation[];
+  rationale: string | null;
+  outcome: 'accepted' | 'flagged' | 'rejected';
+  codes: string[];
+}
+
+export interface DraftValidationInput {
+  model: FormModelVersion;
+  fields: readonly DraftFieldInput[];
+  caseId: string;
+  pieces: ReadonlyMap<string, CitablePiece>;
+  engine: (field: FieldName) => EngineFieldEvidence;
+  concordance: readonly ConcordanceValue[];
+  /** The recorded native value of a registry field of this Case, or null. */
+  nativeValue: (input: {
+    family: AuditFormFamily;
+    fieldKey: string;
+  }) => string | null;
+  rules: readonly ActiveRule[];
+}
+
+const NO_EVIDENCE: EngineFieldEvidence = {
+  candidates: 0,
+  conflict: false,
+  contradiction: false,
+};
+
+/** Per-field outcomes and the native payload preview of accepted and flagged proposals. */
+export function validateDraft(input: DraftValidationInput): {
+  fields: ValidatedField[];
+  nativePayloadPreview: Record<string, string>;
+} {
+  const fields: ValidatedField[] = [];
+  const nativePayloadPreview: Record<string, string> = {};
+  for (const entry of input.fields) {
+    const field = input.model.fields.find(
+      (candidate) => candidate.key === entry.key,
+    );
+    if (!field) throw new Error('Draft keys are checked before validation.');
+    const result = validateField(input, field, entry);
+    fields.push(result);
+    if (result.status === 'proposed' && result.outcome !== 'rejected') {
+      if (result.value === null)
+        throw new Error('A proposed field keeps its value.');
+      nativePayloadPreview[result.key] = result.value;
+    }
+  }
+  return { fields, nativePayloadPreview };
+}
+
+function validateField(
+  input: DraftValidationInput,
+  field: FormField,
+  entry: DraftFieldInput,
+): ValidatedField {
+  const rejected: string[] = [];
+  const flagged: string[] = [];
+  const evidence = field.engineField
+    ? input.engine(field.engineField)
+    : NO_EVIDENCE;
+  const rules = input.rules.filter((rule) => rule.fieldKey === field.key);
+  const triggered = (rule: ActiveRule) => {
+    if (rule.severity === 'flag')
+      flagged.push(`rule_flag:${rule.id}/v${rule.version}`);
+    else rejected.push(`rule_violation:${rule.id}/v${rule.version}`);
+  };
+  let value: string | null = null;
+
+  if (entry.status === 'proposed') {
+    const normalized =
+      field.evidence === 'human' ? null : normalizeValue(field, entry.value);
+    value = normalized ?? entry.value;
+    if (field.evidence === 'human') rejected.push('human_judgement_field');
+    else {
+      if (normalized === null) rejected.push('invalid_value');
+      if (entry.citations.length === 0) rejected.push('missing_citation');
+      const valid: { citation: DraftCitation; piece: CitablePiece }[] = [];
+      let notFound = false;
+      let mismatch = false;
+      for (const citation of entry.citations) {
+        const piece = input.pieces.get(citation.pieceId);
+        const passage = piece?.passages.get(citation.locator);
+        if (piece === undefined || passage === undefined) notFound = true;
+        else if (!passage.includes(citation.quote)) mismatch = true;
+        else valid.push({ citation, piece });
+      }
+      if (notFound) rejected.push('citation_not_found');
+      if (mismatch) rejected.push('quote_mismatch');
+      // PRISMA's own output never proves a fact it was derived from.
+      const cited = entry.citations.flatMap(
+        (citation) => input.pieces.get(citation.pieceId) ?? [],
+      );
+      if (cited.some((piece) => piece.provenance === 'declared_generated'))
+        rejected.push('generated_source');
+      if (cited.some((piece) => piece.provenance === 'declared_technical_copy'))
+        flagged.push('technical_copy_evidence');
+      if (
+        normalized !== null &&
+        valid.length > 0 &&
+        !grounded(
+          field,
+          normalized,
+          valid.map(({ citation }) => citation.quote),
+        )
+      )
+        rejected.push('value_not_in_citation');
+
+      for (const rule of rules) {
+        if (rule.kind !== 'automatic_check') continue;
+        const parsed = rule.parsed;
+        // An unreadable stored rule fails closed at its own severity.
+        if (parsed === null || parsed.kind !== 'automatic_check') {
+          triggered(rule);
+          continue;
+        }
+        const check = parsed.parameters;
+        switch (check.check) {
+          case 'cite_piece_category':
+            if (
+              valid.some(
+                ({ piece }) => !check.categories.includes(piece.category),
+              )
+            )
+              triggered(rule);
+            break;
+          case 'leave_empty_on_conflict':
+            if (evidence.conflict) triggered(rule);
+            break;
+          case 'match_native_field': {
+            const other = input.nativeValue({
+              family: check.family,
+              fieldKey: check.fieldKey,
+            });
+            if (other !== null && canonical(other) !== canonical(value))
+              triggered(rule);
+            break;
+          }
+          default: {
+            const unknown: never = check;
+            throw new Error(`Unhandled automatic check ${String(unknown)}`);
+          }
+        }
+      }
+
+      if (evidence.contradiction) flagged.push('contradiction');
+      const comparable = value;
+      if (
+        field.concordanceKey !== null &&
+        input.concordance.some(
+          (other) =>
+            other.concordanceKey === field.concordanceKey &&
+            !(
+              other.family === input.model.family &&
+              other.fieldKey === field.key
+            ) &&
+            canonical(other.value) !== canonical(comparable),
+        )
+      )
+        flagged.push('cross_form_mismatch');
+    }
+  } else if (field.evidence === 'cited' && evidence.candidates > 0)
+    flagged.push('possible_omission');
+
+  for (const rule of rules) {
+    const parsed = rule.parsed;
+    if (
+      rule.kind !== 'regression_case' ||
+      parsed === null ||
+      parsed.kind !== 'regression_case' ||
+      parsed.parameters.caseId !== input.caseId
+    )
+      continue;
+    const expected = parsed.parameters;
+    const differs =
+      'expectedValue' in expected
+        ? entry.status !== 'proposed' ||
+          value === null ||
+          canonical(value) !== canonical(expected.expectedValue)
+        : entry.status === 'proposed';
+    if (differs && !flagged.includes('regression')) flagged.push('regression');
+  }
+
+  const codes = [...rejected, ...flagged];
+  return {
+    key: entry.key,
+    status: entry.status,
+    value: entry.status === 'proposed' ? value : null,
+    citations: entry.citations,
+    rationale: entry.rationale,
+    outcome: rejected.length
+      ? 'rejected'
+      : flagged.length
+        ? 'flagged'
+        : 'accepted',
+    codes,
+  };
+}

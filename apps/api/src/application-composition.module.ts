@@ -25,6 +25,12 @@ import {
   KnowledgeIdentityVerifier,
 } from './knowledge/knowledge-identity.js';
 import { KnowledgeModule } from './knowledge/knowledge.module.js';
+import {
+  AuditAgentActorGuard,
+  AuditAgentIdentityVerifier,
+} from './audit-assistance/audit-agent-identity.js';
+import { AuditAgentController } from './audit-assistance/audit-agent.controller.js';
+import { AuditAssistanceModule } from './audit-assistance/audit-assistance.module.js';
 import { KnowledgeWebController } from './knowledge/knowledge-web.controller.js';
 import {
   KnowledgeController,
@@ -126,6 +132,7 @@ import { ProfitabilityDecisionQueueController } from './profitability-estimate/p
 import { ProfitabilityEstimateController } from './profitability-estimate/profitability-estimate.controller.js';
 @Module({
   imports: [
+    AuditAssistanceModule,
     DossierAnalysisModule,
     DossierHarnessModule,
     WorkingEvidenceModule,
@@ -163,6 +170,7 @@ import { ProfitabilityEstimateController } from './profitability-estimate/profit
     DealModule,
   ],
   controllers: [
+    AuditAgentController,
     DossierAnalysisController,
     DossierHarnessController,
     WorkingEvidenceController,
@@ -225,6 +233,8 @@ import { ProfitabilityEstimateController } from './profitability-estimate/profit
     ProfitabilityDecisionQueueController,
   ],
   providers: [
+    AuditAgentActorGuard,
+    AuditAgentIdentityVerifier,
     KnowledgeActorGuard,
     KnowledgeIdentityVerifier,
     VerifiedPrincipalAdapter,

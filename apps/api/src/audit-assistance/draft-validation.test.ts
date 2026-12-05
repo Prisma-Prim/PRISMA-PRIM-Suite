@@ -1,0 +1,581 @@
+import { describe, expect, it } from 'vitest';
+import {
+  checkDraftKeys,
+  grounded,
+  normalizeValue,
+  parseDraftSubmission,
+  quotedDates,
+  quotedNumbers,
+  validateDraft,
+  type ActiveRule,
+  type CitablePiece,
+  type ConcordanceValue,
+  type DraftFieldInput,
+  type DraftValidationInput,
+  type EngineFieldEvidence,
+} from './draft-validation.js';
+import { currentFormModel, type FormField } from './form-models.js';
+
+const CASE_ID = '00000000-0000-4000-8000-0000000000c1';
+const OTHER_CASE_ID = '00000000-0000-4000-8000-0000000000c2';
+const PIECE = '00000000-0000-5000-8000-000000000001';
+const SECOND_PIECE = '00000000-0000-5000-8000-000000000002';
+const FOREIGN_PIECE = '00000000-0000-5000-8000-0000000000ff';
+const RULE = '00000000-0000-4000-8000-0000000000a1';
+const HASH = 'a'.repeat(64);
+
+const application = currentFormModel('certification-application');
+
+function modelField(key: string): FormField {
+  const found = application.fields.find((entry) => entry.key === key);
+  if (!found) throw new Error(`No field ${key}`);
+  return found;
+}
+
+const PIECES = new Map<string, CitablePiece>([
+  [
+    PIECE,
+    {
+      pieceId: PIECE,
+      category: 'case:application',
+      provenance: 'as_uploaded',
+      passages: new Map([
+        ['page:1', 'Legal name: Fictive Dairy Cooperative SA, Route du Lac 4.'],
+        ['page:2', 'Headcount: 42 people; FTE 38,5; audit on 03.11.2026.'],
+      ]),
+    },
+  ],
+  [
+    SECOND_PIECE,
+    {
+      pieceId: SECOND_PIECE,
+      category: 'document:quality-manual',
+      provenance: 'as_uploaded',
+      passages: new Map([['page:1', 'Company: Fictive Dairy Cooperative SA']]),
+    },
+  ],
+]);
+
+function input(
+  fields: DraftFieldInput[],
+  overrides: Partial<DraftValidationInput> = {},
+): DraftValidationInput {
+  return {
+    model: application,
+    fields,
+    caseId: CASE_ID,
+    pieces: PIECES,
+    engine: (): EngineFieldEvidence => ({
+      candidates: 0,
+      conflict: false,
+      contradiction: false,
+    }),
+    concordance: [],
+    nativeValue: () => null,
+    rules: [],
+    ...overrides,
+  };
+}
+
+function proposed(
+  key: string,
+  value: string,
+  citations: DraftFieldInput['citations'],
+): DraftFieldInput {
+  return { key, status: 'proposed', value, citations, rationale: null };
+}
+
+const legalNameCitation = {
+  pieceId: PIECE,
+  locator: 'page:1',
+  quote: 'Fictive Dairy Cooperative SA',
+};
+
+function only(result: ReturnType<typeof validateDraft>) {
+  const [field] = result.fields;
+  if (!field) throw new Error('No field');
+  return field;
+}
+
+describe('parseDraftSubmission', () => {
+  const body = {
+    family: 'certification-application',
+    modelVersion: application.modelVersion,
+    caseRevision: 3,
+    readingSnapshotHash: HASH,
+    fields: [
+      {
+        key: 'declaredLegalName',
+        status: 'proposed',
+        value: 'Fictive Dairy Cooperative SA',
+        citations: [legalNameCitation],
+      },
+      { key: 'totalHeadcount', status: 'to_complete' },
+    ],
+  };
+
+  it('accepts the closed draft shape', () => {
+    const parsed = parseDraftSubmission(body);
+    expect(parsed.ok).toBe(true);
+  });
+
+  it.each([
+    ['unknown member', { ...body, extra: true }],
+    ['unknown family', { ...body, family: 'invoice' }],
+    ['bad hash', { ...body, readingSnapshotHash: 'abc' }],
+    ['no fields', { ...body, fields: [] }],
+    [
+      'value on to_complete',
+      {
+        ...body,
+        fields: [{ key: 'sites', status: 'to_complete', value: 'x' }],
+      },
+    ],
+    [
+      'citation member',
+      {
+        ...body,
+        fields: [
+          {
+            key: 'sites',
+            status: 'proposed',
+            value: 'x',
+            citations: [{ ...legalNameCitation, page: 1 }],
+          },
+        ],
+      },
+    ],
+    ['string revision', { ...body, caseRevision: '3' }],
+  ])('refuses %s', (_name, value) => {
+    expect(parseDraftSubmission(value).ok).toBe(false);
+  });
+});
+
+describe('checkDraftKeys', () => {
+  it('refuses unknown, duplicate and oversize keys', () => {
+    expect(
+      checkDraftKeys(application, [proposed('unknownKey', 'x', [])]).ok,
+    ).toBe(false);
+    expect(
+      checkDraftKeys(application, [
+        proposed('declaredLegalName', 'x', []),
+        proposed('declaredLegalName', 'y', []),
+      ]).ok,
+    ).toBe(false);
+    expect(
+      checkDraftKeys(application, [
+        proposed('declaredLegalName', 'x'.repeat(301), []),
+      ]).ok,
+    ).toBe(false);
+    expect(
+      checkDraftKeys(application, [proposed('declaredLegalName', 'x', [])]).ok,
+    ).toBe(true);
+  });
+});
+
+describe('value grounding', () => {
+  it('reads only unambiguous dates', () => {
+    expect(quotedDates('on 2026-11-03 and 03.11.2026')).toEqual(['2026-11-03']);
+    expect(quotedDates('on 23.11.2026')).toEqual(['2026-11-23']);
+    expect(quotedDates('on 05.05.2026')).toEqual(['2026-05-05']);
+    expect(quotedDates('on 2026-02-30')).toEqual([]);
+  });
+
+  it('reads numbers with either decimal separator', () => {
+    expect(quotedNumbers('FTE 38,5 and 42 people, 1.5 days')).toEqual([
+      38.5, 42, 1.5,
+    ]);
+  });
+
+  it('folds case, accents and whitespace for text', () => {
+    expect(
+      grounded(modelField('declaredLegalName'), 'Société  Fictive', [
+        'SOCIETE fictive SA',
+      ]),
+    ).toBe(true);
+  });
+
+  it('normalizes typed values', () => {
+    expect(normalizeValue(modelField('effectiveFte'), '38.50')).toBe('38.5');
+    expect(normalizeValue(modelField('effectiveFte'), '0')).toBeNull();
+    expect(normalizeValue(modelField('totalHeadcount'), '42 ')).toBe('42');
+    expect(normalizeValue(modelField('submittedOn'), '2026-13-01')).toBeNull();
+    expect(normalizeValue(modelField('auditLanguages'), 'fr, de')).toBe(
+      'fr, de',
+    );
+    expect(normalizeValue(modelField('auditLanguages'), 'fr, FR')).toBeNull();
+  });
+});
+
+describe('validateDraft', () => {
+  it('accepts a grounded cited value and previews it', () => {
+    const result = validateDraft(
+      input([
+        proposed('declaredLegalName', 'Fictive Dairy Cooperative SA', [
+          legalNameCitation,
+        ]),
+      ]),
+    );
+    expect(only(result)).toMatchObject({ outcome: 'accepted', codes: [] });
+    expect(result.nativePayloadPreview).toEqual({
+      declaredLegalName: 'Fictive Dairy Cooperative SA',
+    });
+  });
+
+  it('rejects a human-judgement field even with a citation', () => {
+    const result = validateDraft(
+      input([proposed('sites', 'Route du Lac 4', [legalNameCitation])]),
+    );
+    expect(only(result)).toMatchObject({
+      outcome: 'rejected',
+      codes: ['human_judgement_field'],
+    });
+    expect(result.nativePayloadPreview).toEqual({});
+  });
+
+  it('rejects a missing citation', () => {
+    expect(
+      only(validateDraft(input([proposed('declaredLegalName', 'Fictive', [])])))
+        .codes,
+    ).toEqual(['missing_citation']);
+  });
+
+  it('rejects a fabricated locator and a foreign piece as not found', () => {
+    expect(
+      only(
+        validateDraft(
+          input([
+            proposed('declaredLegalName', 'Fictive Dairy Cooperative SA', [
+              { ...legalNameCitation, locator: 'page:9' },
+            ]),
+          ]),
+        ),
+      ).codes,
+    ).toEqual(['citation_not_found']);
+    expect(
+      only(
+        validateDraft(
+          input([
+            proposed('declaredLegalName', 'Fictive Dairy Cooperative SA', [
+              { ...legalNameCitation, pieceId: FOREIGN_PIECE },
+            ]),
+          ]),
+        ),
+      ).codes,
+    ).toEqual(['citation_not_found']);
+  });
+
+  it('rejects a quote that is not in the passage', () => {
+    expect(
+      only(
+        validateDraft(
+          input([
+            proposed('declaredLegalName', 'Other Dairy SA', [
+              { ...legalNameCitation, quote: 'Other Dairy SA' },
+            ]),
+          ]),
+        ),
+      ).codes,
+    ).toEqual(['quote_mismatch']);
+  });
+
+  it('rejects a value the valid citations do not contain', () => {
+    expect(
+      only(
+        validateDraft(
+          input([
+            proposed('declaredLegalName', 'Another Company SA', [
+              legalNameCitation,
+            ]),
+          ]),
+        ),
+      ).codes,
+    ).toEqual(['value_not_in_citation']);
+  });
+
+  it('grounds numbers and dates in their written forms', () => {
+    const numbers = { pieceId: PIECE, locator: 'page:2', quote: 'FTE 38,5' };
+    expect(
+      only(validateDraft(input([proposed('effectiveFte', '38.5', [numbers])]))),
+    ).toMatchObject({ outcome: 'accepted' });
+    const date = {
+      pieceId: PIECE,
+      locator: 'page:2',
+      quote: 'audit on 03.11.2026',
+    };
+    // 03.11 could be read either way: not grounded.
+    expect(
+      only(
+        validateDraft(input([proposed('submittedOn', '2026-11-03', [date])])),
+      ).codes,
+    ).toEqual(['value_not_in_citation']);
+  });
+
+  it('rejects an invalid typed value', () => {
+    const numbers = { pieceId: PIECE, locator: 'page:2', quote: '42 people' };
+    expect(
+      only(
+        validateDraft(input([proposed('totalHeadcount', 'forty', [numbers])])),
+      ).codes,
+    ).toEqual(['invalid_value']);
+  });
+
+  it('flags engine contradictions and possible omissions', () => {
+    const engine = (): EngineFieldEvidence => ({
+      candidates: 2,
+      conflict: true,
+      contradiction: true,
+    });
+    expect(
+      only(
+        validateDraft(
+          input(
+            [
+              proposed('declaredLegalName', 'Fictive Dairy Cooperative SA', [
+                legalNameCitation,
+              ]),
+            ],
+            { engine },
+          ),
+        ),
+      ),
+    ).toMatchObject({ outcome: 'flagged', codes: ['contradiction'] });
+    const omitted = validateDraft(
+      input(
+        [
+          {
+            key: 'declaredLegalName',
+            status: 'to_complete',
+            citations: [],
+            rationale: null,
+          },
+        ],
+        { engine },
+      ),
+    );
+    expect(only(omitted)).toMatchObject({
+      outcome: 'flagged',
+      codes: ['possible_omission'],
+      value: null,
+    });
+    expect(omitted.nativePayloadPreview).toEqual({});
+  });
+
+  it('flags a cross-form mismatch but not its own family field', () => {
+    const own: ConcordanceValue = {
+      concordanceKey: 'client.legalName',
+      family: 'certification-application',
+      fieldKey: 'declaredLegalName',
+      value: 'Old Name SA',
+    };
+    const concordance = [own];
+    const field = proposed(
+      'declaredLegalName',
+      'Fictive Dairy Cooperative SA',
+      [legalNameCitation],
+    );
+    expect(only(validateDraft(input([field], { concordance }))).outcome).toBe(
+      'accepted',
+    );
+    expect(
+      only(
+        validateDraft(
+          input([field], {
+            concordance: [
+              { ...own, family: 'certificate-data', fieldKey: 'holderName' },
+            ],
+          }),
+        ),
+      ).codes,
+    ).toEqual(['cross_form_mismatch']);
+  });
+
+  it('rejects generated sources and flags technical copies (PRD §6.1)', () => {
+    const declared = (provenance: CitablePiece['provenance']) =>
+      new Map<string, CitablePiece>(
+        [...PIECES].map(([id, piece]) => [id, { ...piece, provenance }]),
+      );
+    const field = proposed(
+      'declaredLegalName',
+      'Fictive Dairy Cooperative SA',
+      [legalNameCitation],
+    );
+    expect(
+      only(
+        validateDraft(
+          input([field], { pieces: declared('declared_generated') }),
+        ),
+      ),
+    ).toMatchObject({ outcome: 'rejected', codes: ['generated_source'] });
+    expect(
+      only(
+        validateDraft(
+          input([field], { pieces: declared('declared_technical_copy') }),
+        ),
+      ),
+    ).toMatchObject({
+      outcome: 'flagged',
+      codes: ['technical_copy_evidence'],
+    });
+    expect(
+      only(
+        validateDraft(
+          input([field], { pieces: declared('declared_original') }),
+        ),
+      ).outcome,
+    ).toBe('accepted');
+  });
+
+  describe('Improvement Rules', () => {
+    const base = { id: RULE, version: 2, fieldKey: 'declaredLegalName' };
+    const field = proposed(
+      'declaredLegalName',
+      'Fictive Dairy Cooperative SA',
+      [
+        legalNameCitation,
+        {
+          pieceId: SECOND_PIECE,
+          locator: 'page:1',
+          quote: 'Fictive Dairy Cooperative SA',
+        },
+      ],
+    );
+
+    it('blocks a citation outside the required piece categories', () => {
+      const rule: ActiveRule = {
+        ...base,
+        kind: 'automatic_check',
+        severity: 'block',
+        parsed: {
+          kind: 'automatic_check',
+          parameters: {
+            check: 'cite_piece_category',
+            categories: ['case:application'],
+          },
+        },
+      };
+      expect(
+        only(validateDraft(input([field], { rules: [rule] }))),
+      ).toMatchObject({
+        outcome: 'rejected',
+        codes: [`rule_violation:${RULE}/v2`],
+      });
+    });
+
+    it('flags a filled field on conflict and a native mismatch', () => {
+      const conflictRule: ActiveRule = {
+        ...base,
+        kind: 'automatic_check',
+        severity: 'flag',
+        parsed: {
+          kind: 'automatic_check',
+          parameters: { check: 'leave_empty_on_conflict' },
+        },
+      };
+      const nativeRule: ActiveRule = {
+        ...base,
+        id: '00000000-0000-4000-8000-0000000000a2',
+        version: 1,
+        kind: 'automatic_check',
+        severity: 'flag',
+        parsed: {
+          kind: 'automatic_check',
+          parameters: {
+            check: 'match_native_field',
+            family: 'certificate-data',
+            fieldKey: 'holderName',
+          },
+        },
+      };
+      const result = only(
+        validateDraft(
+          input([field], {
+            rules: [conflictRule, nativeRule],
+            engine: () => ({
+              candidates: 2,
+              conflict: true,
+              contradiction: true,
+            }),
+            nativeValue: ({ family, fieldKey }) =>
+              family === 'certificate-data' && fieldKey === 'holderName'
+                ? 'Other Holder SA'
+                : null,
+          }),
+        ),
+      );
+      expect(result.outcome).toBe('flagged');
+      expect(result.codes).toEqual([
+        `rule_flag:${RULE}/v2`,
+        'rule_flag:00000000-0000-4000-8000-0000000000a2/v1',
+        'contradiction',
+      ]);
+    });
+
+    it('fails closed on unreadable automatic checks', () => {
+      const rule: ActiveRule = {
+        ...base,
+        kind: 'automatic_check',
+        severity: 'block',
+        parsed: null,
+      };
+      expect(
+        only(validateDraft(input([field], { rules: [rule] }))).outcome,
+      ).toBe('rejected');
+    });
+
+    it('flags a regression only for its own Case', () => {
+      const rule: ActiveRule = {
+        ...base,
+        kind: 'regression_case',
+        severity: null,
+        parsed: {
+          kind: 'regression_case',
+          parameters: { caseId: CASE_ID, expectedState: 'to_complete' },
+        },
+      };
+      expect(
+        only(validateDraft(input([field], { rules: [rule] }))).codes,
+      ).toEqual(['regression']);
+      expect(
+        only(
+          validateDraft(
+            input([field], {
+              rules: [
+                {
+                  ...rule,
+                  parsed: {
+                    kind: 'regression_case',
+                    parameters: {
+                      caseId: OTHER_CASE_ID,
+                      expectedState: 'to_complete',
+                    },
+                  },
+                },
+              ],
+            }),
+          ),
+        ).outcome,
+      ).toBe('accepted');
+      expect(
+        only(
+          validateDraft(
+            input([field], {
+              rules: [
+                {
+                  ...rule,
+                  parsed: {
+                    kind: 'regression_case',
+                    parameters: {
+                      caseId: CASE_ID,
+                      expectedValue: 'Fictive  Dairy Cooperative SA',
+                    },
+                  },
+                },
+              ],
+            }),
+          ),
+        ).outcome,
+      ).toBe('accepted');
+    });
+  });
+});
