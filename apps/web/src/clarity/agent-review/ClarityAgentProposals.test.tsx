@@ -353,6 +353,34 @@ describe('Agent proposals of a Case', () => {
     ).toBeTruthy();
   });
 
+  it('says nothing was written when the reviewed values already match the native record', async () => {
+    stubServer([draft()], {
+      [`/api/audit-assistance/drafts/${DRAFT_ID}/apply`]: () =>
+        Response.json(
+          {
+            code: 'nothing_to_apply',
+            message:
+              'The reviewed values already match the native record; nothing was written.',
+          },
+          { status: 409 },
+        ),
+    });
+    renderProposals();
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Apply reviewed values' }),
+    );
+    fireEvent.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', {
+        name: 'Apply',
+      }),
+    );
+    expect(
+      await screen.findByText(
+        'Refused: no field is accepted or corrected, or the reviewed values already match the recorded form. Nothing was written.',
+      ),
+    ).toBeTruthy();
+  });
+
   it('shows a stale Case refusal plainly', async () => {
     stubServer([draft()], {
       [`/api/audit-assistance/drafts/${DRAFT_ID}/apply`]: () =>

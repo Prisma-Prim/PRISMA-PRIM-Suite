@@ -441,7 +441,8 @@ export const agentReviewMessages = defineMessages(keys, {
     applyRefusedNative:
       'Formularul nativ a refuzat aceste valori. Nu s-a scris nimic.',
     applyRefusedNativeDetail: 'Motivul formularului: {message}',
-    applyRefusedNothing: 'Refuzat: niciun câmp nu este acceptat sau corectat.',
+    applyRefusedNothing:
+      'Refuzat: niciun câmp nu este acceptat sau corectat, sau valorile revizuite corespund deja formularului înregistrat. Nu s-a scris nimic.',
     refusedAccess: 'Refuzat cu accesul actual.',
     settingsLabel: 'Îmbunătățirea agentului',
     settingsDescription:
@@ -782,7 +783,8 @@ export const agentReviewMessages = defineMessages(keys, {
     applyRefusedNative:
       'Основная форма отклонила эти значения. Ничего не записано.',
     applyRefusedNativeDetail: 'Причина формы: {message}',
-    applyRefusedNothing: 'Отказано: нет принятых или исправленных полей.',
+    applyRefusedNothing:
+      'Отказано: нет принятых или исправленных полей, или проверенные значения уже совпадают с записанной формой. Ничего не записано.',
     refusedAccess: 'Отказано при текущем доступе.',
     settingsLabel: 'Улучшение агента',
     settingsDescription:
@@ -1126,7 +1128,8 @@ export const agentReviewMessages = defineMessages(keys, {
     applyRefusedNative:
       'Le formulaire natif a refusé ces valeurs. Rien n’a été écrit.',
     applyRefusedNativeDetail: 'Motif du formulaire : {message}',
-    applyRefusedNothing: 'Refusé : aucun champ n’est accepté ou corrigé.',
+    applyRefusedNothing:
+      'Refusé : aucun champ n’est accepté ou corrigé, ou les valeurs revues correspondent déjà au formulaire enregistré. Rien n’a été écrit.',
     refusedAccess: 'Refusé avec votre accès actuel.',
     settingsLabel: 'Amélioration de l’agent',
     settingsDescription:
@@ -1469,7 +1472,8 @@ export const agentReviewMessages = defineMessages(keys, {
     applyRefusedNative:
       'The native form refused these values. Nothing was written.',
     applyRefusedNativeDetail: 'The form’s reason: {message}',
-    applyRefusedNothing: 'Refused: no field is accepted or corrected.',
+    applyRefusedNothing:
+      'Refused: no field is accepted or corrected, or the reviewed values already match the recorded form. Nothing was written.',
     refusedAccess: 'Refused with your current access.',
     settingsLabel: 'Agent improvement',
     settingsDescription:

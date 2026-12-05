@@ -746,6 +746,86 @@ describe.skipIf(!databaseUrl)(
       ).toBe('in_review');
     });
 
+    it('states that there is nothing to apply when the reviewed values already match the native record', async () => {
+      // The Case is at revision 6 and its application already holds 131; the
+      // agent first reads the annex attached since its last reading.
+      await json(
+        await agent(`/selections/${selectionId}/reading-steps`, {
+          method: 'POST',
+          body: { maxPieces: 5 },
+        }),
+        200,
+      );
+      readingSnapshotHash = text(
+        (await json(await agent(`/selections/${selectionId}/findings`), 200))
+          .readingSnapshotHash,
+      );
+      const same = text(
+        (
+          await submitDraft(6, [
+            {
+              key: 'totalHeadcount',
+              status: 'proposed',
+              value: '130',
+              citations: [
+                cite(questionnaire, 'Total headcount: 130 employees'),
+              ],
+            },
+          ])
+        ).draftId,
+      );
+      await json(
+        await human(`/drafts/${same}/reviews`, {
+          method: 'POST',
+          body: {
+            expectedRevision: 1,
+            fieldKey: 'totalHeadcount',
+            decision: 'correct',
+            replacementValue: '131',
+            // Not wrong_format: the observation group below stays as it is.
+            reasonCode: 'other',
+            scope: 'case_exception',
+          },
+        }),
+        201,
+      );
+      const key = randomUUID();
+      const refusal = await json(
+        await human(`/drafts/${same}/apply`, {
+          method: 'POST',
+          key,
+          body: { expectedRevision: 2 },
+        }),
+        409,
+      );
+      expect(refusal).toMatchObject({
+        code: 'nothing_to_apply',
+        message:
+          'The reviewed values already match the native record; nothing was written.',
+      });
+      expect(refusal).not.toHaveProperty('failures');
+      expect(
+        await json(
+          await human(`/drafts/${same}/apply`, {
+            method: 'POST',
+            key,
+            body: { expectedRevision: 2 },
+          }),
+          409,
+        ),
+      ).toEqual(refusal);
+      expect(await applicationVersions()).toBe(2);
+      expect(
+        (await drafts()).find((entry) => entry.draftId === same),
+      ).toMatchObject({ status: 'in_review', applied: null });
+      const receipts = await fixture.databasePool.query<{ total: number }>(
+        `SELECT count(*)::int AS total FROM audit_assistance_events
+          WHERE target_id = $1 AND action = 'draft.applied'`,
+        [same],
+      );
+      expect(receipts.rows[0]?.total).toBe(0);
+    });
+
     it('groups the correction as a recurring observation', async () => {
       const groups = rows(
         (await json(await human('/improvement/observations'), 200)).groups,

@@ -240,6 +240,13 @@ export class AuditDraftApplication {
           );
         if (failure.code === 'IDEMPOTENCY_CONFLICT')
           throw idempotencyConflict();
+        // The native record already holds the reviewed values: the native
+        // command refuses a correction that would only add false history.
+        if (failure.code === 'CERTIFICATION_CORRECTION_UNCHANGED')
+          throw conflict(
+            'nothing_to_apply',
+            'The reviewed values already match the native record; nothing was written.',
+          );
         throw new ConflictException({
           code: 'native_refused',
           message: 'The native form refused the reviewed values.',
