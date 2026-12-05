@@ -32,13 +32,19 @@ export class InteractionTrace {
   ) {}
 }
 
-const CONFLICT_CODES = [
+/**
+ * Refusals the agent channel names in its answer: the trace keeps the same
+ * code, never the generic one of their HTTP status.
+ */
+const NAMED_REFUSALS = [
   'stale_case',
   'stale_model',
   'stale_reading',
   'busy',
   'idempotency_conflict',
   'not_draftable',
+  'selection_expired',
+  'invalid_cursor',
 ] as const;
 
 /** The refusal outcome code of an error; the message is never stored. */
@@ -46,7 +52,7 @@ export function refusalOutcome(error: unknown): string {
   if (!(error instanceof HttpException)) return 'failed';
   const response = error.getResponse();
   if (response && typeof response === 'object' && 'code' in response) {
-    const code = CONFLICT_CODES.find((entry) => entry === response.code);
+    const code = NAMED_REFUSALS.find((entry) => entry === response.code);
     if (code) return code;
   }
   switch (error.getStatus()) {

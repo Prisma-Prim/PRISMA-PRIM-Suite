@@ -114,9 +114,7 @@ describe.skipIf(!databaseUrl)(
       }
       // Another member's selection stays hidden exactly like a missing one.
       expect(
-        (
-          await world.agent(`/selections/${randomUUID()}/pieces`)
-        ).status,
+        (await world.agent(`/selections/${randomUUID()}/pieces`)).status,
       ).toBe(404);
     });
 
@@ -154,6 +152,50 @@ describe.skipIf(!databaseUrl)(
         `/selections/${text(selected.selectionId)}/pieces`,
       );
       expect(pieces.status).toBe(200);
+    });
+
+    it('traces an expired selection and a refused cursor by their own codes', async () => {
+      const selectionId = text(
+        (
+          await json(
+            await world.agent('/selections', {
+              method: 'POST',
+              body: { caseId, orderReference },
+            }),
+            201,
+          )
+        ).selectionId,
+      );
+      for (const path of [
+        '/dossiers?cursor=made-up',
+        `/selections/${selectionId}/pieces?cursor=made-up`,
+      ])
+        expect(await json(await world.agent(path), 400), path).toMatchObject({
+          code: 'invalid_cursor',
+        });
+      await expire(selectionId);
+      expect(
+        await json(await world.agent(`/selections/${selectionId}/pieces`), 409),
+      ).toMatchObject({ code: 'selection_expired' });
+
+      const traced = await world.fixture.databasePool.query<{
+        operation: string;
+        outcome: string;
+      }>('SELECT operation, outcome FROM audit_agent_interactions');
+      const outcomes = traced.rows.map(
+        (row) => `${row.operation}:${row.outcome}`,
+      );
+      expect(outcomes).toEqual(
+        expect.arrayContaining([
+          'list_dossiers:invalid_cursor',
+          'get_pieces:invalid_cursor',
+          'get_pieces:selection_expired',
+        ]),
+      );
+      // A refusal the agent channel names is never traced as a generic one.
+      expect(
+        outcomes.filter((outcome) => outcome.endsWith(':conflict')),
+      ).toEqual([]);
     });
   },
 );
