@@ -1,6 +1,12 @@
+import { render as renderInLocale } from '@testing-library/react';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { deterministicBrowserIdentity } from '../../access-composition';
 import type { ActorContext } from '../../access-types';
+import {
+  InterfaceLocaleProvider,
+  interfaceLocaleStorageKey,
+  type InterfaceLocale,
+} from '../../localization/interface-locale';
 import {
   fireEvent,
   render,
@@ -213,6 +219,23 @@ function renderProposals(onOpenNativeForm = vi.fn()) {
   );
 }
 
+/** The register in another interface language than English. */
+function renderProposalsIn(locale: InterfaceLocale) {
+  localStorage.setItem(interfaceLocaleStorageKey, locale);
+  onTestFinished(() => localStorage.setItem(interfaceLocaleStorageKey, 'en'));
+  return renderInLocale(
+    <InterfaceLocaleProvider>
+      <ClarityAgentProposals
+        access={{ actor, identity: deterministicBrowserIdentity() }}
+        caseId={CASE_ID}
+        busy={false}
+        onApplied={vi.fn()}
+        onOpenNativeForm={vi.fn()}
+      />
+    </InterfaceLocaleProvider>,
+  );
+}
+
 /** A cited field of the application, by default the agent's address proposal. */
 function citedField(overrides: Record<string, unknown> = {}) {
   return {
@@ -232,8 +255,18 @@ function citedField(overrides: Record<string, unknown> = {}) {
   };
 }
 
-const REVIEW_PATH = `/api/audit-assistance/drafts/${DRAFT_ID}/reviews`;
+/** Clicks Apply, then the confirmation's own button, whatever the language. */
+async function applyAndConfirm(apply: string, confirm: string) {
+  fireEvent.click(await screen.findByRole('button', { name: apply }));
+  fireEvent.click(
+    within(await screen.findByRole('alertdialog')).getByRole('button', {
+      name: confirm,
+    }),
+  );
+}
 
+const REVIEW_PATH = `/api/audit-assistance/drafts/${DRAFT_ID}/reviews`;
+const APPLY_PATH = `/api/audit-assistance/drafts/${DRAFT_ID}/apply`;
 const RECEIPT = {
   draftId: DRAFT_ID,
   revision: 3,
@@ -665,7 +698,7 @@ describe('Agent proposals of a Case', () => {
     }
   });
 
-  it('shows the native form’s own refusal reason', async () => {
+  it('names each native refusal reason by its code, and a reason it does not know plainly', async () => {
     const apply = vi.fn<Route>(() =>
       Response.json(
         {
@@ -675,6 +708,11 @@ describe('Agent proposals of a Case', () => {
               code: 'INVALID_CERTIFICATION_INPUT',
               message: 'Sites are required.',
             },
+            {
+              code: 'CERTIFICATION_STAGE_DEVIATION_NOTE',
+              message: 'Explain on-site days that differ.',
+            },
+            { code: 'A_REASON_ADDED_LATER', message: 'Something new.' },
           ],
         },
         { status: 409 },
@@ -692,9 +730,17 @@ describe('Agent proposals of a Case', () => {
         name: 'Apply',
       }),
     );
+    const alert = await screen.findByRole('alert');
     expect(
-      await screen.findByText('The form’s reason: Sites are required.'),
-    ).toBeTruthy();
+      within(alert)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent),
+    ).toEqual([
+      'The native form needs a value it does not have yet, or a value is not in the form it accepts. Open the native form to see which.',
+      'The on-site auditor-days and the deviation note do not agree with the confirmed audit duration: a note is needed exactly when the days differ, and only a person writes it.',
+      'The native form refused these values for a reason this screen cannot name. Open the native form to see it.',
+    ]);
+    expect(within(alert).queryByText(/Sites are required/u)).toBeNull();
     expect(apply.mock.calls[0]?.[0].body).toEqual({ expectedRevision: 2 });
   });
 
@@ -743,5 +789,35 @@ describe('Agent proposals: what the reviewer typed and what the server refused',
       replacementValue: 'str. Exemplului 12\nmun. Bălți',
     });
     expect(value.tagName).toBe('TEXTAREA');
+  });
+
+  it('states a native refusal in the interface language, never in the server’s English', async () => {
+    stubServer([draft()], {
+      [APPLY_PATH]: () =>
+        Response.json(
+          {
+            code: 'native_refused',
+            message: 'The native form refused the reviewed values.',
+            failures: [
+              {
+                code: 'INVALID_CERTIFICATION_INPUT',
+                message: 'Sites are required.',
+              },
+            ],
+          },
+          { status: 409 },
+        ),
+    });
+    renderProposalsIn('fr');
+    await applyAndConfirm('Appliquer les valeurs vérifiées', 'Appliquer');
+    await screen.findByText(
+      'Le formulaire natif a refusé ces valeurs. Rien n’a été écrit.',
+    );
+    expect(screen.queryByText(/Sites are required/u)).toBeNull();
+    expect(
+      screen.getByText(
+        'Le formulaire natif demande une valeur qu’il n’a pas encore, ou une valeur n’a pas la forme qu’il accepte. Ouvrez le formulaire natif pour voir laquelle.',
+      ),
+    ).toBeTruthy();
   });
 });

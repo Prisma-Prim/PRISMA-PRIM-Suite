@@ -73,7 +73,8 @@ type Feedback =
       draftId: string;
       kind: Command['kind'];
       message: string;
-      detail?: string;
+      /** Each reason the refusal names, one complete sentence each. */
+      details: readonly string[];
     }>
   | Readonly<{ status: 'uncertain'; command: Command }>;
 
@@ -198,10 +199,16 @@ export function ClarityAgentProposals({
 
   function settle(command: Command, result: ApiResult<unknown>): Feedback {
     const { draftId, kind } = command;
-    const refused = (key: AgentReviewMessageKey, detail?: string): Feedback =>
-      detail === undefined
-        ? { status: 'refused', draftId, kind, message: t(key) }
-        : { status: 'refused', draftId, kind, message: t(key), detail };
+    const refused = (
+      key: AgentReviewMessageKey,
+      details: readonly string[] = [],
+    ): Feedback => ({
+      status: 'refused',
+      draftId,
+      kind,
+      message: t(key),
+      details,
+    });
     try {
       switch (result.status) {
         case 'ok':
@@ -237,7 +244,10 @@ export function ClarityAgentProposals({
   function conflictFeedback(
     command: Command,
     result: ApiResult<unknown>,
-    refused: (key: AgentReviewMessageKey, detail?: string) => Feedback,
+    refused: (
+      key: AgentReviewMessageKey,
+      details?: readonly string[],
+    ) => Feedback,
   ): Feedback {
     switch (conflictCode(result)) {
       case 'stale_draft':
@@ -250,17 +260,12 @@ export function ClarityAgentProposals({
         return refused('applyRefusedNothing');
       case 'first_record_needed':
         return refused('applyRefusedFirstRecord');
-      case 'native_refused': {
-        const detail = nativeDetail(conflictFailures(result));
+      case 'native_refused':
+        // The native command's own message is English: its code says why.
         return refused(
           'applyRefusedNative',
-          detail === undefined
-            ? undefined
-            : formatMessage(t('applyRefusedNativeDetail'), {
-                message: detail,
-              }),
+          nativeRefusalKeys(conflictFailures(result)).map((key) => t(key)),
         );
-      }
       default:
         return command.kind === 'apply'
           ? refused('applyRefusedStale')
@@ -685,7 +690,13 @@ function FeedbackLine({
       return (
         <div role="alert" className="clarity-agent-alert">
           <p>{feedback.message}</p>
-          {feedback.detail !== undefined && <p>{feedback.detail}</p>}
+          {feedback.details.length > 0 && (
+            <ul>
+              {feedback.details.map((detail) => (
+                <li key={detail}>{detail}</li>
+              ))}
+            </ul>
+          )}
         </div>
       );
     case 'uncertain':
@@ -786,22 +797,37 @@ function validationKey(code: string | undefined): AgentReviewMessageKey {
   }
 }
 
-/** The native command's own refusal, as the server forwards it. */
-function nativeDetail(failures: unknown): string | undefined {
-  if (!Array.isArray(failures)) return undefined;
-  const messages = failures.flatMap((failure: unknown) => {
-    if (!failure || typeof failure !== 'object') return [];
-    const message: unknown = Reflect.get(failure, 'message');
+/** The `code` of each forwarded failure; anything else is no code. */
+function failureCodes(
+  failures: unknown,
+): readonly Readonly<{ code: string | null }>[] {
+  if (!Array.isArray(failures)) return [];
+  return failures.slice(0, 100).map((failure: unknown) => {
+    if (!failure || typeof failure !== 'object') return { code: null };
     const code: unknown = Reflect.get(failure, 'code');
-    const text =
-      typeof message === 'string' && message.trim()
-        ? message.trim().slice(0, 500)
-        : typeof code === 'string' && code.trim()
-          ? code.trim().slice(0, 100)
-          : undefined;
-    return text === undefined ? [] : [text];
+    return { code: typeof code === 'string' ? code : null };
   });
-  return messages.length === 0 ? undefined : messages.join(' ');
+}
+
+/**
+ * Why the native form refused, in the reviewer's language: one sentence per
+ * known code of the native command, and one generic sentence otherwise. Its
+ * own message is never shown, since it is written in English.
+ */
+function nativeRefusalKeys(failures: unknown): AgentReviewMessageKey[] {
+  const keys = failureCodes(failures).map(({ code }): AgentReviewMessageKey => {
+    switch (code) {
+      case 'INVALID_CERTIFICATION_INPUT':
+        return 'nativeRefusal_invalid_input';
+      case 'CERTIFICATION_STAGE_DEVIATION_NOTE':
+        return 'nativeRefusal_deviation_note';
+      case 'native_forbidden':
+        return 'nativeRefusal_forbidden';
+      default:
+        return 'nativeRefusal_unknown';
+    }
+  });
+  return keys.length === 0 ? ['nativeRefusal_unknown'] : [...new Set(keys)];
 }
 
 function unexpectedFeedback(value: never): never {

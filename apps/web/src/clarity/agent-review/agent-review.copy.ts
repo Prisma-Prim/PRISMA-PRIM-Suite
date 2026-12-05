@@ -126,7 +126,6 @@ const keys = [
   'applied',
   'applyRefusedStale',
   'applyRefusedNative',
-  'applyRefusedNativeDetail',
   'applyRefusedNothing',
   'applyRefusedFirstRecord',
   'refusedAccess',
@@ -288,6 +287,10 @@ const keys = [
   'locatorFootnotes',
   'locatorEndnotes',
   'locatorComments',
+  'nativeRefusal_invalid_input',
+  'nativeRefusal_deviation_note',
+  'nativeRefusal_forbidden',
+  'nativeRefusal_unknown',
   'field_declaredLegalName',
   'field_declaredAddress',
   'field_requestedScope',
@@ -482,7 +485,6 @@ export const agentReviewMessages = defineMessages(keys, {
       'Refuzat: Cazul s-a schimbat de când a fost pregătită propunerea. Nu s-a scris nimic.',
     applyRefusedNative:
       'Formularul nativ a refuzat aceste valori. Nu s-a scris nimic.',
-    applyRefusedNativeDetail: 'Motivul formularului: {message}',
     applyRefusedNothing:
       'Refuzat: niciun câmp nu este acceptat sau corectat, sau valorile revizuite corespund deja formularului înregistrat. Nu s-a scris nimic.',
     applyRefusedFirstRecord:
@@ -675,6 +677,14 @@ export const agentReviewMessages = defineMessages(keys, {
     locatorFootnotes: 'Note de subsol',
     locatorEndnotes: 'Note de final',
     locatorComments: 'Comentarii',
+    nativeRefusal_invalid_input:
+      'Formularul nativ cere o valoare pe care nu o are încă sau o valoare nu are forma pe care o acceptă. Deschideți formularul nativ pentru a vedea care.',
+    nativeRefusal_deviation_note:
+      'Zilele-auditor la fața locului și nota de abatere nu concordă cu durata confirmată a auditului: nota este necesară exact când zilele diferă și o scrie doar o persoană.',
+    nativeRefusal_forbidden:
+      'Rolul dumneavoastră nu permite înregistrarea acestui formular nativ.',
+    nativeRefusal_unknown:
+      'Formularul nativ a refuzat aceste valori dintr-un motiv pe care acest ecran nu îl poate numi. Deschideți formularul nativ pentru a-l vedea.',
     field_declaredLegalName: 'Denumirea juridică',
     field_declaredAddress: 'Adresa',
     field_requestedScope: 'Domeniul solicitat',
@@ -864,7 +874,6 @@ export const agentReviewMessages = defineMessages(keys, {
       'Отказано: дело изменилось после подготовки предложения. Ничего не записано.',
     applyRefusedNative:
       'Основная форма отклонила эти значения. Ничего не записано.',
-    applyRefusedNativeDetail: 'Причина формы: {message}',
     applyRefusedNothing:
       'Отказано: нет принятых или исправленных полей, или проверенные значения уже совпадают с записанной формой. Ничего не записано.',
     applyRefusedFirstRecord:
@@ -1055,6 +1064,14 @@ export const agentReviewMessages = defineMessages(keys, {
     locatorFootnotes: 'Сноски',
     locatorEndnotes: 'Концевые сноски',
     locatorComments: 'Примечания',
+    nativeRefusal_invalid_input:
+      'Основной форме нужно значение, которого в ней ещё нет, или одно из значений не в том виде, который она принимает. Откройте основную форму, чтобы увидеть, какое именно.',
+    nativeRefusal_deviation_note:
+      'Дни аудитора на месте и пояснение об отклонении не согласуются с подтверждённой продолжительностью аудита: пояснение нужно ровно тогда, когда дни отличаются, и пишет его только человек.',
+    nativeRefusal_forbidden:
+      'Ваша роль не позволяет записать эту основную форму.',
+    nativeRefusal_unknown:
+      'Основная форма отклонила эти значения по причине, которую этот экран не может назвать. Откройте основную форму, чтобы её увидеть.',
     field_declaredLegalName: 'Юридическое наименование',
     field_declaredAddress: 'Адрес',
     field_requestedScope: 'Запрошенная область',
@@ -1248,7 +1265,6 @@ export const agentReviewMessages = defineMessages(keys, {
       'Refusé : le Dossier a changé depuis la préparation de cette proposition. Rien n’a été écrit.',
     applyRefusedNative:
       'Le formulaire natif a refusé ces valeurs. Rien n’a été écrit.',
-    applyRefusedNativeDetail: 'Motif du formulaire : {message}',
     applyRefusedNothing:
       'Refusé : aucun champ n’est accepté ou corrigé, ou les valeurs revues correspondent déjà au formulaire enregistré. Rien n’a été écrit.',
     applyRefusedFirstRecord:
@@ -1443,6 +1459,14 @@ export const agentReviewMessages = defineMessages(keys, {
     locatorFootnotes: 'Notes de bas de page',
     locatorEndnotes: 'Notes de fin',
     locatorComments: 'Commentaires',
+    nativeRefusal_invalid_input:
+      'Le formulaire natif demande une valeur qu’il n’a pas encore, ou une valeur n’a pas la forme qu’il accepte. Ouvrez le formulaire natif pour voir laquelle.',
+    nativeRefusal_deviation_note:
+      'Les jours-auditeur sur site et la note d’écart ne concordent pas avec la durée d’audit confirmée : une note est requise exactement quand les jours diffèrent, et seule une personne la rédige.',
+    nativeRefusal_forbidden:
+      'Votre rôle ne permet pas d’enregistrer ce formulaire natif.',
+    nativeRefusal_unknown:
+      'Le formulaire natif a refusé ces valeurs pour une raison que cet écran ne sait pas nommer. Ouvrez le formulaire natif pour la voir.',
     field_declaredLegalName: 'Dénomination légale',
     field_declaredAddress: 'Adresse',
     field_requestedScope: 'Périmètre demandé',
@@ -1632,7 +1656,6 @@ export const agentReviewMessages = defineMessages(keys, {
       'Refused: the Case changed since this proposal was prepared. Nothing was written.',
     applyRefusedNative:
       'The native form refused these values. Nothing was written.',
-    applyRefusedNativeDetail: 'The form’s reason: {message}',
     applyRefusedNothing:
       'Refused: no field is accepted or corrected, or the reviewed values already match the recorded form. Nothing was written.',
     applyRefusedFirstRecord:
@@ -1819,6 +1842,13 @@ export const agentReviewMessages = defineMessages(keys, {
     locatorFootnotes: 'Footnotes',
     locatorEndnotes: 'Endnotes',
     locatorComments: 'Comments',
+    nativeRefusal_invalid_input:
+      'The native form needs a value it does not have yet, or a value is not in the form it accepts. Open the native form to see which.',
+    nativeRefusal_deviation_note:
+      'The on-site auditor-days and the deviation note do not agree with the confirmed audit duration: a note is needed exactly when the days differ, and only a person writes it.',
+    nativeRefusal_forbidden: 'Your role cannot record this native form.',
+    nativeRefusal_unknown:
+      'The native form refused these values for a reason this screen cannot name. Open the native form to see it.',
     field_declaredLegalName: 'Legal name',
     field_declaredAddress: 'Address',
     field_requestedScope: 'Requested scope',

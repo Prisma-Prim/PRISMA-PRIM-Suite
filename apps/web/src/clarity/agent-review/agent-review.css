@@ -125,6 +125,11 @@
   border: 1px solid var(--clarity-danger);
 }
 
+.clarity-agent-alert ul {
+  margin: 0;
+  padding-inline-start: 1.25em;
+}
+
 .clarity-agent-alert p {
   margin: 0;
 }
