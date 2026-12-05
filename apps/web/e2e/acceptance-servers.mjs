@@ -1,7 +1,12 @@
 import process from 'node:process';
 
 // A second Playwright process on the same runner needs its own listeners.
-const offset = process.env.PRISMA_ACCEPTANCE_COMPANION === '1' ? 10 : 0;
+export const acceptancePrebuilt =
+  process.env.PRISMA_ACCEPTANCE_PREBUILT === '1';
+const offset =
+  acceptancePrebuilt && process.env.PRISMA_ACCEPTANCE_COMPANION === '1'
+    ? 10
+    : 0;
 export const acceptanceWebPort = 4173 + offset;
 export const acceptanceApiPort = 4174 + offset;
 export const acceptancePilotPort = 4175 + offset;

@@ -3,11 +3,10 @@ import { ciReporter } from './playwright.reporters';
 import {
   acceptanceApiOrigin,
   acceptanceDemoEnvironment,
+  acceptancePrebuilt,
   acceptanceWebOrigin,
   acceptanceWebPort,
 } from './e2e/acceptance-servers.mjs';
-
-const preview = `pnpm preview --host 127.0.0.1 --port ${acceptanceWebPort}`;
 
 export default defineConfig({
   testDir: './e2e',
@@ -54,10 +53,9 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command:
-      process.env.PRISMA_ACCEPTANCE_PREBUILT === '1'
-        ? `${preview} --strictPort`
-        : `pnpm --filter @prisma-prim/api build && pnpm build --mode local-demo && ${preview}`,
+    command: acceptancePrebuilt
+      ? `pnpm preview --host 127.0.0.1 --port ${acceptanceWebPort} --strictPort`
+      : 'pnpm --filter @prisma-prim/api build && pnpm build --mode local-demo && pnpm preview --host 127.0.0.1 --port 4173',
     env: {
       ...acceptanceDemoEnvironment,
       ACCEPTANCE_API_URL: acceptanceApiOrigin,

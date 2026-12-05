@@ -1,6 +1,8 @@
 import { spawn } from 'node:child_process';
-import { readFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { acceptanceDemoEnvironment } from '../apps/web/e2e/acceptance-servers.mjs';
 
@@ -78,30 +80,38 @@ async function main() {
   await run('pnpm', ['--filter', '@prisma-prim/api', 'build'], buildOptions);
   await run('pnpm', ['build', '--mode', 'local-demo'], buildOptions);
   const playwright = requireWeb.resolve('@playwright/test/cli');
-  await verifyAcceptancePair(lanes, (lane) =>
-    run(
-      process.execPath,
-      [
-        playwright,
-        'test',
-        '--config',
-        'playwright.acceptance.config.ts',
-        '--shard',
-        lane.shard,
-        '--output',
-        lane.output,
-      ],
-      {
-        cwd: web,
-        env: {
-          ...process.env,
-          PRISMA_ACCEPTANCE_PREBUILT: '1',
-          PRISMA_ACCEPTANCE_COMPANION: lane.companion,
-          CI_TEST_RESULTS_FILE: lane.resultFile,
+  // Playwright writes transformed modules directly into its per-user cache.
+  // Two independent processes can race while reading the same cold file.
+  const cacheRoot = await mkdtemp(join(tmpdir(), 'prisma-acceptance-cache-'));
+  try {
+    await verifyAcceptancePair(lanes, (lane) =>
+      run(
+        process.execPath,
+        [
+          playwright,
+          'test',
+          '--config',
+          'playwright.acceptance.config.ts',
+          '--shard',
+          lane.shard,
+          '--output',
+          lane.output,
+        ],
+        {
+          cwd: web,
+          env: {
+            ...process.env,
+            PRISMA_ACCEPTANCE_PREBUILT: '1',
+            PRISMA_ACCEPTANCE_COMPANION: lane.companion,
+            PWTEST_CACHE_DIR: join(cacheRoot, lane.companion),
+            CI_TEST_RESULTS_FILE: lane.resultFile,
+          },
         },
-      },
-    ),
-  );
+      ),
+    );
+  } finally {
+    await rm(cacheRoot, { recursive: true, force: true });
+  }
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
