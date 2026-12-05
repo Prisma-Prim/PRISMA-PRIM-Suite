@@ -30,18 +30,18 @@ pnpm --filter @prisma-prim/api mcp:audit-agent
 
 `mcp:audit-agent` runs `node dist/audit-agent-mcp/stdio.main.js` from `apps/api`; `node apps/api/dist/audit-agent-mcp/stdio.main.js --help` prints the variables below. Standard output carries MCP messages only. Exit codes: 0 after `--help` or a clean close, 1 for an invalid configuration or a failed start or close, 2 for unsupported arguments.
 
-| Variable                                     | Required                         | Value                                                                                           |
-| -------------------------------------------- | -------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `PRISMA_AUDIT_AGENT_API_ORIGIN`              | yes                              | An `https` origin, or `http://127.0.0.1:<port>` / `http://[::1]:<port>`; `localhost` is refused |
-| `PRISMA_AUDIT_AGENT_WORKSPACE_ID`            | yes                              | Workspace UUID, for example `ACCESS_BOOTSTRAP_WORKSPACE_ID` of `.env`                           |
-| `PRISMA_AUDIT_AGENT_COMPANY_ID`              | yes                              | Company UUID                                                                                    |
-| `PRISMA_AUDIT_AGENT_BEARER_TOKEN`            | one identity                     | PRISMA credential for the agent audience; never together with the local demonstration identity  |
-| `PRISMA_AUDIT_AGENT_LOCAL_DEMO_SUBJECT`      | one identity, loopback only      | The member's subject, for example `local-demonstration-user`                                    |
-| `PRISMA_AUDIT_AGENT_LOCAL_DEMO_DISPLAY_NAME` | with the subject                 | Printable ASCII display name                                                                    |
-| `PRISMA_AUDIT_AGENT_LOCAL_DEMO_EMAIL`        | with the subject                 | E-mail address                                                                                  |
-| `PRISMA_AUDIT_AGENT_LOCAL_DEMO_PROVIDER`     | no, default `deterministic-test` | `local-demo` for the `.env.example` bootstrap member                                            |
-| `PRISMA_AUDIT_AGENT_CLIENT_LABEL`            | no                               | Declared client label, 1–64 of `A-Z a-z 0-9 . _ : / -`; stored as a declaration, grants nothing |
-| `PRISMA_AUDIT_AGENT_MODEL_LABEL`             | no                               | Declared model label, same form                                                                 |
+| Variable                                     | Required                         | Value                                                                                                                                       |
+| -------------------------------------------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PRISMA_AUDIT_AGENT_API_ORIGIN`              | yes                              | An `https` origin, or `http://127.0.0.1:<port>`, `http://[::1]:<port>` or `http://localhost:<port>`                                         |
+| `PRISMA_AUDIT_AGENT_WORKSPACE_ID`            | yes                              | Workspace UUID, for example `ACCESS_BOOTSTRAP_WORKSPACE_ID` of `.env`                                                                       |
+| `PRISMA_AUDIT_AGENT_COMPANY_ID`              | yes                              | Company UUID                                                                                                                                |
+| `PRISMA_AUDIT_AGENT_BEARER_TOKEN`            | one identity                     | PRISMA credential for the agent audience; never together with the local demonstration identity                                              |
+| `PRISMA_AUDIT_AGENT_LOCAL_DEMO_SUBJECT`      | one identity, loopback only      | The member's subject, for example `local-demonstration-user`                                                                                |
+| `PRISMA_AUDIT_AGENT_LOCAL_DEMO_DISPLAY_NAME` | with the subject                 | Printable ASCII display name                                                                                                                |
+| `PRISMA_AUDIT_AGENT_LOCAL_DEMO_EMAIL`        | with the subject                 | E-mail address                                                                                                                              |
+| `PRISMA_AUDIT_AGENT_LOCAL_DEMO_PROVIDER`     | no, default `deterministic-test` | `local-demo` for the `.env.example` bootstrap member                                                                                        |
+| `PRISMA_AUDIT_AGENT_CLIENT_LABEL`            | no                               | Declared client label, 1–64 of `A-Z a-z 0-9 . _ : / -`; stored as a declaration, grants nothing; default: the MCP client's name and version |
+| `PRISMA_AUDIT_AGENT_MODEL_LABEL`             | no                               | Declared model label, same form                                                                                                             |
 
 The tools, in workflow order (the server also returns this order in its instructions):
 
@@ -49,13 +49,15 @@ The tools, in workflow order (the server also returns this order in its instruct
 2. `select_audit_dossier`: one Case by `caseId` and its exact order reference.
 3. `get_dossier_pieces`: inventory and reading state of every piece.
 4. `read_dossier_pieces`: one bounded reading step (at most 5 pieces); repeat with a new `idempotencyKey` until `remaining` is 0.
-5. `get_dossier_findings`: cited candidates, contradictions and fields without evidence.
-6. `read_dossier_passage`: the exact text behind a citation, by `pieceId` and `locator`.
-7. `get_form_model`: fields with their writing contract (format, bounds, validation codes), `modelVersion`, `caseRevision`, `readingSnapshotHash` and active guidance of a form family.
-8. `submit_form_draft`: a draft bound to those three values, with exact quotes.
-9. `get_draft_reviews`: the human decisions on the drafts.
+5. `get_dossier_findings`: cited candidates, contradictions and fields without evidence; with `family`, only the fields that form draws on.
+6. `search_dossier_text`: the passages where a phrase occurs, for a form field without a finding.
+7. `list_piece_passages`: every passage locator of one piece.
+8. `read_dossier_passage`: the exact text behind a citation, by `pieceId` and `locator`.
+9. `get_form_model`: fields with their writing contract (format, bounds, validation codes), `modelVersion`, `caseRevision`, `readingSnapshotHash` and active guidance of a form family.
+10. `submit_form_draft`: a draft bound to those three values, with exact quotes.
+11. `get_draft_reviews`: the human decisions on the drafts.
 
-Errors come back as `{"error": code}`. On `stale_case`, `stale_model` or `stale_reading` read the form model and findings again. On `busy` or `timeout` the error adds `retryAfterSeconds` and `next`: wait that long, then make the same call with the same `idempotencyKey`; it returns the stored result or the next reading step.
+Lists come in pages: when `truncated` is true, call again with `cursor` set to `nextCursor`. Errors come back as `{"error": code, "retryable": boolean, "next": what to do}`; a configuration error names the variable to fix, never its value. On `failed` the outcome is unknown: make the same call with the same `idempotencyKey`. On `stale_case`, `stale_model` or `stale_reading` read the form model and findings again. On `busy` or `timeout` the error adds `retryAfterSeconds` and `next`: wait that long, then make the same call with the same `idempotencyKey`; it returns the stored result or the next reading step.
 
 ## 3. Configure a local MCP client (stdio only)
 
