@@ -9,6 +9,9 @@ import type { Rule, RuleQuestion } from './agent-review-response';
 import { usePieceLabels } from './use-piece-labels';
 import { effectText } from './rule-text';
 
+/** The dossiers a question names; the others are counted, never listed. */
+const DOSSIERS_NAMED = 5;
+
 /**
  * One question about the suggested rules of a field, rendered from the facts
  * the server stored: the corrections behind it, the dossiers, the reasons and
@@ -35,6 +38,7 @@ export function QuestionRow({
   const suggested = question.ruleIds.flatMap((id) =>
     rules.filter((rule) => rule.ruleId === id),
   );
+  const more = question.orderReferences.length - DOSSIERS_NAMED;
   return (
     <li className="clarity-agent-rule">
       <div className="clarity-agent-rule-head">
@@ -53,9 +57,12 @@ export function QuestionRow({
         )}
       </div>
       <p className="clarity-agent-meta">
-        {formatMessage(t('questionFacts'), {
+        {formatMessage(t(more > 0 ? 'questionFactsMore' : 'questionFacts'), {
           count: question.corrections,
-          dossiers: question.orderReferences.join(', ') || t('noValue'),
+          dossiers:
+            question.orderReferences.slice(0, DOSSIERS_NAMED).join(', ') ||
+            t('noValue'),
+          more,
           reasons:
             question.reasonCodes
               .map((code) => reasonLabel(t, code))

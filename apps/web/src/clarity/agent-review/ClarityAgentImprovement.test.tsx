@@ -1152,6 +1152,107 @@ describe('Agent improvement: what the server bounds, replaces and generates', ()
   });
 });
 
+describe('Agent improvement: one stored item never hides the others', () => {
+  const [ASKED] = rules.questions;
+  const [CHECK, REGRESSION, ACTIVE, DISABLED] = rules.rules;
+  // 101 fictional dossiers: three rules of one question cite 34, 34 and 33.
+  const DOSSIERS = Array.from(
+    { length: 101 },
+    (_, index) => `FICT-2026-${String(index + 1).padStart(4, '0')}`,
+  );
+
+  it('asks a question resting on more dossiers than one rule keeps, naming the first few', async () => {
+    stubServer({
+      rules: {
+        ...rules,
+        questions: [{ ...ASKED, corrections: 101, orderReferences: DOSSIERS }],
+      },
+    });
+    renderImprovement();
+    const answers = await question('Certification application · Legal name');
+    const item = within(
+      answers.getByRole('button', { name: 'Confirm' }).closest('li') ??
+        document.body,
+    );
+    expect(
+      item.getByText(
+        'Corrections: 101 · Dossiers: FICT-2026-0001, FICT-2026-0002, FICT-2026-0003, FICT-2026-0004, FICT-2026-0005 and 96 more · Reasons: Wrong source',
+      ),
+    ).toBeTruthy();
+  });
+
+  it('asks the readable questions when one stored question cannot be read', async () => {
+    stubServer({
+      rules: {
+        ...rules,
+        questions: [ASKED, { ...ASKED, family: 'fictional-unknown-form' }],
+      },
+    });
+    renderImprovement();
+    expect(
+      await question('Certification application · Legal name'),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(
+        'A question cannot be shown: its stored data is not valid.',
+      ),
+    ).toBeTruthy();
+  });
+
+  it('lists the readable rules when one stored rule cannot be read', async () => {
+    stubServer({
+      rules: {
+        ...rules,
+        rules: [
+          CHECK,
+          REGRESSION,
+          { ...ACTIVE, severity: 'fictional-unknown-severity' },
+          DISABLED,
+          { ...DISABLED, ruleId: 'not-an-identifier' },
+        ],
+        total: 5,
+      },
+    });
+    renderImprovement();
+    expect(
+      await question('Certification application · Legal name'),
+    ).toBeTruthy();
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Show rules (5)' }),
+    );
+    expect(
+      screen.getByText(
+        `This rule cannot be shown: its stored data is not valid. Rule ${ACTIVE_RULE}.`,
+      ),
+    ).toBeTruthy();
+    expect(
+      screen.getByText('A rule cannot be shown: its stored data is not valid.'),
+    ).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Re-enable' })).toBeTruthy();
+  });
+
+  it('withholds a question whose suggested rule cannot be read, never answering for an unseen rule', async () => {
+    stubServer({
+      rules: {
+        ...rules,
+        rules: [
+          { ...CHECK, kind: 'fictional-unknown-kind' },
+          REGRESSION,
+          ACTIVE,
+          DISABLED,
+        ],
+      },
+    });
+    renderImprovement();
+    expect(
+      await screen.findByText(
+        'A question cannot be shown: its stored data is not valid.',
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Confirm' })).toBeNull();
+  });
+});
+
 /** Proposes an automatic check citing one category from the first group. */
 async function proposeCategoryCheck() {
   await showCorrections();

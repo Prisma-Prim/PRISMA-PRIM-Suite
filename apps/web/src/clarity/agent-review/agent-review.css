@@ -73,8 +73,8 @@
   color: var(--clarity-muted);
 }
 
-/* A stored proposal that cannot be read: named, never selectable. */
-.clarity-agent-draft-unreadable {
+/* A stored item that cannot be read: said in its place, never actionable. */
+.clarity-agent-unreadable {
   display: flex;
   align-items: flex-start;
   gap: 8px;
@@ -86,7 +86,7 @@
   overflow-wrap: anywhere;
 }
 
-.clarity-agent-draft-unreadable > svg {
+.clarity-agent-unreadable > svg {
   flex: none;
   width: 18px;
   height: 18px;

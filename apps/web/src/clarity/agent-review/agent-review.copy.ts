@@ -323,6 +323,10 @@ const keys = [
   'prefillFilled',
   'prefillCopyOnly',
   'prefillClose',
+  'questionFactsMore',
+  'questionUnreadable',
+  'ruleUnreadable',
+  'ruleUnreadableUnnamed',
   'field_declaredLegalName',
   'field_declaredAddress',
   'field_requestedScope',
@@ -773,6 +777,14 @@ export const agentReviewMessages = defineMessages(keys, {
       'Valorile verificate sunt în formular. Verificați-le, completați câmpurile pe care le completează doar o persoană, apoi salvați formularul.',
     prefillCopyOnly: 'Copiați fiecare valoare în formularul nativ.',
     prefillClose: 'Închideți valorile verificate',
+    questionFactsMore:
+      'Corecturi: {count} · Dosare: {dossiers} și încă {more} · Motive: {reasons}',
+    questionUnreadable:
+      'O întrebare nu poate fi afișată: datele ei salvate nu sunt valide.',
+    ruleUnreadable:
+      'Această regulă nu poate fi afișată: datele ei salvate nu sunt valide. Regula {id}.',
+    ruleUnreadableUnnamed:
+      'O regulă nu poate fi afișată: datele ei salvate nu sunt valide.',
     field_declaredLegalName: 'Denumirea juridică',
     field_declaredAddress: 'Adresa',
     field_requestedScope: 'Domeniul solicitat',
@@ -1215,6 +1227,14 @@ export const agentReviewMessages = defineMessages(keys, {
       'Проверенные значения внесены в форму. Проверьте их, заполните поля, которые заполняет только человек, затем сохраните форму.',
     prefillCopyOnly: 'Перенесите каждое значение в обычную форму.',
     prefillClose: 'Закрыть проверенные значения',
+    questionFactsMore:
+      'Исправления: {count} · Досье: {dossiers} и ещё {more} · Причины: {reasons}',
+    questionUnreadable:
+      'Один вопрос нельзя показать: его сохранённые данные недействительны.',
+    ruleUnreadable:
+      'Это правило нельзя показать: его сохранённые данные недействительны. Правило {id}.',
+    ruleUnreadableUnnamed:
+      'Одно правило нельзя показать: его сохранённые данные недействительны.',
     field_declaredLegalName: 'Юридическое наименование',
     field_declaredAddress: 'Адрес',
     field_requestedScope: 'Запрошенная область',
@@ -1667,6 +1687,14 @@ export const agentReviewMessages = defineMessages(keys, {
       'Les valeurs vérifiées sont dans le formulaire. Vérifiez-les, remplissez les champs réservés à une personne, puis enregistrez le formulaire.',
     prefillCopyOnly: 'Recopiez chaque valeur dans le formulaire natif.',
     prefillClose: 'Fermer les valeurs vérifiées',
+    questionFactsMore:
+      'Corrections : {count} · Dossiers : {dossiers} et {more} de plus · Motifs : {reasons}',
+    questionUnreadable:
+      'Une question ne peut pas être affichée : ses données enregistrées ne sont pas valides.',
+    ruleUnreadable:
+      'Cette règle ne peut pas être affichée : ses données enregistrées ne sont pas valides. Règle {id}.',
+    ruleUnreadableUnnamed:
+      'Une règle ne peut pas être affichée : ses données enregistrées ne sont pas valides.',
     field_declaredLegalName: 'Dénomination légale',
     field_declaredAddress: 'Adresse',
     field_requestedScope: 'Périmètre demandé',
@@ -2104,6 +2132,14 @@ export const agentReviewMessages = defineMessages(keys, {
       'The reviewed values are in the form. Check them, fill in the fields only a person fills in, then save the form.',
     prefillCopyOnly: 'Copy each value into the native form.',
     prefillClose: 'Close the reviewed values',
+    questionFactsMore:
+      'Corrections: {count} · Dossiers: {dossiers} and {more} more · Reasons: {reasons}',
+    questionUnreadable:
+      'A question cannot be shown: its stored data is not valid.',
+    ruleUnreadable:
+      'This rule cannot be shown: its stored data is not valid. Rule {id}.',
+    ruleUnreadableUnnamed:
+      'A rule cannot be shown: its stored data is not valid.',
     field_declaredLegalName: 'Legal name',
     field_declaredAddress: 'Address',
     field_requestedScope: 'Requested scope',

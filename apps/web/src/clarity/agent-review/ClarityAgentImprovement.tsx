@@ -53,6 +53,7 @@ import {
 } from './ClarityAgentObservations';
 import { QuestionRow } from './ClarityAgentQuestionRow';
 import { RuleRow } from './ClarityAgentRuleRow';
+import { UnreadableItem } from './ClarityAgentUnreadable';
 
 type View =
   | Readonly<{ status: 'loading' }>
@@ -60,7 +61,9 @@ type View =
       status: 'ready';
       groups: readonly ObservationGroup[];
       questions: readonly RuleQuestion[];
+      unreadableQuestions: number;
       rules: readonly Rule[];
+      unreadableRules: readonly (string | null)[];
       /** Every rule stored, when the server listed only some of them. */
       truncatedTotal: number | null;
     }>
@@ -291,7 +294,9 @@ export function ClarityAgentImprovement(access: AgentReviewAccess) {
           status: 'ready',
           groups: observationGroups(observations.value),
           questions: improvement.questions,
+          unreadableQuestions: improvement.unreadableQuestions,
           rules: improvement.rules,
+          unreadableRules: improvement.unreadableRules,
           truncatedTotal: improvement.truncated ? improvement.total : null,
         });
       } else
@@ -402,7 +407,15 @@ export function ClarityAgentImprovement(access: AgentReviewAccess) {
       />
     );
 
-  const { groups, questions, rules, truncatedTotal } = view;
+  const {
+    groups,
+    questions,
+    unreadableQuestions,
+    rules,
+    unreadableRules,
+    truncatedTotal,
+  } = view;
+  const listedRules = rules.length + unreadableRules.length;
   const sending = feedback.status === 'sending';
   const chosen = target(groups, selected);
   const regression = regressionSource(groups, selected);
@@ -601,7 +614,7 @@ export function ClarityAgentImprovement(access: AgentReviewAccess) {
       {!shown && message}
       <ClarityCard title={t('questionsTitle')}>
         <p className="clarity-agent-note">{t('questionsHelp')}</p>
-        {questions.length === 0 ? (
+        {questions.length === 0 && unreadableQuestions === 0 ? (
           <ClarityEmptyState title={t('questionsEmpty')} />
         ) : (
           <ul className="clarity-agent-list">
@@ -620,6 +633,12 @@ export function ClarityAgentImprovement(access: AgentReviewAccess) {
                 />
               );
             })}
+            {Array.from({ length: unreadableQuestions }, (_, index) => (
+              <UnreadableItem
+                key={`unreadable:${index}`}
+                message={t('questionUnreadable')}
+              />
+            ))}
           </ul>
         )}
       </ClarityCard>
@@ -636,7 +655,7 @@ export function ClarityAgentImprovement(access: AgentReviewAccess) {
             {showRules
               ? t('hideRules')
               : formatMessage(t('showRules'), {
-                  count: truncatedTotal ?? rules.length,
+                  count: truncatedTotal ?? listedRules,
                 })}
           </ClarityButton>
         }
@@ -646,12 +665,12 @@ export function ClarityAgentImprovement(access: AgentReviewAccess) {
             {truncatedTotal !== null && (
               <p className="clarity-agent-note" role="note">
                 {formatMessage(t('rulesTruncated'), {
-                  shown: rules.length,
+                  shown: listedRules,
                   total: truncatedTotal,
                 })}
               </p>
             )}
-            {rules.length === 0 ? (
+            {listedRules === 0 ? (
               <ClarityEmptyState title={t('rulesEmpty')} />
             ) : (
               <ul className="clarity-agent-list">
@@ -664,6 +683,16 @@ export function ClarityAgentImprovement(access: AgentReviewAccess) {
                     disabled={sending}
                     onDecide={(decision) =>
                       decide({ ruleId: rule.ruleId }, decision, [rule.ruleId])
+                    }
+                  />
+                ))}
+                {unreadableRules.map((ruleId, index) => (
+                  <UnreadableItem
+                    key={`unreadable:${ruleId ?? index}`}
+                    message={
+                      ruleId === null
+                        ? t('ruleUnreadableUnnamed')
+                        : formatMessage(t('ruleUnreadable'), { id: ruleId })
                     }
                   />
                 ))}

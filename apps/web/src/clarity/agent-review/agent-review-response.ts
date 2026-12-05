@@ -477,16 +477,20 @@ export type CaseDrafts = Readonly<{
   drafts: readonly DraftEntry[];
 }>;
 
+/** A withheld entry's identifier, only when it is itself a valid identifier. */
+function withheldId(value: unknown, key: string): string | null {
+  try {
+    return identifier(record(value)[key]);
+  } catch {
+    return null;
+  }
+}
+
 function draftEntry(value: unknown): DraftEntry {
   try {
     return { readable: true, draft: draft(value) };
   } catch {
-    // Its identifier is shown only when it is itself a valid identifier.
-    try {
-      return { readable: false, draftId: identifier(record(value).draftId) };
-    } catch {
-      return { readable: false, draftId: null };
-    }
+    return { readable: false, draftId: withheldId(value, 'draftId') };
   }
 }
 
@@ -809,14 +813,27 @@ export type RuleQuestion = Readonly<{
   postponedAt: string | null;
 }>;
 
+/**
+ * The rules screen's lists. Each question and rule is read on its own: one
+ * that breaks the contract is withheld whole, never hiding the others.
+ */
 export type ImprovementRules = Readonly<{
   questions: readonly RuleQuestion[];
+  /** How many listed questions were withheld. */
+  unreadableQuestions: number;
   rules: readonly Rule[];
+  /** The withheld rules, by identifier when that is itself valid. */
+  unreadableRules: readonly (string | null)[];
   /** The rules stored for the reader's families, listed or not. */
   total: number;
   /** Whether rules were left out of `rules` by the server's bound. */
   truncated: boolean;
 }>;
+
+/** The most suggested rules one question decides, as the server groups them. */
+const QUESTION_RULE_LIMIT = 20;
+/** The most stored corrections one rule rests on. */
+const RULE_SOURCE_LIMIT = 100;
 
 function rule(value: unknown): Rule {
   const x = record(value);
@@ -834,9 +851,9 @@ function rule(value: unknown): Rule {
     instruction: optionalText(x.instruction, 600),
     severity: x.severity === null ? null : choice(x.severity, RULE_SEVERITIES),
     status: choice(x.status, RULE_STATUSES),
-    sourceReviewIds: list(x.sourceReviewIds, 100).map(identifier),
+    sourceReviewIds: list(x.sourceReviewIds, RULE_SOURCE_LIMIT).map(identifier),
     proposed,
-    origin: list(x.origin, 100).map((entry) => {
+    origin: list(x.origin, RULE_SOURCE_LIMIT).map((entry) => {
       const origin = record(entry);
       return {
         reviewId: identifier(origin.reviewId),
@@ -877,7 +894,7 @@ function generatedInstruction(value: unknown): GeneratedInstruction {
 
 function question(value: unknown, rules: readonly Rule[]): RuleQuestion {
   const x = record(value);
-  const ruleIds = list(x.ruleIds, 20).map(identifier);
+  const ruleIds = list(x.ruleIds, QUESTION_RULE_LIMIT).map(identifier);
   // A question answers for suggested rules this screen shows, never others.
   if (
     ruleIds.length === 0 ||
@@ -897,9 +914,11 @@ function question(value: unknown, rules: readonly Rule[]): RuleQuestion {
     fieldKey: filled(x.fieldKey, 100),
     ruleIds,
     corrections: revision(x.corrections),
-    orderReferences: list(x.orderReferences, 100).map((entry) =>
-      filled(entry, 200),
-    ),
+    // Every dossier behind the question: up to 20 rules of 100 corrections.
+    orderReferences: list(
+      x.orderReferences,
+      QUESTION_RULE_LIMIT * RULE_SOURCE_LIMIT,
+    ).map((entry) => filled(entry, 200)),
     reasonCodes: list(x.reasonCodes, REASON_CODES.length).map((entry) =>
       choice(entry, REASON_CODES),
     ),
@@ -910,15 +929,36 @@ function question(value: unknown, rules: readonly Rule[]): RuleQuestion {
 
 export function improvementRules(value: unknown): ImprovementRules {
   const x = record(value);
-  const rules = list(x.rules, 500).map(rule);
+  const rules: Rule[] = [];
+  const unreadableRules: (string | null)[] = [];
+  for (const entry of list(x.rules, 500)) {
+    try {
+      rules.push(rule(entry));
+    } catch {
+      unreadableRules.push(withheldId(entry, 'ruleId'));
+    }
+  }
+  const listed = rules.length + unreadableRules.length;
   const total = revision(x.total);
   const truncated = bool(x.truncated);
   // The bound leaves rules out exactly when more are stored than listed.
-  if (total < rules.length || truncated !== total > rules.length)
-    throw new Error(LIMIT);
+  if (total < listed || truncated !== total > listed) throw new Error(LIMIT);
+  // A question about a withheld rule is withheld too: no answer may decide
+  // a rule the reader cannot see.
+  const questions: RuleQuestion[] = [];
+  let unreadableQuestions = 0;
+  for (const entry of list(x.questions, 500)) {
+    try {
+      questions.push(question(entry, rules));
+    } catch {
+      unreadableQuestions += 1;
+    }
+  }
   return {
-    questions: list(x.questions, 500).map((entry) => question(entry, rules)),
+    questions,
+    unreadableQuestions,
     rules,
+    unreadableRules,
     total,
     truncated,
   };

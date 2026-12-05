@@ -1,4 +1,4 @@
-import { Bot, FileDown, RefreshCw, TriangleAlert } from 'lucide-react';
+import { Bot, FileDown, RefreshCw } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import {
   conflictCode,
@@ -39,6 +39,7 @@ import {
   type Draft,
 } from './agent-review-response';
 import { AgentProposalField, type FieldDecision } from './AgentProposalField';
+import { UnreadableItem } from './ClarityAgentUnreadable';
 import { focusFellToPage } from './outcome-focus';
 import {
   useAgentReviewCommand,
@@ -438,19 +439,16 @@ export function ClarityAgentProposals({
             {entries.map((entry, index) => {
               if (!entry.readable)
                 return (
-                  <li
+                  <UnreadableItem
                     key={`unreadable:${entry.draftId ?? index}`}
-                    className="clarity-agent-draft-unreadable"
-                  >
-                    <TriangleAlert aria-hidden="true" />
-                    <span>
-                      {entry.draftId === null
+                    message={
+                      entry.draftId === null
                         ? t('draftUnreadableUnnamed')
                         : formatMessage(t('draftUnreadable'), {
                             id: entry.draftId,
-                          })}
-                    </span>
-                  </li>
+                          })
+                    }
+                  />
                 );
               const { draft } = entry;
               return (
