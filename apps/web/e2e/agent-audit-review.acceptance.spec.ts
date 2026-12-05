@@ -754,12 +754,18 @@ test('agent proposals are reviewed, corrected, applied, refused when stale and i
       await group.getByRole('checkbox').check();
       const form = section.getByRole('form', { name: 'Propose a rule' });
       await form.getByRole('radio', { name: 'Agent guidance' }).check();
+      // Categories are chosen in words, the way the rule cards name them.
+      const questionnaire = 'Case attachment: Application questionnaire';
       await form
-        .getByLabel('Preferred document categories')
-        .fill('case:questionnaire');
+        .getByRole('group', { name: 'Preferred document categories' })
+        .getByRole('checkbox', { name: questionnaire })
+        .check();
+      await expect(form).not.toContainText('case:');
+      await expect(form).not.toContainText('document:');
       const ownInstruction =
         'Fictional owner rule: compare the address with the questionnaire.';
       await form.getByLabel('Instruction to the agent').fill(ownInstruction);
+      await capture(page, info, 'improvement-rule-form', form);
       await form.getByRole('button', { name: 'Propose rule' }).click();
       await expect(section.getByRole('status')).toContainText(
         'Rule proposed. Another member must approve it.',
@@ -768,6 +774,7 @@ test('agent proposals are reviewed, corrected, applied, refused when stale and i
 
       const rule = (instruction: string) =>
         section.locator('.clarity-agent-rule').filter({ hasText: instruction });
+      await expect(rule(ownInstruction)).toContainText(questionnaire);
       const decide = async (instruction: string, decision: string) => {
         await rule(instruction)
           .getByRole('button', { name: decision, exact: true })

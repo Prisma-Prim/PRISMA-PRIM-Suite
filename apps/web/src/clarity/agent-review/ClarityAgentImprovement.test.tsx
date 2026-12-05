@@ -217,9 +217,13 @@ describe('Agent improvement settings', () => {
       ),
     );
     const form = within(screen.getByRole('form', { name: 'Propose a rule' }));
-    fireEvent.change(form.getByLabelText('Document categories'), {
-      target: { value: 'case:questionnaire\ncase:questionnaire' },
-    });
+    fireEvent.click(
+      within(
+        form.getByRole('group', { name: 'Document categories' }),
+      ).getByRole('checkbox', {
+        name: 'Case attachment: Application questionnaire',
+      }),
+    );
     fireEvent.click(form.getByRole('button', { name: 'Propose rule' }));
     expect(
       await screen.findByText('Rule proposed. Another member must approve it.'),
@@ -238,6 +242,74 @@ describe('Agent improvement settings', () => {
       sourceReviewIds: [REVIEW_1, REVIEW_2],
     });
     expect(writes[0]?.key).toMatch(/^[0-9a-f-]{36}$/u);
+  });
+
+  it('offers the piece categories in words, never as codes to type', async () => {
+    const writes = stubServer();
+    renderImprovement();
+    fireEvent.click(
+      await screen.findByLabelText(
+        'Certification application · Legal name · Wrong source',
+      ),
+    );
+    const form = within(screen.getByRole('form', { name: 'Propose a rule' }));
+    fireEvent.click(form.getByRole('radio', { name: 'Agent guidance' }));
+    const categories = within(
+      form.getByRole('group', { name: 'Preferred document categories' }),
+    );
+    expect(categories.queryByRole('textbox')).toBeNull();
+    expect(
+      categories
+        .getAllByRole('checkbox')
+        .map((choice) => choice.closest('label')?.textContent),
+    ).toContain('Project document: Questionnaire reference');
+    expect(form.queryByText(/\b(?:case|document):\S/u)).toBeNull();
+    // Chosen in reverse; sent in the order the choices are listed.
+    fireEvent.click(
+      categories.getByRole('checkbox', {
+        name: 'Project document: Questionnaire reference',
+      }),
+    );
+    fireEvent.click(
+      categories.getByRole('checkbox', {
+        name: 'Case attachment: Application questionnaire',
+      }),
+    );
+    fireEvent.change(form.getByLabelText('Instruction to the agent'), {
+      target: { value: 'Fictional: prefer the questionnaire.' },
+    });
+    fireEvent.click(form.getByRole('button', { name: 'Propose rule' }));
+    expect(
+      await screen.findByText('Rule proposed. Another member must approve it.'),
+    ).toBeTruthy();
+    expect(writes[0]?.body).toEqual({
+      kind: 'agent_guidance',
+      family: 'certification-application',
+      fieldKey: 'declaredLegalName',
+      parameters: {
+        preferPieceCategories: ['case:questionnaire', 'document:questionnaire'],
+      },
+      instruction: 'Fictional: prefer the questionnaire.',
+      sourceReviewIds: [REVIEW_1, REVIEW_2],
+    });
+  });
+
+  it('asks for at least one category before proposing an automatic check', async () => {
+    const writes = stubServer();
+    renderImprovement();
+    fireEvent.click(
+      await screen.findByLabelText(
+        'Certification application · Legal name · Wrong source',
+      ),
+    );
+    const form = within(screen.getByRole('form', { name: 'Propose a rule' }));
+    fireEvent.click(form.getByRole('button', { name: 'Propose rule' }));
+    expect(
+      within(
+        form.getByRole('group', { name: 'Document categories' }),
+      ).getByText('The rule is not valid: check its parameters.'),
+    ).toBeTruthy();
+    expect(writes).toHaveLength(0);
   });
 
   it('states plainly that the proposer cannot approve their own rule', async () => {

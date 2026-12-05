@@ -33,7 +33,6 @@ import {
 } from './agent-review-labels';
 import {
   FORM_FAMILIES,
-  PIECE_CATEGORY,
   RULE_KINDS,
   RULE_SEVERITIES,
   improvementRules,
@@ -51,7 +50,7 @@ import {
   type AgentReviewAccess,
 } from './use-agent-review-transport';
 import { focusFellToPage } from './outcome-focus';
-import { usePieceLabels } from './use-piece-labels';
+import { NAMED_PIECE_CATEGORIES, usePieceLabels } from './use-piece-labels';
 import './agent-review.css';
 
 type View =
@@ -90,10 +89,13 @@ const CHECKS = [
 ] as const;
 type Check = (typeof CHECKS)[number];
 
+/** The server's bound on the piece categories of one rule. */
+const MAXIMUM_CATEGORIES = 20;
+
 type Draft = Readonly<{
   kind: RuleKind;
   check: Check;
-  categories: string;
+  categories: readonly string[];
   matchFamily: FormFamily;
   matchField: string;
   severity: RuleSeverity;
@@ -106,7 +108,7 @@ type Draft = Readonly<{
 const EMPTY_DRAFT: Draft = {
   kind: 'automatic_check',
   check: 'cite_piece_category',
-  categories: '',
+  categories: [],
   matchFamily: 'certification-application',
   matchField: '',
   severity: 'block',
@@ -158,15 +160,9 @@ function groupKey(group: ObservationGroup): string {
   return `${group.family}/${group.fieldKey}/${group.reasonCode}`;
 }
 
-function lines(value: string): string[] {
-  return [
-    ...new Set(
-      value
-        .split(/[\n,]/u)
-        .map((entry) => entry.trim())
-        .filter((entry) => entry.length > 0),
-    ),
-  ];
+/** The chosen categories once each, in the order the choice lists them. */
+function chosenCategories(chosen: readonly string[]): string[] {
+  return NAMED_PIECE_CATEGORIES.filter((category) => chosen.includes(category));
 }
 
 /** The latest correction among the selection, when every one concerns one Case. */
@@ -372,10 +368,9 @@ export function ClarityAgentImprovement(access: AgentReviewAccess) {
       case 'automatic_check':
         switch (draft.check) {
           case 'cite_piece_category': {
-            const categories = lines(draft.categories);
+            const categories = chosenCategories(draft.categories);
             return categories.length > 0 &&
-              categories.length <= 20 &&
-              categories.every((entry) => PIECE_CATEGORY.test(entry))
+              categories.length <= MAXIMUM_CATEGORIES
               ? { check: 'cite_piece_category', categories }
               : null;
           }
@@ -392,9 +387,8 @@ export function ClarityAgentImprovement(access: AgentReviewAccess) {
         }
         return null;
       case 'agent_guidance': {
-        const categories = lines(draft.categories);
-        return categories.length <= 20 &&
-          categories.every((entry) => PIECE_CATEGORY.test(entry))
+        const categories = chosenCategories(draft.categories);
+        return categories.length <= MAXIMUM_CATEGORIES
           ? { preferPieceCategories: categories }
           : null;
       }
@@ -685,6 +679,7 @@ export function ClarityAgentImprovement(access: AgentReviewAccess) {
                 {draft.check === 'cite_piece_category' && (
                   <CategoriesField
                     label={t('categories')}
+                    hint={t('categoriesHint')}
                     value={draft.categories}
                     invalid={invalidParameters}
                     disabled={sending}
@@ -760,6 +755,7 @@ export function ClarityAgentImprovement(access: AgentReviewAccess) {
               <>
                 <CategoriesField
                   label={t('preferCategories')}
+                  hint={t('preferCategoriesHint')}
                   value={draft.categories}
                   invalid={invalidParameters}
                   disabled={sending}
@@ -890,37 +886,63 @@ export function ClarityAgentImprovement(access: AgentReviewAccess) {
   );
 }
 
+/**
+ * The piece categories a rule names, chosen in words as the rule cards show
+ * them; the rule still carries their codes.
+ */
 function CategoriesField({
   label,
+  hint,
   value,
   invalid,
   disabled,
   onChange,
 }: Readonly<{
   label: string;
-  value: string;
+  hint: string;
+  value: readonly string[];
   invalid: boolean;
   disabled: boolean;
-  onChange: (value: string) => void;
+  onChange: (value: readonly string[]) => void;
 }>) {
   const t = useAgentReviewCopy();
+  const labels = usePieceLabels();
+  const id = useId();
   return (
-    <ClarityField
-      label={label}
-      hint={t('categoriesHint')}
-      error={invalid ? t('invalidRule') : undefined}
+    <fieldset
+      className="clarity-agent-categories"
+      aria-describedby={`${id}-hint${invalid ? ` ${id}-error` : ''}`}
+      data-invalid={invalid || undefined}
     >
-      {(control) => (
-        <textarea
-          {...control}
-          className="clarity-input"
-          value={value}
-          rows={3}
-          disabled={disabled}
-          onChange={(event) => onChange(event.target.value)}
-        />
+      <legend>{label}</legend>
+      <p id={`${id}-hint`} className="clarity-field-hint">
+        {hint}
+      </p>
+      <div className="clarity-agent-category-list">
+        {NAMED_PIECE_CATEGORIES.map((category) => (
+          <label key={category}>
+            <input
+              type="checkbox"
+              checked={value.includes(category)}
+              disabled={disabled}
+              onChange={(event) =>
+                onChange(
+                  event.target.checked
+                    ? [...value, category]
+                    : value.filter((entry) => entry !== category),
+                )
+              }
+            />
+            {labels.category(category)}
+          </label>
+        ))}
+      </div>
+      {invalid && (
+        <p id={`${id}-error`} className="clarity-field-error">
+          {t('invalidRule')}
+        </p>
       )}
-    </ClarityField>
+    </fieldset>
   );
 }
 

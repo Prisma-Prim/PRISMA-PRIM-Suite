@@ -2,6 +2,7 @@ import { documentRoleLabel } from '../../certification/CertificationDocumentView
 import { useCertificationCopy } from '../../certification/certification.copy';
 import { CERTIFICATION_DOCUMENT_ROLES } from '../../certification/certification-response';
 import {
+  WORKSPACE_FAMILIES,
   familyScreen,
   isWorkspaceFamily,
   useDocumentFamilyCopies,
@@ -13,6 +14,15 @@ import {
 } from './agent-review.copy';
 
 type Translate = (key: AgentReviewMessageKey) => string;
+
+/**
+ * Every piece category PRISMA names in words, in the order a choice lists
+ * them: each Case attachment role, then each Project document family.
+ */
+export const NAMED_PIECE_CATEGORIES: readonly string[] = [
+  ...CERTIFICATION_DOCUMENT_ROLES.map((role) => `case:${role}`),
+  ...WORKSPACE_FAMILIES.map((family) => `document:${family}`),
+];
 
 const PAGE = /^page:([1-9][0-9]*)$/u;
 const DOCX_PLACE =

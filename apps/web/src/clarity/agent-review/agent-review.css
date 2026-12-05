@@ -267,6 +267,52 @@
   gap: 6px;
 }
 
+/* Piece categories chosen in words, as a field: label, hint, choices, error. */
+.clarity-agent-categories {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.clarity-agent-categories legend {
+  padding: 0;
+  margin-bottom: 6px;
+  color: var(--clarity-ink-soft);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.clarity-agent-category-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 2px 16px;
+  padding: 8px 10px;
+  border: 1px solid var(--clarity-line);
+  border-radius: var(--clarity-radius-sm);
+  background: var(--clarity-surface);
+}
+
+.clarity-agent-categories[data-invalid] .clarity-agent-category-list {
+  border-color: var(--clarity-danger);
+}
+
+.clarity-agent-category-list label {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-height: 32px;
+  padding: 5px 0;
+  line-height: 1.35;
+}
+
+.clarity-agent-category-list input {
+  flex: none;
+  margin: 2px 0 0;
+}
+
 .clarity-agent-apply {
   display: flex;
   flex-wrap: wrap;
@@ -318,6 +364,15 @@
 @media (max-width: 768px) {
   .clarity-agent-layout {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .clarity-agent-category-list label {
+    align-items: center;
+    min-height: var(--clarity-touch-target, 44px);
+  }
+
+  .clarity-agent-category-list input {
+    margin: 0;
   }
 }
 
