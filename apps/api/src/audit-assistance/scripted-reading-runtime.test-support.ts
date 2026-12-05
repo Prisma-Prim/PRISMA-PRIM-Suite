@@ -76,7 +76,7 @@ type Script =
  */
 export class ScriptedReadingRuntime implements ReadingRuntime {
   private readonly scripts = new Map<string, Script>();
-  private readonly once = new Map<string, TextExtraction[]>();
+  private readonly once = new Map<string, Script[]>();
   private readonly holds = new Map<string, Hold[]>();
   private readonly started = new Map<string, number>();
   private clock = 0;
@@ -91,8 +91,17 @@ export class ScriptedReadingRuntime implements ReadingRuntime {
 
   /** The next extraction of these exact bytes returns this result, once. */
   answerNext(bytes: Uint8Array, extraction: TextExtraction) {
+    this.next(bytes, { kind: 'answer', extraction });
+  }
+
+  /** As {@link slow}, for the next extraction of these exact bytes only. */
+  slowNext(bytes: Uint8Array, costMs: number) {
+    this.next(bytes, { kind: 'slow', costMs });
+  }
+
+  private next(bytes: Uint8Array, script: Script) {
     const key = bytesKey(bytes);
-    this.once.set(key, [...(this.once.get(key) ?? []), extraction]);
+    this.once.set(key, [...(this.once.get(key) ?? []), script]);
   }
 
   /**
@@ -149,9 +158,7 @@ export class ScriptedReadingRuntime implements ReadingRuntime {
     key: string,
     input: Parameters<ReadingRuntime['extract']>[0],
   ): Promise<TextExtraction> {
-    const next = this.once.get(key)?.shift();
-    if (next) return next;
-    const script = this.scripts.get(key);
+    const script = this.once.get(key)?.shift() ?? this.scripts.get(key);
     if (!script) return extractDocumentText(input);
     switch (script.kind) {
       case 'answer':

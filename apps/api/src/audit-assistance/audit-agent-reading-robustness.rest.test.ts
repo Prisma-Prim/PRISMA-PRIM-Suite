@@ -279,7 +279,7 @@ describe.skipIf(!databaseUrl)(
       });
     });
 
-    it('stops a piece at its time limit as a failed time_limit blocker that never proves absence and is not retried', async () => {
+    it('stops a piece at its time limit as a failed time_limit blocker that never proves absence, retried once and never in a loop', async () => {
       const read = await dossier('Fictional Slow Dairy', [
         'FICTIONAL SLOW PIECE - no official value',
         'FICTIONAL QUICK PIECE - no official value',
@@ -302,12 +302,19 @@ describe.skipIf(!databaseUrl)(
         counts: { readable: 1, failed: 1, pending: 0 },
       });
       const processed = receipts.flatMap((receipt) => rows(receipt.processed));
-      expect(processed).toHaveLength(2);
+      // The slow piece, the quick one, then the slow piece's one retry.
+      expect(processed).toHaveLength(3);
       expect(processed).toContainEqual(
-        expect.objectContaining({ state: 'failed', reason: 'time_limit' }),
+        expect.objectContaining({
+          state: 'failed',
+          reason: 'time_limit',
+          attemptsUsed: 2,
+          attemptsLeft: 0,
+        }),
       );
-      // Every piece got its whole time limit: none was cut by the budget.
+      // Every attempt got its whole time limit: none was cut by the budget.
       expect(runtime.timeouts.slice(startedBefore)).toEqual([
+        PIECE_TIME_LIMIT_MS,
         PIECE_TIME_LIMIT_MS,
         PIECE_TIME_LIMIT_MS,
       ]);
@@ -321,7 +328,7 @@ describe.skipIf(!databaseUrl)(
         absenceEstablished: false,
       });
 
-      // A later step starts no extraction: the blocker is never retried in a loop.
+      // A later step starts no extraction: after its retry, the blocker stays.
       const startedAfter = runtime.timeouts.length;
       expect(await read.step()).toMatchObject({
         processed: [],

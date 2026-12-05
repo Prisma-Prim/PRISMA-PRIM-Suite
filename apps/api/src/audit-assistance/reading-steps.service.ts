@@ -49,9 +49,18 @@ import {
 type JobRow = typeof auditReadingJobs.$inferSelect;
 
 export interface ReadingStepReceipt {
-  /** Each piece the step read, with its recorded state and blocking reason. */
-  processed: { pieceId: string; state: PieceState; reason: string | null }[];
-  /** Pieces a later step still reads. */
+  /**
+   * Each piece the step read, with its recorded state, blocking reason, the
+   * readings it has had and how many more a later step may start.
+   */
+  processed: {
+    pieceId: string;
+    state: PieceState;
+    reason: string | null;
+    attemptsUsed: number;
+    attemptsLeft: number;
+  }[];
+  /** Pieces a later step still reads, a transient failure's one retry included. */
   remaining: number;
   dossierState: DossierView['dossierState'];
   counts: DossierView['counts'];
@@ -273,9 +282,15 @@ export class AuditReadingSteps {
       const view = await hidden(() =>
         this.dossierPieces.listWithinTransaction(actor, scope, true),
       );
-      const pending = view.pieces
-        .filter((piece) => piece.state === 'pending')
-        .slice(0, maxPieces);
+      // Unread pieces first, then the one retry of a transient failure.
+      const pending = [
+        ...view.pieces.filter(
+          (piece) => piece.reading === null && piece.attemptsLeft > 0,
+        ),
+        ...view.pieces.filter(
+          (piece) => piece.reading !== null && piece.attemptsLeft > 0,
+        ),
+      ].slice(0, maxPieces);
       const loaded: { piece: DossierPiece; bytes: PieceBytes }[] = [];
       for (const piece of pending)
         loaded.push({
@@ -386,6 +401,8 @@ export class AuditReadingSteps {
           )
             continue;
           const source = target.source;
+          // A retry rewrites the failed reading it started from, if still current.
+          const previous = piece.reading?.attempts ?? null;
           const reading = {
             id: target.readingId,
             workspaceId: actor.workspaceId,
@@ -400,32 +417,36 @@ export class AuditReadingSteps {
             parserVersion: extraction.parserVersion,
             unitsTotal: extraction.unitsTotal,
             readAt: now,
+            attempts: (previous ?? 0) + 1,
           };
           recorded.push(target.pieceId);
-          const stored = await this.storeReading({
-            ...reading,
-            state: readingState(extraction),
-            unitsReadable: extraction.unitsReadable,
-            issues: extraction.issues,
-            passages: extraction.passages.map((passage) => ({
-              locator: passage.locator,
-              page: passage.page,
-              text: passage.text,
-              sha256: passage.sha256,
-            })),
-          });
+          const stored = await this.storeReading(
+            {
+              ...reading,
+              state: readingState(extraction),
+              unitsReadable: extraction.unitsReadable,
+              issues: extraction.issues,
+              passages: extraction.passages.map((passage) => ({
+                locator: passage.locator,
+                page: passage.page,
+                text: passage.text,
+                sha256: passage.sha256,
+              })),
+            },
+            previous,
+          );
           // Recorded as a visible blocker, so the piece is never pending again.
           if (!stored)
-            await this.database.connection
-              .insert(auditPieceReadings)
-              .values({
+            await this.writeReading(
+              {
                 ...reading,
                 state: 'failed',
                 unitsReadable: 0,
                 issues: [{ code: NOT_STORABLE, locator: null }],
                 passages: [],
-              })
-              .onConflictDoNothing();
+              },
+              previous,
+            );
         }
         // Authority and locks are already held: the lighter read inventory suffices.
         const after = await this.dossierPieces.listWithinTransaction(
@@ -440,10 +461,18 @@ export class AuditReadingSteps {
         const processed = recorded.flatMap((pieceId) => {
           const piece = pieces.get(pieceId);
           return piece
-            ? [{ pieceId, state: piece.state, reason: pieceReason(piece) }]
+            ? [
+                {
+                  pieceId,
+                  state: piece.state,
+                  reason: pieceReason(piece),
+                  attemptsUsed: piece.attemptsUsed,
+                  attemptsLeft: piece.attemptsLeft,
+                },
+              ]
             : [];
         });
-        const remaining = after.counts.pending;
+        const remaining = after.toRead;
         const receipt: ReadingStepReceipt = {
           processed,
           remaining,
@@ -486,20 +515,55 @@ export class AuditReadingSteps {
   }
 
   /**
+   * A piece's first reading, or the retry of the failed reading made at
+   * attempt `previous`. A reading recorded meanwhile by another step wins.
+   */
+  private async writeReading(
+    reading: typeof auditPieceReadings.$inferInsert,
+    previous: number | null,
+  ) {
+    const connection = this.database.connection;
+    if (previous === null) {
+      await connection
+        .insert(auditPieceReadings)
+        .values(reading)
+        .onConflictDoNothing();
+      return;
+    }
+    // The only rewrite the table's trigger permits: same identity, next attempt.
+    await connection
+      .update(auditPieceReadings)
+      .set({
+        state: reading.state,
+        unitsTotal: reading.unitsTotal,
+        unitsReadable: reading.unitsReadable,
+        issues: reading.issues,
+        passages: reading.passages,
+        readAt: reading.readAt,
+        attempts: reading.attempts,
+      })
+      .where(
+        and(
+          eq(auditPieceReadings.id, reading.id),
+          eq(auditPieceReadings.state, 'failed'),
+          eq(auditPieceReadings.attempts, previous),
+        ),
+      );
+  }
+
+  /**
    * Stores one piece's reading behind a savepoint of the step's transaction.
    * False when PostgreSQL refuses the extracted content itself: the savepoint
    * is rolled back, so the step's other pieces and its receipt still commit.
    */
   private async storeReading(
     reading: typeof auditPieceReadings.$inferInsert,
+    previous: number | null,
   ): Promise<boolean> {
     const connection = this.database.connection;
     await connection.execute(sql`SAVEPOINT audit_piece_reading`);
     try {
-      await connection
-        .insert(auditPieceReadings)
-        .values(reading)
-        .onConflictDoNothing();
+      await this.writeReading(reading, previous);
     } catch (error) {
       if (!refusedValues(error)) throw error;
       await connection.execute(sql`ROLLBACK TO SAVEPOINT audit_piece_reading`);

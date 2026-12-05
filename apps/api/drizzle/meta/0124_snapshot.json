@@ -41521,6 +41521,13 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true
+        },
+        "attempts": {
+          "name": "attempts",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
         }
       },
       "indexes": {
@@ -41661,6 +41668,10 @@
         "audit_piece_readings_shape_check": {
           "name": "audit_piece_readings_shape_check",
           "value": "(\"audit_piece_readings\".\"representation_id\" IS NULL) <> (\"audit_piece_readings\".\"docx_source_id\" IS NULL) AND \"audit_piece_readings\".\"sha256\" ~ '^[a-f0-9]{64}$' AND length(\"audit_piece_readings\".\"parser_version\") BETWEEN 1 AND 100 AND \"audit_piece_readings\".\"units_total\" >= 0 AND \"audit_piece_readings\".\"units_readable\" BETWEEN 0 AND \"audit_piece_readings\".\"units_total\" AND jsonb_typeof(\"audit_piece_readings\".\"issues\") = 'array' AND jsonb_typeof(\"audit_piece_readings\".\"passages\") = 'array' AND octet_length(\"audit_piece_readings\".\"passages\"::text) <= 3145728"
+        },
+        "audit_piece_readings_attempts_check": {
+          "name": "audit_piece_readings_attempts_check",
+          "value": "\"audit_piece_readings\".\"attempts\" BETWEEN 1 AND 2"
         }
       },
       "isRLSEnabled": false

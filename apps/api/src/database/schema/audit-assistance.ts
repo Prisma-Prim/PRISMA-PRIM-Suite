@@ -165,7 +165,9 @@ export const auditReadingJobs = pgTable(
 
 /**
  * Deterministic native-text reading of one exact piece at one parser version.
- * Derived and rebuildable, never a fact; the id is the stable piece identity.
+ * Derived and rebuildable, never a fact; one id per piece and parser version.
+ * A transient failure is read once more in place (`attempts` 2), its only
+ * permitted rewrite: a failed reading has no passage a citation could name.
  */
 export const auditPieceReadings = pgTable(
   'audit_piece_readings',
@@ -186,6 +188,7 @@ export const auditPieceReadings = pgTable(
     issues: jsonb('issues').$type<unknown>().notNull(),
     passages: jsonb('passages').$type<unknown>().notNull(),
     readAt: timestamp('read_at', { withTimezone: true }).notNull(),
+    attempts: integer('attempts').notNull().default(1),
   },
   (t) => [
     uniqueIndex('audit_piece_readings_identity_unique').on(
@@ -242,6 +245,10 @@ export const auditPieceReadings = pgTable(
     check(
       'audit_piece_readings_shape_check',
       sql`(${t.representationId} IS NULL) <> (${t.docxSourceId} IS NULL) AND ${t.sha256} ~ '^[a-f0-9]{64}$' AND length(${t.parserVersion}) BETWEEN 1 AND 100 AND ${t.unitsTotal} >= 0 AND ${t.unitsReadable} BETWEEN 0 AND ${t.unitsTotal} AND jsonb_typeof(${t.issues}) = 'array' AND jsonb_typeof(${t.passages}) = 'array' AND octet_length(${t.passages}::text) <= 3145728`,
+    ),
+    check(
+      'audit_piece_readings_attempts_check',
+      sql`${t.attempts} BETWEEN 1 AND 2`,
     ),
   ],
 );

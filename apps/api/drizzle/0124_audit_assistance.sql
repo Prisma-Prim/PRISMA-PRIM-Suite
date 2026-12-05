@@ -173,7 +173,9 @@ CREATE TABLE "audit_piece_readings" (
 	"issues" jsonb NOT NULL,
 	"passages" jsonb NOT NULL,
 	"read_at" timestamp with time zone NOT NULL,
-	CONSTRAINT "audit_piece_readings_shape_check" CHECK (("audit_piece_readings"."representation_id" IS NULL) <> ("audit_piece_readings"."docx_source_id" IS NULL) AND "audit_piece_readings"."sha256" ~ '^[a-f0-9]{64}$' AND length("audit_piece_readings"."parser_version") BETWEEN 1 AND 100 AND "audit_piece_readings"."units_total" >= 0 AND "audit_piece_readings"."units_readable" BETWEEN 0 AND "audit_piece_readings"."units_total" AND jsonb_typeof("audit_piece_readings"."issues") = 'array' AND jsonb_typeof("audit_piece_readings"."passages") = 'array' AND octet_length("audit_piece_readings"."passages"::text) <= 3145728)
+	"attempts" integer DEFAULT 1 NOT NULL,
+	CONSTRAINT "audit_piece_readings_shape_check" CHECK (("audit_piece_readings"."representation_id" IS NULL) <> ("audit_piece_readings"."docx_source_id" IS NULL) AND "audit_piece_readings"."sha256" ~ '^[a-f0-9]{64}$' AND length("audit_piece_readings"."parser_version") BETWEEN 1 AND 100 AND "audit_piece_readings"."units_total" >= 0 AND "audit_piece_readings"."units_readable" BETWEEN 0 AND "audit_piece_readings"."units_total" AND jsonb_typeof("audit_piece_readings"."issues") = 'array' AND jsonb_typeof("audit_piece_readings"."passages") = 'array' AND octet_length("audit_piece_readings"."passages"::text) <= 3145728),
+	CONSTRAINT "audit_piece_readings_attempts_check" CHECK ("audit_piece_readings"."attempts" BETWEEN 1 AND 2)
 );
 --> statement-breakpoint
 CREATE TABLE "audit_reading_jobs" (
@@ -329,6 +331,14 @@ CREATE TRIGGER audit_agent_interactions_immutable BEFORE UPDATE OR DELETE ON aud
 --> statement-breakpoint
 CREATE FUNCTION audit_piece_reading_immutable() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
+  -- The one permitted rewrite: a failed reading, which has no passage a
+  -- citation could name, read once more under the same identity.
+  IF OLD.state = 'failed'
+     AND NEW.attempts = OLD.attempts + 1
+     AND (to_jsonb(NEW) - ARRAY['state', 'units_total', 'units_readable', 'issues', 'passages', 'read_at', 'attempts'])
+       = (to_jsonb(OLD) - ARRAY['state', 'units_total', 'units_readable', 'issues', 'passages', 'read_at', 'attempts']) THEN
+    RETURN NEW;
+  END IF;
   RAISE EXCEPTION 'A piece reading is never rewritten; a new identity is read instead.' USING ERRCODE = '23514';
 END;
 $$;

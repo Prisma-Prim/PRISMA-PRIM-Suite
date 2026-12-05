@@ -70,6 +70,8 @@ export interface StoredPassage {
 export interface StoredReading {
   id: string;
   parserVersion: string;
+  /** 1, or 2 once a transient failure was read again. */
+  attempts: number;
   state: ReadingState;
   unitsTotal: number;
   unitsReadable: number;
@@ -117,11 +119,47 @@ export interface DossierPiece {
   provenance: PieceProvenance;
   reading: StoredReading | null;
   state: PieceState;
+  /** Readings of this piece the current parser started. */
+  attemptsUsed: number;
+  /** Readings a later step may still start: never more than {@link MAX_READING_ATTEMPTS} in all. */
+  attemptsLeft: number;
+}
+
+/**
+ * A piece is read at most twice in all: its first reading, and once more after
+ * a transient failure. A second failure stays, so reading never loops.
+ */
+export const MAX_READING_ATTEMPTS = 2;
+
+/**
+ * Failures of the extraction worker itself (its time limit, a crash), which
+ * another attempt may not repeat. Content the piece itself makes unreadable or
+ * unstorable fails the same way every time and is never read again.
+ */
+const TRANSIENT_FAILURES: ReadonlySet<string> = new Set([
+  'time_limit',
+  'parser_error',
+]);
+
+function attemptsLeft(
+  source: PieceSource,
+  reading: StoredReading | null,
+): number {
+  if (source.kind === 'none') return 0;
+  if (reading === null) return MAX_READING_ATTEMPTS;
+  const reason = reading.issues[0]?.code;
+  return reading.state === 'failed' &&
+    reason !== undefined &&
+    TRANSIENT_FAILURES.has(reason)
+    ? Math.max(0, MAX_READING_ATTEMPTS - reading.attempts)
+    : 0;
 }
 
 export interface DossierView {
   pieces: DossierPiece[];
   counts: Record<PieceState, number>;
+  /** Pieces a later step still reads: pending, or a transient failure with an attempt left. */
+  toRead: number;
   provenanceCounts: Record<PieceProvenance, number>;
   /** Every citable piece is declared an original (and there is at least one). */
   originalsEstablished: boolean;
@@ -305,6 +343,7 @@ function storedReading(
   return {
     id: row.id,
     parserVersion: row.parserVersion,
+    attempts: row.attempts,
     state,
     unitsTotal: row.unitsTotal,
     unitsReadable: row.unitsReadable,
@@ -340,12 +379,19 @@ export function dossierView(
   const citable = pieces.filter(
     (piece) => piece.state === 'readable' || piece.state === 'partial',
   );
+  // A retried reading changes the snapshot as a first reading does; a piece
+  // read once keeps the identity it always had.
   const identities = [...pieces]
     .sort((a, b) => a.pieceId.localeCompare(b.pieceId))
-    .map((piece) => [piece.pieceId, piece.reading?.id ?? null]);
+    .map((piece) =>
+      piece.reading && piece.reading.attempts > 1
+        ? [piece.pieceId, piece.reading.id, piece.reading.attempts]
+        : [piece.pieceId, piece.reading?.id ?? null],
+    );
   return {
     pieces,
     counts,
+    toRead: pieces.filter((piece) => piece.attemptsLeft > 0).length,
     provenanceCounts,
     originalsEstablished:
       citable.length > 0 &&
@@ -575,8 +621,10 @@ export class AuditDossierPieces {
             });
     }
 
-    const pieces: Omit<DossierPiece, 'reading' | 'state' | 'provenance'>[] =
-      [];
+    const pieces: Omit<
+      DossierPiece,
+      'reading' | 'state' | 'provenance' | 'attemptsUsed' | 'attemptsLeft'
+    >[] = [];
     for (const version of versions.values()) {
       const common = {
         documentId: version.documentId,
@@ -680,6 +728,8 @@ export class AuditDossierPieces {
             : reading === null
               ? 'pending'
               : reading.state,
+        attemptsUsed: reading?.attempts ?? 0,
+        attemptsLeft: attemptsLeft(piece.source, reading),
       };
     });
     result.sort(
