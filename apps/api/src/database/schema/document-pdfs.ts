@@ -85,7 +85,7 @@ export const documentPdfs = pgTable(
     }),
     check(
       'document_pdfs_content_check',
-      sql`${table.uploadRevision} >= 2 AND ${table.size} BETWEEN 1 AND 5242880 AND octet_length(${table.content}) = ${table.size} AND ${table.sha256} ~ '^[a-f0-9]{64}$' AND ${table.mediaType} = 'application/pdf' AND ${table.scanOutcome} = 'clean' AND length(${table.scanEngine}) BETWEEN 1 AND 200 AND length(${table.fileName}) BETWEEN 1 AND 120`,
+      sql`${table.uploadRevision} >= 2 AND ${table.size} BETWEEN 1 AND 10485760 AND octet_length(${table.content}) = ${table.size} AND ${table.sha256} ~ '^[a-f0-9]{64}$' AND ${table.mediaType} = 'application/pdf' AND ${table.scanOutcome} = 'clean' AND length(${table.scanEngine}) BETWEEN 1 AND 200 AND length(${table.fileName}) BETWEEN 1 AND 120`,
     ),
   ],
 );

@@ -482,7 +482,7 @@ withPostgres('External invoice native concurrency and live authority', () => {
     const before = await externalInvoiceEffects(fixture);
     const scans = scanner.scanCount;
     expect(
-      (await f.upload(versionId, 1, Buffer.alloc(5 * 1024 * 1024 + 1))).status,
+      (await f.upload(versionId, 1, Buffer.alloc(10 * 1024 * 1024 + 1))).status,
     ).toBe(413);
     expect(scanner.scanCount).toBe(scans);
     const pdf = await fictionalInvoicePdf();

@@ -1255,7 +1255,7 @@ describe('Refused questionnaire PDF through Document Versions', () => {
   const PDF = '%PDF-1.4\nDEMO\n%%EOF\n';
   const pdfNamed = (name: string) =>
     new File([PDF], name, { type: 'application/pdf' });
-  const general = 'Choose a PDF up to 5 MiB with a valid filename.';
+  const general = 'Choose a PDF up to 10 MiB with a valid filename.';
   /** Answers each upload with the next prepared refusal; reads stay empty. */
   function serveRefusals(bodies: Array<Record<string, string>> = []) {
     const uploads: string[] = [];
@@ -1312,10 +1312,10 @@ describe('Refused questionnaire PDF through Document Versions', () => {
         'This file is empty. Choose the complete PDF.',
       ],
       [
-        new File([new Uint8Array(5242881)], 'large.pdf', {
+        new File([new Uint8Array(10 * 1024 * 1024 + 1)], 'large.pdf', {
           type: 'application/pdf',
         }),
-        'This file is larger than 5 MiB, the largest size accepted. Choose a smaller PDF.',
+        'This file is larger than 10 MiB, the largest size accepted. Choose a smaller PDF.',
       ],
       [
         pdfNamed('questionnaire.txt'),

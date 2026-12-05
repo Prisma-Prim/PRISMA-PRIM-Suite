@@ -61,7 +61,7 @@ Retain [TypeScript](../adr/0001-typescript-business-platform.md),
 allocation, pipeline duplication and concurrency before selecting another runtime.
 
 [ADR-0008](../adr/0008-bounded-document-content-storage.md) continues to govern the
-existing bounded PDF journey. This PRD neither raises its 5 MiB limit nor replaces
+existing bounded PDF journey. This PRD neither raises its size limit nor replaces
 transactional byte storage. Large-file storage requires its own scoped successor
 decision, reconciliation contract and recovery proof.
 

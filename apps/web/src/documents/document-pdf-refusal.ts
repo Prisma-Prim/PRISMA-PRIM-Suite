@@ -1,4 +1,4 @@
-import { MAXIMUM_DOCUMENT_PDF_BYTES } from './use-verified-pdf-download';
+import { MAXIMUM_DOCUMENT_PDF_BYTES } from './document-pdf-bound';
 
 /** The causes the server states with a `document_pdf_invalid` refusal. */
 const statedRefusals = [

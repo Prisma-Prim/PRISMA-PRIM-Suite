@@ -335,15 +335,17 @@ withPostgres('Received Contract atomicity and current authority REST', () => {
         await f.upload(
           versionId,
           1,
-          Buffer.alloc(5 * 1024 * 1024 + 1),
+          Buffer.alloc(10 * 1024 * 1024 + 1),
           'bad-received-pdf',
         )
       ).status,
     ).toBe(413);
     const stream = new ReadableStream<Uint8Array>({
       start(controller) {
-        for (let index = 0; index < 6; index++)
+        for (let index = 0; index < 10; index++)
           controller.enqueue(new Uint8Array(1024 * 1024));
+        // One byte past 10 MiB, with no declared length.
+        controller.enqueue(new Uint8Array(1));
         controller.close();
       },
     });
