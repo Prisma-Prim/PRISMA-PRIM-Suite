@@ -864,6 +864,36 @@ describe('Agent proposals: what the reviewer typed and what the server refused',
     ).toBeNull();
   });
 
+  it('shows a site list as long as the native application allows', async () => {
+    // 20 sites of a 500-character address and activity, one per line.
+    const site = `${'A'.repeat(500)} — ${'B'.repeat(500)}`;
+    const sites = Array.from({ length: 20 }, () => site).join('\n');
+    expect(sites).toHaveLength(20_079);
+    stubServer([
+      draft({
+        fields: [
+          {
+            key: 'sites',
+            labelKey: 'sites',
+            evidence: 'human',
+            status: 'to_complete',
+            proposedValue: null,
+            currentValue: sites,
+            outcome: 'accepted',
+            codes: [],
+            rules: [],
+            rationale: null,
+            citations: [],
+            reviews: [],
+          },
+        ],
+      }),
+    ]);
+    renderProposals();
+    const shown = await field('Sites');
+    expect(shown.getByText(/^A{500} — B{500}/u)).toBeTruthy();
+  });
+
   it('states a native refusal in the interface language, never in the server’s English', async () => {
     stubServer([draft()], {
       [APPLY_PATH]: () =>

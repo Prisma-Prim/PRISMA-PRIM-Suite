@@ -278,6 +278,30 @@ function fieldRule(value: unknown): FieldRule {
   };
 }
 
+/**
+ * The longest current value the server can show, computed from the native
+ * limits. Its longest form is the application's site list: at most 20 sites,
+ * each a 500-character address and a 500-character activity, shown one per
+ * line as "address — activity" (`nativeFieldValues` in the API's form
+ * models; `applicationFacts` in its certification validation). Every other
+ * field is shorter: a text of at most 4000 characters, 19 food chain
+ * subcategories, 5 languages of 40 characters, or an approval line of two
+ * 200-character names and a date.
+ */
+const NATIVE_SITES = {
+  count: 20,
+  address: 500,
+  activity: 500,
+  separator: ' — ',
+  lineBreak: '\n',
+} as const;
+export const CURRENT_VALUE_MAXIMUM =
+  NATIVE_SITES.count *
+    (NATIVE_SITES.address +
+      NATIVE_SITES.separator.length +
+      NATIVE_SITES.activity) +
+  (NATIVE_SITES.count - 1) * NATIVE_SITES.lineBreak.length;
+
 export type DraftField = Readonly<{
   key: string;
   labelKey: string;
@@ -314,7 +338,7 @@ function field(value: unknown): DraftField {
     evidence: choice(x.evidence, ['cited', 'human'] as const),
     status,
     proposedValue,
-    currentValue: optionalText(x.currentValue, 20_000),
+    currentValue: optionalText(x.currentValue, CURRENT_VALUE_MAXIMUM),
     outcome,
     codes: list(x.codes, 40).map((code) => filled(code, 200)),
     rules: list(x.rules, 50).map(fieldRule),
