@@ -6,7 +6,7 @@ import {
   Inject,
   Injectable,
 } from '@nestjs/common';
-import { and, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, ne, sql } from 'drizzle-orm';
 import {
   requireBoundedIdempotencyKey,
   requireUuid,
@@ -49,7 +49,7 @@ import {
 } from './form-models.js';
 import { AuditAgentInteractions, InteractionTrace } from './interactions.js';
 import { AuditNativeRecords, type NativeValues } from './native-records.js';
-import { AuditDraftReviews } from './review.service.js';
+import { AuditDraftReviews, latestReviews } from './review.service.js';
 import { AuditRuleSet } from './rule-set.js';
 
 const DRAFT_LIST_LIMIT = 50;
@@ -458,17 +458,23 @@ export class AuditFormDrafts {
     }
   }
 
-  /** Values of the Case's other current drafts that carry a concordance key. */
+  /**
+   * Values that carry a concordance key in the latest draft of each other
+   * family, when that draft is still in review: an older draft is superseded,
+   * an applied one is compared through its native record. A field a person
+   * rejected is skipped, and a corrected field compares the person's value.
+   */
   private async draftConcordance(
     actor: ActorContext,
     scope: SelectionScope,
     family: AuditFormFamily,
   ): Promise<ConcordanceValue[]> {
-    const drafts = await this.database.connection
-      .select({
+    const latest = await this.database.connection
+      .selectDistinctOn([auditFormDrafts.family], {
         id: auditFormDrafts.id,
         family: auditFormDrafts.family,
         modelVersion: auditFormDrafts.modelVersion,
+        status: auditFormDrafts.status,
       })
       .from(auditFormDrafts)
       .where(
@@ -476,29 +482,26 @@ export class AuditFormDrafts {
           eq(auditFormDrafts.workspaceId, actor.workspaceId),
           eq(auditFormDrafts.companyId, scope.companyId),
           eq(auditFormDrafts.caseId, scope.caseRow.id),
-          eq(auditFormDrafts.status, 'in_review'),
+          ne(auditFormDrafts.family, family),
         ),
       )
-      .orderBy(desc(auditFormDrafts.createdAt))
-      .limit(DRAFT_LIST_LIMIT);
-    const others = drafts.filter((draft) => draft.family !== family);
-    if (!others.length) return [];
-    const fields = await this.database.connection
-      .select()
-      .from(auditFormDraftFields)
-      .where(
-        and(
-          eq(auditFormDraftFields.workspaceId, actor.workspaceId),
-          eq(auditFormDraftFields.companyId, scope.companyId),
-          inArray(
-            auditFormDraftFields.draftId,
-            others.map((draft) => draft.id),
-          ),
-        ),
+      .orderBy(
+        auditFormDrafts.family,
+        desc(auditFormDrafts.createdAt),
+        desc(auditFormDrafts.id),
       );
+    const others = latest.filter((draft) => draft.status === 'in_review');
+    if (!others.length) return [];
+    const { fields, reviews } = await this.reviews.fieldsWithinTransaction(
+      actor,
+      { companyId: scope.companyId, draftIds: others.map((draft) => draft.id) },
+    );
     const values: ConcordanceValue[] = [];
     for (const draft of others) {
       const model = knownFormModel(draft.family, draft.modelVersion);
+      const decided = latestReviews(
+        reviews.filter((review) => review.draftId === draft.id),
+      );
       for (const field of fields) {
         if (
           field.draftId !== draft.id ||
@@ -507,6 +510,12 @@ export class AuditFormDrafts {
           field.value === null
         )
           continue;
+        const review = decided.get(field.fieldKey);
+        if (review?.decision === 'reject') continue;
+        const value =
+          review?.decision === 'correct' && review.replacementValue !== null
+            ? review.replacementValue
+            : field.value;
         const concordanceKey =
           model?.fields.find((entry) => entry.key === field.fieldKey)
             ?.concordanceKey ?? null;
@@ -515,7 +524,7 @@ export class AuditFormDrafts {
             concordanceKey,
             family: draft.family,
             fieldKey: field.fieldKey,
-            value: field.value,
+            value,
           });
       }
     }
