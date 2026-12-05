@@ -668,9 +668,18 @@ describe.skipIf(!databaseUrl)(
       expect(exported.headers.get('content-disposition')).toBe(
         `attachment; filename="agent-proposal-${draftId.slice(0, 8)}.pdf"`,
       );
-      const pages = await inspectCommercialPdf(
-        new Uint8Array(await exported.arrayBuffer()),
+      const bytes = new Uint8Array(await exported.arrayBuffer());
+      // The PDF names the agent review export as its maker, not the register.
+      const metadata = await PDFDocument.load(bytes, { updateMetadata: false });
+      expect(metadata.getCreator()).toBe(
+        'PRISMA-PRIM Suite agent review export',
       );
+      expect(metadata.getProducer()).toMatch(/^AGENT_REVIEW_EXPORT_PDF\/1; /u);
+      expect(metadata.getProducer()).not.toContain('REGISTER');
+      // The same draft always yields the same bytes.
+      const again = await human(`/drafts/${draftId}/export?language=en`);
+      expect(Buffer.from(await again.arrayBuffer()).equals(bytes)).toBe(true);
+      const pages = await inspectCommercialPdf(bytes);
       const mark = compactPdfText(
         'Non-official draft for review — not a certification body document',
       );

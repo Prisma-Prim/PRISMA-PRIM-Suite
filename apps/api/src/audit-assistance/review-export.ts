@@ -1,4 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
+import type { RegisterPdfIdentity } from '../certification/certification-register-pdf.js';
 import type {
   RegisterBlock,
   RegisterDocument,
@@ -15,6 +16,12 @@ import {
   REVIEW_EXPORT_LABELS,
   type ReviewExportLabels,
 } from './review-export.labels.js';
+
+/** The review export names itself in its PDF metadata, never the dossier register. */
+export const AGENT_REVIEW_EXPORT_PDF: RegisterPdfIdentity = {
+  creator: 'PRISMA-PRIM Suite agent review export',
+  renderer: 'AGENT_REVIEW_EXPORT_PDF',
+};
 
 /**
  * The only query the review export accepts: an optional closed language,
@@ -146,7 +153,10 @@ function citationText(
   ].join('\n');
 }
 
-/** A Case attachment with its role, or a Project document; anything else as stored. */
+/**
+ * A Case attachment with its role, or a Project document with its family when
+ * the review screen names it; anything else as stored.
+ */
 function categoryText(labels: ReviewExportLabels, category: string): string {
   const separator = category.indexOf(':');
   const kind = category.slice(0, separator);
@@ -156,7 +166,14 @@ function categoryText(labels: ReviewExportLabels, category: string): string {
       ? CERTIFICATION_DOCUMENT_ROLES.find((value) => value === name)
       : undefined;
   if (role) return labels.caseAttachment.replace('{role}', labels.role[role]);
-  if (separator > 0 && kind === 'document') return labels.projectDocument;
+  if (separator > 0 && kind === 'document') {
+    const family = Object.entries(labels.documentFamily).find(
+      ([known]) => known === name,
+    );
+    return family
+      ? labels.projectDocumentFamily.replace('{family}', family[1])
+      : labels.projectDocument;
+  }
   return category;
 }
 

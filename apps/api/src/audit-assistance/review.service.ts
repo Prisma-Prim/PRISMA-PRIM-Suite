@@ -23,7 +23,7 @@ import {
   hidden,
   type CaseScope,
 } from './audit-agent-scope.js';
-import { renderCertificationRegister } from '../certification/certification-register-pdf.js';
+import { renderRegisterPdf } from '../certification/certification-register-pdf.js';
 import { normalizeValue } from './draft-validation.js';
 import {
   AUDIT_FORM_FAMILIES,
@@ -48,7 +48,11 @@ import {
   type ReviewReceipt,
   type ReviewView,
 } from './review-contract.js';
-import { reviewExport, reviewExportLanguage } from './review-export.js';
+import {
+  AGENT_REVIEW_EXPORT_PDF,
+  reviewExport,
+  reviewExportLanguage,
+} from './review-export.js';
 import { conflict, idempotencyKey, pathId, refused } from './review-http.js';
 import {
   AuditPieceProvenance,
@@ -374,8 +378,9 @@ export class AuditDraftReviews {
       { isolationLevel: 'repeatable read' },
     );
     return {
-      bytes: await renderCertificationRegister(
+      bytes: await renderRegisterPdf(
         reviewExport(view, { orderReference, language }),
+        AGENT_REVIEW_EXPORT_PDF,
       ),
       fileName: `agent-proposal-${draftId.slice(0, 8)}.pdf`,
     };

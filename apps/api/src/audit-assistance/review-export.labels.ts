@@ -1,8 +1,17 @@
 // The shared texts below are copied from the Clarity catalogues
-// apps/web/src/clarity/agent-review/agent-review.copy.ts and, for Case
-// attachment roles, apps/web/src/certification/certification.copy.ts, so the
-// export says exactly what the review screen says: change them together.
+// apps/web/src/clarity/agent-review/agent-review.copy.ts, for Case attachment
+// roles apps/web/src/certification/certification.copy.ts and, for Project
+// document families, the family copies in apps/web/src/documents/*.copy.ts,
+// so the export says exactly what the review screen says: change them
+// together.
 import type { RegisterLanguage } from '../certification/certification-register.labels.js';
+import type { workingDocuments } from '../database/schema/documents.js';
+
+/** The Project document families the review screen names in words. */
+export type NamedDocumentFamily = Exclude<
+  (typeof workingDocuments.$inferSelect)['type'],
+  'payment-evidence'
+>;
 
 type Texts<Key extends string> = Readonly<Record<Key, string>>;
 
@@ -23,6 +32,10 @@ export interface ReviewExportLabels {
   validation: string;
   citation: string;
   projectDocument: string;
+  /** A Project document with its family, as {family}. */
+  projectDocumentFamily: string;
+  /** Project document families, as the Documents workspace names them. */
+  documentFamily: Texts<NamedDocumentFamily>;
   none: string;
   toComplete: string;
   unknownCode: string;
@@ -115,6 +128,16 @@ export const REVIEW_EXPORT_LABELS: Readonly<
     validation: 'Validation',
     citation: 'Citation {number}',
     projectDocument: 'Project document',
+    projectDocumentFamily: 'Project document: {family}',
+    documentFamily: {
+      questionnaire: 'Questionnaire reference',
+      'project-source': 'Project working source',
+      'received-audit-source': 'Received Audit source PDF',
+      'mission-deliverable': 'Mission deliverable PDF',
+      'external-invoice': 'External invoice PDF',
+      'received-addendum': 'Received Addendum PDF',
+      'received-contract': 'Received Contract PDF',
+    },
     none: 'None',
     toComplete: 'The agent left this field to complete.',
     unknownCode: 'Validation code {code}',
@@ -287,6 +310,16 @@ export const REVIEW_EXPORT_LABELS: Readonly<
     validation: 'Validation',
     citation: 'Citation {number}',
     projectDocument: 'Document du projet',
+    projectDocumentFamily: 'Document du projet : {family}',
+    documentFamily: {
+      questionnaire: 'Référence de questionnaire',
+      'project-source': 'Source de travail du projet',
+      'received-audit-source': 'Source d’Audit reçue PDF',
+      'mission-deliverable': 'Livrable de mission PDF',
+      'external-invoice': 'PDF de facture externe',
+      'received-addendum': 'PDF d’avenant reçu',
+      'received-contract': 'PDF de contrat reçu',
+    },
     none: 'Aucune',
     toComplete: 'L’agent a laissé ce champ à compléter.',
     unknownCode: 'Code de validation {code}',
@@ -460,6 +493,16 @@ export const REVIEW_EXPORT_LABELS: Readonly<
     validation: 'Validare',
     citation: 'Citarea {number}',
     projectDocument: 'Document al proiectului',
+    projectDocumentFamily: 'Document al proiectului: {family}',
+    documentFamily: {
+      questionnaire: 'Referință de chestionar',
+      'project-source': 'Sursă de lucru a proiectului',
+      'received-audit-source': 'Sursă de Audit primită PDF',
+      'mission-deliverable': 'Livrabil de misiune PDF',
+      'external-invoice': 'PDF de factură externă',
+      'received-addendum': 'PDF de act adițional primit',
+      'received-contract': 'PDF de contract primit',
+    },
     none: 'Niciuna',
     toComplete: 'Agentul a lăsat acest câmp de completat.',
     unknownCode: 'Cod de validare {code}',
@@ -631,6 +674,16 @@ export const REVIEW_EXPORT_LABELS: Readonly<
     validation: 'Проверка',
     citation: 'Цитата {number}',
     projectDocument: 'Документ проекта',
+    projectDocumentFamily: 'Документ проекта: {family}',
+    documentFamily: {
+      questionnaire: 'Ссылка на анкету',
+      'project-source': 'Рабочий источник проекта',
+      'received-audit-source': 'Полученный источник Аудита PDF',
+      'mission-deliverable': 'Результат миссии PDF',
+      'external-invoice': 'PDF внешнего счёта',
+      'received-addendum': 'PDF полученного дополнительного соглашения',
+      'received-contract': 'PDF полученного договора',
+    },
     none: 'Нет',
     toComplete: 'Агент оставил это поле для заполнения.',
     unknownCode: 'Код проверки {code}',
