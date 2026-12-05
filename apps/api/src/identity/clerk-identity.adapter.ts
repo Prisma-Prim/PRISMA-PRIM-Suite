@@ -1,8 +1,17 @@
 import { createClerkClient } from '@clerk/backend';
-import { Injectable, Optional, UnauthorizedException } from '@nestjs/common';
+import {
+  Inject,
+  Injectable,
+  Optional,
+  UnauthorizedException,
+} from '@nestjs/common';
 import type { ExternalPrincipal } from '../access/access.types.js';
 import type { IdentityRequest } from '../access/external-identity-verifier.js';
-import { identityConfiguration } from './identity-configuration.js';
+import {
+  configuredResourceAudiences,
+  identityConfiguration,
+  type ResourceChannel,
+} from './identity-configuration.js';
 
 interface ClerkUserProfile {
   firstName: string | null;
@@ -15,10 +24,15 @@ export interface ClerkGateway {
   getUser(userId: string): Promise<ClerkUserProfile>;
 }
 
-interface ClerkClientGateway {
+interface ClerkAuthenticationOptions {
+  authorizedParties: string[];
+  audience?: string;
+}
+
+export interface ClerkClientGateway {
   authenticateRequest(
     request: Request,
-    options: { authorizedParties: string[] },
+    options: ClerkAuthenticationOptions,
   ): Promise<{
     isAuthenticated: boolean;
     // Clerk's verified payload; its audience decides which channel may use it.
@@ -29,14 +43,12 @@ interface ClerkClientGateway {
 
 function verifiedGateway(
   client: ClerkClientGateway,
-  webOrigin: string,
+  options: ClerkAuthenticationOptions,
   admits: (claims: unknown) => boolean,
 ): ClerkGateway {
   return {
     async authenticate(request) {
-      const state = await client.authenticateRequest(request, {
-        authorizedParties: [webOrigin],
-      });
+      const state = await client.authenticateRequest(request, options);
       if (!state.isAuthenticated) return null;
       const auth = state.toAuth();
       return auth?.userId && admits(auth.sessionClaims)
@@ -48,23 +60,14 @@ function verifiedGateway(
 }
 
 /**
- * The resource audiences in force: a token minted for one serves only that
- * resource's own routes, never the ordinary web identity.
- */
-const RESOURCE_AUDIENCE_SETTINGS = [
-  'AUDIT_AGENT_TOKEN_AUDIENCE',
-  'KNOWLEDGE_TOKEN_AUDIENCE',
-] as const;
-
-/**
  * Whether verified claims name a resource audience in force. Without claims
  * to read, a resource audience in force is assumed: the web identity fails
  * closed.
  */
 function namesResourceAudience(claims: unknown): boolean {
-  const audiences = RESOURCE_AUDIENCE_SETTINGS.map(
-    (setting) => process.env[setting],
-  ).filter((audience) => audience !== undefined && audience.trim() !== '');
+  const audiences = Object.values(configuredResourceAudiences()).filter(
+    (audience) => audience !== undefined,
+  );
   if (!audiences.length) return false;
   if (!claims || typeof claims !== 'object') return true;
   if (!('aud' in claims)) return false;
@@ -88,33 +91,47 @@ export function clerkGateway(
 ): ClerkGateway {
   return verifiedGateway(
     client,
-    webOrigin,
+    { authorizedParties: [webOrigin] },
     (claims) => !namesResourceAudience(claims),
   );
 }
 
-/**
- * Clerk verification for a resource gateway, which requires its own audience
- * after authentication; the web audience policy above does not apply to it.
- */
-export function resourceClerkGateway(
-  client: ClerkClientGateway,
-  webOrigin: string,
-): ClerkGateway {
-  return verifiedGateway(client, webOrigin, () => true);
+function namesOnlyRequestedResourceAudience(
+  claims: unknown,
+  requestedAudience: string,
+  protectedAudiences: string[],
+): boolean {
+  if (!claims || typeof claims !== 'object' || !('aud' in claims)) return false;
+  const audience = claims.aud;
+  if (!Array.isArray(audience)) return audience === requestedAudience;
+  const named: unknown[] = audience;
+  return (
+    named.every((item) => typeof item === 'string' && item.length > 0) &&
+    named.includes(requestedAudience) &&
+    !protectedAudiences.some(
+      (protectedAudience) =>
+        protectedAudience !== requestedAudience &&
+        named.includes(protectedAudience),
+    )
+  );
+}
+
+interface ClerkGatewayConfiguration {
+  client: ClerkClientGateway;
+  webOrigin: string;
+}
+
+function productionClerk(): ClerkGatewayConfiguration {
+  const { secretKey, publishableKey, webOrigin } = identityConfiguration();
+  return {
+    client: createClerkClient({ secretKey, publishableKey }),
+    webOrigin,
+  };
 }
 
 function productionGateway(): ClerkGateway {
-  const { secretKey, publishableKey, webOrigin } = identityConfiguration();
-  const client = createClerkClient({ secretKey, publishableKey });
-  return clerkGateway(
-    {
-      authenticateRequest: (request, options) =>
-        client.authenticateRequest(request, options),
-      users: client.users,
-    },
-    webOrigin,
-  );
+  const { client, webOrigin } = productionClerk();
+  return clerkGateway(client, webOrigin);
 }
 
 @Injectable()
@@ -150,5 +167,45 @@ export class ClerkIdentityAdapter {
     } catch {
       throw new UnauthorizedException();
     }
+  }
+}
+
+const RESOURCE_CLERK_CONFIGURATION = Symbol('RESOURCE_CLERK_CONFIGURATION');
+
+@Injectable()
+export class ClerkResourceIdentityAdapter {
+  constructor(
+    @Optional()
+    @Inject(RESOURCE_CLERK_CONFIGURATION)
+    private readonly configuration?: ClerkGatewayConfiguration,
+  ) {}
+
+  async verifyResourceIdentity(
+    request: IdentityRequest,
+    channel: ResourceChannel,
+  ): Promise<ExternalPrincipal> {
+    const audiences = configuredResourceAudiences();
+    const audience = audiences[channel];
+    if (!audience || audience.length > 2048) throw new UnauthorizedException();
+    const authorization = request.get('authorization');
+    if (!authorization || !/^Bearer [^\s]+$/u.test(authorization))
+      throw new UnauthorizedException();
+
+    const protectedAudiences = Object.values(audiences).filter(
+      (value) => value !== undefined,
+    );
+    const { client, webOrigin } = this.configuration ?? productionClerk();
+    const gateway = verifiedGateway(
+      client,
+      { authorizedParties: [webOrigin], audience },
+      // Clerk skips the audience comparison when the claim is absent or empty.
+      (claims) =>
+        namesOnlyRequestedResourceAudience(
+          claims,
+          audience,
+          protectedAudiences,
+        ),
+    );
+    return new ClerkIdentityAdapter(gateway).verify(request);
   }
 }

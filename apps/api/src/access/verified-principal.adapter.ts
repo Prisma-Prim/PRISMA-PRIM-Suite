@@ -17,6 +17,15 @@ export interface VerifiedPrincipalRequest extends IdentityRequest {
   principal?: ExternalPrincipal;
 }
 
+/** The narrowly gated test/demo mode, in which identity comes from headers and nothing is cryptographically verified. */
+export function deterministicIdentityMode(): boolean {
+  const mode = process.env.ACCESS_IDENTITY_MODE;
+  return (
+    (mode === 'test' && process.env.NODE_ENV === 'test') ||
+    (mode === 'local-demo' && process.env.NODE_ENV === 'development')
+  );
+}
+
 @Injectable()
 export class VerifiedPrincipalAdapter implements CanActivate {
   constructor(
@@ -33,11 +42,7 @@ export class VerifiedPrincipalAdapter implements CanActivate {
   }
 
   async resolve(request: VerifiedPrincipalRequest): Promise<ExternalPrincipal> {
-    const mode = process.env.ACCESS_IDENTITY_MODE;
-    const deterministic =
-      (mode === 'test' && process.env.NODE_ENV === 'test') ||
-      (mode === 'local-demo' && process.env.NODE_ENV === 'development');
-    if (!deterministic) return this.identity.verify(request);
+    if (!deterministicIdentityMode()) return this.identity.verify(request);
     return {
       provider: requiredHeader(request, 'x-test-external-provider'),
       subject: requiredHeader(request, 'x-test-external-subject'),

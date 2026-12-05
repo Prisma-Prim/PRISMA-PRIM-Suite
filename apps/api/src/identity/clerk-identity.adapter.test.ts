@@ -1,6 +1,5 @@
 import { UnauthorizedException } from '@nestjs/common';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { knowledgeClerkGateway } from '../knowledge/knowledge-identity.js';
 import {
   createSignedKnowledgeIdentityFixture,
   resourceAudience,
@@ -8,6 +7,7 @@ import {
 } from '../knowledge/knowledge-resource-identity.test-support.js';
 import {
   ClerkIdentityAdapter,
+  ClerkResourceIdentityAdapter,
   clerkGateway,
   type ClerkGateway,
 } from './clerk-identity.adapter.js';
@@ -18,7 +18,8 @@ function request(headers: Record<string, string> = {}) {
     originalUrl: '/api/access/current-actor',
     method: 'GET',
     headers,
-    get: (name: string) => (name === 'host' ? 'app.example.test' : undefined),
+    get: (name: string) =>
+      name === 'host' ? 'app.example.test' : headers[name],
   };
 }
 
@@ -85,12 +86,12 @@ describe('ClerkIdentityAdapter', () => {
 
   describe.each([
     [
-      'agent',
+      'audit-agent',
       'AUDIT_AGENT_TOKEN_AUDIENCE',
       'https://prisma.example.test/api/audit-agent',
     ],
-    ['Knowledge', 'KNOWLEDGE_TOKEN_AUDIENCE', resourceAudience],
-  ] as const)('%s resource audience', (_name, setting, audience) => {
+    ['knowledge', 'KNOWLEDGE_TOKEN_AUDIENCE', resourceAudience],
+  ] as const)('%s resource audience', (channel, setting, audience) => {
     const presented = (token: string, transport: 'header' | 'bare') =>
       new Request('https://prisma.example.test/api/access/current-actor', {
         headers: {
@@ -167,15 +168,18 @@ describe('ClerkIdentityAdapter', () => {
 
     it('still admits the audience on its own resource gateway', async () => {
       configure(audience);
-      const resource = knowledgeClerkGateway(signed.client, {
+      const resource = new ClerkResourceIdentityAdapter({
+        client: signed.client,
         webOrigin: resourceWebOrigin,
-        audience,
       });
       await expect(
-        resource.authenticate(
-          presented(signed.token({ aud: audience }), 'header'),
+        resource.verifyResourceIdentity(
+          request({
+            authorization: `Bearer ${signed.token({ aud: audience })}`,
+          }),
+          channel,
         ),
-      ).resolves.toEqual({ userId: 'user_fixture' });
+      ).resolves.toMatchObject({ subject: 'user_fixture' });
     });
   });
 

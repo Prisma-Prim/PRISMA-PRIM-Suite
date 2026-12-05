@@ -12,13 +12,10 @@ import { createIsolatedPostgresTestDatabase } from '../database/isolated-postgre
 import { createPostgresRestTestHarness } from '../database/postgres-rest-test-harness.js';
 import {
   ClerkIdentityAdapter,
+  ClerkResourceIdentityAdapter,
   clerkGateway,
+  type ClerkClientGateway,
 } from '../identity/clerk-identity.adapter.js';
-import {
-  KnowledgeIdentityVerifier,
-  knowledgeClerkGateway,
-  type KnowledgeClerkClient,
-} from './knowledge-identity.js';
 
 const baseUrl = process.env.TEST_DATABASE_URL,
   withPostgres = baseUrl ? describe : describe.skip;
@@ -78,7 +75,7 @@ function gateways() {
   const authenticateRequest: (
     request: Request,
     options: { authorizedParties: string[]; audience?: string },
-  ) => ReturnType<KnowledgeClerkClient['authenticateRequest']> = async (
+  ) => ReturnType<ClerkClientGateway['authenticateRequest']> = async (
     request,
     options,
   ) => {
@@ -100,7 +97,7 @@ function gateways() {
   const client = { users, authenticateRequest };
   return {
     web: clerkGateway(client, webOrigin),
-    resource: knowledgeClerkGateway(client, { webOrigin, audience }),
+    client,
   };
 }
 afterEach(() => vi.unstubAllEnvs());
@@ -174,8 +171,13 @@ withPostgres('Signed web/resource Knowledge HTTP identity separation', () => {
         .useValue(drizzle({ client: pool }))
         .overrideProvider(EXTERNAL_IDENTITY_VERIFIER)
         .useValue(new ClerkIdentityAdapter(gateway.web))
-        .overrideProvider(KnowledgeIdentityVerifier)
-        .useValue(new KnowledgeIdentityVerifier(gateway.resource))
+        .overrideProvider(ClerkResourceIdentityAdapter)
+        .useValue(
+          new ClerkResourceIdentityAdapter({
+            client: gateway.client,
+            webOrigin,
+          }),
+        )
         .compile();
       app = module.createNestApplication();
       app.setGlobalPrefix('api');

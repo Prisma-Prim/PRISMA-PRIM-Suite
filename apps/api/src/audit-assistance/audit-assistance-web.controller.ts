@@ -20,6 +20,8 @@ import {
   requireActorContext,
   type ActorContextRequest,
 } from '../access/actor-context.adapter.js';
+import { deterministicIdentityMode } from '../access/verified-principal.adapter.js';
+import { ClerkResourceIdentityAdapter } from '../identity/clerk-identity.adapter.js';
 import { AuditDraftApplication } from './apply.service.js';
 import { AuditImprovement } from './improvement.service.js';
 import { AuditPieceProvenance } from './review-provenance.service.js';
@@ -28,9 +30,9 @@ import { AuditDraftReviews } from './review.service.js';
 import { AuditRuleSuggestions } from './rule-suggestions.js';
 
 /**
- * Whether the bearer token's payload names the agent audience. The payload is
- * decoded without verifying it: the answer only ever refuses a request, and
- * the ordinary web verification still runs on every token it lets through.
+ * Whether the bearer token's payload names the agent audience, decoded without
+ * verifying it. Only the gated test/demo identity mode relies on it: there no
+ * token is cryptographically verified, so the claim is all a fixture can carry.
  */
 export function presentsAgentAudience(
   authorization: string | undefined,
@@ -55,19 +57,36 @@ export function presentsAgentAudience(
   );
 }
 
-/** An agent-audience token never reaches the human channel, whatever else it carries. */
+/**
+ * A verified audit-agent session never reaches the human channel: it is
+ * authenticated, on the wrong channel. Outside the test/demo identity mode the
+ * decision rests on Identity's cryptographic verification only; a token that
+ * does not verify passes to the ordinary web identity, which answers it with
+ * its usual 401.
+ */
 @Injectable()
 export class RefuseAuditAgentAudience implements CanActivate {
-  canActivate(context: ExecutionContext): boolean {
+  constructor(private readonly identity: ClerkResourceIdentityAdapter) {}
+
+  async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<ActorContextRequest>();
-    if (
-      presentsAgentAudience(
-        request.header('authorization'),
-        process.env.AUDIT_AGENT_TOKEN_AUDIENCE,
-      )
-    )
-      throw new ForbiddenException();
+    const agent = deterministicIdentityMode()
+      ? presentsAgentAudience(
+          request.header('authorization'),
+          process.env.AUDIT_AGENT_TOKEN_AUDIENCE,
+        )
+      : await this.verifiesAsAgent(request);
+    if (agent) throw new ForbiddenException();
     return true;
+  }
+
+  private verifiesAsAgent(request: ActorContextRequest): Promise<boolean> {
+    // Any failure to verify, whatever its cause, is not a verified agent
+    // session: the ordinary web identity then decides.
+    return this.identity.verifyResourceIdentity(request, 'audit-agent').then(
+      () => true,
+      () => false,
+    );
   }
 }
 

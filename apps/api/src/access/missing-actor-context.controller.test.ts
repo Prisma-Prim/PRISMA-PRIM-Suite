@@ -29,7 +29,10 @@ import { AppController } from '../app.controller.js';
 import { AppModule } from '../app.module.js';
 import { AuditAgentActorGuard } from '../audit-assistance/audit-agent-identity.js';
 import { AuditAgentController } from '../audit-assistance/audit-agent.controller.js';
-import { AuditAssistanceWebController } from '../audit-assistance/audit-assistance-web.controller.js';
+import {
+  AuditAssistanceWebController,
+  RefuseAuditAgentAudience,
+} from '../audit-assistance/audit-assistance-web.controller.js';
 import { CertificationController } from '../certification/certification.controller.js';
 import { ClientDuplicateReviewController } from '../client/client-duplicate-review.controller.js';
 import { ClientUnionController } from '../client/client-union.controller.js';
@@ -429,6 +432,8 @@ describe('Controllers without an established actor context', () => {
       .overrideGuard(KnowledgeActorGuard)
       .useValue(actorGuard)
       .overrideGuard(AuditAgentActorGuard)
+      .useValue(actorGuard)
+      .overrideGuard(RefuseAuditAgentAudience)
       .useValue(actorGuard)
       .compile();
     app = moduleRef.createNestApplication();

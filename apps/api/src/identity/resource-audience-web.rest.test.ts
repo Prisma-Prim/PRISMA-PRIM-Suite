@@ -6,17 +6,12 @@ import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AppModule } from '../app.module.js';
 import { EXTERNAL_IDENTITY_VERIFIER } from '../access/external-identity-verifier.js';
-import { AuditAgentIdentityVerifier } from '../audit-assistance/audit-agent-identity.js';
 import { DATABASE } from '../database/database.constants.js';
 import {
   createIsolatedPostgresTestDatabase,
   type IsolatedPostgresTestDatabase,
 } from '../database/isolated-postgres-test-database.js';
 import { createPostgresRestTestHarness } from '../database/postgres-rest-test-harness.js';
-import {
-  KnowledgeIdentityVerifier,
-  knowledgeClerkGateway,
-} from '../knowledge/knowledge-identity.js';
 import {
   createSignedKnowledgeIdentityFixture,
   resourceAudience as KNOWLEDGE_AUDIENCE,
@@ -25,6 +20,7 @@ import {
 } from '../knowledge/knowledge-resource-identity.test-support.js';
 import {
   ClerkIdentityAdapter,
+  ClerkResourceIdentityAdapter,
   clerkGateway,
 } from './clerk-identity.adapter.js';
 
@@ -194,23 +190,12 @@ describe.skipIf(!baseUrl)(
         .useValue(
           new ClerkIdentityAdapter(clerkGateway(identity.client, webOrigin)),
         )
-        .overrideProvider(AuditAgentIdentityVerifier)
+        .overrideProvider(ClerkResourceIdentityAdapter)
         .useValue(
-          new AuditAgentIdentityVerifier(
-            knowledgeClerkGateway(identity.client, {
-              webOrigin,
-              audience: AGENT_AUDIENCE,
-            }),
-          ),
-        )
-        .overrideProvider(KnowledgeIdentityVerifier)
-        .useValue(
-          new KnowledgeIdentityVerifier(
-            knowledgeClerkGateway(identity.client, {
-              webOrigin,
-              audience: KNOWLEDGE_AUDIENCE,
-            }),
-          ),
+          new ClerkResourceIdentityAdapter({
+            client: identity.client,
+            webOrigin,
+          }),
         )
         .compile();
       app = module.createNestApplication();

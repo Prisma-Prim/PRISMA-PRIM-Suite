@@ -1,10 +1,6 @@
-import { createClerkClient } from '@clerk/backend';
 import {
-  Inject,
   Injectable,
-  Optional,
   ServiceUnavailableException,
-  UnauthorizedException,
   type CanActivate,
   type ExecutionContext,
 } from '@nestjs/common';
@@ -13,12 +9,7 @@ import type { ActorContextRequest } from '../access/actor-context.adapter.js';
 import type { ExternalPrincipal } from '../access/access.types.js';
 import type { IdentityRequest } from '../access/external-identity-verifier.js';
 import { VerifiedPrincipalAdapter } from '../access/verified-principal.adapter.js';
-import {
-  ClerkIdentityAdapter,
-  type ClerkGateway,
-} from '../identity/clerk-identity.adapter.js';
-import { identityConfiguration } from '../identity/identity-configuration.js';
-import { knowledgeClerkGateway } from '../knowledge/knowledge-identity.js';
+import { ClerkResourceIdentityAdapter } from '../identity/clerk-identity.adapter.js';
 
 /** Versioned capability registration; no environment setting grants business authority. */
 export const AUDIT_AGENT_CAPABILITY = {
@@ -39,41 +30,12 @@ export function requireAuditAgentCapability(): void {
     throw new ServiceUnavailableException('The audit agent is unavailable.');
 }
 
-export const AUDIT_AGENT_IDENTITY_GATEWAY = Symbol(
-  'AUDIT_AGENT_IDENTITY_GATEWAY',
-);
-
-/** Bearer verification for the agent audience through the existing Clerk adapter. */
 @Injectable()
 export class AuditAgentIdentityVerifier {
-  constructor(
-    @Optional()
-    @Inject(AUDIT_AGENT_IDENTITY_GATEWAY)
-    private readonly gateway?: ClerkGateway,
-  ) {}
+  constructor(private readonly identity: ClerkResourceIdentityAdapter) {}
 
-  async verify(request: IdentityRequest): Promise<ExternalPrincipal> {
-    const audience = process.env.AUDIT_AGENT_TOKEN_AUDIENCE;
-    if (!audience || audience.length > 2048 || !audience.trim())
-      throw new UnauthorizedException();
-    const authorization = request.get('authorization');
-    if (!authorization || !/^Bearer [^\s]+$/u.test(authorization))
-      throw new UnauthorizedException();
-    if (this.gateway)
-      return new ClerkIdentityAdapter(this.gateway).verify(request);
-    const configuration = identityConfiguration();
-    const client = createClerkClient({
-      secretKey: configuration.secretKey,
-      publishableKey: configuration.publishableKey,
-    });
-    // The resource-audience gateway is generic: it forwards the configured
-    // audience and requires it in the verified claims.
-    return new ClerkIdentityAdapter(
-      knowledgeClerkGateway(client, {
-        webOrigin: configuration.webOrigin,
-        audience,
-      }),
-    ).verify(request);
+  verify(request: IdentityRequest): Promise<ExternalPrincipal> {
+    return this.identity.verifyResourceIdentity(request, 'audit-agent');
   }
 }
 

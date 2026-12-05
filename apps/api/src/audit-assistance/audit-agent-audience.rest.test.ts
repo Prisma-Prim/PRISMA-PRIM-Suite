@@ -14,16 +14,15 @@ import {
 import { createPostgresRestTestHarness } from '../database/postgres-rest-test-harness.js';
 import {
   ClerkIdentityAdapter,
+  ClerkResourceIdentityAdapter,
   clerkGateway,
 } from '../identity/clerk-identity.adapter.js';
-import { knowledgeClerkGateway } from '../knowledge/knowledge-identity.js';
 import {
   createSignedKnowledgeIdentityFixture,
   resourceAudience as knowledgeAudience,
   resourceSubject,
   resourceWebOrigin as webOrigin,
 } from '../knowledge/knowledge-resource-identity.test-support.js';
-import { AuditAgentIdentityVerifier } from './audit-agent-identity.js';
 
 /**
  * A token minted for the agent audience (`AUDIT_AGENT_TOKEN_AUDIENCE`) works
@@ -163,14 +162,12 @@ describe.skipIf(!baseUrl)(
         .useValue(
           new ClerkIdentityAdapter(clerkGateway(identity.client, webOrigin)),
         )
-        .overrideProvider(AuditAgentIdentityVerifier)
+        .overrideProvider(ClerkResourceIdentityAdapter)
         .useValue(
-          new AuditAgentIdentityVerifier(
-            knowledgeClerkGateway(identity.client, {
-              webOrigin,
-              audience: AGENT_AUDIENCE,
-            }),
-          ),
+          new ClerkResourceIdentityAdapter({
+            client: identity.client,
+            webOrigin,
+          }),
         )
         .compile();
       app = module.createNestApplication();
