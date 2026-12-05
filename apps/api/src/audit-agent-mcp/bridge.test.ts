@@ -547,10 +547,12 @@ const toolCases = [
             {
               key: 'legalName',
               status: 'proposed',
+              proposedValue: 'SRL Fictivă Exemplu',
               outcome: 'flagged',
               codes: ['contradiction'],
               review: {
                 decision: 'correct',
+                replacementValue: 'SRL Fictivă Exemplu Nouă',
                 reasonCode: 'wrong_source',
                 scope: 'recurring',
               },
@@ -558,6 +560,7 @@ const toolCases = [
             {
               key: 'headcount',
               status: 'to_complete',
+              proposedValue: null,
               outcome: 'accepted',
               codes: [],
               review: null,

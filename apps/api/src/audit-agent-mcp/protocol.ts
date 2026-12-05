@@ -1137,14 +1137,18 @@ const REASON_CODE = oneOf([
   'omission',
   'other',
 ]);
+// A value of a draft field or of a correction: at most 4000 UTF-16 code units.
+const DECIDED_VALUE = nullable(text({ maxLength: 4000 }));
 const REVIEW = record(
   {
     decision: oneOf(['accept', 'reject', 'correct']),
+    replacementValue: DECIDED_VALUE,
     reasonCode: nullable(REASON_CODE),
     scope: oneOf(['case_exception', 'recurring']),
   },
   (row) => ({
     decision: row.required('decision', oneOf(['accept', 'reject', 'correct'])),
+    replacementValue: row.required('replacementValue', DECIDED_VALUE),
     reasonCode: row.required('reasonCode', nullable(REASON_CODE)),
     scope: row.required('scope', oneOf(['case_exception', 'recurring'])),
   }),
@@ -1154,6 +1158,7 @@ const REVIEWED_FIELD = record(
   {
     key: FIELD_KEY,
     status: DRAFT_FIELD_STATUS,
+    proposedValue: DECIDED_VALUE,
     outcome: DRAFT_FIELD_OUTCOME,
     codes: CODES,
     review: nullable(REVIEW),
@@ -1161,6 +1166,7 @@ const REVIEWED_FIELD = record(
   (row) => ({
     key: row.required('key', FIELD_KEY),
     status: row.required('status', DRAFT_FIELD_STATUS),
+    proposedValue: row.required('proposedValue', DECIDED_VALUE),
     outcome: row.required('outcome', DRAFT_FIELD_OUTCOME),
     codes: row.required('codes', CODES),
     review: row.required('review', nullable(REVIEW)),
@@ -1193,7 +1199,7 @@ const DRAFT_SUMMARY = record(
 const getDraftReviews = defineTool({
   name: 'get_draft_reviews',
   description:
-    'List the drafts submitted for the selected dossier with, per field, the validation outcome and codes and the human review decision once one exists. Reviews and application happen only in PRISMA, by a human.',
+    'List the drafts submitted for the selected dossier with, per field, the proposed value (null when validation rejected it or the field was left to complete), the validation outcome and codes, and the latest human review once one exists, with the replacement value of a correction. Reviews and application happen only in PRISMA, by a human.',
   annotations: READ_ONLY,
   input: SELECTION_INPUT,
   output: record(

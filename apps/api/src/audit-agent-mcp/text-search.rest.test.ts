@@ -279,5 +279,37 @@ describe.skipIf(!databaseUrl)(
         notDraftableReason: null,
       });
     });
+
+    it('shows the proposed value in the draft list', async () => {
+      const { draftId } = await world.drafted(
+        await world.submit({
+          selectionId,
+          family: 'certification-application',
+          fields: [
+            {
+              key: 'totalHeadcount',
+              status: 'proposed',
+              value: '1250',
+              citations: [
+                { pieceId: questionnaire, locator: 'page:1', quote: PASSAGE },
+              ],
+            },
+          ],
+        }),
+      );
+      const listed = rows(
+        (await agent.value('get_draft_reviews', { selectionId })).drafts,
+      ).find((draft) => draft.draftId === draftId);
+      expect(rows(listed?.fields)).toEqual([
+        {
+          key: 'totalHeadcount',
+          status: 'proposed',
+          proposedValue: '1250',
+          outcome: 'accepted',
+          codes: [],
+          review: null,
+        },
+      ]);
+    });
   },
 );
