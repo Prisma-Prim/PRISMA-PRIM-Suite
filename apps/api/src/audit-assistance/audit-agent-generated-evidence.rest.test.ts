@@ -184,5 +184,79 @@ describe.skipIf(!databaseUrl)(
         codes: ['possible_omission'],
       });
     });
+
+    it('refuses a findings cursor once a provenance declaration reorders the candidates', async () => {
+      // Two received pieces ordered by title: A cites one reference and B two
+      // hundred, so the first page of the field ends one candidate before B's last.
+      const sheets = await world.fixture.caseWithApplication();
+      const lines = Array.from(
+        { length: 200 },
+        (_, index) => `Reference: B${String(index + 1).padStart(3, '0')}`,
+      );
+      await world.attachPdf({
+        caseId: sheets,
+        role: 'other',
+        title: 'Fictional reference sheet A',
+        bytes: await fictionalPdf([['Reference: A']]),
+      });
+      await world.attachPdf({
+        caseId: sheets,
+        role: 'other',
+        title: 'Fictional reference sheet B',
+        bytes: await fictionalPdf(
+          Array.from({ length: 8 }, (_, page) =>
+            lines.slice(page * 25, page * 25 + 25),
+          ),
+        ),
+      });
+      const selection = await world.select(sheets);
+      await world.readAll(selection);
+      const sheetA = text(
+        rows((await world.pieces(selection)).pieces).find(
+          (entry) => entry.documentTitle === 'Fictional reference sheet A',
+        )?.pieceId,
+      );
+      const path = `/selections/${selection}/findings?field=reference`;
+      const values = (page: Record<string, unknown>) =>
+        rows(page.fields).flatMap((entry) =>
+          rows(entry.candidates).map((candidate) => text(candidate.value)),
+        );
+      const first = await json(await world.agent(path), 200);
+      expect(values(first)).toHaveLength(200);
+      expect(values(first)[0]).toBe('A');
+      const cursor = encodeURIComponent(text(first.nextCursor));
+
+      // Declared generated, A now follows every received candidate.
+      await json(
+        await world.human(`/cases/${sheets}/pieces/${sheetA}/provenance`, {
+          method: 'POST',
+          body: { kind: 'declared_generated' },
+        }),
+        201,
+      );
+      expect(
+        await json(await world.agent(`${path}&cursor=${cursor}`), 409),
+      ).toMatchObject({ code: 'stale_reading' });
+
+      // From the first page again, every candidate appears once.
+      const again: string[] = [];
+      let next: string | null = null;
+      let pages = 0;
+      do {
+        const page = await json(
+          await world.agent(
+            next === null ? path : `${path}&cursor=${encodeURIComponent(next)}`,
+          ),
+          200,
+        );
+        again.push(...values(page));
+        next = page.nextCursor === null ? null : text(page.nextCursor);
+        pages += 1;
+      } while (next !== null && pages < 50);
+      expect(next).toBeNull();
+      expect(again).toHaveLength(201);
+      expect(new Set(again).size).toBe(201);
+      expect(again.at(-1)).toBe('A');
+    });
   },
 );

@@ -441,14 +441,17 @@ export class AuditAgentService {
       const shape = `findings:${field ?? '*'}:${family ?? '*'}`;
       return this.dossier(trace, selectionId, (view) => {
         const findings = dossierFindings(view, field);
+        const fields = withFormKeys(findings.fields, family);
+        // A cursor's offsets index this exact list. A provenance declaration
+        // reorders it (received pieces first) on the same reading, so the
+        // cursor is bound to the list as well as to the reading.
+        const listing = createHash('sha256')
+          .update(view.readingSnapshotHash)
+          .update(JSON.stringify(fields))
+          .digest('hex');
         const page = findingsPage(
-          withFormKeys(findings.fields, family),
-          readingCursor(
-            parameters.get('cursor'),
-            view.readingSnapshotHash,
-            shape,
-            3,
-          ),
+          fields,
+          readingCursor(parameters.get('cursor'), listing, shape, 3),
         );
         return {
           readingSnapshotHash: view.readingSnapshotHash,
@@ -460,7 +463,7 @@ export class AuditAgentService {
           nextCursor:
             page.next === null
               ? null
-              : encodeReadingCursor(view.readingSnapshotHash, shape, page.next),
+              : encodeReadingCursor(listing, shape, page.next),
         };
       });
     });
