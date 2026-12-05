@@ -13,7 +13,11 @@ export default defineConfig(({ mode }) => {
   const acceptanceApiUrl = process.env.ACCEPTANCE_API_URL;
   return {
     envPrefix:
-      mode === 'production' ? ['VITE_API_URL', 'VITE_CLERK_'] : 'VITE_',
+      mode === 'desktop'
+        ? []
+        : mode === 'production'
+          ? ['VITE_API_URL', 'VITE_CLERK_']
+          : 'VITE_',
     plugins: [react()],
     preview: acceptanceApiUrl
       ? {

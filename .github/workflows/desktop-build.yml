@@ -1,0 +1,126 @@
+name: Desktop package qualification
+
+on:
+  push:
+    branches:
+      - 'feat/**'
+    paths:
+      - '.github/workflows/desktop-build.yml'
+      - 'apps/api/src/desktop/**'
+      - 'apps/web/src/desktop/**'
+      - 'desktop/**'
+      - 'scripts/desktop/**'
+      - 'scripts/desktop-*.test.mjs'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  package:
+    name: ${{ matrix.target }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: macOS-Apple-Silicon
+            runner: macos-15
+          - target: macOS-Intel
+            runner: macos-15-intel
+          - target: Windows-x64
+            runner: windows-2025
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.19.0'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install build tools
+        run: |
+          npm install --global pnpm@11.20.0
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -m pip install meson==1.10.2 ninja==1.13.0
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if ($IsWindows) {
+            if (-not (Get-Command win_bison -ErrorAction SilentlyContinue)) {
+              choco install winflexbison3 --yes --no-progress
+              if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            }
+            if (-not (Test-Path "${env:ProgramFiles(x86)}\NSIS\makensis.exe")) {
+              choco install nsis --yes --no-progress
+              if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            }
+          }
+      - name: Compile app and stage frozen production dependencies
+        run: |
+          pnpm install --frozen-lockfile
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          pnpm --filter @prisma-prim/api build
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          pnpm --filter @prisma-prim/web exec vite build --mode desktop
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $stage = Join-Path $env:RUNNER_TEMP desktop-dependencies
+          New-Item -ItemType Directory "$stage/apps/api", "$stage/apps/web" -Force | Out-Null
+          Copy-Item package.json, pnpm-lock.yaml, pnpm-workspace.yaml $stage
+          Copy-Item apps/api/package.json "$stage/apps/api"
+          Copy-Item apps/web/package.json "$stage/apps/web"
+          pnpm --dir $stage --config.node-linker=hoisted --filter '@prisma-prim/api...' install --frozen-lockfile --prod
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Build native runtime and package
+        run: |
+          node scripts/desktop/build.mjs "$env:RUNNER_TEMP/desktop-build" "$env:RUNNER_TEMP/desktop-dependencies"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Install the package and verify startup and persistence
+        run: |
+          $build = Join-Path $env:RUNNER_TEMP desktop-build
+          if ($IsWindows) {
+            $installer = Start-Process "$build/PRISMA-Windows-x64.exe" -ArgumentList /S -PassThru -Wait
+            if ($installer.ExitCode) { exit $installer.ExitCode }
+            $payload = Join-Path $env:LOCALAPPDATA Programs/PRISMA
+            $runtime = Join-Path $payload node/node.exe
+          } else {
+            $image = Get-ChildItem "$build/PRISMA-macOS-*.dmg" | Select-Object -ExpandProperty FullName
+            $mount = Join-Path $env:RUNNER_TEMP desktop-mount
+            hdiutil attach $image -readonly -nobrowse -mountpoint $mount
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            try {
+              ditto "$mount/PRISMA.app" "$env:RUNNER_TEMP/Installed PRISMA.app"
+              if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            } finally {
+              hdiutil detach $mount
+            }
+            $payload = Join-Path $env:RUNNER_TEMP 'Installed PRISMA.app/Contents/Resources'
+            $runtime = Join-Path $payload node/node
+          }
+          $env:PRISMA_DESKTOP_TEST_POSTGRES_BIN = Join-Path $payload postgres/bin
+          & $runtime --test scripts/desktop-postgres.test.mjs scripts/desktop-runtime.test.mjs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & $runtime scripts/desktop/installed-smoke.mjs $payload
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Push-Location $build
+          try {
+            Get-ChildItem -File PRISMA-* | ForEach-Object {
+              $hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+              "$hash  $($_.Name)" | Set-Content -Encoding ascii "$($_.Name).sha256"
+            }
+          } finally {
+            Pop-Location
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PRISMA-candidate-${{ matrix.target }}
+          if-no-files-found: error
+          path: |
+            ${{ runner.temp }}/desktop-build/PRISMA-*
+            ${{ runner.temp }}/desktop-build/clamav-*.tar.gz
