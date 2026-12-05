@@ -58,9 +58,34 @@ function retryGuidance(
 const SELECT_AGAIN =
   'The selection expired: call select_audit_dossier with a new idempotencyKey, then repeat this call with the new selectionId.';
 
+/** Refusals no retry changes: the operator or a shorter request must act first. */
+const OPERATOR_GUIDANCE: Partial<
+  Record<
+    AuditAgentToolErrorCode,
+    { readonly retryable: false; readonly next: string }
+  >
+> = {
+  unauthenticated: {
+    retryable: false,
+    next: 'PRISMA did not accept the identity of this MCP server. Ask the operator to check PRISMA_AUDIT_AGENT_BEARER_TOKEN (or the local demonstration identity) and restart the server; do not call again before that.',
+  },
+  forbidden: {
+    retryable: false,
+    next: "PRISMA refused the configured context. Ask the operator to check PRISMA_AUDIT_AGENT_WORKSPACE_ID, PRISMA_AUDIT_AGENT_COMPANY_ID and the member's access to that Company in PRISMA; do not call again before that.",
+  },
+  too_large: {
+    retryable: false,
+    next: 'The request is larger than PRISMA accepts. Send a shorter request: fewer fields or citations, or shorter quotes, values and rationales.',
+  },
+};
+
 function failure(
   code: AuditAgentToolErrorCode,
-  retry: RetryGuidance | { readonly next: string } | null = null,
+  retry:
+    | RetryGuidance
+    | { readonly next: string }
+    | { readonly retryable: boolean; readonly next: string }
+    | null = null,
 ): CallToolResult {
   return {
     isError: true,
@@ -122,6 +147,8 @@ export function createAuditAgentMcpServer(
       if (!(error instanceof AuditAgentRestFailure)) return failure('failed');
       if (error.code === 'selection_expired')
         return failure(error.code, { next: SELECT_AGAIN });
+      const operator = OPERATOR_GUIDANCE[error.code];
+      if (operator) return failure(error.code, operator);
       return failure(
         error.code,
         error.retryAfterSeconds === null

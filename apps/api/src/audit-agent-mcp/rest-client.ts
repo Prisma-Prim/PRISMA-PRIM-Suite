@@ -32,6 +32,9 @@ export type AuditAgentRestErrorCode =
   | (typeof CONFLICT_CODES)[number]
   | 'not_found_or_not_permitted'
   | 'invalid_request'
+  | 'unauthenticated'
+  | 'forbidden'
+  | 'too_large'
   | 'unavailable'
   | 'timeout'
   | 'failed';
@@ -132,8 +135,14 @@ function statusCode(status: number): AuditAgentRestErrorCode {
   switch (status) {
     case 400:
       return 'invalid_request';
+    case 401:
+      return 'unauthenticated';
+    case 403:
+      return 'forbidden';
     case 404:
       return 'not_found_or_not_permitted';
+    case 413:
+      return 'too_large';
     case 503:
       return 'unavailable';
     default:

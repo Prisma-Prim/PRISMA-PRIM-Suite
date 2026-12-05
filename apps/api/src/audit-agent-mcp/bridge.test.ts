@@ -165,10 +165,18 @@ function withUpstreamExtras(value: unknown): unknown {
   ]);
 }
 
+/** A failed call with this error code, whatever guidance follows it. */
 function failure(code: string) {
   return {
     isError: true,
-    content: [{ type: 'text', text: JSON.stringify({ error: code }) }],
+    content: [
+      {
+        type: 'text',
+        text: expect.stringMatching(
+          new RegExp(`^\\{"error":${JSON.stringify(code)}[,}]`, 'u'),
+        ),
+      },
+    ],
   };
 }
 
@@ -917,8 +925,9 @@ describe('real MCP client to the fixed-origin agent channel', () => {
     [400, 'invalid_request'],
     [404, 'not_found_or_not_permitted'],
     [503, 'unavailable'],
-    [401, 'failed'],
-    [403, 'failed'],
+    [401, 'unauthenticated'],
+    [403, 'forbidden'],
+    [413, 'too_large'],
     [429, 'failed'],
     [500, 'failed'],
   ])(
@@ -937,6 +946,8 @@ describe('real MCP client to the fixed-origin agent channel', () => {
             arguments: { selectionId },
           });
           expect(result).toEqual(failure(code));
+          expect(JSON.stringify(result)).not.toContain(HIDDEN);
+          expect(JSON.stringify(result)).not.toContain('upstream-secret');
         },
       );
     },

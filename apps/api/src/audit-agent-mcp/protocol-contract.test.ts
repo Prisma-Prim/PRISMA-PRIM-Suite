@@ -211,3 +211,29 @@ describe('item 9: lengths in the server unit (UTF-16 code units)', () => {
     );
   });
 });
+
+describe('item 10: identity, permission and size refusals', () => {
+  it.each([
+    [401, 'unauthenticated', 'PRISMA_AUDIT_AGENT_BEARER_TOKEN'],
+    [403, 'forbidden', 'PRISMA_AUDIT_AGENT_COMPANY_ID'],
+    [413, 'too_large', 'shorter'],
+  ])(
+    'maps upstream status %s to %s with what to do next',
+    async (status, code, hint) => {
+      await withBridge(
+        (response) => json(response, { message: 'upstream detail' }, status),
+        async (client) => {
+          const error = errorOf(
+            await client.callTool({
+              name: 'submit_form_draft',
+              arguments: draft(cited),
+            }),
+          );
+          expect(error).toMatchObject({ error: code, retryable: false });
+          expect(String(error.next)).toContain(hint);
+          expect(JSON.stringify(error)).not.toContain('upstream detail');
+        },
+      );
+    },
+  );
+});
