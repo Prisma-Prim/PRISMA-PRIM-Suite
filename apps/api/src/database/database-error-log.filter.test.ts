@@ -94,14 +94,18 @@ describe('databaseFailureLog', () => {
     expect(printed(databaseFailureLog(bound, ROUTE))).not.toContain(MARKER);
   });
 
-  it('keeps the call frames of the original error', () => {
-    const original = new DrizzleQueryError(QUERY, [MARKER], postgresError());
+  it('logs its own stack, never a line of the original one', () => {
+    // Drizzle's message opens its stack and quotes the bound values, so a
+    // value line shaped like a call frame reads as one there.
+    const original = new DrizzleQueryError(
+      QUERY,
+      [`Company\n    at ${MARKER}`],
+      postgresError(),
+    );
+    expect(original.stack).toContain(`\n    at ${MARKER}`);
     const logged = databaseFailureLog(original, ROUTE);
-    const frames = (original.stack ?? '')
-      .split('\n')
-      .filter((line) => /^\s+at /.test(line));
-    expect(frames.length).toBeGreaterThan(0);
-    expect(logged?.stack?.split('\n').slice(1)).toEqual(frames);
+    expect(logged?.stack?.split('\n')[0]).toBe(`Error: ${logged?.message}`);
+    expect(printed(logged)).not.toContain(MARKER);
   });
 
   it('leaves every HTTP exception and every other error to the default handler', () => {

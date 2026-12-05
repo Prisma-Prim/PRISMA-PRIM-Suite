@@ -59,7 +59,8 @@ describe.skipIf(!databaseUrl)(
       await database?.close();
     });
 
-    it('logs a failed insert without the values the request sent', async () => {
+    /** Creates a Company named `displayName`, capturing what is logged meanwhile. */
+    async function createCompany(displayName: string) {
       if (!harness) throw new Error('Missing harness.');
       const logged: string[] = [];
       const capture = (chunk: unknown) => {
@@ -90,26 +91,42 @@ describe.skipIf(!databaseUrl)(
             'content-type': 'application/json',
             'idempotency-key': randomUUID(),
           },
-          body: JSON.stringify({ displayName: `Company ${MARKER}` }),
+          body: JSON.stringify({ displayName }),
         });
         await new Promise((resolve) => setImmediate(resolve));
       } finally {
         stdout.mockRestore();
         stderr.mockRestore();
       }
+      return { response, output: logged.join('') };
+    }
+
+    it('logs a failed insert without the values the request sent', async () => {
+      const { response, output } = await createCompany(`Company ${MARKER}`);
 
       expect(response.status).toBe(500);
       expect(await response.json()).toEqual({
         statusCode: 500,
         message: 'Internal server error',
       });
-      const output = logged.join('');
       // The failure was logged, and nothing the request sent is in it.
       expect(output).toContain(PROBE);
       expect(output).not.toContain(MARKER);
       expect(output).toContain('23514');
       expect(output).toContain('insert into "companies"');
       expect(output).toContain('POST /api/companies');
+    });
+
+    it('logs no value that a line break dresses up as a call frame', async () => {
+      // Drizzle's message, which opens its stack, quotes the bound values: a
+      // value line shaped like a frame must not pass for one.
+      const { response, output } = await createCompany(
+        `Company\n    at ${MARKER}`,
+      );
+
+      expect(response.status).toBe(500);
+      expect(output).toContain(PROBE);
+      expect(output).not.toContain(MARKER);
     });
   },
 );

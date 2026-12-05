@@ -70,8 +70,8 @@ function databaseFailure(exception: unknown): DatabaseFailure | null {
  * or null for any other exception, which logs as before. An HTTP exception
  * keeps its own reply and is never logged, whatever its cause. The logged
  * error names the route, the SQL text with its placeholders, the SQLSTATE,
- * the constraint and the table, and keeps the call frames; it never holds a
- * bound parameter, a PostgreSQL message or detail, or the original cause.
+ * the constraint and the table; it never holds a bound parameter, a
+ * PostgreSQL message or detail, the original stack or the original cause.
  */
 export function databaseFailureLog(
   exception: unknown,
@@ -95,14 +95,10 @@ export function databaseFailureLog(
     `Query: ${failure.query ?? 'unknown'}.`,
     'Parameter values and row details are not logged.',
   ].join(' ');
-  const error = new Error(message);
-  // Only the call frames: the first stack line repeats the original message.
-  const frames =
-    exception instanceof Error && typeof exception.stack === 'string'
-      ? exception.stack.split('\n').filter((line) => /^\s+at /.test(line))
-      : [];
-  error.stack = [`Error: ${message}`, ...frames].join('\n');
-  return error;
+  // The stack is this error's own, taken in the filter. The original stack is
+  // never read: it opens with the original message, which quotes the bound
+  // values, and a value holding a line break can pass for a call frame.
+  return new Error(message);
 }
 
 /** The request's method and matched route pattern; never its URL or query. */
