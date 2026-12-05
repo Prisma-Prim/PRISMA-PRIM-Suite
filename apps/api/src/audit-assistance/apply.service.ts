@@ -400,6 +400,8 @@ export class AuditDraftApplication {
         });
       case 'certificate-data':
         return this.decision.recordCertificateDataWithinTransaction(command);
+      case 'certification-agreement':
+        return this.audit.recordAgreementWithinTransaction(command);
     }
   }
 }

@@ -27,6 +27,7 @@ export const AUDIT_FORM_FAMILIES = [
   'stage-1-report',
   'stage-2-report',
   'certificate-data',
+  'certification-agreement',
 ] as const;
 export type AuditFormFamily = (typeof AUDIT_FORM_FAMILIES)[number];
 

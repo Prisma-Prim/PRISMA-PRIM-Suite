@@ -11,6 +11,7 @@ import type {
 import {
   FOOD_CHAIN_SUBCATEGORIES,
   type ApplicationFacts,
+  type CertificationAgreement,
 } from '../certification/certification.types.js';
 import {
   AUDIT_FORM_FAMILIES,
@@ -47,6 +48,10 @@ export type NativeTarget =
   | {
       record: 'CertificateData';
       property: Exclude<keyof CertificateData, 'texts'>;
+    }
+  | {
+      record: 'CertificationAgreement';
+      property: keyof CertificationAgreement;
     };
 
 interface FieldBase {
@@ -92,6 +97,7 @@ export const FAMILY_NATIVE_PERMISSION = {
   'stage-1-report': 'certification.audit.record',
   'stage-2-report': 'certification.audit.record',
   'certificate-data': 'certification.programme.manage',
+  'certification-agreement': 'certification.programme.manage',
 } as const satisfies Record<AuditFormFamily, NativePermission>;
 
 type Common = Pick<FieldBase, 'evidence' | 'engineField' | 'concordanceKey'>;
@@ -455,6 +461,26 @@ const CERTIFICATE_DATA_FIELDS: readonly FormField[] = [
   ),
 ];
 
+const agreement = (property: keyof CertificationAgreement): NativeTarget => ({
+  record: 'CertificationAgreement',
+  property,
+});
+
+/**
+ * The signed certification agreement: its signature date is a fact the signed
+ * agreement states; which attached document is that agreement is a person's
+ * choice. The agent never signs: it only proposes the recorded date.
+ */
+const AGREEMENT_FIELDS: readonly FormField[] = [
+  field('signedOn', agreement('signedOn'), { type: 'date' }, CITED),
+  field(
+    'agreementAttachmentId',
+    agreement('attachmentId'),
+    { type: 'text', maxLength: 36 },
+    HUMAN,
+  ),
+];
+
 const model = (
   family: AuditFormFamily,
   modelVersion: string,
@@ -511,6 +537,12 @@ export const FORM_MODELS: readonly FormModelVersion[] = [
     'current',
     CERTIFICATE_DATA_FIELDS,
   ),
+  model(
+    'certification-agreement',
+    'prisma-iso22000-2018-agreement/v1',
+    'current',
+    AGREEMENT_FIELDS,
+  ),
 ];
 
 export function formFamily(value: unknown): AuditFormFamily | null {
@@ -546,7 +578,11 @@ export type NativeFormRecord =
   | { family: 'stage-1-plan' | 'stage-2-plan'; value: StagePlan | null }
   | { family: 'stage-1-report'; value: Stage1Report | null }
   | { family: 'stage-2-report'; value: Stage2Report | null }
-  | { family: 'certificate-data'; value: CertificateData | null };
+  | { family: 'certificate-data'; value: CertificateData | null }
+  | {
+      family: 'certification-agreement';
+      value: CertificationAgreement | null;
+    };
 
 const list = (values: readonly string[]) => values.join(', ');
 const approval = (act: ActAttribution | null) =>
@@ -643,6 +679,11 @@ export function nativeFieldValues(
         agreementAttachmentId: value?.agreementAttachmentId ?? null,
       };
     }
+    case 'certification-agreement':
+      return {
+        signedOn: record.value?.signedOn ?? null,
+        agreementAttachmentId: record.value?.attachmentId ?? null,
+      };
   }
 }
 

@@ -484,6 +484,9 @@ export class AuditFormDrafts {
             (natives.get('stage-2-report')?.reportDate ?? null) === null
             ? 'not_at_case_step'
             : null;
+        case 'certification-agreement':
+          await this.audit.agreementDraftContextWithinTransaction(context);
+          return null;
       }
     } catch (error) {
       if (

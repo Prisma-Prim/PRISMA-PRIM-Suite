@@ -23,6 +23,8 @@ function emptyRecord(
       return { family, value: null };
     case 'certificate-data':
       return { family, value: null };
+    case 'certification-agreement':
+      return { family, value: null };
   }
 }
 

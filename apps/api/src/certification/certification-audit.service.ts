@@ -81,13 +81,17 @@ import {
 } from './certification-case-versions.js';
 import type { StepRow } from './certification-case-versions.js';
 
-/** A Stage plan or report command as its route receives it. */
-interface StageCommandInput {
+/** A Case command as its route receives it. */
+interface CaseCommandBody {
   actor: ActorContext;
   caseId: string;
-  stage: AuditStage;
   body: unknown;
   key: string | undefined;
+}
+
+/** A Stage plan or report command as its route receives it. */
+interface StageCommandInput extends CaseCommandBody {
+  stage: AuditStage;
 }
 
 /** Owns audit team approval, Stage records and Finding commands. */
@@ -101,22 +105,29 @@ export class CertificationAuditService {
     private readonly repository: CertificationCaseReadModel,
   ) {}
 
-  recordAgreement({
-    actor,
-    caseId,
-    body,
-    key,
-  }: {
-    actor: ActorContext;
-    caseId: string;
-    body: unknown;
-    key: string | undefined;
-  }): Promise<unknown> {
+  recordAgreement(input: CaseCommandBody): Promise<unknown> {
+    return this.agreementCommand(input, 'own');
+  }
+
+  /**
+   * `recordAgreement` in the caller's open transaction: the same checks,
+   * Activity event and receipt, committed or rolled back with the caller's
+   * own writes (agent audit assistance apply).
+   */
+  recordAgreementWithinTransaction(input: CaseCommandBody): Promise<unknown> {
+    return this.agreementCommand(input, 'caller');
+  }
+
+  private agreementCommand(
+    { actor, caseId, body, key }: CaseCommandBody,
+    transaction: CommandTransaction,
+  ): Promise<unknown> {
     const idempotencyKey = requireIdempotencyKey(key);
     const targetId = requireUuid(caseId);
     return this.transactions.command({
       actor,
       kind: 'agreement',
+      transaction,
       key: idempotencyKey,
       fingerprint: commandFingerprint({ caseId, body }),
       execute: async (companyId) => {
@@ -1000,6 +1011,46 @@ export class CertificationAuditService {
       revision: row.revision,
       step: input.step,
     };
+  }
+
+  /**
+   * Whether the agreement command could record at this Case step, checked
+   * without writing (agent audit assistance draftable families): an open,
+   * undecided Case whose audit duration is confirmed.
+   */
+  async agreementDraftContextWithinTransaction(input: {
+    actor: ActorContext;
+    projectId: string;
+    caseId: string;
+    expectedRevision: number;
+  }) {
+    const companyId = await this.transactions.authorize(
+      input.actor,
+      'programme_manager',
+      { lock: false },
+    );
+    const row = await this.repository.visibleCase(
+      input.actor,
+      companyId,
+      requireUuid(input.caseId),
+    );
+    if (row.projectId !== requireUuid(input.projectId))
+      throw new NotFoundException();
+    if (row.revision !== input.expectedRevision)
+      throw new ConflictException('The Case changed. Reload its draft.');
+    if (row.status !== 'open')
+      throw stepConflict(
+        'CERTIFICATION_CASE_CLOSED',
+        'This Certification Case is closed.',
+      );
+    const steps = await this.repository.steps(input.actor, companyId, row.id);
+    requireUndecided(steps);
+    if (!latest(steps, 'duration'))
+      throw stepConflict(
+        'CERTIFICATION_DURATION_MISSING',
+        'Confirm the audit duration before recording the agreement.',
+      );
+    return { caseId: row.id, projectId: row.projectId, revision: row.revision };
   }
 
   private async requirePlanReadiness(input: {

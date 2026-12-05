@@ -56,6 +56,7 @@ export interface ReviewExportLabels {
     | 'stage-1-report'
     | 'stage-2-report'
     | 'certificate-data'
+    | 'certification-agreement'
   >;
   status: Texts<'in_review' | 'applied' | 'superseded'>;
   outcome: Texts<'accepted' | 'flagged' | 'rejected'>;
@@ -159,6 +160,7 @@ export const REVIEW_EXPORT_LABELS: Readonly<
       'stage-1-report': 'Stage 1 report',
       'stage-2-report': 'Stage 2 report',
       'certificate-data': 'Certificate data',
+      'certification-agreement': 'Certification agreement',
     },
     status: {
       in_review: 'In review',
@@ -232,6 +234,7 @@ export const REVIEW_EXPORT_LABELS: Readonly<
       address: 'Address',
       agreedOn: 'Agreement date',
       agreementAttachmentId: 'Signed agreement',
+      signedOn: 'Signed on',
       annexAttachmentId: 'Report annex',
       auditLanguages: 'Audit languages',
       certificationBodyApproval: 'Certification body approval',
@@ -346,6 +349,7 @@ export const REVIEW_EXPORT_LABELS: Readonly<
       'stage-1-report': 'Rapport de l’étape 1',
       'stage-2-report': 'Rapport de l’étape 2',
       'certificate-data': 'Données du certificat',
+      'certification-agreement': 'Contrat de certification',
     },
     status: {
       in_review: 'En vérification',
@@ -419,6 +423,7 @@ export const REVIEW_EXPORT_LABELS: Readonly<
       address: 'Adresse',
       agreedOn: 'Date de l’accord',
       agreementAttachmentId: 'Accord signé',
+      signedOn: 'Signé le',
       annexAttachmentId: 'Annexe du rapport',
       auditLanguages: 'Langues d’audit',
       certificationBodyApproval: 'Approbation de l’organisme de certification',
@@ -535,6 +540,7 @@ export const REVIEW_EXPORT_LABELS: Readonly<
       'stage-1-report': 'Raportul etapei 1',
       'stage-2-report': 'Raportul etapei 2',
       'certificate-data': 'Datele certificatului',
+      'certification-agreement': 'Contractul de certificare',
     },
     status: {
       in_review: 'În verificare',
@@ -608,6 +614,7 @@ export const REVIEW_EXPORT_LABELS: Readonly<
       address: 'Adresa',
       agreedOn: 'Data acordului',
       agreementAttachmentId: 'Acordul semnat',
+      signedOn: 'Semnat la',
       annexAttachmentId: 'Anexa raportului',
       auditLanguages: 'Limbile auditului',
       certificationBodyApproval: 'Aprobarea organismului de certificare',
@@ -722,6 +729,7 @@ export const REVIEW_EXPORT_LABELS: Readonly<
       'stage-1-report': 'Отчёт этапа 1',
       'stage-2-report': 'Отчёт этапа 2',
       'certificate-data': 'Данные сертификата',
+      'certification-agreement': 'Договор о сертификации',
     },
     status: {
       in_review: 'На проверке',
@@ -795,6 +803,7 @@ export const REVIEW_EXPORT_LABELS: Readonly<
       address: 'Адрес',
       agreedOn: 'Дата согласования',
       agreementAttachmentId: 'Подписанное согласование',
+      signedOn: 'Подписано',
       annexAttachmentId: 'Приложение к отчёту',
       auditLanguages: 'Языки аудита',
       certificationBodyApproval: 'Утверждение органа по сертификации',

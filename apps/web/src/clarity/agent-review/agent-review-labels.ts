@@ -35,6 +35,8 @@ export function familyLabel(copy: Copy, family: FormFamily): string {
       return copy('familyStage2Report');
     case 'certificate-data':
       return copy('familyCertificateData');
+    case 'certification-agreement':
+      return copy('familyAgreement');
   }
   return unexpected(family);
 }

@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { and, asc, eq } from 'drizzle-orm';
 import type { ActorContext } from '../access/access.types.js';
 import {
+  agreementVersion,
   applicationVersion,
   certificateDataVersion,
   certificateDraftApprovalVersion,
@@ -53,6 +54,10 @@ export function nativeRecord(
       const row = latest(steps, 'certificate_data');
       return { family, value: row ? certificateDataVersion(row).value : null };
     }
+    case 'certification-agreement': {
+      const row = latest(steps, 'agreement');
+      return { family, value: row ? agreementVersion(row).value : null };
+    }
   }
 }
 
@@ -100,6 +105,12 @@ export function nativeStep(
         validationAct: 'no_validation_act',
       };
     }
+    // The signed agreement is recorded as signed; no later act validates it.
+    case 'certification-agreement':
+      return {
+        state: latest(steps, 'agreement') ? 'recorded' : 'not_recorded',
+        validationAct: 'no_validation_act',
+      };
     case 'stage-1-report':
     case 'stage-2-report': {
       const validationAct = 'stage_report_certification_body_approval';

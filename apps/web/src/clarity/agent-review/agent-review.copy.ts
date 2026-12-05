@@ -21,6 +21,7 @@ const keys = [
   'familyStage1Report',
   'familyStage2Report',
   'familyCertificateData',
+  'familyAgreement',
   'draftTitle',
   'declared',
   'notDeclared',
@@ -337,6 +338,7 @@ const keys = [
   'field_address',
   'field_agreedOn',
   'field_agreementAttachmentId',
+  'field_signedOn',
 ] as const;
 
 export type AgentReviewMessageKey = (typeof keys)[number];
@@ -364,6 +366,7 @@ export const agentReviewMessages = defineMessages(keys, {
     familyStage1Report: 'Raportul etapei 1',
     familyStage2Report: 'Raportul etapei 2',
     familyCertificateData: 'Datele certificatului',
+    familyAgreement: 'Contractul de certificare',
     draftTitle: '{family} · model {model}',
     declared: 'Agent declarat: {client} / {model}',
     notDeclared: 'nedeclarat',
@@ -747,6 +750,7 @@ export const agentReviewMessages = defineMessages(keys, {
     field_address: 'Adresa',
     field_agreedOn: 'Data acordului',
     field_agreementAttachmentId: 'Acordul semnat',
+    field_signedOn: 'Semnat la',
   },
   ru: {
     registerTitle: 'Предложения агента',
@@ -770,6 +774,7 @@ export const agentReviewMessages = defineMessages(keys, {
     familyStage1Report: 'Отчёт этапа 1',
     familyStage2Report: 'Отчёт этапа 2',
     familyCertificateData: 'Данные сертификата',
+    familyAgreement: 'Договор о сертификации',
     draftTitle: '{family} · модель {model}',
     declared: 'Заявленный агент: {client} / {model}',
     notDeclared: 'не указан',
@@ -1150,6 +1155,7 @@ export const agentReviewMessages = defineMessages(keys, {
     field_address: 'Адрес',
     field_agreedOn: 'Дата согласования',
     field_agreementAttachmentId: 'Подписанное согласование',
+    field_signedOn: 'Подписано',
   },
   fr: {
     registerTitle: 'Propositions de l’agent',
@@ -1174,6 +1180,7 @@ export const agentReviewMessages = defineMessages(keys, {
     familyStage1Report: 'Rapport de l’étape 1',
     familyStage2Report: 'Rapport de l’étape 2',
     familyCertificateData: 'Données du certificat',
+    familyAgreement: 'Contrat de certification',
     draftTitle: '{family} · modèle {model}',
     declared: 'Agent déclaré : {client} / {model}',
     notDeclared: 'non déclaré',
@@ -1562,6 +1569,7 @@ export const agentReviewMessages = defineMessages(keys, {
     field_address: 'Adresse',
     field_agreedOn: 'Date de l’accord',
     field_agreementAttachmentId: 'Accord signé',
+    field_signedOn: 'Signé le',
   },
   en: {
     registerTitle: 'Agent proposals',
@@ -1585,6 +1593,7 @@ export const agentReviewMessages = defineMessages(keys, {
     familyStage1Report: 'Stage 1 report',
     familyStage2Report: 'Stage 2 report',
     familyCertificateData: 'Certificate data',
+    familyAgreement: 'Certification agreement',
     draftTitle: '{family} · model {model}',
     declared: 'Declared agent: {client} / {model}',
     notDeclared: 'not declared',
@@ -1958,6 +1967,7 @@ export const agentReviewMessages = defineMessages(keys, {
     field_address: 'Address',
     field_agreedOn: 'Agreement date',
     field_agreementAttachmentId: 'Signed agreement',
+    field_signedOn: 'Signed on',
   },
 });
 

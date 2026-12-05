@@ -124,5 +124,12 @@ export function mergedNativeBody(input: {
       payload.texts = first !== undefined || textChanged ? [text, ...rest] : [];
       return { ...command, ...payload };
     }
+    case 'certification-agreement': {
+      const payload: Record<string, unknown> = { ...(record.value ?? {}) };
+      for (const { field, value } of values)
+        if (field.target.record === 'CertificationAgreement')
+          payload[field.target.property] = nativeValue(field, value);
+      return { ...command, ...payload };
+    }
   }
 }

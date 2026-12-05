@@ -52,7 +52,8 @@ export type CaseStepContext = Readonly<{
 }>;
 
 /** The steps holding a native form an agent can draft. */
-type NativeFormStepId = 'application' | 'stage1' | 'stage2' | 'certificateData';
+type NativeFormStepId =
+  'application' | 'agreement' | 'stage1' | 'stage2' | 'certificateData';
 
 /** The Case step holding each agent-draftable family's native form. */
 const NATIVE_FORM_STEP = {
@@ -62,6 +63,7 @@ const NATIVE_FORM_STEP = {
   'stage-2-plan': 'stage2',
   'stage-2-report': 'stage2',
   'certificate-data': 'certificateData',
+  'certification-agreement': 'agreement',
 } as const satisfies Record<FormFamily, NativeFormStepId>;
 
 /**

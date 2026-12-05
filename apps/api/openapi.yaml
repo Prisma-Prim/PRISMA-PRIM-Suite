@@ -11066,6 +11066,7 @@ components:
         - stage-1-report
         - stage-2-report
         - certificate-data
+        - certification-agreement
     AuditAgentPieceState:
       type: string
       enum:
@@ -24009,6 +24010,7 @@ components:
         - stage-1-report
         - stage-2-report
         - certificate-data
+        - certification-agreement
     AuditAssistanceReasonCode:
       type: string
       enum:
