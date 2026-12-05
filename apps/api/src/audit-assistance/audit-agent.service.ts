@@ -240,13 +240,12 @@ export class AuditAgentService {
       });
       trace.caseId = selection.caseId;
       trace.targets = { selectionId: selection.id };
-      const summary = await hidden(() =>
-        this.certification.list({ actor, projectId: selection.projectId }),
+      // The selected Case itself, by id: a Project's Case list is bounded.
+      const current = await hidden(() =>
+        this.certification.detail({ actor, caseId: selection.caseId }),
       );
-      const current = summary.cases.find(
-        (entry) => entry.id === selection.caseId,
-      );
-      if (!current) throw new NotFoundException();
+      if (current.projectId !== selection.projectId)
+        throw new NotFoundException();
       return {
         selectionId: selection.id,
         caseId: selection.caseId,

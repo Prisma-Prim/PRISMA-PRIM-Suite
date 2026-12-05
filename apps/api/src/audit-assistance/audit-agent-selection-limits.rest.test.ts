@@ -9,7 +9,8 @@ import {
 
 /**
  * A Dossier Selection is attributed, expiring and named by every later agent
- * call. Its replay must never hand back a selection that has expired.
+ * call. Its replay must never hand back a selection that has expired, and a
+ * Case is selectable whatever the number of Cases of its Project.
  */
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
@@ -117,6 +118,42 @@ describe.skipIf(!databaseUrl)(
           await world.agent(`/selections/${randomUUID()}/pieces`)
         ).status,
       ).toBe(404);
+    });
+
+    it('selects a Case of a Project that has more than one hundred Cases', async () => {
+      const { projectId, entityId } = await world.clientProject({
+        name: 'Fictional Many Cases',
+      });
+      for (let index = 0; index < 101; index += 1)
+        await world.openCase({ projectId, entityId, facts: null });
+      // The Case a newest-first list of one hundred leaves out (the server
+      // clock is fixed, so the identifier breaks the tie).
+      const last = await world.fixture.databasePool.query<{ id: string }>(
+        `SELECT id FROM certification_cases WHERE project_id = $1
+          ORDER BY opened_at ASC, id ASC LIMIT 1`,
+        [projectId],
+      );
+      const oldest = text(last.rows[0]?.id);
+      const reference = await orderReferenceOf(oldest);
+      const key = randomUUID();
+      const selected = await json(
+        await world.agent('/selections', {
+          method: 'POST',
+          key,
+          body: { caseId: oldest, orderReference: reference },
+        }),
+        201,
+      );
+      expect(selected).toMatchObject({
+        caseId: oldest,
+        orderReference: reference,
+        projectId,
+        step: 'application',
+      });
+      const pieces = await world.agent(
+        `/selections/${text(selected.selectionId)}/pieces`,
+      );
+      expect(pieces.status).toBe(200);
     });
   },
 );
