@@ -783,7 +783,7 @@ describe.skipIf(!databaseUrl)(
       expect(await old.text()).not.toContain('RO12345678');
     }, 120_000);
 
-    it('refuses a preserved PDF above the 5 MiB analysis source bound as too large, and selects nothing', async () => {
+    it('refuses a preserved PDF above the 5 MiB analysis source bound as too large, states the cause, and selects nothing', async () => {
       const clientId = string(
         object(await (await call(`/documents/${documentId}`)).json()).clientId,
       );
@@ -836,7 +836,7 @@ describe.skipIf(!databaseUrl)(
         expectedRevision: 0,
       });
       const ownPrefix = `/projects/${ownProjectId}/dossier-analysis`;
-      await command(
+      const refused = await command(
         `${ownPrefix}/sources`,
         {
           documentId: largeId,
@@ -846,6 +846,13 @@ describe.skipIf(!databaseUrl)(
         },
         413,
       );
+      expect(refused).toEqual({
+        statusCode: 413,
+        error: 'Payload Too Large',
+        code: 'dossier_analysis_pdf_too_large',
+        message:
+          'The preserved PDF exceeds the 5 MiB bound of one analysis source. It stays preserved. Select a smaller copy or another document.',
+      });
       const workspace = await call(ownPrefix);
       expect(workspace.status, await workspace.clone().text()).toBe(200);
       expect(array(object(await workspace.json()).sources)).toHaveLength(0);

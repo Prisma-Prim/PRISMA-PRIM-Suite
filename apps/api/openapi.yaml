@@ -1413,7 +1413,7 @@ paths:
                 },
               '413':
                 {
-                  'description': 'The preserved PDF exceeds the 5 MiB analysis source bound.',
+                  'description': 'The preserved PDF exceeds the 5 MiB analysis source bound. The body states the code dossier_analysis_pdf_too_large.',
                   'content':
                     {
                       'application/json':
