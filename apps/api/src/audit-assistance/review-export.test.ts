@@ -1,17 +1,21 @@
 import { describe, expect, it } from 'vitest';
+import { renderRegisterPdf } from '../certification/certification-register-pdf.js';
 import type { RegisterDocument } from '../certification/certification-register.js';
 import type { RegisterLanguage } from '../certification/certification-register.labels.js';
 import type { CitationView, DraftView } from './review-contract.js';
-import { reviewExport } from './review-export.js';
+import { AGENT_REVIEW_EXPORT_PDF, reviewExport } from './review-export.js';
 
 // Fictional draft and pieces; no real Client data.
-function citation(category: string): CitationView {
+function citation(
+  category: string,
+  quote = 'Legal name: Lactis Demo SRL',
+): CitationView {
   return {
     pieceId: '00000000-0000-4000-8000-00000000e901',
     documentTitle: 'Fictional questionnaire reference',
     category,
     locator: 'page:1',
-    quote: 'Legal name: Lactis Demo SRL',
+    quote,
     passage: null,
     original: null,
     sha256: 'a'.repeat(64),
@@ -21,7 +25,7 @@ function citation(category: string): CitationView {
   };
 }
 
-function draft(category: string): DraftView {
+function draft(category: string, quote?: string): DraftView {
   return {
     draftId: '00000000-0000-4000-8000-00000000d901',
     family: 'certification-application',
@@ -51,7 +55,7 @@ function draft(category: string): DraftView {
         codes: [],
         rules: [],
         rationale: null,
-        citations: [citation(category)],
+        citations: [citation(category, quote)],
         reviews: [],
       },
     ],
@@ -128,5 +132,20 @@ describe('non-official review export', () => {
     expect(exported('document:questionnaire', 'en')).toBe(
       exported('document:questionnaire', 'en'),
     );
+  });
+
+  it('renders text the font cannot draw instead of refusing the whole export', async () => {
+    // Fictional: a soft hyphen, a zero-width space and a Greek letter.
+    const quote = 'Legal na\u00ADme:\u200B Lactis \u03A9 Demo SRL';
+    const document = reviewExport(draft('case:questionnaire', quote), {
+      orderReference: 'FICT-0001',
+      language: 'en',
+    });
+    const text = laidOut(document);
+    expect(text).toContain('Legal name: Lactis \u25A1 Demo SRL');
+    expect(text).not.toMatch(/[\u00AD\u200B\u03A9]/u);
+    await expect(
+      renderRegisterPdf(document, AGENT_REVIEW_EXPORT_PDF),
+    ).resolves.toBeInstanceOf(Uint8Array);
   });
 });

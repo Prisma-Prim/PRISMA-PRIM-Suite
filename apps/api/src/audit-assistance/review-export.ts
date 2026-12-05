@@ -1,5 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import type { RegisterPdfIdentity } from '../certification/certification-register-pdf.js';
+import { pdfGraphemes } from '../commercial-pdf/bundled-pdf-fonts.js';
 import type {
   RegisterBlock,
   RegisterDocument,
@@ -121,7 +122,7 @@ export function reviewExport(
       fields,
     });
   }
-  return {
+  return printableDocument({
     language: context.language,
     title: `${labels.title}: ${labels.family[draft.family]}`,
     notice: labels.notice,
@@ -129,6 +130,64 @@ export function reviewExport(
     subject: `${labels.draftId}: ${draft.draftId}; ${labels.boundRevision}: ${draft.caseRevision}`,
     date: new Date(draft.createdAt),
     blocks,
+  });
+}
+
+/** Shown where the bundled font has no way to draw what a piece or agent wrote. */
+const PLACEHOLDER = '□';
+const DRAWN_SCRIPT =
+  /[\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Common}\p{Script=Inherited}]/u;
+
+/**
+ * Text the shared renderer accepts, so one character never refuses the whole
+ * export: format and control characters (soft hyphen, zero-width space, byte
+ * order mark) are dropped, and a character of another script, a lone
+ * surrogate or an unsupported cluster becomes a visible placeholder. Line
+ * breaks and tabs stay. The same text always yields the same result.
+ */
+export function printableText(text: string): string {
+  const kept = [...text.normalize('NFC')]
+    .map((character) => {
+      if (character === '\n' || character === '\t') return character;
+      if (/[\p{Cc}\p{Cf}]/u.test(character)) return '';
+      if (/\p{Cs}/u.test(character) || !DRAWN_SCRIPT.test(character))
+        return PLACEHOLDER;
+      return character;
+    })
+    .join('');
+  return [...pdfGraphemes.segment(kept)]
+    .map(({ segment }) =>
+      [...segment].length > 2 || /^\p{M}/u.test(segment)
+        ? PLACEHOLDER
+        : segment,
+    )
+    .join('');
+}
+
+function printableDocument(document: RegisterDocument): RegisterDocument {
+  return {
+    ...document,
+    title: printableText(document.title),
+    notice: printableText(document.notice),
+    subject: printableText(document.subject),
+    blocks: document.blocks.map((block): RegisterBlock => {
+      switch (block.kind) {
+        case 'section':
+        case 'paragraph':
+          return { ...block, text: printableText(block.text) };
+        case 'entry':
+          return {
+            ...block,
+            title: block.title === null ? null : printableText(block.title),
+            fields: block.fields.map((field) => ({
+              label: printableText(field.label),
+              value: printableText(field.value),
+            })),
+          };
+        case 'table':
+          return block;
+      }
+    }),
   };
 }
 
