@@ -25,6 +25,7 @@ import {
 } from './agent-review.copy';
 import {
   familyLabel,
+  fieldLabel,
   nativeStepLabel,
   nativeStepTone,
   validationActLabel,
@@ -276,11 +277,35 @@ export function ClarityAgentProposals({
           'applyRefusedNative',
           nativeRefusalKeys(conflictFailures(result)).map((key) => t(key)),
         );
+      case 'evidence_changed':
+        return refused(
+          'applyRefusedEvidence',
+          evidenceFailures(conflictFailures(result)).map((failure) =>
+            formatMessage(t(failure.key), {
+              field: labelOf(command.draftId, failure.fieldKey),
+            }),
+          ),
+        );
       default:
         return command.kind === 'apply'
           ? refused('applyRefusedStale')
           : refused('staleDraft');
     }
+  }
+
+  /** A field's label as the draft shown names it, or its key. */
+  function labelOf(draftId: string, fieldKey: string): string {
+    const shown =
+      view.status === 'ready'
+        ? view.value.drafts.find(
+            (entry) => entry.readable && entry.draft.draftId === draftId,
+          )
+        : undefined;
+    const field =
+      shown?.readable === true
+        ? shown.draft.fields.find((entry) => entry.key === fieldKey)
+        : undefined;
+    return fieldLabel(t, field?.labelKey ?? fieldKey);
   }
 
   function decide(draft: Draft, fieldKey: string, decision: FieldDecision) {
@@ -848,12 +873,20 @@ function savedKey(draftId: string, fieldKey: string): string {
 /** The `code` of each forwarded failure; anything else is no code. */
 function failureCodes(
   failures: unknown,
-): readonly Readonly<{ code: string | null }>[] {
+): readonly Readonly<{ code: string | null; fieldKey: string | null }>[] {
   if (!Array.isArray(failures)) return [];
   return failures.slice(0, 100).map((failure: unknown) => {
-    if (!failure || typeof failure !== 'object') return { code: null };
+    if (!failure || typeof failure !== 'object')
+      return { code: null, fieldKey: null };
     const code: unknown = Reflect.get(failure, 'code');
-    return { code: typeof code === 'string' ? code : null };
+    const fieldKey: unknown = Reflect.get(failure, 'fieldKey');
+    return {
+      code: typeof code === 'string' ? code : null,
+      fieldKey:
+        typeof fieldKey === 'string' && fieldKey.trim()
+          ? fieldKey.slice(0, 100)
+          : null,
+    };
   });
 }
 
@@ -876,6 +909,28 @@ function nativeRefusalKeys(failures: unknown): AgentReviewMessageKey[] {
     }
   });
   return keys.length === 0 ? ['nativeRefusal_unknown'] : [...new Set(keys)];
+}
+
+/** Each field whose evidence changed, with the sentence that says how. */
+function evidenceFailures(failures: unknown): readonly Readonly<{
+  fieldKey: string;
+  key: AgentReviewMessageKey;
+}>[] {
+  return failureCodes(failures).flatMap(({ code, fieldKey }) =>
+    fieldKey === null
+      ? []
+      : [
+          {
+            fieldKey,
+            key:
+              code === 'citation_not_found'
+                ? 'evidenceChanged_citation_not_found'
+                : code === 'generated_source'
+                  ? 'evidenceChanged_generated_source'
+                  : 'evidenceChanged_unknown',
+          },
+        ],
+  );
 }
 
 function unexpectedFeedback(value: never): never {
