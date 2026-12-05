@@ -174,5 +174,22 @@ describe.skipIf(!databaseUrl)(
         ]),
       );
     });
+
+    it('returns the findings of a field with more candidates and comparisons than one reply lists', async () => {
+      const result = await agent.call('get_dossier_findings', {
+        selectionId: dossierSelection,
+        field: 'legalName',
+      });
+      expect(result.ok, JSON.stringify(result)).toBe(true);
+      if (!result.ok) return;
+      const [legalName] = rows(result.value.fields);
+      expect(legalName).toMatchObject({
+        field: 'legalName',
+        candidatesTruncated: true,
+        comparisonsTruncated: true,
+      });
+      expect(rows(legalName?.candidates).length).toBeGreaterThan(0);
+      expect(rows(legalName?.comparisons).length).toBeGreaterThan(0);
+    });
   },
 );

@@ -43,6 +43,13 @@ const SELECTION_LIFETIME_MS = 24 * 60 * 60 * 1000;
  */
 export const PIECE_ISSUE_LIMIT = 50;
 export const PIECE_ISSUE_CODE_LIMIT = 50;
+/**
+ * A finding lists at most this many candidates and comparisons per field; the
+ * engine keeps up to 500 candidates and 5000 comparisons. A truncated flag
+ * says the list was cut here; analysisComplete says the engine itself stopped.
+ */
+export const FINDING_CANDIDATE_LIMIT = 200;
+export const FINDING_COMPARISON_LIMIT = 500;
 const DOSSIER_LIST_LIMIT = 50;
 const CANDIDATE_CASE_LIMIT = 200;
 
@@ -348,7 +355,15 @@ export class AuditAgentService {
           dossierState: view.dossierState,
           absenceEstablished: findings.absenceEstablished,
           untrusted: true,
-          fields: findings.fields,
+          fields: findings.fields.map((finding) => ({
+            ...finding,
+            candidates: finding.candidates.slice(0, FINDING_CANDIDATE_LIMIT),
+            candidatesTruncated:
+              finding.candidates.length > FINDING_CANDIDATE_LIMIT,
+            comparisons: finding.comparisons.slice(0, FINDING_COMPARISON_LIMIT),
+            comparisonsTruncated:
+              finding.comparisons.length > FINDING_COMPARISON_LIMIT,
+          })),
         };
       });
     });

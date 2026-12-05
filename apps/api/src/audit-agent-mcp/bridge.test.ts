@@ -373,6 +373,7 @@ const toolCases = [
               sha256: pieceSha256,
             },
           ],
+          candidatesTruncated: false,
           comparisons: [
             {
               outcome: 'conflict',
@@ -387,6 +388,7 @@ const toolCases = [
               ],
             },
           ],
+          comparisonsTruncated: false,
         },
       ],
     },
@@ -650,7 +652,9 @@ describe('real MCP client to the fixed-origin agent channel', () => {
               field: 'taxId',
               evidence: 'none_in_readable',
               candidates: [],
+              candidatesTruncated: false,
               comparisons: [],
+              comparisonsTruncated: false,
             },
           ],
         }),
