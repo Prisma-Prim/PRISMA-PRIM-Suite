@@ -386,6 +386,7 @@ export class AuditAgentService {
             unitsTotal: piece.reading?.unitsTotal ?? 0,
             unitsReadable: piece.reading?.unitsReadable ?? 0,
             ...issueSummary(piece.reading?.issues ?? []),
+            ...locatorSummary(piece.reading?.passages ?? []),
             reason: pieceReason(piece),
             ...pieceFacts(piece),
           })),
@@ -530,6 +531,17 @@ function issueSummary(
     issuesTruncated:
       issues.length > AGENT_READ_LIMITS.pieceIssues ||
       issueCounts.length > AGENT_READ_LIMITS.pieceIssueCodes,
+  };
+}
+
+/** The first passage locators of a piece, and how many it has. */
+function locatorSummary(passages: readonly { locator: string }[]) {
+  return {
+    locators: passages
+      .slice(0, AGENT_READ_LIMITS.pieceLocators)
+      .map((passage) => passage.locator),
+    locatorCount: passages.length,
+    locatorsTruncated: passages.length > AGENT_READ_LIMITS.pieceLocators,
   };
 }
 

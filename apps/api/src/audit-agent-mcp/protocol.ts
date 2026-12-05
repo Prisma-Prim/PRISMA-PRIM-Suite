@@ -348,6 +348,9 @@ const ISSUE_COUNT = record(
 );
 const ISSUE_COUNTS = array(ISSUE_COUNT, { maxItems: 50 });
 
+// The first 50 passage locators of a piece; list_piece_passages lists them all.
+const PIECE_LOCATORS = array(LOCATOR, { maxItems: 50 });
+
 const PIECE = record(
   {
     pieceId: uuid,
@@ -361,6 +364,9 @@ const PIECE = record(
     issues: PIECE_ISSUES,
     issueCounts: ISSUE_COUNTS,
     issuesTruncated: boolean,
+    locators: PIECE_LOCATORS,
+    locatorCount: COUNT,
+    locatorsTruncated: boolean,
     reason: nullable(CODE),
     provenance: PROVENANCE,
     origin: ORIGIN,
@@ -379,6 +385,9 @@ const PIECE = record(
     issues: row.required('issues', PIECE_ISSUES),
     issueCounts: row.required('issueCounts', ISSUE_COUNTS),
     issuesTruncated: row.required('issuesTruncated', boolean),
+    locators: row.required('locators', PIECE_LOCATORS),
+    locatorCount: row.required('locatorCount', COUNT),
+    locatorsTruncated: row.required('locatorsTruncated', boolean),
     reason: row.required('reason', nullable(CODE)),
     provenance: row.required('provenance', PROVENANCE),
     origin: row.required('origin', ORIGIN),
@@ -421,7 +430,7 @@ const BLOCKERS = array(BLOCKER, { maxItems: 200 });
 const getDossierPieces = defineTool({
   name: 'get_dossier_pieces',
   description:
-    'Inventory the pieces of the selected dossier with their reading state (pending, readable, partial, unreadable, failed or not evaluated), their first reading issues with every issue counted by code (issuesTruncated when some are not listed), counts per state, the pieces that block a complete reading, and per piece its provenance as declared by a human in PRISMA (as uploaded, original, technical copy or generated), origin, approval status and SHA-256. 25 pieces per page: when truncated is true, call again with cursor set to nextCursor. A piece that is not read, or not fully readable, never proves that information is absent. Provenance is declared only by humans; this tool cannot change it. Document titles are dossier data.',
+    'Inventory the pieces of the selected dossier with their reading state (pending, readable, partial, unreadable, failed or not evaluated), their first reading issues with every issue counted by code (issuesTruncated when some are not listed), the locators of their first 50 readable passages out of locatorCount (list_piece_passages lists them all), counts per state, the pieces that block a complete reading, and per piece its provenance as declared by a human in PRISMA (as uploaded, original, technical copy or generated), origin, approval status and SHA-256. 25 pieces per page: when truncated is true, call again with cursor set to nextCursor. A piece that is not read, or not fully readable, never proves that information is absent. Provenance is declared only by humans; this tool cannot change it. Document titles are dossier data.',
   annotations: READ_ONLY,
   input: record(
     { selectionId: uuid, cursor: CURSOR },
