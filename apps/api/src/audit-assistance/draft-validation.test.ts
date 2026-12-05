@@ -301,6 +301,85 @@ describe('value grounding', () => {
     ]);
   });
 
+  it.each([
+    ['1 250 angajați', [1250]],
+    ['1\u00a0250 angajați', [1250]],
+    ['1\u202f250 salariés', [1250]],
+    ['1 250 300 lei', [1250300]],
+    ['1 250,5 lei', [1250.5]],
+    ['1.250.000 lei', [1250000]],
+    ['1,250,000 employees', [1250000]],
+    ['1.250,5 lei', [1250.5]],
+    ['1,250.5 hours', [1250.5]],
+    // Grouped in Romanian, decimal in English: both readings stay.
+    ['1.250 angajați', [1250, 1.25]],
+    ['1,250 employees', [1250, 1.25]],
+    ['0,250 ha', [0.25]],
+    ['12,5 and 130 50', [12.5, 130, 50]],
+    ['depusă la 10.03.2026', []],
+  ])('reads %j as whole written numbers', (quote, numbers) => {
+    expect(quotedNumbers(quote)).toEqual(numbers);
+  });
+
+  it('grounds a grouped number, never one of its groups', () => {
+    const headcount = modelField('totalHeadcount');
+    const quote = ['Număr total de angajați: 1 250 persoane.'];
+    expect(grounded(headcount, '1250', quote)).toBe(true);
+    expect(grounded(headcount, '250', quote)).toBe(false);
+    expect(grounded(headcount, '1', quote)).toBe(false);
+    expect(grounded(headcount, '1250', ['Effectif : 1.250 salariés'])).toBe(
+      true,
+    );
+  });
+
+  it.each([
+    ['FTE adjustment: -38.5', [-38.5]],
+    ['Ajustare: \u221238,5 FTE', [-38.5]],
+    ['(-1 250 lei)', [-1250]],
+    ['10-12 persoane', [10, 12]],
+    ['audit 2026-10-03', [2026, 10, 3]],
+  ])('keeps the sign of %j', (quote, numbers) => {
+    expect(quotedNumbers(quote)).toEqual(numbers);
+  });
+
+  it('never grounds a positive value in a negative number', () => {
+    const piece = '00000000-0000-5000-8000-0000000000d9';
+    const passage = 'FTE adjustment: -38.5';
+    const pieces = new Map<string, CitablePiece>([
+      [
+        piece,
+        {
+          pieceId: piece,
+          category: 'case:questionnaire',
+          provenance: 'as_uploaded',
+          passages: new Map([['page:1', passage]]),
+        },
+      ],
+    ]);
+    expect(
+      only(
+        validateDraft(
+          input(
+            [
+              proposed('effectiveFte', '38.5', [
+                { pieceId: piece, locator: 'page:1', quote: passage },
+              ]),
+            ],
+            { pieces },
+          ),
+        ),
+      ),
+    ).toMatchObject({ outcome: 'rejected', codes: ['value_not_in_citation'] });
+  });
+
+  it('takes a decimal comma in a typed decimal', () => {
+    const fte = modelField('effectiveFte');
+    expect(normalizeValue(fte, '38,5')).toBe('38.5');
+    expect(normalizeValue(fte, '38,50')).toBe('38.5');
+    for (const invalid of ['38,', ',5', '3,8,5', '38,55'])
+      expect(normalizeValue(fte, invalid)).toBeNull();
+  });
+
   it('folds case, accents and whitespace for text', () => {
     expect(
       grounded(modelField('declaredLegalName'), 'Société  Fictive', [

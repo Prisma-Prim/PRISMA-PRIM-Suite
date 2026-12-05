@@ -250,13 +250,14 @@ export function normalizeValue(field: FormField, raw: string): string | null {
         : null;
     }
     case 'decimal': {
-      const match = /^(\d{1,9})(?:\.(\d+))?$/u.exec(value);
+      // A decimal point or, as the dossier languages write it, a comma.
+      const match = /^(\d{1,9})(?:[.,](\d+))?$/u.exec(value);
       if (!match) return null;
       const [, whole = '0', fraction = ''] = match;
       // Trailing zeros carry no precision: 38.50 is 38.5.
       const significant = fraction.replace(/0+$/u, '');
       if (significant.length > field.maxDecimals) return null;
-      const number = Number(value);
+      const number = Number(fraction ? `${whole}.${fraction}` : whole);
       if (
         number < field.minimum ||
         number > field.maximum ||
@@ -397,11 +398,73 @@ export function quotedDates(quote: string): string[] {
   return dates;
 }
 
-/** Every number token of a quote, with `,` or `.` as its decimal separator. */
+/** One space that groups thousands: space, no-break, narrow no-break or thin. */
+const GROUP_SPACE = /[ \u00a0\u202f\u2009]/u;
+
+/**
+ * The readings of one written number without spaces: plain digits, one
+ * decimal separator, or thousands grouped by `.` or `,` with an optional
+ * decimal part after the other separator. `1.250` and `1,250` are read both
+ * ways (1250 grouped, 1.25 decimal), as the dossier languages disagree on
+ * them; anything else, such as a dotted date, is no number.
+ */
+function compactReadings(token: string): number[] {
+  if (/^\d+$/u.test(token)) return [Number(token)];
+  const single = /^(\d+)[.,](\d+)$/u.exec(token);
+  if (single) {
+    const [, whole = '', fraction = ''] = single;
+    const decimal = Number(`${whole}.${fraction}`);
+    return /^[1-9]\d{0,2}$/u.test(whole) && fraction.length === 3
+      ? [Number(`${whole}${fraction}`), decimal]
+      : [decimal];
+  }
+  const grouped =
+    /^([1-9]\d{0,2}(?:\.\d{3})+)(?:,(\d+))?$/u.exec(token) ??
+    /^([1-9]\d{0,2}(?:,\d{3})+)(?:\.(\d+))?$/u.exec(token);
+  if (!grouped) return [];
+  const [, whole = '', fraction] = grouped;
+  const digits = whole.replace(/[.,]/gu, '');
+  return [Number(fraction === undefined ? digits : `${digits}.${fraction}`)];
+}
+
+/**
+ * Every whole number a quote writes, with `,` or `.` as decimal separator and
+ * thousands grouped by spaces (`1 250`), dots or commas. A grouped number is
+ * one number: `1 250` reads 1250, never 1 or 250. A minus (`-` or U+2212)
+ * right before a number, and not after a letter or digit as in `10-12` or a
+ * date, makes it negative: `-38.5` never grounds 38.5.
+ */
 export function quotedNumbers(quote: string): number[] {
-  return [...quote.matchAll(/(?<![\d.,])\d+(?:[.,]\d+)?(?![\d])/gu)].map(
-    (match) => Number(match[0].replace(',', '.')),
+  const numbers: number[] = [];
+  const runs = quote.matchAll(
+    /(?:(?<![\p{L}\p{N}.,])([-\u2212]))?(?<![\d.,])(\d+(?:[.,]\d+)*(?:[ \u00a0\u202f\u2009]\d+(?:[.,]\d+)*)*)/gu,
   );
+  for (const [, minus, run = ''] of runs) {
+    const parts = run.split(GROUP_SPACE);
+    let index = 0;
+    while (index < parts.length) {
+      // The sign belongs to the run's first number only.
+      const sign = minus !== undefined && index === 0 ? -1 : 1;
+      const first = parts[index] ?? '';
+      // The longest run of space-separated groups after this part.
+      let last = index;
+      if (/^[1-9]\d{0,2}$/u.test(first))
+        for (let next = index + 1; next < parts.length; next++) {
+          const part = parts[next] ?? '';
+          if (/^\d{3}(?:[.,]\d+)?$/u.test(part)) last = next;
+          if (!/^\d{3}$/u.test(part)) break;
+        }
+      if (last > index) {
+        const tail = (parts[last] ?? '').replace(',', '.');
+        numbers.push(sign * Number(parts.slice(index, last).join('') + tail));
+        index = last + 1;
+      } else {
+        numbers.push(...compactReadings(first).map((number) => sign * number));
+        index += 1;
+      }
+    }
+  }
+  return numbers;
 }
 
 /** Whether the canonical value is written in at least one quote. */
