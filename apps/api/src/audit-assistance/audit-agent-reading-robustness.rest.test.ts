@@ -1,13 +1,10 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { pdfWithNulGlyph } from '../document-text-extraction/hostile-text.test-support.js';
 import {
   DOCUMENT_TEXT_MAX_PASSAGES_JSON_BYTES,
-  DOCUMENT_TEXT_PARSER_VERSION,
-  extractDocumentText,
   passagesJsonBytes,
-  type TextExtraction,
 } from '../document-text-extraction/index.js';
 import {
   CERTIFICATION_OWNER,
@@ -21,7 +18,6 @@ import {
   until,
   type CoverageWorld,
 } from './audit-agent-coverage.test-support.js';
-import type { ReadingRuntime } from './reading-runtime.js';
 import {
   PIECE_TIME_LIMIT_MS,
   READING_LEASE_MS,
@@ -29,6 +25,10 @@ import {
   STEP_OPENING_LOCK_WAIT_MS,
   STEP_TRANSACTION_ALLOWANCE_MS,
 } from './reading-time-bounds.js';
+import {
+  ScriptedReadingRuntime,
+  scriptedReading,
+} from './scripted-reading-runtime.test-support.js';
 
 /**
  * A slow or failing piece degrades into saved, resumable reading progress and
@@ -39,128 +39,6 @@ import {
 const databaseUrl = process.env.TEST_DATABASE_URL;
 const WORKSPACE_ID = '00000000-0000-4000-8000-000000002701';
 const REGISTER_ROWS = 25_000;
-
-/** The sha256 of a piece's bytes, which scripts its extraction. */
-function bytesKey(bytes: Uint8Array): string {
-  return createHash('sha256').update(bytes).digest('hex');
-}
-
-/** A complete one-page reading of this text, as a parser could return it. */
-function scriptedReading(passage: string): TextExtraction {
-  return {
-    state: 'complete',
-    parserVersion: DOCUMENT_TEXT_PARSER_VERSION,
-    passages: [
-      {
-        locator: 'page:1',
-        page: 1,
-        text: passage,
-        sha256: createHash('sha256').update(passage).digest('hex'),
-      },
-    ],
-    issues: [],
-    unitsTotal: 1,
-    unitsReadable: 1,
-  };
-}
-
-/** What the extraction worker returns when it is terminated at its limit. */
-function timeLimited(): TextExtraction {
-  return {
-    state: 'failed',
-    parserVersion: DOCUMENT_TEXT_PARSER_VERSION,
-    passages: [],
-    issues: [{ code: 'time_limit', locator: null }],
-    unitsTotal: 0,
-    unitsReadable: 0,
-  };
-}
-
-/** One held extraction: the test sees it start and decides when it ends. */
-class Hold {
-  private markStarted = () => {};
-  private open = () => {};
-  readonly started = new Promise<void>((resolve) => {
-    this.markStarted = resolve;
-  });
-  readonly released = new Promise<void>((resolve) => {
-    this.open = resolve;
-  });
-  start() {
-    this.markStarted();
-  }
-  release() {
-    this.open();
-  }
-}
-
-type Script =
-  | { readonly kind: 'answer'; readonly extraction: TextExtraction }
-  | { readonly kind: 'slow'; readonly costMs: number };
-
-/**
- * The reading runtime of this test wiring: real extraction on a fake
- * monotonic clock, except for the pieces whose exact bytes a test scripted.
- * Only scripted slowness moves the clock, so every budget decision is
- * deterministic. Production always uses the system runtime; nothing here is
- * reachable from configuration.
- */
-class ScriptedReadingRuntime implements ReadingRuntime {
-  private readonly scripts = new Map<string, Script>();
-  private readonly holds = new Map<string, Hold[]>();
-  private clock = 0;
-  /** The time limit of every extraction started, in order. */
-  readonly timeouts: number[] = [];
-
-  /** The extraction of these exact bytes returns this result. */
-  answer(bytes: Uint8Array, extraction: TextExtraction) {
-    this.scripts.set(bytesKey(bytes), { kind: 'answer', extraction });
-  }
-
-  /**
-   * Extracting these exact bytes takes `costMs` on the runtime's clock; at
-   * its time limit the worker is terminated, as the real one is.
-   */
-  slow(bytes: Uint8Array, costMs: number) {
-    this.scripts.set(bytesKey(bytes), { kind: 'slow', costMs });
-  }
-
-  /**
-   * The next extraction of these exact bytes waits, once started, until the
-   * test releases it: a step the test keeps running as long as it needs.
-   */
-  holdNext(bytes: Uint8Array): Hold {
-    const hold = new Hold();
-    const key = bytesKey(bytes);
-    this.holds.set(key, [...(this.holds.get(key) ?? []), hold]);
-    return hold;
-  }
-
-  now() {
-    return this.clock;
-  }
-
-  async extract(input: Parameters<ReadingRuntime['extract']>[0]) {
-    this.timeouts.push(input.timeoutMs);
-    const key = bytesKey(input.bytes);
-    const hold = this.holds.get(key)?.shift();
-    if (hold) {
-      hold.start();
-      await hold.released;
-    }
-    const script = this.scripts.get(key);
-    if (!script) return extractDocumentText(input);
-    switch (script.kind) {
-      case 'answer':
-        return script.extraction;
-      case 'slow':
-        this.clock += Math.min(script.costMs, input.timeoutMs);
-        return script.costMs < input.timeoutMs
-          ? extractDocumentText(input)
-          : timeLimited();
-    }
-  }
-}
 
 describe.skipIf(!databaseUrl)(
   'Agent audit assistance: reading robustness',
@@ -331,8 +209,9 @@ describe.skipIf(!databaseUrl)(
         bytes: unknown;
         passages: unknown;
       }>(
-        'SELECT octet_length(passages::text) AS bytes, passages FROM audit_piece_readings WHERE id = $1',
-        [pieceId('register')],
+        `SELECT octet_length(passages::text) AS bytes, passages FROM audit_piece_readings
+          WHERE project_id = $1 AND docx_source_id IS NOT NULL`,
+        [world.fixture.projectId],
       );
       const row = record(stored.rows[0]);
       const passages = rows(row.passages).map((entry) => ({

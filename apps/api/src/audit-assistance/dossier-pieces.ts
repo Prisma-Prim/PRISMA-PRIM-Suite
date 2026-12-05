@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import type { ActorContext } from '../access/access.types.js';
 import { DatabaseContext } from '../database/database-context.js';
@@ -12,11 +12,11 @@ import {
 import { certificationCaseDocuments } from '../database/schema/certification.js';
 import { documentPdfs } from '../database/schema/document-pdfs.js';
 import { dossierAnalysisSources } from '../database/schema/dossier-analysis.js';
-import { DOCUMENT_TEXT_PARSER_VERSION } from '../document-text-extraction/index.js';
 import { DOSSIER_ANALYSIS_PIPELINE_VERSION } from '../dossier-analysis-engine/index.js';
 import { DossierInventoryService } from '../dossier-analysis/inventory.service.js';
 import { DossierSourceAccess } from '../dossier-analysis/source-access.js';
 import type { CaseScope } from './audit-agent-scope.js';
+import { READING_RUNTIME, type ReadingRuntime } from './reading-runtime.js';
 
 export type PieceState =
   | 'pending'
@@ -61,6 +61,7 @@ export interface StoredPassage {
 
 export interface StoredReading {
   id: string;
+  parserVersion: string;
   state: ReadingState;
   unitsTotal: number;
   unitsReadable: number;
@@ -102,6 +103,8 @@ export interface DossierPiece {
   source: PieceSource;
   /** The exact preserved bytes' SHA-256, or null without a supported representation. */
   sha256: string | null;
+  /** The id a reading of this piece by the current parser has, or null without bytes to read. */
+  readingId: string | null;
   /** The latest human declaration for this exact piece of the Case. */
   provenance: PieceProvenance;
   reading: StoredReading | null;
@@ -165,18 +168,37 @@ export function deterministicUuid(parts: readonly (string | null)[]): string {
   return `${text.slice(0, 8)}-${text.slice(8, 12)}-${text.slice(12, 16)}-${text.slice(16, 20)}-${text.slice(20)}`;
 }
 
-/**
- * The one stable identity of an exact representation (or of a version without
- * one) at the current parser version. A reading of that piece has this id.
- */
-export function pieceIdentity(input: {
+/** The exact preserved representation a piece names, before any reading. */
+interface PieceKey {
   projectId: string;
   documentId: string;
   versionId: string;
   representationId: string | null;
   docxSourceId: string | null;
   sha256: string | null;
-}): string {
+}
+
+/**
+ * The one stable identity of an exact representation (or of a version without
+ * one). It does not depend on the parser, so a draft citation of a piece stays
+ * resolvable after a new parser version reads the piece again.
+ */
+export function pieceIdentity(input: PieceKey): string {
+  return deterministicUuid([
+    'audit-piece/v2',
+    input.projectId,
+    input.documentId,
+    input.versionId,
+    input.representationId,
+    input.docxSourceId,
+    input.sha256,
+  ]);
+}
+
+/** The id of a piece's reading at one parser version: one reading per version. */
+export function readingIdentity(
+  input: PieceKey & { parserVersion: string },
+): string {
   return deterministicUuid([
     'audit-piece/v1',
     input.projectId,
@@ -185,7 +207,7 @@ export function pieceIdentity(input: {
     input.representationId,
     input.docxSourceId,
     input.sha256,
-    DOCUMENT_TEXT_PARSER_VERSION,
+    input.parserVersion,
   ]);
 }
 
@@ -240,13 +262,14 @@ function storedReading(
   row: typeof auditPieceReadings.$inferSelect | undefined,
   source: PieceSource,
   versionId: string,
+  parserVersion: string,
 ): StoredReading | null {
   if (!row || source.kind === 'none') return null;
   const state = readingState(row.state);
   if (
     state === null ||
     row.sha256 !== source.sha256 ||
-    row.parserVersion !== DOCUMENT_TEXT_PARSER_VERSION ||
+    row.parserVersion !== parserVersion ||
     row.versionId !== versionId ||
     (source.kind === 'pdf'
       ? row.representationId !== source.representationId
@@ -255,6 +278,7 @@ function storedReading(
     return null;
   return {
     id: row.id,
+    parserVersion: row.parserVersion,
     state,
     unitsTotal: row.unitsTotal,
     unitsReadable: row.unitsReadable,
@@ -266,7 +290,10 @@ function storedReading(
 const KIND_ORDER = { pdf: 0, docx: 1, none: 2 } as const;
 
 /** Bounded counts per state, the completeness rule and the reading snapshot of a dossier. */
-export function dossierView(pieces: DossierPiece[]): DossierView {
+export function dossierView(
+  pieces: DossierPiece[],
+  parserVersion: string,
+): DossierView {
   const counts: Record<PieceState, number> = {
     pending: 0,
     readable: 0,
@@ -305,7 +332,7 @@ export function dossierView(pieces: DossierPiece[]): DossierView {
       .update(
         JSON.stringify({
           format: 'AUDIT_READING_SNAPSHOT/1',
-          parserVersion: DOCUMENT_TEXT_PARSER_VERSION,
+          parserVersion,
           pipelineVersion: DOSSIER_ANALYSIS_PIPELINE_VERSION,
           pieces: identities,
         }),
@@ -340,6 +367,7 @@ export class AuditDossierPieces {
     private readonly database: DatabaseContext,
     private readonly inventory: DossierInventoryService,
     private readonly access: DossierSourceAccess,
+    @Inject(READING_RUNTIME) private readonly runtime: ReadingRuntime,
   ) {}
 
   /** The caller owns the transaction; `write` requires Dossier Analysis write authority. */
@@ -349,6 +377,7 @@ export class AuditDossierPieces {
     write: boolean,
   ): Promise<DossierView> {
     const { companyId, project, caseRow } = scope;
+    const parserVersion = this.runtime.parserVersion();
     const inventory = await this.inventory.listWithinTransaction(
       actor,
       project.id,
@@ -482,7 +511,8 @@ export class AuditDossierPieces {
             });
     }
 
-    const pieces: Omit<DossierPiece, 'reading' | 'state' | 'provenance'>[] = [];
+    const pieces: Omit<DossierPiece, 'reading' | 'state' | 'provenance'>[] =
+      [];
     for (const version of versions.values()) {
       const common = {
         documentId: version.documentId,
@@ -506,26 +536,30 @@ export class AuditDossierPieces {
           }),
           source: { kind: 'none' },
           sha256: null,
+          readingId: null,
         });
-      for (const source of version.sources.values())
+      for (const source of version.sources.values()) {
+        const key: PieceKey = {
+          projectId: project.id,
+          documentId: version.documentId,
+          versionId: version.versionId,
+          representationId:
+            source.kind === 'pdf' ? source.representationId : null,
+          docxSourceId: source.kind === 'docx' ? source.docxSourceId : null,
+          sha256: source.sha256,
+        };
         pieces.push({
           ...common,
-          pieceId: pieceIdentity({
-            projectId: project.id,
-            documentId: version.documentId,
-            versionId: version.versionId,
-            representationId:
-              source.kind === 'pdf' ? source.representationId : null,
-            docxSourceId: source.kind === 'docx' ? source.docxSourceId : null,
-            sha256: source.sha256,
-          }),
+          pieceId: pieceIdentity(key),
           source,
           sha256: source.sha256,
+          readingId: readingIdentity({ ...key, parserVersion }),
         });
+      }
     }
-    const readable = pieces.filter((piece) => piece.source.kind !== 'none');
+    const readingIds = pieces.flatMap((piece) => piece.readingId ?? []);
     const readings = new Map(
-      (readable.length
+      (readingIds.length
         ? await this.database.connection
             .select()
             .from(auditPieceReadings)
@@ -534,10 +568,7 @@ export class AuditDossierPieces {
                 eq(auditPieceReadings.workspaceId, actor.workspaceId),
                 eq(auditPieceReadings.companyId, companyId),
                 eq(auditPieceReadings.projectId, project.id),
-                inArray(
-                  auditPieceReadings.id,
-                  readable.map((piece) => piece.pieceId),
-                ),
+                inArray(auditPieceReadings.id, readingIds),
               ),
             )
         : []
@@ -567,9 +598,10 @@ export class AuditDossierPieces {
     );
     const result: DossierPiece[] = pieces.map((piece) => {
       const reading = storedReading(
-        readings.get(piece.pieceId),
+        piece.readingId === null ? undefined : readings.get(piece.readingId),
         piece.source,
         piece.versionId,
+        parserVersion,
       );
       const target = provenanceTarget(piece);
       return {
@@ -593,7 +625,7 @@ export class AuditDossierPieces {
         KIND_ORDER[a.source.kind] - KIND_ORDER[b.source.kind] ||
         a.pieceId.localeCompare(b.pieceId),
     );
-    return dossierView(result);
+    return dossierView(result, parserVersion);
   }
 
   /**

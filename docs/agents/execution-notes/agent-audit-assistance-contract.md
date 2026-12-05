@@ -13,7 +13,7 @@ Behaviour authority: [agent audit assistance PRD](../../product/agent-audit-assi
 
 ## Piece identity and category
 
-- `pieceId` is the `audit_piece_readings.id` once read, and before reading a deterministic UUID v5-like SHA-256 identity of `(projectId, documentId, versionId, representationId|docxSourceId)`; the API returns one stable `pieceId` for the same exact representation.
+- `pieceId` is a deterministic UUID v5-like SHA-256 identity of `(projectId, documentId, versionId, representationId|docxSourceId, sha256)`, independent of the parser: the API returns one stable `pieceId` for the same exact representation, before and after any reading and across parser versions. Its reading's `audit_piece_readings.id` is another identity of the same key with the parser version, so each parser version keeps its own reading.
 - `category` is `case:<CertificationDocumentRole>` for a Case attachment and `document:<working document type>` otherwise. Rules refer to categories, never to titles.
 
 ## Tables (one migration, Drizzle schema `audit-assistance.ts`)

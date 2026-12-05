@@ -293,9 +293,11 @@ describe.skipIf(!databaseUrl)(
         parser_version: string;
         total: number;
       }>(
-        `SELECT state, parser_version, count(*) OVER ()::int AS total
-           FROM audit_piece_readings WHERE id = $1`,
-        [piece.get('docx')],
+        `SELECT r.state, r.parser_version, count(*) OVER ()::int AS total
+           FROM audit_piece_readings r
+           JOIN working_documents d ON d.id = r.document_id
+          WHERE r.project_id = $1 AND d.title = $2`,
+        [world.fixture.projectId, TITLES.docx],
       );
       expect(stored.rows).toEqual([
         {

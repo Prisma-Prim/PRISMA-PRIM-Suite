@@ -359,11 +359,18 @@ export class AuditReadingSteps {
         const recorded: string[] = [];
         for (const { piece, extraction } of results) {
           const target = live.get(piece.pieceId);
-          // A piece that changed or vanished meanwhile is not recorded.
-          if (!target || target.source.kind === 'none') continue;
+          // A piece that changed or vanished meanwhile, or a reading by another
+          // parser version than the dossier's, is not recorded.
+          if (
+            !target ||
+            target.source.kind === 'none' ||
+            target.readingId === null ||
+            extraction.parserVersion !== this.runtime.parserVersion()
+          )
+            continue;
           const source = target.source;
           const reading = {
-            id: target.pieceId,
+            id: target.readingId,
             workspaceId: actor.workspaceId,
             companyId: scope.companyId,
             projectId: scope.project.id,

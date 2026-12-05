@@ -1,4 +1,3 @@
-import { DOCUMENT_TEXT_PARSER_VERSION } from '../document-text-extraction/index.js';
 import {
   analyzeDossier,
   FIELDS,
@@ -97,7 +96,7 @@ function engineSources(pieces: readonly DossierPiece[]): EvidenceSource[] {
       language: source.kind === 'docx' ? source.language : 'en',
       extraction: {
         state: EXTRACTION_STATE[reading.state],
-        parserVersion: DOCUMENT_TEXT_PARSER_VERSION,
+        parserVersion: reading.parserVersion,
         passages: reading.passages,
         issues: reading.issues,
         unitsTotal: reading.unitsTotal,
