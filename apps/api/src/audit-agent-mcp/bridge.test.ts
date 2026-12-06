@@ -59,6 +59,9 @@ const passage = {
   pieceId,
   locator,
   text: passageText,
+  offset: 0,
+  length: passageText.length,
+  nextOffset: null,
   sha256: createHash('sha256').update(passageText, 'utf8').digest('hex'),
   untrusted: true,
 };
@@ -746,6 +749,32 @@ describe('real MCP client to the fixed-origin agent channel', () => {
     );
   });
 
+  it('reads the next part of a long passage from its offset', async () => {
+    const part = {
+      ...passage,
+      text: passageText.slice(9),
+      offset: 9,
+      nextOffset: null,
+    };
+    await withBridge(
+      (response) => json(response, part),
+      async (client, requests) => {
+        const result = await client.callTool({
+          name: 'read_dossier_passage',
+          arguments: { selectionId, pieceId, locator, offset: 9 },
+        });
+        expect(result.isError).not.toBe(true);
+        expect(result.structuredContent).toEqual(part);
+        expect(
+          new URL(
+            requests[0]?.url ?? '',
+            'http://bridge.test',
+          ).searchParams.get('offset'),
+        ).toBe('9');
+      },
+    );
+  });
+
   it('defaults a reading step to at most five pieces', async () => {
     await withBridge(
       (response) =>
@@ -831,6 +860,18 @@ describe('real MCP client to the fixed-origin agent channel', () => {
       'read_dossier_passage',
       { selectionId, pieceId, locator },
       { ...passage, untrusted: false },
+    ],
+    [
+      'a passage part from another offset',
+      'read_dossier_passage',
+      { selectionId, pieceId, locator, offset: 8 },
+      { ...passage, text: passageText.slice(9), offset: 9 },
+    ],
+    [
+      'a passage part that does not end where the next one starts',
+      'read_dossier_passage',
+      { selectionId, pieceId, locator },
+      { ...passage, text: passageText.slice(0, 8), nextOffset: 9 },
     ],
     [
       'a form model of another family',
@@ -1174,18 +1215,24 @@ describe('real MCP client to the fixed-origin agent channel', () => {
     );
   });
 
-  it('bounds streamed response bytes and fails without partial evidence', async () => {
+  it('bounds streamed response bytes and never invites the same call again', async () => {
     await withBridge(
       (response) => {
         response.writeHead(200, { 'content-type': 'application/json' });
         response.end(' '.repeat(2 * 1024 * 1024 + 1));
       },
-      async (client) => {
+      async (client, requests) => {
         const result = await client.callTool({
           name: 'list_audit_dossiers',
           arguments: {},
         });
-        expect(result).toEqual(failure('failed'));
+        // The same call returns the same reply: no partial evidence, and a
+        // next step other than repeating it.
+        expect(result).toEqual(failure('reply_too_large'));
+        const error = errorOf(result);
+        expect(error.retryable).toBe(false);
+        expect(error.next).toMatch(/do not repeat it/u);
+        expect(requests).toHaveLength(1);
       },
     );
   });
@@ -1321,6 +1368,8 @@ describe('real MCP client to the fixed-origin agent channel', () => {
       'read_dossier_passage',
       { selectionId, pieceId, locator: 'x'.repeat(201) },
     ],
+    ['read_dossier_passage', { selectionId, pieceId, locator, offset: -1 }],
+    ['read_dossier_passage', { selectionId, pieceId, locator, offset: '8' }],
     ['get_form_model', { selectionId, family: 'certificate' }],
     ['get_form_model', { selectionId, family: 'stage-1-plan', modelVersion }],
     ['submit_form_draft', { ...draft, idempotencyKey: undefined }],

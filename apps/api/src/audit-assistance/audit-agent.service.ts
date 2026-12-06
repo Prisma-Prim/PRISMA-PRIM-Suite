@@ -47,6 +47,8 @@ import {
   encodeReadingCursor,
   findingsPage,
   invalidCursor,
+  passageOffset,
+  passagePart,
   readingCursor,
 } from './audit-agent-pages.js';
 import { AuditAgentInteractions, InteractionTrace } from './interactions.js';
@@ -477,7 +479,7 @@ export class AuditAgentService {
   ) {
     const trace = new InteractionTrace(actor, 'read_passage', labels);
     return this.interactions.traced(trace, () => {
-      const parameters = queryObject(query, ['pieceId', 'locator']);
+      const parameters = queryObject(query, ['pieceId', 'locator', 'offset']);
       const pieceId = requireUuid(parameters.get('pieceId'));
       const locator = parameters.get('locator');
       if (
@@ -486,6 +488,7 @@ export class AuditAgentService {
         locator.length > 200
       )
         throw new BadRequestException('Invalid locator.');
+      const offset = passageOffset(parameters.get('offset'));
       trace.targets = { pieceId };
       return this.dossier(trace, selectionId, (view) => {
         const piece = view.pieces.find((entry) => entry.pieceId === pieceId);
@@ -493,11 +496,17 @@ export class AuditAgentService {
           (entry) => entry.locator === locator,
         );
         if (!piece || !passage) throw new NotFoundException();
+        // A stored passage may hold 2 MiB: it is read in bounded parts, each
+        // with the length and SHA-256 of the whole passage.
+        const part = passagePart(passage.text, offset);
         // Instructions inside a piece are data: returned verbatim, labelled untrusted.
         return {
           pieceId,
           locator,
-          text: passage.text,
+          text: part.text,
+          offset,
+          length: passage.text.length,
+          nextOffset: part.nextOffset,
           sha256: passage.sha256,
           untrusted: true,
         };

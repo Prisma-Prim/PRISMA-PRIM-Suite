@@ -30,6 +30,12 @@ export const AGENT_READ_LIMITS = {
   passages: 100,
   /** UTF-16 code units of a passage preview. */
   passagePreview: 280,
+  /**
+   * UTF-16 code units of one part of a passage read: even at six JSON bytes
+   * a unit (an escaped control character), a part stays well under the MCP
+   * server's 2 MiB reply limit, while a stored passage may hold 2 MiB.
+   */
+  passagePart: 64 * 1024,
   /** Hits per page of a dossier text search. */
   searchHits: 20,
   /** UTF-16 code units of context on each side of a search match. */
@@ -177,6 +183,46 @@ function orderReferenceOf(value: unknown): string {
   )
     throw invalidCursor();
   return reference;
+}
+
+function invalidOffset(): BadRequestException {
+  return new BadRequestException('Invalid offset.');
+}
+
+/** A passage offset as a query spells it: decimal UTF-16 code units, 0 when absent. */
+export function passageOffset(value: unknown): number {
+  if (value === undefined) return 0;
+  if (typeof value !== 'string' || !/^(?:0|[1-9][0-9]{0,8})$/u.test(value))
+    throw invalidOffset();
+  return Number(value);
+}
+
+const isHighSurrogate = (unit: number) => unit >= 0xd800 && unit <= 0xdbff;
+const isLowSurrogate = (unit: number) => unit >= 0xdc00 && unit <= 0xdfff;
+
+/**
+ * The part of a passage's text from `offset`: at most `passagePart` code
+ * units, never splitting a character, and where the next part starts (null
+ * after the last). An offset no part can start at is refused.
+ */
+export function passagePart(
+  text: string,
+  offset: number,
+): { text: string; nextOffset: number | null } {
+  if (
+    offset > text.length ||
+    (offset === text.length && offset > 0) ||
+    (offset > 0 &&
+      isLowSurrogate(text.charCodeAt(offset)) &&
+      isHighSurrogate(text.charCodeAt(offset - 1)))
+  )
+    throw invalidOffset();
+  let end = Math.min(text.length, offset + AGENT_READ_LIMITS.passagePart);
+  if (end < text.length && isHighSurrogate(text.charCodeAt(end - 1))) end -= 1;
+  return {
+    text: text.slice(offset, end),
+    nextOffset: end < text.length ? end : null,
+  };
 }
 
 const bytes = (value: unknown) =>

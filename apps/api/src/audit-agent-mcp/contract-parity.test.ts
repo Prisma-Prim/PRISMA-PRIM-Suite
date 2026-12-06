@@ -442,6 +442,11 @@ describe('agent channel parity: server ≤ MCP ≤ OpenAPI', () => {
       ],
       ['preview', plain(passage.preview).maxLength, L.passagePreview],
       [
+        'passage part',
+        output('read_dossier_passage', 'properties', 'text').maxLength,
+        L.passagePart,
+      ],
+      [
         'hits',
         output('search_dossier_text', 'properties', 'hits').maxItems,
         L.searchHits,

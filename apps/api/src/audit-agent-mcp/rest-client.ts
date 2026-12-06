@@ -43,6 +43,7 @@ export type AuditAgentRestErrorCode =
   | 'unauthenticated'
   | 'forbidden'
   | 'too_large'
+  | 'reply_too_large'
   | 'unavailable'
   | 'timeout'
   | 'failed';
@@ -105,6 +106,9 @@ function requestHeaders(
 
 class InvalidAgentChannelReply extends Error {}
 
+/** A reply over the read limit: the same call would get it again. */
+class OversizedAgentChannelReply extends Error {}
+
 /** Read at most 2 MiB of strict UTF-8 JSON; anything else is refused. */
 async function readJson(response: Response): Promise<unknown> {
   if (
@@ -127,7 +131,7 @@ async function readJson(response: Response): Promise<unknown> {
       size += chunk.value.byteLength;
       if (size > MAXIMUM_RESPONSE_BYTES) {
         await reader.cancel();
-        throw new InvalidAgentChannelReply();
+        throw new OversizedAgentChannelReply();
       }
       chunks.push(chunk.value);
     }
@@ -249,6 +253,8 @@ export async function callAuditAgentRest({
     throw new AuditAgentRestFailure(statusCode(response.status));
   } catch (error) {
     if (error instanceof AuditAgentRestFailure) throw error;
+    if (error instanceof OversizedAgentChannelReply)
+      throw new AuditAgentRestFailure('reply_too_large');
     // Never expose upstream bodies, credentials or transport details.
     throw deadline.aborted && !signal.aborted
       ? new AuditAgentRestFailure('timeout', DEFAULT_RETRY_AFTER_SECONDS)

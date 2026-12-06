@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { PDFDocument } from 'pdf-lib';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { applicationFacts } from '../certification/certification.test-support.js';
@@ -13,6 +14,7 @@ import {
   type CoverageWorld,
 } from '../audit-assistance/audit-agent-coverage.test-support.js';
 import { openLiveAgent, type LiveAgent } from './live-agent.test-support.js';
+import { MAXIMUM_RESPONSE_BYTES } from './protocol.js';
 
 /**
  * A reader must never reject a value the server can legitimately produce.
@@ -30,6 +32,12 @@ const PIXEL_PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
   'base64',
 );
+
+/** 2 MiB of ASCII, the most one stored reading holds, never repeating. */
+const LONG_PARAGRAPH = Array.from(
+  { length: (2 * 1024 * 1024) / 8 },
+  (_, index) => `${index.toString(36).padStart(7, '0')} `,
+).join('');
 
 /**
  * Pages with an image and a drawn rectangle and no text: the reader records
@@ -57,6 +65,7 @@ describe.skipIf(!databaseUrl)(
     let agent: LiveAgent;
     let dossierSelection = '';
     let sitesSelection = '';
+    let longSelection = '';
 
     async function docx(title: string, paragraphs: readonly string[]) {
       const source = await world.projectSource({
@@ -137,6 +146,33 @@ describe.skipIf(!databaseUrl)(
         }),
       );
       sitesSelection = await world.select(sitesCase);
+
+      // A passage at the reading limit, in a Project of its own: one DOCX
+      // paragraph of 2 MiB.
+      const long = await world.clientProject({
+        name: 'Fictional Long Paragraph Mill',
+      });
+      const longCase = await world.openCase({
+        projectId: long.projectId,
+        entityId: long.entityId,
+        facts: null,
+      });
+      const longSource = await world.projectSource({
+        projectId: long.projectId,
+        clientId: long.clientId,
+        title: 'Fictional two-mebibyte paragraph',
+        bytes: null,
+      });
+      await json(
+        await world.docxSource({
+          projectId: long.projectId,
+          ...longSource,
+          bytes: fictionalDocx([LONG_PARAGRAPH]),
+        }),
+        201,
+      );
+      longSelection = await world.select(longCase);
+      await world.readAll(longSelection);
     }, 600_000);
 
     afterAll(async () => {
@@ -241,5 +277,82 @@ describe.skipIf(!databaseUrl)(
       const sites = text(record(result.value.nativeValues).sites);
       expect(sites.length).toBe(20 * (500 + 3 + 500) + 19);
     });
+
+    /** The one piece of the long passage's dossier. */
+    async function longPiece() {
+      const [piece] = rows((await world.pieces(longSelection)).pieces);
+      return text(piece?.pieceId);
+    }
+
+    it('returns a passage at the reading limit in parts well under the reply limit', async () => {
+      const passage = (query: Record<string, string>) =>
+        world.agent(
+          `/selections/${longSelection}/passages?${new URLSearchParams(query).toString()}`,
+        );
+      const pieceId = await longPiece();
+      const query = { pieceId, locator: LONG_LOCATOR };
+      const response = await passage(query);
+      const bytes = (await response.clone().arrayBuffer()).byteLength;
+      const first = await json(response, 200);
+      expect(bytes).toBeLessThan(MAXIMUM_RESPONSE_BYTES / 4);
+      const length = count(first.length);
+      expect(length).toBeGreaterThan(2 * 1024 * 1024 - 8);
+      expect(first).toMatchObject({ pieceId, offset: 0, untrusted: true });
+      expect(count(first.nextOffset)).toBe(text(first.text).length);
+      const last = await json(
+        await passage({ ...query, offset: String(length - 3) }),
+        200,
+      );
+      expect(last).toMatchObject({
+        offset: length - 3,
+        length,
+        nextOffset: null,
+        sha256: first.sha256,
+      });
+      expect(text(last.text)).toHaveLength(3);
+      for (const offset of [String(length), '-1', '1e3', '01', 'x'])
+        expect(
+          (await passage({ ...query, offset })).status,
+          `offset ${offset}`,
+        ).toBe(400);
+    });
+
+    it('reads a passage at the reading limit through MCP, part by part', async () => {
+      const pieceId = await longPiece();
+      const replies: Record<string, unknown>[] = [];
+      let offset: number | null = null;
+      do {
+        const result = await agent.call('read_dossier_passage', {
+          selectionId: longSelection,
+          pieceId,
+          locator: LONG_LOCATOR,
+          ...(offset === null ? {} : { offset }),
+        });
+        expect(result.ok, JSON.stringify(result).slice(0, 600)).toBe(true);
+        if (!result.ok) return;
+        expect(result.value.offset).toBe(offset ?? 0);
+        replies.push(result.value);
+        offset =
+          result.value.nextOffset === null
+            ? null
+            : count(result.value.nextOffset);
+      } while (offset !== null && replies.length < 100);
+      const whole = replies.map((reply) => text(reply.text)).join('');
+      const last = replies.at(-1);
+      expect(replies.length).toBeGreaterThan(1);
+      expect(whole).toHaveLength(count(last?.length));
+      expect(whole.startsWith('0000000 0000001 ')).toBe(true);
+      expect(createHash('sha256').update(whole, 'utf8').digest('hex')).toBe(
+        last?.sha256,
+      );
+    });
   },
 );
+
+const LONG_LOCATOR = 'word/document.xml#paragraph:1';
+
+function count(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isSafeInteger(value))
+    throw new Error('Expected a whole number.');
+  return value;
+}

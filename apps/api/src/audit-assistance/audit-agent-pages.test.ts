@@ -1,7 +1,16 @@
 import { HttpException } from '@nestjs/common';
 import { describe, expect, it } from 'vitest';
-import { AUDIT_AGENT_TOOLS } from '../audit-agent-mcp/protocol.js';
-import { dossierCursor, encodeDossierCursor } from './audit-agent-pages.js';
+import {
+  AUDIT_AGENT_TOOLS,
+  MAXIMUM_RESPONSE_BYTES,
+} from '../audit-agent-mcp/protocol.js';
+import {
+  AGENT_READ_LIMITS,
+  dossierCursor,
+  encodeDossierCursor,
+  passageOffset,
+  passagePart,
+} from './audit-agent-pages.js';
 
 /**
  * A dossier page's cursor names the filter and the last dossier shown. The
@@ -108,6 +117,52 @@ describe('dossier page cursors', () => {
       expect(refusal(() => dossierCursor(cursor, ''))).toMatchObject({
         code: 'invalid_cursor',
       });
+  });
+});
+
+/**
+ * A stored passage may hold 2 MiB, more than one MCP reply carries with its
+ * identifiers: it is read in parts, each well under that reply limit.
+ */
+describe('passage parts', () => {
+  const PART = AGENT_READ_LIMITS.passagePart;
+
+  it('splits a passage into parts that rebuild it, never inside a character', () => {
+    // A surrogate pair straddles the first boundary.
+    const text = `${'a'.repeat(PART - 1)}😀${'b'.repeat(PART)}界`;
+    const parts: string[] = [];
+    let offset: number | null = 0;
+    while (offset !== null) {
+      const part = passagePart(text, offset);
+      expect(part.text.length).toBeLessThanOrEqual(PART);
+      parts.push(part.text);
+      offset = part.nextOffset;
+    }
+    expect(parts[0]).toBe('a'.repeat(PART - 1));
+    expect(parts.join('')).toBe(text);
+  });
+
+  it('keeps a part well under the MCP reply limit at six JSON bytes a unit', () => {
+    const part = passagePart('\u0001'.repeat(3 * PART), 0);
+    expect(Buffer.byteLength(JSON.stringify(part.text))).toBeLessThan(
+      MAXIMUM_RESPONSE_BYTES / 4,
+    );
+  });
+
+  it('refuses an offset no part starts at', () => {
+    const text = 'a😀b';
+    for (const offset of [2, 4, 5])
+      expect(refusal(() => passagePart(text, offset))).toMatchObject({
+        message: 'Invalid offset.',
+      });
+    expect(passagePart(text, 3)).toEqual({ text: 'b', nextOffset: null });
+    expect(passagePart('', 0)).toEqual({ text: '', nextOffset: null });
+    for (const value of ['-1', '01', '1e3', ' 1', '1234567890'])
+      expect(refusal(() => passageOffset(value))).toMatchObject({
+        message: 'Invalid offset.',
+      });
+    expect(passageOffset(undefined)).toBe(0);
+    expect(passageOffset('65536')).toBe(65536);
   });
 });
 

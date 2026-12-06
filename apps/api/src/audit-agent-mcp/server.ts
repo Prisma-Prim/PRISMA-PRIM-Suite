@@ -190,6 +190,14 @@ function guidance(
         retryable: false,
         next: `The request is larger than PRISMA accepts. Send a shorter request: fewer fields or citations, or shorter quotes, values and rationales, then ${correctedCall(tool, prepared)}.`,
       };
+    case 'reply_too_large':
+      // The same call gets the same reply: retrying it would loop.
+      return {
+        retryable: false,
+        next: prepared.write
+          ? `PRISMA's reply to ${tool} is larger than this MCP server reads (2 MiB), and the same call gets the same reply: do not repeat it. PRISMA may have stored this request: never send it again with a new idempotencyKey; stop and tell the member.`
+          : `PRISMA's reply to ${tool} is larger than this MCP server reads (2 MiB), and the same call gets the same reply: do not repeat it. Ask for less (one field or family, the next page of a list, or a passage from its next offset), or stop and tell the member.`,
+      };
     default: {
       const unhandled: never = code;
       return unhandled;
