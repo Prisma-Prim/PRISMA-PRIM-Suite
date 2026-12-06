@@ -4,12 +4,12 @@ Behaviour authority: [agent audit assistance PRD](../../product/agent-audit-assi
 
 ## Ownership of files
 
-| Part                    | Owns                                                                                                                         |
-| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| API core                | `apps/api/src/audit-assistance/**` except `review*`, `improvement*`, `apply*` files; `apps/api/src/database/schema/audit-assistance.ts`; its migration; module registration |
-| Human review and rules  | `apps/api/src/audit-assistance/review*.ts`, `improvement*.ts`, `apply*.ts`, `audit-assistance-web.controller.ts`; `apps/web/src/clarity/agent-review/**`             |
-| MCP server              | `apps/api/src/audit-agent-mcp/**`                                                                                              |
-| Evaluation and journey  | `apps/api/src/audit-assistance-evaluation/**`, `apps/web/e2e/agent-audit-*.ts`, `docs/agents/agent-audit-local-use.md`       |
+| Part                   | Owns                                                                                                                                                                        |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| API core               | `apps/api/src/audit-assistance/**` except `review*`, `improvement*`, `apply*` files; `apps/api/src/database/schema/audit-assistance.ts`; its migration; module registration |
+| Human review and rules | `apps/api/src/audit-assistance/review*.ts`, `improvement*.ts`, `apply*.ts`, `audit-assistance-web.controller.ts`; `apps/web/src/clarity/agent-review/**`                    |
+| MCP server             | `apps/api/src/audit-agent-mcp/**`                                                                                                                                           |
+| Evaluation and journey | `apps/api/src/audit-assistance-evaluation/**`, `apps/web/e2e/agent-audit-*.ts`, `docs/agents/agent-audit-local-use.md`                                                      |
 
 ## Piece identity and category
 
@@ -36,21 +36,21 @@ Append-only and immutable rows are enforced by triggers, following `drizzle/0120
 
 All responses are JSON; every write needs `Idempotency-Key`. Errors: 400 invalid input, 404 hidden or missing (identical), 400 `invalid_cursor` for a page cursor not issued for that request, 409 stale/conflict/busy (`{code}` among `stale_case`, `stale_model`, `stale_reading`, `busy`, `idempotency_conflict`, `not_draftable`; `busy` adds `retryAfterSeconds`, an integer from 1 to 60, after which the same call with the same key is retried), 503 disabled.
 
-| Method and path                                   | Body or query                                                                                           | Response                                                                                                                                                                                                                                                       |
-| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /dossiers`                                   | `orderReference?` (prefix), `cursor?` | `{items:[{caseId, orderReference, clientName, projectId, projectName, step}], truncated, nextCursor}`, 25 per page, ordered by order reference                                                                                                                                        |
-| `POST /selections`                                | `{caseId, orderReference}`                                                                              | `{selectionId, caseId, orderReference, clientName, projectId, step, expiresAt}`; wrong reference → 404                                                                                                                                                        |
-| `GET /selections/:id/pieces`                      | `cursor?` | `{dossierState:'complete'|'incomplete', counts:{pending, readable, partial, unreadable, failed, not_evaluated}, pieces:[{pieceId, documentTitle, category, versionNumber, kind:'pdf'|'docx'|null, state, unitsTotal, unitsReadable, issues:[{code, locator}], reason}], blockers:[{pieceId, state, reason}], blockersTruncated, truncated, nextCursor}`, 25 per page; per piece also `issueCounts:[{code, count}]`, `issuesTruncated` (`issues` lists the first 50), `locators` (the first 50), `locatorCount`, `locatorsTruncated`; per piece and blocker also `attemptsUsed`, `attemptsLeft` (0..2) |
-| `POST /selections/:id/reading-steps`              | `{maxPieces: 1..5}`                                                                                     | `{processed:[{pieceId, state, reason, attemptsUsed, attemptsLeft}], remaining, dossierState, counts, timeBudgetReached, nextAction:'continue_reading'\|'reading_finished'}`                                                                                                                                                                                              |
-| `GET /selections/:id/findings`                    | `field?`, `family?`, `cursor?` | `{readingSnapshotHash, dossierState, absenceEstablished, untrusted:true, fields:[{field, evidence:'found'|'none_in_readable'|'not_establishable', candidates:[{value, pieceId, category, locator, quote}], comparisons:[{outcome:'match'|'conflict'|'clarify', basis, values:[...]}], analysisComplete}]}`; per field also `formKeys` (with `family`, else null), `candidatesTruncated`, `comparisonsTruncated`; page `truncated`, `nextCursor` |
-| `GET /selections/:id/passages`                    | `pieceId, locator, offset?`                                                                             | `{pieceId, locator, text, offset, length, nextOffset, sha256, untrusted:true}`; a passage of up to 2 MiB comes in parts of at most 65,536 UTF-16 code units from `offset`, never splitting a character, with the `length` and `sha256` of the whole passage and `nextOffset` null after the last part |
-| `GET /selections/:id/pieces/:pieceId/passages` | `cursor?` | `{pieceId, passages:[{locator, page, length, preview, sha256}], passageCount, untrusted:true, truncated, nextCursor}`, 100 per page |
-| `GET /selections/:id/search` | `q`, `pieceId?`, `cursor?` | `{hits:[{pieceId, locator, page, before, match, after, sha256}], untrusted:true, truncated, nextCursor}`, 20 per page; the trace keeps no query |
-| `GET /selections/:id/form-models/:family`         | —                                                                                                       | `{family, modelVersion, draftable, notDraftableReason:'no_family_authority'|'not_at_case_step'|null, certificationBodyLayout:'unqualified', caseRevision, readingSnapshotHash, ruleSetFingerprint, fields:[{key, type, maxLength, evidence:'cited'|'human', enumValues, engineField, format, minLength:1, minimum, maximum, maxDecimals, zeroAllowed, maxItems, itemMaxLength, checks}], nativeValues:{[key]: value|null}, guidance:[{ruleId, version, fieldKey, preferPieceCategories, instruction}]}` |
-| `POST /selections/:id/drafts`                     | `{family, modelVersion, caseRevision, readingSnapshotHash, fields:[{key, status, value?, citations?:[{pieceId, locator, quote}], rationale?}]}` | `{draftId, revision, fields:[{key, status, outcome, codes}], nativePayloadPreview:{[key]: value}}`                                                                                                                                                            |
-| `GET /selections/:id/drafts`                      | —                                                                                                       | `{drafts:[{draftId, family, modelVersion, status, revision, createdAt, fields:[{key, status, proposedValue, outcome, codes, review:{decision, replacementValue, reasonCode, scope}|null}]}]}`                                                                                                   |
-| `GET /rule-questions` | `language?` (`en|fr|ro|ru`, default `en`), `ruleId?` | `{language, questions:[RuleQuestion & {text, answers:[{answer:'confirm'|'not_now'|'never', label}]}], truncated}`, at most 20; 400 `invalid_query`; 403 without any family authority |
-| `POST /rule-questions/answers` | `{ruleIds, answer:'confirm'|'not_now'|'never', channel:'elicited'|'relayed'}` | `RuleDecisionReceipt` with channel `agent_elicited` or `agent_relayed`; 400 `invalid_answer`; 404 identical; 409 `question_changed` |
+| Method and path                                | Body or query                                                                                                                                   | Response                                                                                                                                                                                                                                                                                              |
+| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /dossiers`                                | `orderReference?` (prefix), `cursor?`                                                                                                           | `{items:[{caseId, orderReference, clientName, projectId, projectName, step}], truncated, nextCursor}`, 25 per page, ordered by order reference                                                                                                                                                        |
+| `POST /selections`                             | `{caseId, orderReference}`                                                                                                                      | `{selectionId, caseId, orderReference, clientName, projectId, step, expiresAt}`; wrong reference → 404                                                                                                                                                                                                |
+| `GET /selections/:id/pieces`                   | `cursor?`                                                                                                                                       | `{dossierState:'complete'                                                                                                                                                                                                                                                                             | 'incomplete', counts:{pending, readable, partial, unreadable, failed, not_evaluated}, pieces:[{pieceId, documentTitle, category, versionNumber, kind:'pdf' | 'docx'                                                                                                                                              | null, state, unitsTotal, unitsReadable, issues:[{code, locator}], reason}], blockers:[{pieceId, state, reason}], blockersTruncated, truncated, nextCursor}`, 25 per page; per piece also `issueCounts:[{code, count}]`, `issuesTruncated` (`issues`lists the first 50),`locators`(the first 50),`locatorCount`, `locatorsTruncated`; per piece and blocker also `attemptsUsed`, `attemptsLeft` (0..2) |
+| `POST /selections/:id/reading-steps`           | `{maxPieces: 1..5}`                                                                                                                             | `{processed:[{pieceId, state, reason, attemptsUsed, attemptsLeft}], remaining, dossierState, counts, timeBudgetReached, nextAction:'continue_reading'\|'reading_finished'}`                                                                                                                           |
+| `GET /selections/:id/findings`                 | `field?`, `family?`, `cursor?`                                                                                                                  | `{readingSnapshotHash, dossierState, absenceEstablished, untrusted:true, fields:[{field, evidence:'found'                                                                                                                                                                                             | 'none_in_readable'                                                                                                                                         | 'not_establishable', candidates:[{value, pieceId, category, locator, quote}], comparisons:[{outcome:'match'                                         | 'conflict'                                                                                                                                                                                                                                                                                                                                                                                            | 'clarify', basis, values:[...]}], analysisComplete}]}`; per field also `formKeys`(with`family`, else null), `candidatesTruncated`, `comparisonsTruncated`; page `truncated`, `nextCursor` |
+| `GET /selections/:id/passages`                 | `pieceId, locator, offset?`                                                                                                                     | `{pieceId, locator, text, offset, length, nextOffset, sha256, untrusted:true}`; a passage of up to 2 MiB comes in parts of at most 65,536 UTF-16 code units from `offset`, never splitting a character, with the `length` and `sha256` of the whole passage and `nextOffset` null after the last part |
+| `GET /selections/:id/pieces/:pieceId/passages` | `cursor?`                                                                                                                                       | `{pieceId, passages:[{locator, page, length, preview, sha256}], passageCount, untrusted:true, truncated, nextCursor}`, 100 per page                                                                                                                                                                   |
+| `GET /selections/:id/search`                   | `q`, `pieceId?`, `cursor?`                                                                                                                      | `{hits:[{pieceId, locator, page, before, match, after, sha256}], untrusted:true, truncated, nextCursor}`, 20 per page; the trace keeps no query                                                                                                                                                       |
+| `GET /selections/:id/form-models/:family`      | —                                                                                                                                               | `{family, modelVersion, draftable, notDraftableReason:'no_family_authority'                                                                                                                                                                                                                           | 'not_at_case_step'                                                                                                                                         | null, certificationBodyLayout:'unqualified', caseRevision, readingSnapshotHash, ruleSetFingerprint, fields:[{key, type, maxLength, evidence:'cited' | 'human', enumValues, engineField, format, minLength:1, minimum, maximum, maxDecimals, zeroAllowed, maxItems, itemMaxLength, checks}], nativeValues:{[key]: value                                                                                                                                                                                                                                      | null}, guidance:[{ruleId, version, fieldKey, preferPieceCategories, instruction}]}`                                                                                                       |
+| `POST /selections/:id/drafts`                  | `{family, modelVersion, caseRevision, readingSnapshotHash, fields:[{key, status, value?, citations?:[{pieceId, locator, quote}], rationale?}]}` | `{draftId, revision, fields:[{key, status, outcome, codes}], nativePayloadPreview:{[key]: value}}`                                                                                                                                                                                                    |
+| `GET /selections/:id/drafts`                   | —                                                                                                                                               | `{drafts:[{draftId, family, modelVersion, status, revision, createdAt, fields:[{key, status, proposedValue, outcome, codes, review:{decision, replacementValue, reasonCode, scope}                                                                                                                    | null}]}]}`                                                                                                                                                 |
+| `GET /rule-questions`                          | `language?` (`en                                                                                                                                | fr                                                                                                                                                                                                                                                                                                    | ro                                                                                                                                                         | ru`, default `en`), `ruleId?`                                                                                                                       | `{language, questions:[RuleQuestion & {text, answers:[{answer:'confirm'                                                                                                                                                                                                                                                                                                                               | 'not_now'                                                                                                                                                                                 | 'never', label}]}], truncated}`, at most 20; 400 `invalid_query`; 403 without any family authority |
+| `POST /rule-questions/answers`                 | `{ruleIds, answer:'confirm'                                                                                                                     | 'not_now'                                                                                                                                                                                                                                                                                             | 'never', channel:'elicited'                                                                                                                                | 'relayed'}`                                                                                                                                         | `RuleDecisionReceipt` with channel `agent_elicited` or `agent_relayed`; 400 `invalid_answer`; 404 identical; 409 `question_changed`                                                                                                                                                                                                                                                                   |
 
 Replaying a reading step keeps the recorded results for pieces the caller can still see and reports dossier state, counts, and remaining work from the caller's current view.
 
@@ -76,32 +76,32 @@ A citation whose `locator` or `quote` is blank after trimming is refused with 40
 
 ## Human channel (`/api/audit-assistance`)
 
-| Method and path                                         | Body                                                                   | Response                                                    |
-| ------------------------------------------------------- | ---------------------------------------------------------------------- | ----------------------------------------------------------- |
-| `GET /cases/:caseId/drafts`                             | —                                                                      | drafts with fields, citations with exact passages, native values, codes, reviews |
-| `GET /drafts/:draftId/export?language=en\|fr\|ro\|ru` | —                                                                      | the non-official review export (PDF) of one draft           |
-| `POST /drafts/:draftId/reviews`                         | `{expectedRevision, fieldKey, decision, replacementValue?, reasonCode?, scope, note?}` | `{draftId, revision}`                                       |
-| `POST /drafts/:draftId/apply`                           | `{expectedRevision}`                                                    | `{draftId, appliedCaseRevision}`; stale → 409               |
-| `GET /improvement/observations`                         | —                                                                      | grouped observations with recurrence                         |
-| `GET /improvement/rules`                                | —                                                                      | rules with versions and status                               |
-| `POST /improvement/rules`                               | `{kind, family, fieldKey, parameters, instruction?, severity?, sourceReviewIds, lineageId?}` | `{ruleId, version}`                                         |
-| `POST /improvement/rules/decisions`                     | `{decision, ruleIds}`                                                  | `{decision, rules: [{ruleId, status}]}`                     |
+| Method and path                                       | Body                                                                                         | Response                                                                         |
+| ----------------------------------------------------- | -------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `GET /cases/:caseId/drafts`                           | —                                                                                            | drafts with fields, citations with exact passages, native values, codes, reviews |
+| `GET /drafts/:draftId/export?language=en\|fr\|ro\|ru` | —                                                                                            | the non-official review export (PDF) of one draft                                |
+| `POST /drafts/:draftId/reviews`                       | `{expectedRevision, fieldKey, decision, replacementValue?, reasonCode?, scope, note?}`       | `{draftId, revision}`                                                            |
+| `POST /drafts/:draftId/apply`                         | `{expectedRevision}`                                                                         | `{draftId, appliedCaseRevision}`; stale → 409                                    |
+| `GET /improvement/observations`                       | —                                                                                            | grouped observations with recurrence                                             |
+| `GET /improvement/rules`                              | —                                                                                            | rules with versions and status                                                   |
+| `POST /improvement/rules`                             | `{kind, family, fieldKey, parameters, instruction?, severity?, sourceReviewIds, lineageId?}` | `{ruleId, version}`                                                              |
+| `POST /improvement/rules/decisions`                   | `{decision, ruleIds}`                                                                        | `{decision, rules: [{ruleId, status}]}`                                          |
 
 ## MCP tools (`prisma-audit-agent`)
 
-| Tool                    | REST call                                   | Read-only |
-| ----------------------- | ------------------------------------------- | --------- |
-| `list_audit_dossiers`   | `GET /dossiers`                             | yes       |
-| `select_audit_dossier`  | `POST /selections`                          | no (idempotent) |
-| `get_dossier_pieces`    | `GET /selections/:id/pieces`                | yes       |
-| `read_dossier_pieces`   | `POST /selections/:id/reading-steps`        | no (idempotent) |
-| `get_dossier_findings`  | `GET /selections/:id/findings`              | yes       |
-| `search_dossier_text` | `GET /selections/:id/search` | yes |
-| `list_piece_passages` | `GET /selections/:id/pieces/:pieceId/passages` | yes |
-| `read_dossier_passage`  | `GET /selections/:id/passages`              | yes       |
-| `get_form_model`        | `GET /selections/:id/form-models/:family`   | yes       |
-| `submit_form_draft`     | `POST /selections/:id/drafts`               | no (idempotent) |
-| `get_draft_reviews`     | `GET /selections/:id/drafts`                | yes       |
+| Tool                   | REST call                                      | Read-only       |
+| ---------------------- | ---------------------------------------------- | --------------- |
+| `list_audit_dossiers`  | `GET /dossiers`                                | yes             |
+| `select_audit_dossier` | `POST /selections`                             | no (idempotent) |
+| `get_dossier_pieces`   | `GET /selections/:id/pieces`                   | yes             |
+| `read_dossier_pieces`  | `POST /selections/:id/reading-steps`           | no (idempotent) |
+| `get_dossier_findings` | `GET /selections/:id/findings`                 | yes             |
+| `search_dossier_text`  | `GET /selections/:id/search`                   | yes             |
+| `list_piece_passages`  | `GET /selections/:id/pieces/:pieceId/passages` | yes             |
+| `read_dossier_passage` | `GET /selections/:id/passages`                 | yes             |
+| `get_form_model`       | `GET /selections/:id/form-models/:family`      | yes             |
+| `submit_form_draft`    | `POST /selections/:id/drafts`                  | no (idempotent) |
+| `get_draft_reviews`    | `GET /selections/:id/drafts`                   | yes             |
 
 Write tools take an `idempotencyKey` argument (UUID) forwarded as `Idempotency-Key`; the agent repeats it to resume safely.
 
@@ -214,7 +214,11 @@ type ReviewView = {
 ```ts
 type PieceStanding = {
   sha256: string | null;
-  provenance: 'as_uploaded' | 'declared_original' | 'declared_technical_copy' | 'declared_generated'; // latest declaration of the exact piece identity
+  provenance:
+    | 'as_uploaded'
+    | 'declared_original'
+    | 'declared_technical_copy'
+    | 'declared_generated'; // latest declaration of the exact piece identity
   origin: 'received' | 'generated'; // generated exactly when declared generated
   approval: 'official' | 'draft' | 'superseded'; // native version status
 };
@@ -332,9 +336,21 @@ type RuleView = {
   status: RuleStatus;
   sourceReviewIds: string[];
   proposed: { by: Person; at: string }; // the member whose correction, or proposal, it came from
-  origin: { reviewId: string; caseId: string; orderReference: string; reasonCode: ReasonCode; recordedAt: string }[]; // newest first
-  history: { decision: RuleDecision; channel: RuleDecisionChannel; by: Person; at: string }[]; // the most recent 100 at most, oldest first
-  historyTotal: number; historyTruncated: boolean; // every answer recorded, and whether older ones were left out
+  origin: {
+    reviewId: string;
+    caseId: string;
+    orderReference: string;
+    reasonCode: ReasonCode;
+    recordedAt: string;
+  }[]; // newest first
+  history: {
+    decision: RuleDecision;
+    channel: RuleDecisionChannel;
+    by: Person;
+    at: string;
+  }[]; // the most recent 100 at most, oldest first
+  historyTotal: number;
+  historyTruncated: boolean; // every answer recorded, and whether older ones were left out
 };
 type PieceCategory = string; // /^(case|document):[a-z0-9_-]{1,60}$/
 // The one decoder is `parseRuleParameters` in `rule-parameters.ts`; exact keys only.
@@ -360,7 +376,12 @@ type ProposeRule = {
   sourceReviewIds: string[]; // 1..50 distinct reject or correct reviews of this family and field in the Company
   lineageId?: string; // a new version of an existing lineage of the same kind, family and field
 };
-type ProposedRule = { ruleId: string; lineageId: string; version: number; status: 'suggested' };
+type ProposedRule = {
+  ruleId: string;
+  lineageId: string;
+  version: number;
+  status: 'suggested';
+};
 ```
 
 Authority: the native authority of the family. The rule is created as a suggestion; nothing applies until it is confirmed. 400 `invalid_rule` (shape, parameters, instruction or severity), `invalid_sources` (a source review that is not a reject or correct of this family and field in the Company; for a `regression_case`, no source of the named Case supporting it: a correction with the same normalized value, or a rejection for `expectedState: 'to_complete'`). 404 unknown lineage. New versions of one lineage are numbered one after another under a lineage lock. Appends `rule.proposed`.
@@ -375,7 +396,11 @@ type DecideRules = { decision: RuleDecision; ruleIds: string[] }; // 1..20 disti
 // Where the member answered: in Clarity, or in the agent conversation, asked by the
 // MCP client (elicited) or passed on by the agent (relayed). Always the member's decision.
 type RuleDecisionChannel = 'human_channel' | 'agent_elicited' | 'agent_relayed';
-type RuleDecisionReceipt = { decision: RuleDecision; channel: RuleDecisionChannel; rules: { ruleId: string; status: RuleStatus }[] };
+type RuleDecisionReceipt = {
+  decision: RuleDecision;
+  channel: RuleDecisionChannel;
+  rules: { ruleId: string; status: RuleStatus }[];
+};
 ```
 
 Transitions: `confirm` suggested → active, `postpone` keeps it suggested and moves its question last, `dismiss` suggested → dismissed, `disable` active → disabled, `enable` disabled → active. Authority: the native authority of each named rule's family on the active Company; the member whose correction a suggestion came from may confirm it. Each answer appends one decision row per rule with channel `human_channel`, the actor and the time. 400 `invalid_decision`. 403 without any family authority. 404 a rule of another Company or family, or missing. 409 `rule_state_changed` when a named rule is not in the status the decision starts from, `newer_version_active` when an older version would become active while a newer version of its lineage is active; activating a version disables an older active one and records that as its `disable`. Decisions on one lineage are serialized by a lineage lock. Appends `rule.decided`.
@@ -399,12 +424,19 @@ type CasePieces = {
     category: string;
     versionNumber: number;
     kind: 'pdf' | 'docx' | null;
-    state: 'pending' | 'readable' | 'partial' | 'unreadable' | 'failed' | 'not_evaluated'; // the reading state the agent channel lists
+    state:
+      | 'pending'
+      | 'readable'
+      | 'partial'
+      | 'unreadable'
+      | 'failed'
+      | 'not_evaluated'; // the reading state the agent channel lists
     unitsTotal: number; // 0 before a reading
     unitsReadable: number; // never above unitsTotal; an unread unit never proves that a fact is absent
     declarations: {
       declarationId: string;
-      kind: 'declared_original' | 'declared_technical_copy' | 'declared_generated';
+      kind:
+        'declared_original' | 'declared_technical_copy' | 'declared_generated';
       originalSha256: string | null;
       note: string | null;
       actor: Person;
@@ -422,7 +454,10 @@ type ProvenanceCommand = {
   originalSha256?: string; // technical copy only, hex64, stored lowercase
   note?: string; // 1..500 trimmed; required for a technical copy
 };
-type ProvenanceReceipt = { pieceId: string; provenance: ProvenanceCommand['kind'] };
+type ProvenanceReceipt = {
+  pieceId: string;
+  provenance: ProvenanceCommand['kind'];
+};
 ```
 
 Authority: Case `certification.read` plus the Dossier Analysis write authority of the Project. Appends one `audit_piece_provenance_declarations` row; the replay key is that table's own (workspace, actor, key). 400 `invalid_provenance`, `piece_not_declarable` (no preserved source to name); 404 a hidden, missing or unselected piece; 409 `idempotency_conflict`.

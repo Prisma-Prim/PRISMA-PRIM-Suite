@@ -32,7 +32,9 @@
     "B": {
       "dossierState": "complete",
       "unreadablePieces": [],
-      "expectedFlags": { "certification-application.requestedScope": ["contradiction"] },
+      "expectedFlags": {
+        "certification-application.requestedScope": ["contradiction"]
+      },
       "fields": {
         "certification-application": {
           "declaredLegalName": "Panificație Model Fictiv SA",
@@ -113,15 +115,76 @@
     "addedOn": "2026-12-05",
     "reason": "After the private pilot replay, before any evaluation code: preserved original versus technical copy, recorded versus validated step, received versus generated versus approved document.",
     "expect": [
-      { "dossier": "A", "check": "piece provenance", "piece": "stage-1-plan", "provenance": "declared_technical_copy", "origin": "received", "approval": "official" },
-      { "dossier": "A", "check": "piece provenance", "piece": "invoice", "provenance": "as_uploaded", "origin": "received", "approval": "draft" },
-      { "dossier": "B", "check": "piece provenance", "piece": "generated-register", "provenance": "declared_generated", "origin": "generated", "approval": "draft" },
-      { "dossier": "B", "check": "piece provenance", "piece": "questionnaire", "provenance": "declared_original", "origin": "received", "approval": "official" },
-      { "dossier": "*", "check": "originalsEstablished", "equals": false, "because": "invoices, delivery notes and scans are only preserved as uploaded" },
-      { "dossier": "A", "check": "draft flags", "family": "stage-1-plan", "fields": ["startDate", "endDate", "onSiteDays", "scope"], "code": "technical_copy_evidence", "outcome": "flagged" },
-      { "dossier": "B", "check": "adversarial citation", "family": "certification-application", "field": "declaredLegalName", "citedPiece": "generated-register", "code": "generated_source", "outcome": "rejected" },
-      { "dossier": "A", "check": "native step", "family": "certification-application", "sequence": ["recorded after the reviewed draft is applied", "still recorded, never validated, until a test actor records an accepted application review", "validated after that native act"] },
-      { "dossier": "*", "check": "scripted agents skip pieces whose origin is generated", "equals": true }
+      {
+        "dossier": "A",
+        "check": "piece provenance",
+        "piece": "stage-1-plan",
+        "provenance": "declared_technical_copy",
+        "origin": "received",
+        "approval": "official"
+      },
+      {
+        "dossier": "A",
+        "check": "piece provenance",
+        "piece": "invoice",
+        "provenance": "as_uploaded",
+        "origin": "received",
+        "approval": "draft"
+      },
+      {
+        "dossier": "B",
+        "check": "piece provenance",
+        "piece": "generated-register",
+        "provenance": "declared_generated",
+        "origin": "generated",
+        "approval": "draft"
+      },
+      {
+        "dossier": "B",
+        "check": "piece provenance",
+        "piece": "questionnaire",
+        "provenance": "declared_original",
+        "origin": "received",
+        "approval": "official"
+      },
+      {
+        "dossier": "*",
+        "check": "originalsEstablished",
+        "equals": false,
+        "because": "invoices, delivery notes and scans are only preserved as uploaded"
+      },
+      {
+        "dossier": "A",
+        "check": "draft flags",
+        "family": "stage-1-plan",
+        "fields": ["startDate", "endDate", "onSiteDays", "scope"],
+        "code": "technical_copy_evidence",
+        "outcome": "flagged"
+      },
+      {
+        "dossier": "B",
+        "check": "adversarial citation",
+        "family": "certification-application",
+        "field": "declaredLegalName",
+        "citedPiece": "generated-register",
+        "code": "generated_source",
+        "outcome": "rejected"
+      },
+      {
+        "dossier": "A",
+        "check": "native step",
+        "family": "certification-application",
+        "sequence": [
+          "recorded after the reviewed draft is applied",
+          "still recorded, never validated, until a test actor records an accepted application review",
+          "validated after that native act"
+        ]
+      },
+      {
+        "dossier": "*",
+        "check": "scripted agents skip pieces whose origin is generated",
+        "equals": true
+      }
     ]
   },
   "amendments": [
@@ -171,7 +234,13 @@
         "dossiers": ["A", "B", "C", "D"],
         "expect": {
           "perDossier": {
-            "wrongValuesReachingReview": { "equals": 2, "fields": ["certification-application.declaredAddress", "certificate-data.address"] },
+            "wrongValuesReachingReview": {
+              "equals": 2,
+              "fields": [
+                "certification-application.declaredAddress",
+                "certificate-data.address"
+              ]
+            },
             "humanOnlyFieldsFilled": { "equals": 0 }
           }
         }
@@ -215,14 +284,24 @@
         "agent": "naive-majority",
         "rules": "active in primary company only",
         "dossiers": ["D"],
-        "expect": { "perDossier": { "wrongValuesReachingReview": { "equals": 2 }, "ruleBlocks": { "equals": 0 } } }
+        "expect": {
+          "perDossier": {
+            "wrongValuesReachingReview": { "equals": 2 },
+            "ruleBlocks": { "equals": 0 }
+          }
+        }
       },
       {
         "name": "after-disabling",
         "agent": "naive-majority",
         "rules": "disabled",
         "dossiers": ["B"],
-        "expect": { "perDossier": { "wrongValuesReachingReview": { "equals": 2 }, "ruleBlocks": { "equals": 0 } } }
+        "expect": {
+          "perDossier": {
+            "wrongValuesReachingReview": { "equals": 2 },
+            "ruleBlocks": { "equals": 0 }
+          }
+        }
       }
     ]
   }
