@@ -2,10 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useAuthorityLifetime } from '../access/use-authority-lifetime';
 import type { BrowserIdentity } from '../access-composition';
 import { createAuthenticatedApiClient } from '../api/authenticated-api-client';
-import {
-  MAXIMUM_DOCUMENT_PDF_BYTES,
-  useVerifiedPdfDownload,
-} from './use-verified-pdf-download';
+import { useVerifiedPdfDownload } from './use-verified-pdf-download';
 import { useRequestLifetime } from '../api/use-actor-requests';
 import {
   useScopedOperation,
@@ -20,6 +17,11 @@ import {
   type PreservedDocumentPdf,
 } from './document-pdf-response';
 import { useDocumentPdfCopy } from './document-pdf.copy';
+import {
+  selectedPdfRefusal,
+  statedPdfRefusal,
+  type DocumentPdfRefusal,
+} from './document-pdf-refusal';
 import { useDocumentNavigationProtection } from './document-navigation-protection';
 
 interface UploadCommand {
@@ -31,14 +33,9 @@ interface UploadCommand {
 type UploadState =
   | {
       status:
-        | 'idle'
-        | 'invalid'
-        | 'unsafe'
-        | 'unavailable'
-        | 'confirmed'
-        | 'denied'
-        | 'conflict';
+        'idle' | 'unsafe' | 'unavailable' | 'confirmed' | 'denied' | 'conflict';
     }
+  | { status: 'invalid'; refusal: DocumentPdfRefusal }
   | { status: 'pending' | 'uncertain'; command: UploadCommand };
 /** Only content rights expose file metadata or authenticated immutable downloads. */
 export function DocumentPdfContent({
@@ -191,9 +188,11 @@ export function DocumentPdfContent({
         return;
       }
       if (result.status === 'validation') {
-        setUpload({
-          status: result.code === 'document_pdf_unsafe' ? 'unsafe' : 'invalid',
-        });
+        setUpload(
+          result.code === 'document_pdf_unsafe'
+            ? { status: 'unsafe' }
+            : { status: 'invalid', refusal: statedPdfRefusal(result) },
+        );
         return;
       }
       if (
@@ -236,18 +235,10 @@ export function DocumentPdfContent({
       !ownership.uploadKey
     )
       return;
-    if (
-      !file ||
-      file.type !== 'application/pdf' ||
-      file.size < 1 ||
-      file.size > MAXIMUM_DOCUMENT_PDF_BYTES ||
-      file.name.length < 5 ||
-      file.name.length > 120 ||
-      file.name !== file.name.trim() ||
-      !/\.pdf$/iu.test(file.name) ||
-      /[\p{Cc}\p{Cf}/\\]/u.test(file.name)
-    ) {
-      setUpload({ status: 'invalid' });
+    if (!file) return;
+    const refusal = selectedPdfRefusal(file);
+    if (refusal) {
+      setUpload({ status: 'invalid', refusal });
       return;
     }
     void submit({
@@ -485,8 +476,10 @@ export function DocumentPdfContent({
       )}
       {upload.status === 'pending' && <p role="status">{copy.t('saving')}</p>}
       {upload.status === 'confirmed' && <p role="status">{copy.t('saved')}</p>}
-      {(upload.status === 'invalid' ||
-        upload.status === 'unsafe' ||
+      {upload.status === 'invalid' && (
+        <p role="alert">{copy.refusal(upload.refusal)}</p>
+      )}
+      {(upload.status === 'unsafe' ||
         upload.status === 'unavailable' ||
         upload.status === 'denied' ||
         upload.status === 'conflict') && (

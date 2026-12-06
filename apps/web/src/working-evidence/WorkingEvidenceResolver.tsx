@@ -1,3 +1,4 @@
+import { MAXIMUM_DOCUMENT_PDF_BYTES } from '../documents/document-pdf-bound';
 import { useEffect, useState, type ReactNode } from 'react';
 import type { ActorContext } from '../access-types';
 import type { BrowserIdentity } from '../access-composition';
@@ -85,7 +86,7 @@ function ResolverOwner(
       `/working-evidence-cases/${destination.caseId}/revisions/${destination.revisionId}/evidence/${destination.evidenceId}`,
       'working-evidence-original.pdf',
       'application/pdf',
-      5 * 1024 * 1024,
+      MAXIMUM_DOCUMENT_PDF_BYTES,
     );
     if (owner.current()) setState(result ? 'ready' : 'unavailable');
     owner.finish();

@@ -782,5 +782,80 @@ describe.skipIf(!databaseUrl)(
       expect([403, 404, 409]).toContain(old.status);
       expect(await old.text()).not.toContain('RO12345678');
     }, 120_000);
+
+    it('refuses a preserved PDF above the 5 MiB analysis source bound as too large, states the cause, and selects nothing', async () => {
+      const clientId = string(
+        object(await (await call(`/documents/${documentId}`)).json()).clientId,
+      );
+      const ownProjectId = string(
+        (
+          await command('/projects', {
+            title: 'Fictional oversize source dossier',
+            clientAccountId: clientId,
+          })
+        ).id,
+      );
+      const large = await command('/documents', {
+        clientId,
+        title: 'Fictional oversize source',
+        purpose: 'Larger than one analysis source may be',
+        url: 'https://example.test/oversize',
+      });
+      const largeId = string(large.id);
+      const largeVersionId = string(object(large.version).id);
+      const bytes = Buffer.concat([
+        original,
+        Buffer.alloc(5 * 1024 * 1024 + 1 - original.length - 6, 0x20),
+        Buffer.from('\n%%EOF'),
+      ]);
+      const uploaded = await fetch(
+        `${harness.origin}/api/documents/${largeId}/versions/${largeVersionId}/content?expectedRevision=1&fileName=fictional-oversize-source.pdf`,
+        {
+          method: 'POST',
+          headers: {
+            ...identity,
+            'x-company-context-id': companyId,
+            'content-type': 'application/pdf',
+            'idempotency-key': randomUUID(),
+          },
+          body: new Uint8Array(bytes),
+        },
+      );
+      expect(uploaded.status, await uploaded.clone().text()).toBe(201);
+      const largeRepresentationId = string(
+        object(await uploaded.json()).representationId,
+      );
+      await command(
+        `/documents/${largeId}/versions/${largeVersionId}/official-designation`,
+        { expectedRevision: 2 },
+        200,
+      );
+      await command(`/documents/${largeId}/project-association`, {
+        action: 'link',
+        projectId: ownProjectId,
+        expectedRevision: 0,
+      });
+      const ownPrefix = `/projects/${ownProjectId}/dossier-analysis`;
+      const refused = await command(
+        `${ownPrefix}/sources`,
+        {
+          documentId: largeId,
+          documentVersionId: largeVersionId,
+          representationId: largeRepresentationId,
+          language: 'ro',
+        },
+        413,
+      );
+      expect(refused).toEqual({
+        statusCode: 413,
+        error: 'Payload Too Large',
+        code: 'dossier_analysis_pdf_too_large',
+        message:
+          'The preserved PDF exceeds the 5 MiB bound of one analysis source. It stays preserved. Select a smaller copy or another document.',
+      });
+      const workspace = await call(ownPrefix);
+      expect(workspace.status, await workspace.clone().text()).toBe(200);
+      expect(array(object(await workspace.json()).sources)).toHaveLength(0);
+    }, 60_000);
   },
 );

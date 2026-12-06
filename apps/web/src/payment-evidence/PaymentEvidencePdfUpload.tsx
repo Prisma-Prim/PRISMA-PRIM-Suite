@@ -9,6 +9,11 @@ import {
   type DocumentVersionReceipt,
 } from '../documents/document-response';
 import { useDocumentPdfCopy } from '../documents/document-pdf.copy';
+import {
+  selectedPdfRefusal,
+  statedPdfRefusal,
+  type DocumentPdfRefusal,
+} from '../documents/document-pdf-refusal';
 import { useDocumentNavigationProtection } from '../documents/document-navigation-protection';
 import type { PaymentEvidenceRejection } from './payment-evidence-types';
 type Command = {
@@ -19,9 +24,9 @@ type Command = {
 };
 type Upload =
   | {
-      status:
-        'idle' | 'invalid' | 'unsafe' | 'unavailable' | 'denied' | 'confirmed';
+      status: 'idle' | 'unsafe' | 'unavailable' | 'denied' | 'confirmed';
     }
+  | { status: 'invalid'; refusal: DocumentPdfRefusal }
   | { status: 'pending' | 'uncertain'; command: Command }
   | { status: 'conflict'; recoveryGeneration: number };
 /** A sealed immutable File and native command key belong only to upload authority. */
@@ -131,9 +136,11 @@ export function PaymentEvidencePdfUpload({
       }
       if (result.status === 'validation') {
         settled = true;
-        setUpload({
-          status: result.code === 'document_pdf_unsafe' ? 'unsafe' : 'invalid',
-        });
+        setUpload(
+          result.code === 'document_pdf_unsafe'
+            ? { status: 'unsafe' }
+            : { status: 'invalid', refusal: statedPdfRefusal(result) },
+        );
         return;
       }
       if (
@@ -175,8 +182,9 @@ export function PaymentEvidencePdfUpload({
   }
   function preserve() {
     if (!canStart || !file || workingRevision >= 2147483647) return;
-    if (!validFile(file)) {
-      setUpload({ status: 'invalid' });
+    const refusal = selectedPdfRefusal(file);
+    if (refusal) {
+      setUpload({ status: 'invalid', refusal });
       return;
     }
     void submit({
@@ -202,7 +210,13 @@ export function PaymentEvidencePdfUpload({
     if (upload.status === 'idle') return null;
     if (upload.status === 'confirmed')
       return <p role="status">{copy.t('saved')}</p>;
-    return <p role="alert">{copy.t(upload.status)}</p>;
+    return (
+      <p role="alert">
+        {upload.status === 'invalid'
+          ? copy.refusal(upload.refusal)
+          : copy.t(upload.status)}
+      </p>
+    );
   }
   const blocked =
     busy || upload.status === 'denied' || upload.status === 'conflict';
@@ -245,8 +259,10 @@ export function PaymentEvidencePdfUpload({
           </button>
         </div>
       )}
-      {(upload.status === 'invalid' ||
-        upload.status === 'unsafe' ||
+      {upload.status === 'invalid' && (
+        <p role="alert">{copy.refusal(upload.refusal)}</p>
+      )}
+      {(upload.status === 'unsafe' ||
         upload.status === 'unavailable' ||
         upload.status === 'denied' ||
         upload.status === 'conflict') && (
@@ -254,18 +270,6 @@ export function PaymentEvidencePdfUpload({
       )}
       <p>{copy.t('preserved')}</p>
     </div>
-  );
-}
-function validFile(file: File) {
-  return (
-    file.type === 'application/pdf' &&
-    file.size > 0 &&
-    file.size <= 5242880 &&
-    file.name.length >= 5 &&
-    file.name.length <= 120 &&
-    file.name === file.name.trim() &&
-    /\.pdf$/iu.test(file.name) &&
-    !/[\p{Cc}\p{Cf}/\\]/u.test(file.name)
   );
 }
 function uuid(value: string) {

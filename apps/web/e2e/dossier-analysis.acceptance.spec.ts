@@ -11,6 +11,7 @@ import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 import {
   prepareDossier,
+  preserveOversizePdf,
   revokeUpload,
   startNativeVersion,
 } from './dossier-analysis.acceptance-fixture';
@@ -219,6 +220,90 @@ for (const mode of missionInterfaces) {
       await expect(
         page.getByRole('button', { name: 'Correct', exact: true }),
       ).toHaveCount(0);
+    });
+
+    test('an editor learns why a preserved PDF above the analysis bound is refused, then adds another document', async ({
+      page,
+    }, info) => {
+      test.setTimeout(120_000);
+      const narrow = info.project.name.endsWith('narrow');
+      const width = narrow ? 'Narrow' : 'Desktop';
+      const fixture = await prepareDossier(page.request, `Bound ${width}`);
+      const oversize = await preserveOversizePdf(page.request, fixture, width);
+      await openMissionInterface(page, mode);
+      await chooseMissionCompany(page, mode, fixture.companyId);
+      await openMissionSection(page, mode, 'Projects');
+      await missionProjectRows(missionProjects(page, mode), mode)
+        .getByRole('button')
+        .filter({ hasText: fixture.title })
+        .click();
+      await page.getByRole('tab', { name: 'Dossier analysis' }).click();
+      const analysis = page.getByRole('region', {
+        name: 'Dossier analysis',
+        exact: true,
+      });
+      const controls = analysis.getByRole('group', {
+        name: 'Document and version',
+      });
+      const selector = page.getByLabel('Document and version');
+      const addPdf = controls.getByRole('button', { name: 'Add PDF' });
+      const choose = async (document: RegExp) => {
+        const documents = await openSelect(selector);
+        await documents.getByRole('option', { name: document }).click();
+      };
+      await choose(/Oversize Agreement.*oversize-agreement\.pdf/);
+      const selection = page.waitForResponse(
+        (response) =>
+          response.request().method() === 'POST' &&
+          response.url().endsWith('/dossier-analysis/sources'),
+      );
+      await addPdf.click();
+      expect((await selection).status()).toBe(413);
+      await expect(controls.getByRole('alert')).toHaveText(
+        'This PDF is larger than 5 MiB, the largest size the analysis accepts for one source. It stays preserved, but it was not added to the analysis. Choose a smaller copy of this PDF, or another document.',
+      );
+      await expect(
+        analysis.getByText('No analysis sources yet.'),
+      ).toBeVisible();
+      await expect(analysis.getByRole('button', { name: 'Retry' })).toHaveCount(
+        0,
+      );
+      await expect(
+        analysis.getByText('Action could not be completed.', { exact: false }),
+      ).toHaveCount(0);
+      // The group and the region take the page language; the alert keeps its place.
+      const refusal = page.locator('fieldset').getByRole('alert');
+      await refusal.scrollIntoViewIfNeeded();
+      await page.screenshot({
+        path: info.outputPath('analysis-pdf-too-large-en.png'),
+      });
+      const locale = narrow ? 'ru' : 'ro';
+      await changeMissionLocale(page, mode, 'en', locale);
+      await expect(refusal).toHaveText(
+        narrow
+          ? 'Этот PDF больше 5 МиБ, максимального размера одного источника анализа. Он остаётся сохранённым, но в анализ не добавлен. Выберите копию этого PDF меньшего размера или другой документ.'
+          : 'Acest PDF depășește 5 MiB, dimensiunea maximă acceptată de analiză pentru o sursă. Rămâne păstrat, dar nu a fost adăugat la analiză. Alegeți o copie mai mică a acestui PDF sau un alt document.',
+      );
+      await refusal.scrollIntoViewIfNeeded();
+      const dimensions = await page.evaluate(() => ({
+        viewport: innerWidth,
+        document: document.documentElement.scrollWidth,
+      }));
+      expect(dimensions.document).toBeLessThanOrEqual(dimensions.viewport);
+      await page.screenshot({
+        path: info.outputPath(`analysis-pdf-too-large-${locale}.png`),
+      });
+      await changeMissionLocale(page, mode, locale, 'en');
+      await choose(/Dossier Original.*dossier\.pdf/);
+      await expect(refusal).toHaveCount(0);
+      await addPdf.click();
+      const sources = analysis.getByRole('listitem');
+      await expect(sources.filter({ hasText: 'dossier.pdf' })).toBeVisible();
+      await expect(
+        sources.filter({ hasText: 'oversize-agreement.pdf' }),
+      ).toHaveCount(0);
+      // The refusal left the preserved PDF as its Document holds it.
+      expect((await oversize.preserved()).equals(oversize.bytes)).toBe(true);
     });
   });
 }

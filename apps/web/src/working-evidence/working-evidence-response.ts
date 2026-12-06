@@ -1,3 +1,4 @@
+import { MAXIMUM_DOCUMENT_PDF_BYTES } from '../documents/document-pdf-bound';
 /** The browser owns validation of each consumed public field; receipts remain closed. */
 const uuidPattern =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
@@ -140,7 +141,7 @@ function support(value: unknown) {
     sourcePurpose: text(row.sourcePurpose, 2000),
     filename: text(row.filename, 255),
     mediaType: row.mediaType,
-    sizeBytes: integer(row.sizeBytes, 5 * 1024 * 1024),
+    sizeBytes: integer(row.sizeBytes, MAXIMUM_DOCUMENT_PDF_BYTES),
     sha256: row.sha256,
     locator: optionalText(row.locator, 500),
     supportNote: text(row.supportNote, 2000),

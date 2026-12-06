@@ -1,3 +1,4 @@
+import { MAXIMUM_DOCUMENT_PDF_BYTES } from '../documents/document-pdf-bound';
 import {
   exactRecord,
   modelInteger,
@@ -36,7 +37,7 @@ export function readSigningPdfReference(value: unknown) {
     typeof row.size !== 'number' ||
     !Number.isSafeInteger(row.size) ||
     row.size < 1 ||
-    row.size > 5242880
+    row.size > MAXIMUM_DOCUMENT_PDF_BYTES
   )
     invalid();
   return {

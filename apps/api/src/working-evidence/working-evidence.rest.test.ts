@@ -204,6 +204,49 @@ withPostgres(
       expect(JSON.stringify(activity)).not.toContain(first.documentId);
     });
 
+    it('records one support of exactly 10 MiB in its annex, and refuses as an invalid selection originals that cannot share the 16 MiB annex', async () => {
+      const padded = (size: number) =>
+        Buffer.concat([
+          PDF_B,
+          Buffer.alloc(size - PDF_B.length - 6, 0x20),
+          Buffer.from('\n%%EOF'),
+        ]);
+      const largest = await fixture.source({
+        bytes: padded(10 * 1024 * 1024),
+        title: 'Largest fictional original',
+      });
+      const second = await fixture.source({
+        bytes: padded(7 * 1024 * 1024),
+        title: 'Second large fictional original',
+      });
+      const counts = () =>
+        fixture.pool.query(`SELECT
+          (SELECT count(*) FROM working_evidence_cases) AS cases,
+          (SELECT count(*) FROM working_evidence_revisions) AS revisions,
+          (SELECT count(*) FROM working_evidence_supports) AS supports,
+          (SELECT count(*) FROM working_evidence_outputs) AS outputs,
+          (SELECT count(*) FROM working_evidence_receipts) AS receipts,
+          (SELECT count(*) FROM working_evidence_events) AS events`);
+      const before = (await counts()).rows;
+      const refused = await post(
+        casesPath(),
+        fixture.recordBody([largest, second]),
+      );
+      expect(refused.status).toBe(400);
+      expect(await refused.json()).toEqual({ code: 'invalid_request' });
+      expect((await counts()).rows).toEqual(before);
+      const saved = await post(casesPath(), fixture.recordBody([largest]));
+      expect(saved.status).toBe(201);
+      const annex = await call(revisionPath(await json(saved)) + '/annex');
+      expect(annex.status).toBe(200);
+      const originals = Object.entries(
+        unzipSync(new Uint8Array(await annex.arrayBuffer())),
+      ).filter(([path]) => path.endsWith('.pdf'));
+      expect(originals).toHaveLength(1);
+      for (const [, bytes] of originals)
+        expect(Buffer.from(bytes).equals(largest.bytes)).toBe(true);
+    }, 60_000);
+
     it('refuses invalid configured App origins atomically without changing committed output or replay', async () => {
       const source = await fixture.source();
       const body = fixture.recordBody([source]);

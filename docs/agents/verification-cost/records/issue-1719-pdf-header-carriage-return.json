@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "runId": "issue-1719-pdf-header-carriage-return",
+  "date": "2026-12-05",
+  "runType": "pull-request-proof",
+  "issue": 1719,
+  "pullRequest": 1720,
+  "harness": "claude-code-local",
+  "figuresSource": "claude-code-transcript",
+  "time": {
+    "start": "2026-12-05T09:05:29.097Z",
+    "end": "2026-12-05T09:17:22.391Z",
+    "durationSeconds": 713
+  },
+  "tokens": {
+    "input": 72,
+    "output": 55581,
+    "cacheCreation": 190916,
+    "cacheRead": 6804551
+  },
+  "models": [
+    {
+      "model": "claude-fable-5-2",
+      "tokens": {
+        "input": 72,
+        "output": 55581,
+        "cacheCreation": 190916,
+        "cacheRead": 6804551
+      },
+      "estimatedPriceUsd": 6.639382
+    }
+  ],
+  "price": {
+    "estimatedUsd": 6.639382,
+    "priceTable": "2026-11-11"
+  },
+  "outcome": {
+    "result": "pass",
+    "findings": {
+      "P0": 0,
+      "P1": 0,
+      "P2": 0,
+      "P3": 0
+    },
+    "notes": "Private byte-level check and Prettier ran locally. The PostgreSQL REST file, ESLint and the API type check were held by the PC memory guard and run in CI."
+  }
+}

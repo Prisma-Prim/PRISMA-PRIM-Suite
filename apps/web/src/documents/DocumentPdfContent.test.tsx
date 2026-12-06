@@ -11,12 +11,16 @@ import {
 } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ActorContext } from '../access-types';
-import { InterfaceLocaleProvider } from '../localization/interface-locale';
+import {
+  InterfaceLocaleProvider,
+  interfaceLocaleStorageKey,
+} from '../localization/interface-locale';
 import {
   deterministicBrowserIdentity,
   type BrowserIdentity,
 } from '../access-composition';
 import { DocumentVersions } from './DocumentVersions';
+import { MAXIMUM_DOCUMENT_PDF_BYTES } from './document-pdf-bound';
 import { documentGrants } from './document-grants.test-fixture';
 import {
   withCompanyGrants,
@@ -1245,5 +1249,251 @@ describe('Stored questionnaire PDF through Document Versions', () => {
       '/api/documents/document/versions/version/content?expectedRevision=1&fileName=questionnaire.pdf',
       '/api/documents/document/versions/version/content?expectedRevision=3&fileName=questionnaire.pdf',
     ]);
+  });
+});
+
+describe('Refused questionnaire PDF through Document Versions', () => {
+  const PDF = '%PDF-1.4\nDEMO\n%%EOF\n';
+  const pdfNamed = (name: string) =>
+    new File([PDF], name, { type: 'application/pdf' });
+  const general = 'Choose a PDF up to 10 MiB with a valid filename.';
+  /** Answers each upload with the next prepared refusal; reads stay empty. */
+  function serveRefusals(bodies: Array<Record<string, string>> = []) {
+    const uploads: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, request?: RequestInit) => {
+        const path = String(input);
+        if (path === '/api/documents/document/versions')
+          return Response.json(versionRead(false, 1));
+        const body = bodies[uploads.length];
+        if (path.includes('/content?') && request?.method === 'POST' && body) {
+          uploads.push(path);
+          return Response.json(body, { status: 400 });
+        }
+        throw new Error(`Unexpected request: ${path}`);
+      }),
+    );
+    return uploads;
+  }
+  async function openUpload(
+    locale: 'ro' | 'ru' | 'fr' | 'en',
+    labels: { file: string; save: string },
+  ) {
+    localStorage.setItem(interfaceLocaleStorageKey, locale);
+    render(
+      <InterfaceLocaleProvider>
+        <DocumentVersions
+          actor={actor}
+          identity={deterministicBrowserIdentity()}
+          documentId="document"
+          workingRevision={1}
+          onRefresh={() => undefined}
+        />
+      </InterfaceLocaleProvider>,
+    );
+    const input = await screen.findByLabelText(labels.file);
+    return (file: File) => {
+      fireEvent.change(input, { target: { files: [file] } });
+      fireEvent.click(screen.getByRole('button', { name: labels.save }));
+    };
+  }
+  const english = { file: 'Choose the PDF file', save: 'Preserve PDF' };
+
+  it('names the cause and the correction for each file the browser refuses before sending, and sends nothing', async () => {
+    const uploads = serveRefusals();
+    const preserve = await openUpload('en', english);
+    const refused: Array<[file: File, text: string]> = [
+      [
+        new File(['DEMO'], 'notes.docx', { type: 'application/msword' }),
+        'This file is not a PDF. Choose a PDF file, or export the document as PDF first.',
+      ],
+      [
+        new File([], 'empty.pdf', { type: 'application/pdf' }),
+        'This file is empty. Choose the complete PDF.',
+      ],
+      [
+        new File([new Uint8Array(10 * 1024 * 1024 + 1)], 'large.pdf', {
+          type: 'application/pdf',
+        }),
+        'This file is larger than 10 MiB, the largest size accepted. Choose a smaller PDF.',
+      ],
+      [
+        pdfNamed('questionnaire.txt'),
+        'The file name must end in .pdf, for example report.pdf. Rename the file, then choose it again.',
+      ],
+      [
+        pdfNamed(`${'a'.repeat(117)}.pdf`),
+        'The file name has more than 120 characters. Shorten it, then choose the file again.',
+      ],
+      [
+        pdfNamed(' questionnaire.pdf'),
+        'The file name starts or ends with a space, or contains a slash, a backslash or an invisible character. Rename the file, then choose it again.',
+      ],
+    ];
+    for (const [file, text] of refused) {
+      preserve(file);
+      expect(screen.getByRole('alert').textContent, file.name).toBe(text);
+    }
+    expect(uploads).toEqual([]);
+  });
+
+  it.each([
+    [
+      'ro',
+      { file: 'Alege fișierul PDF', save: 'Păstrează PDF-ul' },
+      'Numele fișierului trebuie să se termine cu .pdf, de exemplu raport.pdf. Redenumește fișierul, apoi alege-l din nou.',
+    ],
+    [
+      'ru',
+      { file: 'Выберите файл PDF', save: 'Сохранить PDF' },
+      'Имя файла должно заканчиваться на .pdf, например report.pdf. Переименуйте файл и выберите его снова.',
+    ],
+    [
+      'fr',
+      { file: 'Choisir le fichier PDF', save: 'Conserver le PDF' },
+      'Le nom du fichier doit se terminer par .pdf, par exemple rapport.pdf. Renommez le fichier, puis choisissez-le de nouveau.',
+    ],
+  ] as const)(
+    'names a refused file name in the %s interface language',
+    async (locale, labels, text) => {
+      serveRefusals();
+      const preserve = await openUpload(locale, labels);
+      preserve(pdfNamed('questionnaire.txt'));
+      expect(screen.getByRole('alert').textContent).toBe(text);
+    },
+  );
+
+  it.each([
+    [
+      'ro',
+      { file: 'Alege fișierul PDF', save: 'Păstrează PDF-ul' },
+      'PDF de cel mult 10 MiB. Fișierul este verificat înainte de păstrare.',
+      'Fișierul depășește 10 MiB, dimensiunea maximă acceptată. Alege un PDF mai mic.',
+      'Alege un PDF de cel mult 10 MiB, cu un nume de fișier valid.',
+    ],
+    [
+      'ru',
+      { file: 'Выберите файл PDF', save: 'Сохранить PDF' },
+      'PDF размером не более 10 МиБ. Файл проверяется перед сохранением.',
+      'Файл больше 10 МиБ, максимального допустимого размера. Выберите PDF меньшего размера.',
+      'Выберите PDF размером не более 10 МиБ с допустимым именем файла.',
+    ],
+    [
+      'fr',
+      { file: 'Choisir le fichier PDF', save: 'Conserver le PDF' },
+      'PDF de 10 Mio maximum. Le fichier est contrôlé avant sa conservation.',
+      'Ce fichier dépasse 10 Mio, la taille maximale acceptée. Choisissez un PDF plus léger.',
+      'Choisissez un PDF de 10 Mio maximum avec un nom de fichier valide.',
+    ],
+    [
+      'en',
+      english,
+      'PDF up to 10 MiB. The file is checked before preservation.',
+      'This file is larger than 10 MiB, the largest size accepted. Choose a smaller PDF.',
+      general,
+    ],
+  ] as const)(
+    'states the native 10 MiB bound in the help, the too-large refusal and the general refusal of the %s interface language',
+    async (locale, labels, help, tooLarge, unspecified) => {
+      const uploads = serveRefusals([
+        { code: 'document_pdf_invalid', message: 'Server wording DEMO.' },
+      ]);
+      const preserve = await openUpload(locale, labels);
+      expect(screen.getByText(help).tagName).toBe('P');
+      preserve(
+        new File(
+          [new Uint8Array(MAXIMUM_DOCUMENT_PDF_BYTES + 1)],
+          'large.pdf',
+          { type: 'application/pdf' },
+        ),
+      );
+      expect(screen.getByRole('alert').textContent).toBe(tooLarge);
+      expect(uploads).toEqual([]);
+      preserve(pdfNamed('questionnaire.pdf'));
+      await waitFor(() =>
+        expect(screen.getByRole('alert').textContent).toBe(unspecified),
+      );
+    },
+  );
+
+  it('shows the cause and the correction for each reason the server states for a refused upload', async () => {
+    const stated: Array<[reason: string, text: string]> = [
+      [
+        'upload_request_malformed',
+        'The upload could not be prepared. Reload the page, then try again.',
+      ],
+      [
+        'media_type_not_pdf',
+        'This file is not a PDF. Choose a PDF file, or export the document as PDF first.',
+      ],
+      [
+        'file_name_not_pdf',
+        'The file name must end in .pdf, for example report.pdf. Rename the file, then choose it again.',
+      ],
+      [
+        'file_name_too_long',
+        'The file name has more than 120 characters. Shorten it, then choose the file again.',
+      ],
+      [
+        'file_name_unsafe',
+        'The file name starts or ends with a space, or contains a slash, a backslash or an invisible character. Rename the file, then choose it again.',
+      ],
+      ['transfer_incomplete', 'The file did not arrive completely. Try again.'],
+      ['file_empty', 'This file is empty. Choose the complete PDF.'],
+      [
+        'pdf_header_missing',
+        'This file does not start like a PDF. It may be another kind of file renamed to .pdf. Export the document as PDF again, then choose the new file.',
+      ],
+      [
+        'pdf_end_missing',
+        'This file does not end like a complete PDF. It may have been cut off while it was downloaded or copied. Get the complete file again, then choose it.',
+      ],
+      [
+        'pdf_encrypted',
+        'This PDF is protected by a password or by encryption. Save a copy without protection, then choose that copy.',
+      ],
+      [
+        'pdf_unreadable',
+        'The content of this PDF cannot be read. The file may be damaged. Export the document as PDF again, then choose the new file.',
+      ],
+    ];
+    const uploads = serveRefusals(
+      stated.map(([reason]) => ({
+        code: 'document_pdf_invalid',
+        reason,
+        message: 'Server wording DEMO.',
+      })),
+    );
+    const preserve = await openUpload('en', english);
+    for (const [reason, text] of stated) {
+      preserve(pdfNamed('questionnaire.pdf'));
+      await waitFor(() =>
+        expect(screen.getByRole('alert').textContent, reason).toBe(text),
+      );
+    }
+    expect(uploads).toHaveLength(stated.length);
+    expect(new Set(stated.map(([, text]) => text)).size).toBe(stated.length);
+    expect(stated.map(([, text]) => text)).not.toContain(general);
+  });
+
+  it('keeps the general text when a refused upload states no cause this interface knows', async () => {
+    const uploads = serveRefusals([
+      { code: 'document_pdf_invalid', message: 'Server wording DEMO.' },
+      {
+        code: 'document_pdf_invalid',
+        reason: 'a_later_reason',
+        message: 'Server wording DEMO.',
+      },
+      { reason: 'pdf_encrypted', message: 'Another refusal DEMO.' },
+    ]);
+    const preserve = await openUpload('en', english);
+    for (const attempt of [1, 2, 3]) {
+      preserve(pdfNamed('questionnaire.pdf'));
+      await waitFor(() => expect(uploads).toHaveLength(attempt));
+      await waitFor(() =>
+        expect(screen.getByRole('alert').textContent).toBe(general),
+      );
+    }
   });
 });
