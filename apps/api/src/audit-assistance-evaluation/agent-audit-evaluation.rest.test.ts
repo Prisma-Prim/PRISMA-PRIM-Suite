@@ -325,6 +325,9 @@ describe.skipIf(!databaseUrl)(
           pieceId: text(entry.pieceId),
           state: text(entry.state),
           reason: typeof entry.reason === 'string' ? entry.reason : null,
+          ...(typeof entry.attemptsUsed === 'number'
+            ? { attemptsUsed: entry.attemptsUsed }
+            : {}),
         })),
       }));
     }

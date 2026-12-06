@@ -5,6 +5,8 @@ export interface ProcessedPiece {
   pieceId: string;
   state: string;
   reason: string | null;
+  /** The reading attempt this entry records, when the receipt states it. */
+  attemptsUsed?: number;
 }
 
 /** What a dossier's reading left behind, for the resume checks. */
@@ -39,7 +41,12 @@ export function repeatedPieces(
 ): ProcessedPiece[] {
   const earlier = new Map<string, ProcessedPiece[]>();
   const repeated: ProcessedPiece[] = [];
-  for (const entry of entries) {
+  // Receipts recorded at the same instant tie, so a piece's attempts are
+  // ordered by their own attempt number; the sort is stable for the rest.
+  const ordered = [...entries].sort(
+    (left, right) => (left.attemptsUsed ?? 0) - (right.attemptsUsed ?? 0),
+  );
+  for (const entry of ordered) {
     const before = earlier.get(entry.pieceId) ?? [];
     const [first] = before;
     const retry =

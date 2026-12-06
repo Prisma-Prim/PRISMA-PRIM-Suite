@@ -33,6 +33,18 @@ function processed(value: unknown): ProcessedPiece[] {
   }));
 }
 
+/** The stored receipts, whose tied recording instants the attempt number orders. */
+function recorded(value: unknown): ProcessedPiece[] {
+  return rows(value).map((entry) => ({
+    pieceId: text(entry.pieceId),
+    state: text(entry.state),
+    reason: typeof entry.reason === 'string' ? entry.reason : null,
+    ...(typeof entry.attemptsUsed === 'number'
+      ? { attemptsUsed: entry.attemptsUsed }
+      : {}),
+  }));
+}
+
 describe.skipIf(!databaseUrl)(
   'Agent audit evaluation: resume checks over a retried piece',
   { timeout: 300_000 },
@@ -119,7 +131,7 @@ describe.skipIf(!databaseUrl)(
         uploads: uploads.length,
         receipts: receipts.rows.map((row) => ({
           key: row.idempotency_key,
-          processed: processed(row.receipt.processed),
+          processed: recorded(row.receipt.processed),
         })),
         readings: readings.rows.map((row) => row.id),
         steps,

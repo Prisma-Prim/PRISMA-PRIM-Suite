@@ -15,6 +15,21 @@ function piece(
 }
 
 describe('the resume checks', () => {
+  it('orders tied receipts by each piece attempt number', () => {
+    const failed = { ...piece('a', 'failed', 'time_limit'), attemptsUsed: 1 };
+    const succeeded = { ...piece('a'), attemptsUsed: 2 };
+    const checks = resumeChecks('R', {
+      uploads: 1,
+      receipts: [
+        { key: '00000000-0000-4000-8000-000000000001', processed: [succeeded] },
+        { key: 'ffffffff-ffff-4fff-8fff-ffffffffffff', processed: [failed] },
+      ],
+      readings: ['ra'],
+      steps: [{ processed: [failed] }, { processed: [succeeded] }],
+    });
+    expect(checks.filter((check) => !check.met)).toEqual([]);
+  });
+
   it('allow the one retry of a piece whose reading failed transiently', () => {
     for (const reason of ['time_limit', 'parser_error'])
       expect(
