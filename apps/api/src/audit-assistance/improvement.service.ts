@@ -5,7 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { and, asc, desc, eq, inArray, ne, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, lte, ne, sql } from 'drizzle-orm';
 import type { ActorContext } from '../access/access.types.js';
 import { CompanyContextAuthorization } from '../access/company-context-authorization.js';
 import { SERVER_CLOCK, type ServerClock } from '../clock/server-clock.js';
@@ -71,6 +71,8 @@ import { AuditAgentInteractions, InteractionTrace } from './interactions.js';
 
 const OBSERVATION_SOURCE_LIMIT = 2000;
 const RULE_LIST_LIMIT = 500;
+/** The most recent answers listed per rule; Clarity reads at most 1000. */
+const RULE_HISTORY_LIMIT = 100;
 
 type RuleRow = typeof auditImprovementRules.$inferSelect;
 type DecisionRow = typeof auditImprovementRuleDecisions.$inferSelect;
@@ -251,22 +253,54 @@ export class AuditImprovement {
           .where(scope);
         const total = stored?.total ?? rows.length;
         const ids = rows.map((row) => row.id);
+        const answersOf = and(
+          eq(auditImprovementRuleDecisions.workspaceId, actor.workspaceId),
+          eq(auditImprovementRuleDecisions.companyId, companyId),
+          inArray(auditImprovementRuleDecisions.ruleId, ids),
+        );
+        // Each rule lists its most recent answers only, however long it lived.
+        const ranked = this.database.connection
+          .select({
+            id: auditImprovementRuleDecisions.id,
+            recency:
+              sql<number>`row_number() over (partition by ${auditImprovementRuleDecisions.ruleId} order by ${auditImprovementRuleDecisions.sequence} desc)`.as(
+                'recency',
+              ),
+          })
+          .from(auditImprovementRuleDecisions)
+          .where(answersOf)
+          .as('ranked_rule_decisions');
         const decisions: DecisionRow[] = ids.length
           ? await this.database.connection
               .select()
               .from(auditImprovementRuleDecisions)
               .where(
                 and(
-                  eq(
-                    auditImprovementRuleDecisions.workspaceId,
-                    actor.workspaceId,
+                  answersOf,
+                  inArray(
+                    auditImprovementRuleDecisions.id,
+                    this.database.connection
+                      .select({ id: ranked.id })
+                      .from(ranked)
+                      .where(lte(ranked.recency, RULE_HISTORY_LIMIT)),
                   ),
-                  eq(auditImprovementRuleDecisions.companyId, companyId),
-                  inArray(auditImprovementRuleDecisions.ruleId, ids),
                 ),
               )
               .orderBy(asc(auditImprovementRuleDecisions.sequence))
           : [];
+        const answered = new Map(
+          (ids.length
+            ? await this.database.connection
+                .select({
+                  ruleId: auditImprovementRuleDecisions.ruleId,
+                  total: sql<number>`count(*)::int`,
+                })
+                .from(auditImprovementRuleDecisions)
+                .where(answersOf)
+                .groupBy(auditImprovementRuleDecisions.ruleId)
+            : []
+          ).map((entry) => [entry.ruleId, entry.total]),
+        );
         const origins = await this.originsWithinTransaction(
           actor,
           companyId,
@@ -300,6 +334,8 @@ export class AuditImprovement {
           const parsed = parseRuleParameters(row.kind, row.parameters);
           // A stored rule outside the closed shapes is never shown or applied.
           if (parsed === null) continue;
+          const listed = history.get(row.id) ?? [];
+          const historyTotal = answered.get(row.id) ?? listed.length;
           rules.push({
             ruleId: row.id,
             lineageId: row.lineageId,
@@ -317,13 +353,15 @@ export class AuditImprovement {
               at: row.proposedAt.toISOString(),
             },
             origin: originOf(row, origins),
-            history: (history.get(row.id) ?? []).map((entry) => ({
+            history: listed.map((entry) => ({
               decision: entry.decision,
               channel: entry.channel,
               by: person(entry.actorMembershipId),
               at: entry.recordedAt.toISOString(),
               replacedBy: entry.replacedByRuleId,
             })),
+            historyTotal,
+            historyTruncated: historyTotal > listed.length,
             generatedInstruction: generatedInstructionOf(row, parsed),
           });
         }

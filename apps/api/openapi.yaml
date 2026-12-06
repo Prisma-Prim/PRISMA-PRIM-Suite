@@ -11108,7 +11108,7 @@ paths:
       tags:
         - Agent Audit Assistance
       summary: The questions PRISMA asks about its suggestions, and every version of every rule lineage of the active Company
-      description: Human channel. Same authority as observations. Questions first, postponed ones last; then lineages by latest activity, newest version first. At most 500 rules, keeping every suggestion still waiting for an answer, then the most recent activity; `total` and `truncated` state what was left out.
+      description: Human channel. Same authority as observations. Questions first, postponed ones last; then lineages by latest activity, newest version first. At most 500 rules, keeping every suggestion still waiting for an answer, then the most recent activity; `total` and `truncated` state what was left out. Each rule lists its most recent 100 answers; `historyTotal` and `historyTruncated` state what was left out.
       parameters:
         - $ref: '#/components/parameters/RequiredCompanyContextId'
       responses:
@@ -11131,7 +11131,7 @@ paths:
       tags:
         - Agent Audit Assistance
       summary: Propose a rule version from reviewed observations
-      description: Human channel only; no agent-channel route creates, changes, confirms or disables a rule. Requires the native authority of the family. The version starts as a suggestion and applies once confirmed. New versions of one lineage are numbered one after another under a lineage lock. Suggestions PRISMA derives itself are written with the review decision that caused them; a regression case states the latest correction of its Case field, and a newer correction dismisses the older suggestion of that Case field, recording the rule that replaced it.
+      description: Human channel only; no agent-channel route creates, changes or disables a rule, and the agent channel records only a member's own answer to a rule question (`/api/audit-agent/rule-questions/answers`). Requires the native authority of the family. The version starts as a suggestion and applies once confirmed. New versions of one lineage are numbered one after another under a lineage lock. Suggestions PRISMA derives itself are written with the review decision that caused them; a regression case states the latest correction of its Case field, and a newer correction dismisses the older suggestion of that Case field, recording the rule that replaced it.
       parameters:
         - $ref: '#/components/parameters/RequiredCompanyContextId'
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -25283,6 +25283,8 @@ components:
                 proposed,
                 origin,
                 history,
+                historyTotal,
+                historyTruncated,
                 generatedInstruction,
               ]
             properties:
@@ -25320,7 +25322,8 @@ components:
                     recordedAt: { type: string, format: date-time }
               history:
                 type: array
-                description: Every human answer to the rule, oldest first.
+                maxItems: 100
+                description: The most recent human answers to the rule, at most 100, oldest first; `historyTotal` counts them all.
                 items:
                   type: object
                   additionalProperties: false
@@ -25338,6 +25341,13 @@ components:
                       type: [string, 'null']
                       format: uuid
                       description: For a dismissal or disabling another rule caused (a newer correction of the same Case field, the confirmed regression case of that Case field, or a newer version of the lineage), that rule; null for an answer given to this rule itself.
+              historyTotal:
+                type: integer
+                minimum: 0
+                description: Every human answer recorded for the rule, listed or not.
+              historyTruncated:
+                type: boolean
+                description: Whether older answers were left out of `history` by its 100-answer bound.
               generatedInstruction:
                 type: [object, 'null']
                 additionalProperties: false

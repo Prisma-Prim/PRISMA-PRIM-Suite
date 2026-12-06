@@ -359,8 +359,12 @@ export type RuleView = Readonly<{
   proposed: Readonly<{ by: Person; at: string }>;
   /** The corrections the rule rests on, newest first. */
   origin: readonly RuleOrigin[];
-  /** Every human answer to the rule, oldest first. */
+  /** The most recent human answers to the rule, at most 100, oldest first. */
   history: readonly RuleHistoryEntry[];
+  /** Every human answer recorded for the rule, listed or not. */
+  historyTotal: number;
+  /** Whether older answers were left out of `history` by its bound. */
+  historyTruncated: boolean;
   /**
    * The facts of an instruction PRISMA generated, so Clarity renders it in
    * the reader's language; the English `instruction` is what agents read.

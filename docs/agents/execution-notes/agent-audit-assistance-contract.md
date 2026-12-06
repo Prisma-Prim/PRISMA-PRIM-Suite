@@ -333,7 +333,8 @@ type RuleView = {
   sourceReviewIds: string[];
   proposed: { by: Person; at: string }; // the member whose correction, or proposal, it came from
   origin: { reviewId: string; caseId: string; orderReference: string; reasonCode: ReasonCode; recordedAt: string }[]; // newest first
-  history: { decision: RuleDecision; channel: RuleDecisionChannel; by: Person; at: string }[]; // oldest first
+  history: { decision: RuleDecision; channel: RuleDecisionChannel; by: Person; at: string }[]; // the most recent 100 at most, oldest first
+  historyTotal: number; historyTruncated: boolean; // every answer recorded, and whether older ones were left out
 };
 type PieceCategory = string; // /^(case|document):[a-z0-9_-]{1,60}$/
 // The one decoder is `parseRuleParameters` in `rule-parameters.ts`; exact keys only.
