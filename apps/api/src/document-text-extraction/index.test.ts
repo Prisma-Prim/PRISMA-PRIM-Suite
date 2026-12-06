@@ -216,6 +216,7 @@ describe('native document text extraction', () => {
       bytes: await pdf.save(),
     });
     expect(result.state).toBe('complete');
+    expect(result.parserVersion).toBe('native-text.v3');
     expect(
       result.passages.map(({ locator, text, page }) => ({
         locator,

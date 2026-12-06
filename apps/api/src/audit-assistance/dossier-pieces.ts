@@ -585,6 +585,26 @@ export class AuditDossierPieces {
     return new Map(rows.map((row) => [row.id, row]));
   }
 
+  /** Locators with verified text hashes, only for this page of an authorized listing. */
+  async pageLocatorsWithinTransaction(
+    actor: ActorContext,
+    scope: CaseScope,
+    pieces: readonly DossierPiece[],
+  ): Promise<ReadonlyMap<string, readonly string[]>> {
+    const rows = await this.readingRows(
+      actor,
+      scope,
+      pieces.flatMap((piece) => piece.reading?.id ?? []),
+      true,
+    );
+    return new Map(
+      [...rows].map(([id, row]) => [
+        id,
+        parsePassages(row.passages).map((passage) => passage.locator),
+      ]),
+    );
+  }
+
   /**
    * The caller owns the transaction; `write` requires Dossier Analysis write
    * authority and locks every listed piece.

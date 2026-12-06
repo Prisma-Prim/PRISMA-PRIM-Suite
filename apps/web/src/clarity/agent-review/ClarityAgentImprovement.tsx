@@ -520,10 +520,20 @@ export function ClarityAgentImprovement(access: AgentReviewAccess) {
     decision: RuleDecision,
     ruleIds: readonly string[],
   ) {
+    const revisions = new Map(
+      rules.map((rule) => [rule.ruleId, rule.decisionRevision]),
+    );
+    const expectedRevisions: Record<string, string> = {};
+    for (const id of ruleIds) {
+      const shownRevision = revisions.get(id);
+      // A malformed or hidden rule isn't a decision target.
+      if (shownRevision === undefined) return;
+      expectedRevisions[id] = shownRevision;
+    }
     void send({
       at,
       path: '/audit-assistance/improvement/rules/decisions',
-      body: JSON.stringify({ decision, ruleIds }),
+      body: JSON.stringify({ decision, ruleIds, expectedRevisions }),
       key: crypto.randomUUID(),
       settle: settleDecision(decision),
     });

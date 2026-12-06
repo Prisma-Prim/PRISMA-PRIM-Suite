@@ -1,9 +1,6 @@
 import { createHash } from 'node:crypto';
-import type {
-  ElicitRequestFormParams,
-  Tool,
-  ToolAnnotations,
-} from '@modelcontextprotocol/sdk/types.js';
+import { DRAFT_FIELD_KEY_PATTERN } from '../audit-assistance/draft-field-key.js';
+import type { Tool, ToolAnnotations } from '@modelcontextprotocol/sdk/types.js';
 import {
   array,
   boolean,
@@ -52,47 +49,16 @@ export interface AuditAgentRestTool {
   prepare(argumentsValue: unknown): PreparedAuditAgentCall;
 }
 
-/** The three answers a member gives to a rule question. */
+/** Choices displayed to the member; only Clarity accepts a rule decision. */
 export const RULE_ANSWERS = ['confirm', 'not_now', 'never'] as const;
-export type RuleAnswer = (typeof RULE_ANSWERS)[number];
-/** How the member's answer reached PRISMA. */
-export type AnswerChannel = 'elicited' | 'relayed';
 
-/**
- * `answer_rule_question`: read the pending question that holds a rule, get
- * the member's answer (asked by this server through the client's
- * elicitation, or relayed by the agent when the client cannot ask), then
- * record it. The answer is always the member's; the agent never chooses it.
- */
-export interface PreparedRuleAnswer {
-  /** The answer the agent passed on from the member, or null. */
-  readonly relayedAnswer: RuleAnswer | null;
-  /** The call that lists the pending question holding the rule. */
-  readonly question: AuditAgentRestCall;
-  /** That question, or null when no pending question holds the rule. */
-  readQuestion(value: unknown): RuleQuestionReply | null;
-  /** The elicitation request that asks the member this question. */
-  elicitation(question: RuleQuestionReply): ElicitRequestFormParams;
-  /** The member's answer in an accepted elicitation. */
-  readElicited(content: unknown): RuleAnswer;
-  /** The call that records the member's answer to exactly this question. */
-  record(
-    question: RuleQuestionReply,
-    answer: RuleAnswer,
-    channel: AnswerChannel,
-  ): AuditAgentRestCall;
-  readRecorded(value: unknown, answer: RuleAnswer): Record<string, unknown>;
-  /** The result when the member declined or cancelled: nothing recorded. */
-  notAnswered(action: 'decline' | 'cancel'): Record<string, unknown>;
-}
-
-export interface AuditAgentAnswerTool {
-  readonly kind: 'rule_answer';
+interface AuditAgentLocalTool {
+  readonly kind: 'local';
   readonly definition: Tool;
-  prepare(argumentsValue: unknown): PreparedRuleAnswer;
+  result(argumentsValue: unknown): Record<string, unknown>;
 }
 
-export type AuditAgentTool = AuditAgentRestTool | AuditAgentAnswerTool;
+export type AuditAgentTool = AuditAgentRestTool | AuditAgentLocalTool;
 
 const AGENT_CHANNEL = '/api/audit-agent';
 /** The most bytes of one agent channel reply this server reads. */
@@ -169,6 +135,10 @@ const CATEGORY = text({
 });
 const CODE = text({ maxLength: 160, pattern: '^[A-Za-z0-9_.:/-]+$' });
 const FIELD_KEY = text({ maxLength: 64, pattern: '^[A-Za-z][A-Za-z0-9_.-]*$' });
+const DRAFT_FIELD_KEY = text({
+  maxLength: 64,
+  pattern: DRAFT_FIELD_KEY_PATTERN,
+});
 const MODEL_VERSION = text({ maxLength: 100, pattern: '^[A-Za-z0-9._:/-]+$' });
 const SHA256 = text({
   minLength: 64,
@@ -251,11 +221,7 @@ function defineTool<I, O extends Record<string, unknown>>(tool: {
   };
 }
 
-const SELECTION_INPUT = record(
-  { selectionId: uuid },
-  (row) => ({ selectionId: row.required('selectionId', uuid) }),
-  REJECT,
-);
+const SELECTION_INPUT = record({ selectionId: uuid }, REJECT);
 
 const COUNTS = record(
   {
@@ -266,14 +232,6 @@ const COUNTS = record(
     failed: COUNT,
     not_evaluated: COUNT,
   },
-  (row) => ({
-    pending: row.required('pending', COUNT),
-    readable: row.required('readable', COUNT),
-    partial: row.required('partial', COUNT),
-    unreadable: row.required('unreadable', COUNT),
-    failed: row.required('failed', COUNT),
-    not_evaluated: row.required('not_evaluated', COUNT),
-  }),
   DROP,
 );
 
@@ -286,14 +244,6 @@ const DOSSIER = record(
     projectName: DISPLAY_TEXT,
     step: STEP,
   },
-  (row) => ({
-    caseId: row.required('caseId', uuid),
-    orderReference: row.required('orderReference', ORDER_REFERENCE),
-    clientName: row.required('clientName', DISPLAY_TEXT),
-    projectId: row.required('projectId', uuid),
-    projectName: row.required('projectName', DISPLAY_TEXT),
-    step: row.required('step', STEP),
-  }),
   DROP,
 );
 
@@ -307,19 +257,10 @@ const listAuditDossiers = defineTool({
   annotations: READ_ONLY,
   input: record(
     { orderReference: ORDER_REFERENCE, cursor: CURSOR },
-    (row) => ({
-      orderReference: row.optional('orderReference', ORDER_REFERENCE),
-      cursor: row.optional('cursor', CURSOR),
-    }),
     { ...REJECT, optional: ['orderReference', 'cursor'] },
   ),
   output: record(
     { items: DOSSIERS, truncated: boolean, nextCursor: NEXT_CURSOR },
-    (row) => ({
-      items: row.required('items', DOSSIERS),
-      truncated: row.required('truncated', boolean),
-      nextCursor: row.required('nextCursor', NEXT_CURSOR),
-    }),
     DROP,
   ),
   rest: ({ orderReference, cursor }) => ({
@@ -344,15 +285,6 @@ const SELECTION = record(
     step: STEP,
     expiresAt: timestamp,
   },
-  (row) => ({
-    selectionId: row.required('selectionId', uuid),
-    caseId: row.required('caseId', uuid),
-    orderReference: row.required('orderReference', ORDER_REFERENCE),
-    clientName: row.required('clientName', DISPLAY_TEXT),
-    projectId: row.required('projectId', uuid),
-    step: row.required('step', STEP),
-    expiresAt: row.required('expiresAt', timestamp),
-  }),
   DROP,
 );
 
@@ -367,11 +299,6 @@ const selectAuditDossier = defineTool({
       orderReference: ORDER_REFERENCE,
       idempotencyKey: IDEMPOTENCY_KEY,
     },
-    (row) => ({
-      caseId: row.required('caseId', uuid),
-      orderReference: row.required('orderReference', ORDER_REFERENCE),
-      idempotencyKey: row.required('idempotencyKey', IDEMPOTENCY_KEY),
-    }),
     REJECT,
   ),
   output: SELECTION,
@@ -384,25 +311,11 @@ const selectAuditDossier = defineTool({
   answers: (input, output) => output.caseId === input.caseId,
 });
 
-const ISSUE = record(
-  { code: CODE, locator: nullable(LOCATOR) },
-  (row) => ({
-    code: row.required('code', CODE),
-    locator: row.required('locator', nullable(LOCATOR)),
-  }),
-  DROP,
-);
+const ISSUE = record({ code: CODE, locator: nullable(LOCATOR) }, DROP);
 
 // PRISMA lists at most 50 issues of a piece and counts them all by code.
 const PIECE_ISSUES = array(ISSUE, { maxItems: 50 });
-const ISSUE_COUNT = record(
-  { code: CODE, count: COUNT },
-  (row) => ({
-    code: row.required('code', CODE),
-    count: row.required('count', COUNT),
-  }),
-  DROP,
-);
+const ISSUE_COUNT = record({ code: CODE, count: COUNT }, DROP);
 const ISSUE_COUNTS = array(ISSUE_COUNT, { maxItems: 50 });
 
 // The first 50 passage locators of a piece; list_piece_passages lists them all.
@@ -432,29 +345,6 @@ const PIECE = record(
     approval: APPROVAL,
     sha256: nullable(SHA256),
   },
-  (row) => ({
-    pieceId: row.required('pieceId', uuid),
-    documentTitle: row.required('documentTitle', DISPLAY_TEXT),
-    category: row.required('category', CATEGORY),
-    versionNumber: row.required('versionNumber', COUNT),
-    kind: row.required('kind', nullable(oneOf(['pdf', 'docx']))),
-    state: row.required('state', PIECE_STATE),
-    unitsTotal: row.required('unitsTotal', COUNT),
-    unitsReadable: row.required('unitsReadable', COUNT),
-    issues: row.required('issues', PIECE_ISSUES),
-    issueCounts: row.required('issueCounts', ISSUE_COUNTS),
-    issuesTruncated: row.required('issuesTruncated', boolean),
-    locators: row.required('locators', PIECE_LOCATORS),
-    locatorCount: row.required('locatorCount', COUNT),
-    locatorsTruncated: row.required('locatorsTruncated', boolean),
-    reason: row.required('reason', nullable(CODE)),
-    attemptsUsed: row.required('attemptsUsed', READING_ATTEMPTS),
-    attemptsLeft: row.required('attemptsLeft', READING_ATTEMPTS),
-    provenance: row.required('provenance', PROVENANCE),
-    origin: row.required('origin', ORIGIN),
-    approval: row.required('approval', APPROVAL),
-    sha256: row.required('sha256', nullable(SHA256)),
-  }),
   DROP,
 );
 
@@ -465,12 +355,6 @@ const PROVENANCE_COUNTS = record(
     declared_technical_copy: COUNT,
     declared_generated: COUNT,
   },
-  (row) => ({
-    as_uploaded: row.required('as_uploaded', COUNT),
-    declared_original: row.required('declared_original', COUNT),
-    declared_technical_copy: row.required('declared_technical_copy', COUNT),
-    declared_generated: row.required('declared_generated', COUNT),
-  }),
   DROP,
 );
 
@@ -482,13 +366,6 @@ const BLOCKER = record(
     attemptsUsed: READING_ATTEMPTS,
     attemptsLeft: READING_ATTEMPTS,
   },
-  (row) => ({
-    pieceId: row.required('pieceId', uuid),
-    state: row.required('state', PIECE_STATE),
-    reason: row.required('reason', nullable(CODE)),
-    attemptsUsed: row.required('attemptsUsed', READING_ATTEMPTS),
-    attemptsLeft: row.required('attemptsLeft', READING_ATTEMPTS),
-  }),
   DROP,
 );
 
@@ -503,10 +380,6 @@ const getDossierPieces = defineTool({
   annotations: READ_ONLY,
   input: record(
     { selectionId: uuid, cursor: CURSOR },
-    (row) => ({
-      selectionId: row.required('selectionId', uuid),
-      cursor: row.optional('cursor', CURSOR),
-    }),
     { ...REJECT, optional: ['cursor'] },
   ),
   output: record(
@@ -521,17 +394,6 @@ const getDossierPieces = defineTool({
       truncated: boolean,
       nextCursor: NEXT_CURSOR,
     },
-    (row) => ({
-      dossierState: row.required('dossierState', DOSSIER_STATE),
-      counts: row.required('counts', COUNTS),
-      originalsEstablished: row.required('originalsEstablished', boolean),
-      provenanceCounts: row.required('provenanceCounts', PROVENANCE_COUNTS),
-      pieces: row.required('pieces', PIECES),
-      blockers: row.required('blockers', BLOCKERS),
-      blockersTruncated: row.required('blockersTruncated', boolean),
-      truncated: row.required('truncated', boolean),
-      nextCursor: row.required('nextCursor', NEXT_CURSOR),
-    }),
     DROP,
   ),
   rest: ({ selectionId, cursor }) => ({
@@ -551,13 +413,6 @@ const PROCESSED_PIECE = record(
     attemptsUsed: READING_ATTEMPTS,
     attemptsLeft: READING_ATTEMPTS,
   },
-  (row) => ({
-    pieceId: row.required('pieceId', uuid),
-    state: row.required('state', PIECE_STATE),
-    reason: row.required('reason', nullable(CODE)),
-    attemptsUsed: row.required('attemptsUsed', READING_ATTEMPTS),
-    attemptsLeft: row.required('attemptsLeft', READING_ATTEMPTS),
-  }),
   DROP,
 );
 const NEXT_READING_ACTION = oneOf(['continue_reading', 'reading_finished']);
@@ -577,11 +432,6 @@ const readDossierPieces = defineTool({
       },
       idempotencyKey: IDEMPOTENCY_KEY,
     },
-    (row) => ({
-      selectionId: row.required('selectionId', uuid),
-      maxPieces: row.optional('maxPieces', MAX_PIECES) ?? MAX_PIECES_PER_STEP,
-      idempotencyKey: row.required('idempotencyKey', IDEMPOTENCY_KEY),
-    }),
     { ...REJECT, optional: ['maxPieces'] },
   ),
   output: record(
@@ -593,27 +443,16 @@ const readDossierPieces = defineTool({
       timeBudgetReached: boolean,
       nextAction: NEXT_READING_ACTION,
     },
-    (row) => ({
-      processed: row.required(
-        'processed',
-        array(PROCESSED_PIECE, { maxItems: MAX_PIECES_PER_STEP }),
-      ),
-      remaining: row.required('remaining', COUNT),
-      dossierState: row.required('dossierState', DOSSIER_STATE),
-      counts: row.required('counts', COUNTS),
-      timeBudgetReached: row.required('timeBudgetReached', boolean),
-      nextAction: row.required('nextAction', NEXT_READING_ACTION),
-    }),
     DROP,
   ),
   rest: ({ selectionId, maxPieces, idempotencyKey }) => ({
     method: 'POST',
     path: selectionPath(selectionId, 'reading-steps'),
     idempotencyKey,
-    body: { maxPieces },
+    body: { maxPieces: maxPieces ?? MAX_PIECES_PER_STEP },
   }),
   answers: (input, output) =>
-    output.processed.length <= input.maxPieces &&
+    output.processed.length <= (input.maxPieces ?? MAX_PIECES_PER_STEP) &&
     (output.nextAction === 'reading_finished') === (output.remaining === 0),
 });
 
@@ -629,27 +468,11 @@ const CANDIDATE = record(
     approval: APPROVAL,
     sha256: SHA256,
   },
-  (row) => ({
-    value: row.required('value', CANDIDATE_VALUE),
-    pieceId: row.required('pieceId', uuid),
-    category: row.required('category', CATEGORY),
-    locator: row.required('locator', LOCATOR),
-    quote: row.required('quote', FINDING_QUOTE),
-    provenance: row.required('provenance', PROVENANCE),
-    origin: row.required('origin', ORIGIN),
-    approval: row.required('approval', APPROVAL),
-    sha256: row.required('sha256', SHA256),
-  }),
   DROP,
 );
 
 const COMPARED_VALUE = record(
   { value: CANDIDATE_VALUE, pieceId: uuid, locator: LOCATOR },
-  (row) => ({
-    value: row.required('value', CANDIDATE_VALUE),
-    pieceId: row.required('pieceId', uuid),
-    locator: row.required('locator', LOCATOR),
-  }),
   DROP,
 );
 const COMPARED_VALUES = array(COMPARED_VALUE, { maxItems: 50 });
@@ -660,11 +483,6 @@ const COMPARISON = record(
     basis: CODE,
     values: COMPARED_VALUES,
   },
-  (row) => ({
-    outcome: row.required('outcome', oneOf(['match', 'conflict', 'clarify'])),
-    basis: row.required('basis', CODE),
-    values: row.required('values', COMPARED_VALUES),
-  }),
   DROP,
 );
 
@@ -686,16 +504,6 @@ const FIELD_FINDING = record(
     comparisonsTruncated: boolean,
     analysisComplete: boolean,
   },
-  (row) => ({
-    field: row.required('field', FIELD_KEY),
-    formKeys: row.required('formKeys', FORM_KEYS),
-    evidence: row.required('evidence', EVIDENCE),
-    candidates: row.required('candidates', CANDIDATES),
-    candidatesTruncated: row.required('candidatesTruncated', boolean),
-    comparisons: row.required('comparisons', COMPARISONS),
-    comparisonsTruncated: row.required('comparisonsTruncated', boolean),
-    analysisComplete: row.required('analysisComplete', boolean),
-  }),
   DROP,
 );
 
@@ -706,12 +514,6 @@ const getDossierFindings = defineTool({
   annotations: READ_ONLY,
   input: record(
     { selectionId: uuid, field: ENGINE_FIELD, family: FAMILY, cursor: CURSOR },
-    (row) => ({
-      selectionId: row.required('selectionId', uuid),
-      field: row.optional('field', ENGINE_FIELD),
-      family: row.optional('family', FAMILY),
-      cursor: row.optional('cursor', CURSOR),
-    }),
     { ...REJECT, optional: ['field', 'family', 'cursor'] },
   ),
   output: record(
@@ -724,15 +526,6 @@ const getDossierFindings = defineTool({
       truncated: boolean,
       nextCursor: NEXT_CURSOR,
     },
-    (row) => ({
-      readingSnapshotHash: row.required('readingSnapshotHash', SHA256),
-      dossierState: row.required('dossierState', DOSSIER_STATE),
-      absenceEstablished: row.required('absenceEstablished', boolean),
-      untrusted: row.required('untrusted', trueLiteral),
-      fields: row.required('fields', array(FIELD_FINDING, { maxItems: 200 })),
-      truncated: row.required('truncated', boolean),
-      nextCursor: row.required('nextCursor', NEXT_CURSOR),
-    }),
     DROP,
   ),
   rest: ({ selectionId, field, family, cursor }) => ({
@@ -761,12 +554,6 @@ const readDossierPassage = defineTool({
       locator: LOCATOR,
       offset: PASSAGE_OFFSET,
     },
-    (row) => ({
-      selectionId: row.required('selectionId', uuid),
-      pieceId: row.required('pieceId', uuid),
-      locator: row.required('locator', LOCATOR),
-      offset: row.optional('offset', PASSAGE_OFFSET),
-    }),
     { ...REJECT, optional: ['offset'] },
   ),
   output: record(
@@ -780,16 +567,6 @@ const readDossierPassage = defineTool({
       sha256: SHA256,
       untrusted: trueLiteral,
     },
-    (row) => ({
-      pieceId: row.required('pieceId', uuid),
-      locator: row.required('locator', LOCATOR),
-      text: row.required('text', PASSAGE_PART),
-      offset: row.required('offset', PASSAGE_OFFSET),
-      length: row.required('length', PASSAGE_OFFSET),
-      nextOffset: row.required('nextOffset', nullable(PASSAGE_OFFSET)),
-      sha256: row.required('sha256', SHA256),
-      untrusted: row.required('untrusted', trueLiteral),
-    }),
     DROP,
   ),
   rest: ({ selectionId, pieceId, locator, offset }) => ({
@@ -832,13 +609,6 @@ const PASSAGE_SUMMARY = record(
     preview: PASSAGE_PREVIEW,
     sha256: SHA256,
   },
-  (row) => ({
-    locator: row.required('locator', LOCATOR),
-    page: row.required('page', PAGE),
-    length: row.required('length', PASSAGE_LENGTH),
-    preview: row.required('preview', PASSAGE_PREVIEW),
-    sha256: row.required('sha256', SHA256),
-  }),
   DROP,
 );
 // PRISMA lists 100 passages per page.
@@ -853,11 +623,6 @@ const listPiecePassages = defineTool({
   annotations: READ_ONLY,
   input: record(
     { selectionId: uuid, pieceId: uuid, cursor: CURSOR },
-    (row) => ({
-      selectionId: row.required('selectionId', uuid),
-      pieceId: row.required('pieceId', uuid),
-      cursor: row.optional('cursor', CURSOR),
-    }),
     { ...REJECT, optional: ['cursor'] },
   ),
   output: record(
@@ -869,14 +634,6 @@ const listPiecePassages = defineTool({
       truncated: boolean,
       nextCursor: NEXT_CURSOR,
     },
-    (row) => ({
-      pieceId: row.required('pieceId', uuid),
-      passages: row.required('passages', PASSAGE_SUMMARIES),
-      passageCount: row.required('passageCount', COUNT),
-      untrusted: row.required('untrusted', trueLiteral),
-      truncated: row.required('truncated', boolean),
-      nextCursor: row.required('nextCursor', NEXT_CURSOR),
-    }),
     DROP,
   ),
   rest: ({ selectionId, pieceId, cursor }) => ({
@@ -906,15 +663,6 @@ const SEARCH_HIT = record(
     after: SEARCH_CONTEXT,
     sha256: SHA256,
   },
-  (row) => ({
-    pieceId: row.required('pieceId', uuid),
-    locator: row.required('locator', LOCATOR),
-    page: row.required('page', PAGE),
-    before: row.required('before', SEARCH_CONTEXT),
-    match: row.required('match', SEARCH_MATCH),
-    after: row.required('after', SEARCH_CONTEXT),
-    sha256: row.required('sha256', SHA256),
-  }),
   DROP,
 );
 // PRISMA returns 20 hits per page.
@@ -929,12 +677,6 @@ const searchDossierText = defineTool({
   annotations: READ_ONLY,
   input: record(
     { selectionId: uuid, query: SEARCH_QUERY, pieceId: uuid, cursor: CURSOR },
-    (row) => ({
-      selectionId: row.required('selectionId', uuid),
-      query: row.required('query', SEARCH_QUERY),
-      pieceId: row.optional('pieceId', uuid),
-      cursor: row.optional('cursor', CURSOR),
-    }),
     { ...REJECT, optional: ['pieceId', 'cursor'] },
   ),
   output: record(
@@ -944,12 +686,6 @@ const searchDossierText = defineTool({
       truncated: boolean,
       nextCursor: NEXT_CURSOR,
     },
-    (row) => ({
-      hits: row.required('hits', SEARCH_HITS),
-      untrusted: row.required('untrusted', trueLiteral),
-      truncated: row.required('truncated', boolean),
-      nextCursor: row.required('nextCursor', NEXT_CURSOR),
-    }),
     DROP,
   ),
   rest: ({ selectionId, query, pieceId, cursor }) => ({
@@ -1021,23 +757,6 @@ const MODEL_FIELD = record(
     itemMaxLength: FIELD_COUNT,
     checks: FIELD_CHECK_LIST,
   },
-  (row) => ({
-    key: row.required('key', FIELD_KEY),
-    type: row.required('type', CODE),
-    maxLength: row.required('maxLength', integer(1, 1_000_000)),
-    evidence: row.required('evidence', oneOf(['cited', 'human'])),
-    enumValues: row.required('enumValues', ENUM_VALUES),
-    engineField: row.required('engineField', nullable(FIELD_KEY)),
-    format: row.required('format', FIELD_FORMAT),
-    minLength: row.required('minLength', FIELD_MIN_LENGTH),
-    minimum: row.required('minimum', FIELD_BOUND),
-    maximum: row.required('maximum', FIELD_BOUND),
-    maxDecimals: row.required('maxDecimals', FIELD_DECIMALS),
-    zeroAllowed: row.required('zeroAllowed', nullable(boolean)),
-    maxItems: row.required('maxItems', FIELD_COUNT),
-    itemMaxLength: row.required('itemMaxLength', FIELD_COUNT),
-    checks: row.required('checks', FIELD_CHECK_LIST),
-  }),
   DROP,
 );
 
@@ -1049,19 +768,6 @@ const GUIDANCE = record(
     preferPieceCategories: array(CATEGORY, { maxItems: 50 }),
     instruction: nullable(text({ maxLength: 600 })),
   },
-  (row) => ({
-    ruleId: row.required('ruleId', uuid),
-    version: row.required('version', integer(1, Number.MAX_SAFE_INTEGER)),
-    fieldKey: row.required('fieldKey', FIELD_KEY),
-    preferPieceCategories: row.required(
-      'preferPieceCategories',
-      array(CATEGORY, { maxItems: 50 }),
-    ),
-    instruction: row.required(
-      'instruction',
-      nullable(text({ maxLength: 600 })),
-    ),
-  }),
   DROP,
 );
 
@@ -1094,10 +800,6 @@ const VALIDATION_ACT = oneOf([
 ]);
 const NATIVE_STEP = record(
   { state: NATIVE_STEP_STATE, validationAct: VALIDATION_ACT },
-  (row) => ({
-    state: row.required('state', NATIVE_STEP_STATE),
-    validationAct: row.required('validationAct', VALIDATION_ACT),
-  }),
   DROP,
 );
 
@@ -1112,14 +814,7 @@ const getFormModel = defineTool({
   description:
     "Return PRISMA's current model of one native certification form family for the selected dossier: whether the member may draft it for the Case now (draftable, else notDraftableReason: no_family_authority or not_at_case_step; never submit a family that is not draftable), each field with its type, limits, writing contract (format; minLength, minimum, maximum, maxDecimals, zeroAllowed, maxItems and itemMaxLength, each null when it does not apply; checks, the validation codes a proposal of the field may receive) and whether the agent may propose it with citations or must leave it to a human, the current native values and whether the native step is recorded or validated by a human, the Case revision, the reading snapshot, the active rule set fingerprint and any human-approved guidance. Without the family's native authority, the fingerprint is null and guidance is empty. PRISMA chooses the model version; follow this model rather than assumptions about the form.",
   annotations: READ_ONLY,
-  input: record(
-    { selectionId: uuid, family: FAMILY },
-    (row) => ({
-      selectionId: row.required('selectionId', uuid),
-      family: row.required('family', FAMILY),
-    }),
-    REJECT,
-  ),
+  input: record({ selectionId: uuid, family: FAMILY }, REJECT),
   output: record(
     {
       family: FAMILY,
@@ -1135,29 +830,6 @@ const getFormModel = defineTool({
       nativeStep: NATIVE_STEP,
       guidance: GUIDANCE_RULES,
     },
-    (row) => ({
-      family: row.required('family', FAMILY),
-      modelVersion: row.required('modelVersion', MODEL_VERSION),
-      draftable: row.required('draftable', boolean),
-      notDraftableReason: row.required(
-        'notDraftableReason',
-        NOT_DRAFTABLE_REASON,
-      ),
-      certificationBodyLayout: row.required(
-        'certificationBodyLayout',
-        oneOf(['unqualified']),
-      ),
-      caseRevision: row.required('caseRevision', REVISION),
-      readingSnapshotHash: row.required('readingSnapshotHash', SHA256),
-      ruleSetFingerprint: row.required(
-        'ruleSetFingerprint',
-        RULE_SET_FINGERPRINT,
-      ),
-      fields: row.required('fields', array(MODEL_FIELD, { maxItems: 200 })),
-      nativeValues: row.required('nativeValues', NATIVE_VALUES),
-      nativeStep: row.required('nativeStep', NATIVE_STEP),
-      guidance: row.required('guidance', GUIDANCE_RULES),
-    }),
     DROP,
   ),
   rest: ({ selectionId, family }) => ({
@@ -1175,11 +847,6 @@ const CITATION_LOCATOR = text({ maxLength: 200, nonBlank: true });
 const CITATION_QUOTE = text({ maxLength: 4000, nonBlank: true });
 const CITATION = record(
   { pieceId: uuid, locator: CITATION_LOCATOR, quote: CITATION_QUOTE },
-  (row) => ({
-    pieceId: row.required('pieceId', uuid),
-    locator: row.required('locator', CITATION_LOCATOR),
-    quote: row.required('quote', CITATION_QUOTE),
-  }),
   REJECT,
 );
 const CITATIONS = array(CITATION, { maxItems: 10 });
@@ -1194,7 +861,7 @@ const PROPOSED_VALUE = text({ maxLength: 4000, nonBlank: true });
  */
 const DRAFT_FIELD_SHAPE = record(
   {
-    key: FIELD_KEY,
+    key: DRAFT_FIELD_KEY,
     status: DRAFT_FIELD_STATUS,
     value: {
       schema: {
@@ -1207,13 +874,6 @@ const DRAFT_FIELD_SHAPE = record(
     citations: CITATIONS,
     rationale: RATIONALE,
   },
-  (row) => ({
-    key: row.required('key', FIELD_KEY),
-    status: row.required('status', DRAFT_FIELD_STATUS),
-    value: row.optional('value', PROPOSED_VALUE),
-    citations: row.optional('citations', CITATIONS),
-    rationale: row.optional('rationale', RATIONALE),
-  }),
   { ...REJECT, optional: ['value', 'citations', 'rationale'] },
 );
 const DRAFT_FIELD: Codec<ReturnType<typeof DRAFT_FIELD_SHAPE.read>> = {
@@ -1238,12 +898,6 @@ const VALIDATED_FIELD = record(
     outcome: DRAFT_FIELD_OUTCOME,
     codes: CODES,
   },
-  (row) => ({
-    key: row.required('key', FIELD_KEY),
-    status: row.required('status', DRAFT_FIELD_STATUS),
-    outcome: row.required('outcome', DRAFT_FIELD_OUTCOME),
-    codes: row.required('codes', CODES),
-  }),
   DROP,
 );
 
@@ -1262,15 +916,6 @@ const submitFormDraft = defineTool({
       readingSnapshotHash: SHA256,
       fields: DRAFT_FIELDS,
     },
-    (row) => ({
-      selectionId: row.required('selectionId', uuid),
-      idempotencyKey: row.required('idempotencyKey', IDEMPOTENCY_KEY),
-      family: row.required('family', FAMILY),
-      modelVersion: row.required('modelVersion', MODEL_VERSION),
-      caseRevision: row.required('caseRevision', CASE_REVISION),
-      readingSnapshotHash: row.required('readingSnapshotHash', SHA256),
-      fields: row.required('fields', DRAFT_FIELDS),
-    }),
     REJECT,
   ),
   output: record(
@@ -1280,15 +925,6 @@ const submitFormDraft = defineTool({
       fields: array(VALIDATED_FIELD, { maxItems: 200 }),
       nativePayloadPreview: PAYLOAD_PREVIEW,
     },
-    (row) => ({
-      draftId: row.required('draftId', uuid),
-      revision: row.required('revision', REVISION),
-      fields: row.required('fields', array(VALIDATED_FIELD, { maxItems: 200 })),
-      nativePayloadPreview: row.required(
-        'nativePayloadPreview',
-        PAYLOAD_PREVIEW,
-      ),
-    }),
     DROP,
   ),
   rest: ({ selectionId, idempotencyKey, ...draft }) => ({
@@ -1316,12 +952,6 @@ const REVIEW = record(
     reasonCode: nullable(REASON_CODE),
     scope: oneOf(['case_exception', 'recurring']),
   },
-  (row) => ({
-    decision: row.required('decision', oneOf(['accept', 'reject', 'correct'])),
-    replacementValue: row.required('replacementValue', DECIDED_VALUE),
-    reasonCode: row.required('reasonCode', nullable(REASON_CODE)),
-    scope: row.required('scope', oneOf(['case_exception', 'recurring'])),
-  }),
   DROP,
 );
 const REVIEWED_FIELD = record(
@@ -1333,14 +963,6 @@ const REVIEWED_FIELD = record(
     codes: CODES,
     review: nullable(REVIEW),
   },
-  (row) => ({
-    key: row.required('key', FIELD_KEY),
-    status: row.required('status', DRAFT_FIELD_STATUS),
-    proposedValue: row.required('proposedValue', DECIDED_VALUE),
-    outcome: row.required('outcome', DRAFT_FIELD_OUTCOME),
-    codes: row.required('codes', CODES),
-    review: row.required('review', nullable(REVIEW)),
-  }),
   DROP,
 );
 const DRAFT_STATUS = oneOf(['in_review', 'applied', 'superseded']);
@@ -1354,15 +976,6 @@ const DRAFT_SUMMARY = record(
     createdAt: timestamp,
     fields: array(REVIEWED_FIELD, { maxItems: 200 }),
   },
-  (row) => ({
-    draftId: row.required('draftId', uuid),
-    family: row.required('family', FAMILY),
-    modelVersion: row.required('modelVersion', MODEL_VERSION),
-    status: row.required('status', DRAFT_STATUS),
-    revision: row.required('revision', REVISION),
-    createdAt: row.required('createdAt', timestamp),
-    fields: row.required('fields', array(REVIEWED_FIELD, { maxItems: 200 })),
-  }),
   DROP,
 );
 
@@ -1375,11 +988,7 @@ const getDraftReviews = defineTool({
     'List the 50 newest drafts submitted for the selected dossier with, per field, the proposed value (null when validation rejected it or the field was left to complete), the validation outcome and codes, and the latest human review once one exists, with the replacement value of a correction. Reviews and application happen only in PRISMA, by a human.',
   annotations: READ_ONLY,
   input: SELECTION_INPUT,
-  output: record(
-    { drafts: DRAFTS },
-    (row) => ({ drafts: row.required('drafts', DRAFTS) }),
-    DROP,
-  ),
+  output: record({ drafts: DRAFTS }, DROP),
   rest: ({ selectionId }) => ({
     method: 'GET',
     path: selectionPath(selectionId, 'drafts'),
@@ -1401,10 +1010,6 @@ const QUESTION_TEXT = text({ maxLength: 1_000_000 });
 const ANSWER_LABEL = text({ maxLength: 100 });
 const ANSWER_CHOICE = record(
   { answer: RULE_ANSWER, label: ANSWER_LABEL },
-  (row) => ({
-    answer: row.required('answer', RULE_ANSWER),
-    label: row.required('label', ANSWER_LABEL),
-  }),
   DROP,
 );
 const ANSWER_CHOICES = array(ANSWER_CHOICE, { minItems: 3, maxItems: 3 });
@@ -1421,30 +1026,12 @@ const RULE_QUESTION = record(
     text: QUESTION_TEXT,
     answers: ANSWER_CHOICES,
   },
-  (row) => ({
-    family: row.required('family', FAMILY),
-    fieldKey: row.required('fieldKey', FIELD_KEY),
-    ruleIds: row.required('ruleIds', RULE_ID_LIST),
-    corrections: row.required('corrections', COUNT),
-    orderReferences: row.required('orderReferences', ORDER_REFERENCES),
-    reasonCodes: row.required('reasonCodes', REASON_CODES),
-    sourceCategory: row.required('sourceCategory', nullable(CATEGORY)),
-    postponedAt: row.required('postponedAt', nullable(timestamp)),
-    text: row.required('text', QUESTION_TEXT),
-    answers: row.required('answers', ANSWER_CHOICES),
-  }),
   DROP,
 );
-export type RuleQuestionReply = ReturnType<typeof RULE_QUESTION.read>;
 // PRISMA lists at most 20 pending questions; answering one brings the next.
 const RULE_QUESTIONS = array(RULE_QUESTION, { maxItems: 20 });
 const RULE_QUESTION_LIST = record(
   { language: LANGUAGE, questions: RULE_QUESTIONS, truncated: boolean },
-  (row) => ({
-    language: row.required('language', LANGUAGE),
-    questions: row.required('questions', RULE_QUESTIONS),
-    truncated: row.required('truncated', boolean),
-  }),
   DROP,
 );
 const QUESTION_LANGUAGE = {
@@ -1470,14 +1057,10 @@ function questionsCall(input: {
 const listRuleQuestions = defineTool({
   name: 'list_rule_questions',
   description:
-    "List the questions PRISMA asks this member about improvement rules it suggested from recurring human corrections of agent drafts, at most 20, those waiting longest last when postponed. Each question is self-contained: text says, in the member's language, which form field was corrected, how often, in which dossiers and for which reasons, and what the rules would change once confirmed. Show text to the member word for word; only the member answers it (answer_rule_question). Nothing applies before a member confirms. ruleId keeps only the question that holds that rule.",
+    "List the questions PRISMA asks this member about improvement rules it suggested from recurring human corrections of agent drafts, at most 20, those waiting longest last when postponed. Each question is self-contained: text says, in the member's language, which form field was corrected, how often, in which dossiers and for which reasons, and what the rules would change once confirmed. Show the question to the member and direct them to Settings → Agent improvement in Clarity. No agent tool can answer or activate a rule. ruleId keeps only the question that holds that rule.",
   annotations: READ_ONLY,
   input: record(
     { language: QUESTION_LANGUAGE, ruleId: uuid },
-    (row) => ({
-      language: row.optional('language', LANGUAGE),
-      ruleId: row.optional('ruleId', uuid),
-    }),
     { ...REJECT, optional: ['language', 'ruleId'] },
   ),
   output: RULE_QUESTION_LIST,
@@ -1490,153 +1073,44 @@ const listRuleQuestions = defineTool({
     ),
 });
 
-const RULE_STATUS = oneOf(['suggested', 'active', 'disabled', 'dismissed']);
-const DECIDED_RULE = record(
-  { ruleId: uuid, status: RULE_STATUS },
-  (row) => ({
-    ruleId: row.required('ruleId', uuid),
-    status: row.required('status', RULE_STATUS),
-  }),
-  DROP,
-);
-// One answer decides one question: at most 20 rules, and each version it
-// replaced in the same answer is reported in the history, not here.
-const DECIDED_RULES = array(DECIDED_RULE, { maxItems: 20 });
-const ANSWER_DECISION = oneOf(['confirm', 'postpone', 'dismiss']);
-const RECORDED_CHANNEL = oneOf(['agent_elicited', 'agent_relayed']);
-const RECORDED_ANSWER = record(
-  {
-    decision: ANSWER_DECISION,
-    channel: RECORDED_CHANNEL,
-    rules: DECIDED_RULES,
-  },
-  (row) => ({
-    decision: row.required('decision', ANSWER_DECISION),
-    channel: row.required('channel', RECORDED_CHANNEL),
-    rules: row.required('rules', DECIDED_RULES),
-  }),
-  DROP,
-);
-/** The receipt of a recorded answer, as this server reads it. */
-export const RECORDED_ANSWER_SCHEMA = RECORDED_ANSWER.schema;
-const ANSWER_OUTCOME = oneOf(['recorded', 'declined', 'cancelled']);
-const ANSWER_RESULT = record(
-  {
-    outcome: ANSWER_OUTCOME,
-    answer: nullable(RULE_ANSWER),
-    decision: nullable(ANSWER_DECISION),
-    channel: nullable(RECORDED_CHANNEL),
-    rules: DECIDED_RULES,
-  },
-  (row) => ({
-    outcome: row.required('outcome', ANSWER_OUTCOME),
-    answer: row.required('answer', nullable(RULE_ANSWER)),
-    decision: row.required('decision', nullable(ANSWER_DECISION)),
-    channel: row.required('channel', nullable(RECORDED_CHANNEL)),
-    rules: row.required('rules', DECIDED_RULES),
-  }),
-  DROP,
-);
-const ANSWER_DECISIONS: Readonly<
-  Record<RuleAnswer, ReturnType<typeof ANSWER_DECISION.read>>
-> = { confirm: 'confirm', not_now: 'postpone', never: 'dismiss' };
-const RELAYED_ANSWER = {
-  schema: {
-    ...RULE_ANSWER.schema,
-    description:
-      "Only when this MCP client cannot ask the member itself: the member's own answer, word for word, after you showed them the question text. Never your own choice. Refused when the client can ask the member.",
-  },
-  read: (value: unknown) => RULE_ANSWER.read(value),
-};
-const ANSWER_INPUT = record(
+// Preserve the tool name used by existing clients. It cannot issue a request
+// to either API channel, retain an answer, or ask the client to confirm it.
+const RULE_HANDOFF_INPUT = record(
   {
     ruleId: uuid,
     idempotencyKey: IDEMPOTENCY_KEY,
     language: QUESTION_LANGUAGE,
-    relayedAnswer: RELAYED_ANSWER,
+    relayedAnswer: RULE_ANSWER,
   },
-  (row) => ({
-    ruleId: row.required('ruleId', uuid),
-    idempotencyKey: row.required('idempotencyKey', IDEMPOTENCY_KEY),
-    language: row.optional('language', LANGUAGE),
-    relayedAnswer: row.optional('relayedAnswer', RULE_ANSWER),
-  }),
-  { ...REJECT, optional: ['language', 'relayedAnswer'] },
+  { ...REJECT, optional: ['idempotencyKey', 'language', 'relayedAnswer'] },
 );
-const ELICITED = record(
-  { answer: RULE_ANSWER },
-  (row) => ({ answer: row.required('answer', RULE_ANSWER) }),
-  DROP,
-);
+const HUMAN_RULE_HANDOFF = {
+  outcome: 'human_review_required',
+  next: 'Open Settings → Agent improvement in Clarity. Review the current question and record your decision there. This tool did not record an answer.',
+} as const;
 
-const answerRuleQuestion: AuditAgentAnswerTool = {
-  kind: 'rule_answer',
+const answerRuleQuestion: AuditAgentLocalTool = {
+  kind: 'local',
   definition: {
     name: 'answer_rule_question',
     description:
-      "Record the member's own answer to one rule question from list_rule_questions, named by one of its ruleIds: Confirm activates its rules, Not now asks again later, Never dismisses them. When this MCP client can show a question to the member (elicitation), this server asks the member directly and records their answer as elicited: do not pass relayedAnswer. Otherwise first show the member the question text word for word, ask them to answer Confirm, Not now or Never, and pass their answer verbatim as relayedAnswer: it is recorded as relayed, in the member's name. Never choose or assume the answer. A declined or cancelled question records nothing." +
+      'Compatibility handoff only. It never accepts a rule decision. Direct the member to Settings → Agent improvement in Clarity to review the current question and decide there. Do not send an answer or idempotency key.' +
       BOUNDARY,
-    inputSchema: ANSWER_INPUT.schema,
-    outputSchema: ANSWER_RESULT.schema,
-    annotations: IDEMPOTENT_WRITE,
+    inputSchema: RULE_HANDOFF_INPUT.schema,
+    outputSchema: {
+      type: 'object',
+      properties: {
+        outcome: { type: 'string', const: HUMAN_RULE_HANDOFF.outcome },
+        next: { type: 'string' },
+      },
+      required: ['outcome', 'next'],
+      additionalProperties: false,
+    },
+    annotations: READ_ONLY,
   },
-  prepare(argumentsValue) {
-    const input = ANSWER_INPUT.read(argumentsValue ?? {});
-    return {
-      relayedAnswer: input.relayedAnswer ?? null,
-      question: questionsCall(input),
-      readQuestion(value) {
-        const listed = RULE_QUESTION_LIST.read(value);
-        if (listed.language !== (input.language ?? 'en')) invalidValue();
-        const held = listed.questions.filter((question) =>
-          question.ruleIds.includes(input.ruleId),
-        );
-        if (held.length > 1) invalidValue();
-        return held[0] ?? null;
-      },
-      elicitation(question) {
-        return {
-          message: question.text,
-          requestedSchema: {
-            type: 'object',
-            properties: {
-              answer: {
-                type: 'string',
-                title: question.answers.map(({ label }) => label).join(' / '),
-                enum: question.answers.map(({ answer }) => answer),
-                enumNames: question.answers.map(({ label }) => label),
-              },
-            },
-            required: ['answer'],
-          },
-        };
-      },
-      readElicited(content) {
-        return ELICITED.read(content).answer;
-      },
-      record(question, answer, channel) {
-        return {
-          method: 'POST',
-          path: `${AGENT_CHANNEL}/rule-questions/answers`,
-          idempotencyKey: input.idempotencyKey,
-          body: { ruleIds: question.ruleIds, answer, channel },
-        };
-      },
-      readRecorded(value, answer) {
-        const recorded = RECORDED_ANSWER.read(value);
-        if (recorded.decision !== ANSWER_DECISIONS[answer]) invalidValue();
-        return { outcome: 'recorded', answer, ...recorded };
-      },
-      notAnswered(action) {
-        return {
-          outcome: action === 'decline' ? 'declined' : 'cancelled',
-          answer: null,
-          decision: null,
-          channel: null,
-          rules: [],
-        };
-      },
-    };
+  result(argumentsValue) {
+    RULE_HANDOFF_INPUT.read(argumentsValue ?? {});
+    return HUMAN_RULE_HANDOFF;
   },
 };
 

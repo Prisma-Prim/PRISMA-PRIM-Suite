@@ -1,8 +1,15 @@
 import { spawn } from 'node:child_process';
-import { mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  symlink,
+  writeFile,
+} from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { ModuleKind, ScriptTarget, transpileModule } from 'typescript';
@@ -26,14 +33,15 @@ beforeAll(async () => {
   // Compile this owned entry with the repository TypeScript compiler. The
   // parent still verifies the complete Nest build; this proof runs real stdio.
   for (const name of [
-    'configuration',
-    'wire',
-    'protocol',
-    'rest-client',
-    'server',
-    'stdio.main',
+    'audit-agent-mcp/configuration',
+    'audit-agent-mcp/wire',
+    'audit-agent-mcp/protocol',
+    'audit-agent-mcp/rest-client',
+    'audit-agent-mcp/server',
+    'audit-agent-mcp/stdio.main',
+    'audit-assistance/draft-field-key',
   ]) {
-    const fileName = resolve('src/audit-agent-mcp', `${name}.ts`);
+    const fileName = resolve('src', `${name}.ts`);
     const source = await readFile(fileName, 'utf8');
     const compiled = transpileModule(source, {
       fileName,
@@ -43,7 +51,9 @@ beforeAll(async () => {
         esModuleInterop: true,
       },
     });
-    await writeFile(join(directory, `${name}.js`), compiled.outputText);
+    const compiledFile = join(directory, `${name}.js`);
+    await mkdir(dirname(compiledFile), { recursive: true });
+    await writeFile(compiledFile, compiled.outputText);
   }
   // A junction needs no Windows symlink privilege; other platforms ignore the type.
   await symlink(
@@ -51,7 +61,7 @@ beforeAll(async () => {
     join(directory, 'node_modules'),
     'junction',
   );
-  entry = join(directory, 'stdio.main.js');
+  entry = join(directory, 'audit-agent-mcp', 'stdio.main.js');
 });
 
 afterAll(async () => {

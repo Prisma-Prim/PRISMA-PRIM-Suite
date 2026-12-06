@@ -88,6 +88,14 @@ describe('expected outcomes', () => {
           'refusal checks: the tool catalogue offers exactly 13 agent tools instead of 11 (the 11 dossier tools, list_rule_questions and answer_rule_question), still none that approves, signs, issues, transmits, applies or decides',
         ],
       },
+      {
+        on: '2026-12-06',
+        decision:
+          'Owner clarification: members record all improvement-rule decisions in authenticated Clarity. The agent lists questions; the previous answer tool remains as a local handoff only. Metric expectations are unchanged.',
+        changes: [
+          'refusal checks: the catalogue still has 13 tools, including the read-only Clarity handoff; the agent channel records no improvement-rule decision',
+        ],
+      },
     ]);
     const baseline = expected.phases[0];
     expect(

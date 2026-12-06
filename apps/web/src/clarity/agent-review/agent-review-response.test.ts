@@ -71,6 +71,7 @@ function suggestedRule(index: number) {
     instruction: 'Fictional guidance.',
     severity: null,
     status: 'suggested',
+    decisionRevision: 'a'.repeat(64),
     sourceReviewIds: origin.map((entry) => entry.reviewId),
     proposed: { by: PERSON, at: '2026-11-05T10:00:00.000Z' },
     origin,

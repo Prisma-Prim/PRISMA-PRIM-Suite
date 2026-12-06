@@ -15,7 +15,8 @@ export interface TextExtraction {
   unitsTotal: number;
   unitsReadable: number;
 }
-export const DOCUMENT_TEXT_PARSER_VERSION = 'native-text.v2';
+/** v3 preserves the new storable character and serialized passage budget semantics. */
+export const DOCUMENT_TEXT_PARSER_VERSION = 'native-text.v3';
 /** The longest, and default, time one extraction may run before its worker is terminated. */
 export const DOCUMENT_TEXT_MAX_TIMEOUT_MS = 20_000;
 /**

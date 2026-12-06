@@ -13,12 +13,12 @@ const READ_TOOLS = [
   'get_form_model',
   'get_draft_reviews',
   'list_rule_questions',
+  'answer_rule_question',
 ];
 const WRITE_TOOLS = [
   'select_audit_dossier',
   'read_dossier_pieces',
   'submit_form_draft',
-  'answer_rule_question',
 ];
 const HUMAN_ACTS = /review|apply|approve|sign|transmit|issue|decide/u;
 
@@ -67,7 +67,7 @@ it('publishes exactly the thirteen agent channel tools in workflow order', async
   });
 });
 
-it('marks read tools read-only and the four writes idempotent and non-destructive', async () => {
+it('marks read tools read-only and the three writes idempotent and non-destructive', async () => {
   await withCatalogue(async (client) => {
     const { tools } = await client.listTools();
     for (const tool of tools) {
@@ -82,9 +82,7 @@ it('marks read tools read-only and the four writes idempotent and non-destructiv
       );
       if (READ_TOOLS.includes(tool.name)) {
         expect(tool.annotations?.readOnlyHint).toBe(true);
-        expect(tool.inputSchema.properties).not.toHaveProperty(
-          'idempotencyKey',
-        );
+        expect(tool.inputSchema.required).not.toContain('idempotencyKey');
       } else {
         expect(WRITE_TOOLS).toContain(tool.name);
         expect(tool.annotations).toMatchObject({

@@ -24,14 +24,18 @@ import {
   type CaseScope,
 } from './audit-agent-scope.js';
 import { renderRegisterPdf } from '../certification/certification-register-pdf.js';
-import { appliedValues, type FieldDecision } from './apply-payload.js';
+import {
+  appliedValues,
+  fieldDecision,
+  nativeFormValue,
+  type FieldDecision,
+} from './apply-payload.js';
 import { groundingQuoteStart, normalizeValue } from './draft-validation.js';
 import {
   AUDIT_FORM_FAMILIES,
   FAMILY_NATIVE_PERMISSION,
   knownFormModel,
   nativeFieldValues,
-  nativeValue,
   type AuditFormFamily,
   type FormField,
   type FormModelVersion,
@@ -46,7 +50,6 @@ import {
   type DraftPrefill,
   type DraftPrefillField,
   type DraftView,
-  type NativeFormValue,
   type FieldRuleView,
   type NativeStepView,
   type PassageWindow,
@@ -746,14 +749,7 @@ function draftPrefill(
     );
     if (review === null) continue;
     latest.set(field.key, review);
-    decisions.set(
-      field.key,
-      review.decision === 'accept'
-        ? { decision: 'accept', proposedValue: field.proposedValue }
-        : review.decision === 'correct' && review.replacementValue !== null
-          ? { decision: 'correct', replacementValue: review.replacementValue }
-          : { decision: 'reject' },
-    );
+    decisions.set(field.key, fieldDecision(review, field.proposedValue));
   }
   const fields: DraftPrefillField[] = [];
   for (const { field, value } of appliedValues(model, decisions)) {
@@ -785,17 +781,6 @@ function draftPrefill(
     nativeRecorded: view.nativeStep.state !== 'not_recorded',
     fields,
   };
-}
-
-/**
- * A reviewed value as the native command takes it, as apply writes it: the
- * Application's consultant is a used consultant with that name.
- */
-function nativeFormValue(field: FormField, value: string): NativeFormValue {
-  return field.target.record === 'ApplicationFacts' &&
-    field.target.property === 'consultant'
-    ? { used: true, name: value }
-    : nativeValue(field, value);
 }
 
 function fieldView(input: {

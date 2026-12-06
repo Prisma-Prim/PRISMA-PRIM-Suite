@@ -88,6 +88,10 @@ function at(schema: unknown, ...path: string[]): Record<string, unknown> {
 
 describe('item 7: blank citation members and blank values', () => {
   it.each([
+    [
+      'a draft field key the API cannot store',
+      { ...cited, key: 'declared-legal-name' },
+    ],
     ['a blank quote', citedWith({ quote: ' ' })],
     ['a tab quote', citedWith({ quote: '\t' })],
     ['a blank locator', citedWith({ locator: '  ' })],

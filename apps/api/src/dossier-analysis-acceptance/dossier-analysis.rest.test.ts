@@ -424,6 +424,8 @@ describe.skipIf(!databaseUrl)(
       expect(response.status).toBe(200);
       const run = object(await response.json());
       expect(run.stale).toBe(false);
+      for (const source of array(run.sources))
+        expect(object(source.extraction).parserVersion).toBe('native-text.v3');
       const coverage = object(run.coverage);
       expect(array(coverage.missingDocuments)).toEqual(
         expect.arrayContaining([

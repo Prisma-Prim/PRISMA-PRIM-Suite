@@ -23,8 +23,7 @@ import { AuditReadingSteps } from './reading-steps.service.js';
 
 /**
  * The read-and-draft agent channel (PRD §5): no route here writes native
- * data. The one answer it records is a member's own answer to a rule
- * question, given in the agent conversation (PRD §10).
+ * data or decides improvement rules. Rule questions are read-only.
  */
 @Controller('audit-agent')
 @UseGuards(AuditAgentActorGuard)
@@ -196,20 +195,6 @@ export class AuditAgentController {
       requireActorContext(request),
       requireDeclaredLabels(request),
       query,
-    );
-  }
-
-  @Post('rule-questions/answers')
-  answerRuleQuestion(
-    @Req() request: AuditAgentRequest,
-    @Body() body: unknown,
-    @Headers('idempotency-key') key: string | undefined,
-  ) {
-    return this.improvement.answerQuestion(
-      requireActorContext(request),
-      requireDeclaredLabels(request),
-      body,
-      key,
     );
   }
 }

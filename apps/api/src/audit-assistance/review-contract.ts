@@ -66,7 +66,7 @@ export const RULE_DECISIONS = [
 ] as const;
 export type RuleDecision = (typeof RULE_DECISIONS)[number];
 
-/** Where a member gave a rule decision: in PRISMA or in the agent conversation. */
+/** Provenance of a decision, including historical agent-reported channels. */
 export const RULE_DECISION_CHANNELS = AUDIT_RULE_DECISION_CHANNELS;
 export type RuleDecisionChannel = AuditRuleDecisionChannel;
 
@@ -354,6 +354,7 @@ export type RuleView = Readonly<{
   instruction: string | null;
   severity: RuleSeverity | null;
   status: RuleStatus;
+  decisionRevision: string;
   sourceReviewIds: readonly string[];
   /** The member whose correction, or proposal, the suggestion came from. */
   proposed: Readonly<{ by: Person; at: string }>;
@@ -391,9 +392,8 @@ export type RuleOrigin = Readonly<{
 export type RuleHistoryEntry = Readonly<{
   decision: RuleDecision;
   /**
-   * Where the member gave the answer: `human_channel` in PRISMA,
-   * `agent_elicited` asked by their MCP client in the agent conversation,
-   * `agent_relayed` passed on by the agent from the conversation.
+   * New decisions are recorded in Clarity as `human_channel`. Historical
+   * agent-channel labels are client assertions, not independent approvals.
    */
   channel: RuleDecisionChannel;
   by: Person;
@@ -692,6 +692,8 @@ export function parseRuleProposal(body: unknown): RuleProposal | null {
 export type RuleDecisionCommand = Readonly<{
   decision: RuleDecision;
   ruleIds: readonly string[];
+  /** A displayed revision per rule, supplied by Clarity. */
+  expectedRevisions?: Readonly<Record<string, string>>;
 }>;
 
 /** The most rules one answer decides; a question never groups more. */
@@ -699,7 +701,7 @@ export const RULE_DECISION_LIMIT = 20;
 
 /** One answer for 1 to 20 distinct rules, as a question groups them. */
 export function parseRuleDecision(body: unknown): RuleDecisionCommand | null {
-  const map = entries(body, ['decision', 'ruleIds']);
+  const map = entries(body, ['decision', 'ruleIds'], ['expectedRevisions']);
   if (!map) return null;
   const decision = member(RULE_DECISIONS, map.get('decision'));
   const listed = map.get('ruleIds');
@@ -716,7 +718,16 @@ export function parseRuleDecision(body: unknown): RuleDecisionCommand | null {
     if (id === null || ruleIds.includes(id)) return null;
     ruleIds.push(id);
   }
-  return { decision, ruleIds };
+  if (!map.has('expectedRevisions')) return { decision, ruleIds };
+  const expectedRevisions = entries(map.get('expectedRevisions'), ruleIds);
+  if (expectedRevisions === null) return null;
+  const versions: [string, string][] = [];
+  for (const [id, value] of expectedRevisions) {
+    if (typeof value !== 'string' || !/^[0-9a-f]{64}$/u.test(value))
+      return null;
+    versions.push([id, value]);
+  }
+  return { decision, ruleIds, expectedRevisions: Object.fromEntries(versions) };
 }
 
 /** Stored receipts, decoded on replay. */

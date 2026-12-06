@@ -4,6 +4,7 @@ import {
   type FormModelVersion,
   type NativeFormRecord,
 } from './form-models.js';
+import type { NativeFormValue, ReviewDecision } from './review-contract.js';
 
 /** One reviewed value to write: an accepted proposal or a human correction. */
 export interface AppliedValue {
@@ -16,6 +17,29 @@ export type FieldDecision =
   | { decision: 'accept'; proposedValue: string | null }
   | { decision: 'correct'; replacementValue: string }
   | { decision: 'reject' };
+
+/** Interpret one recorded review against the still-admissible proposal. */
+export function fieldDecision(
+  review: { decision: ReviewDecision; replacementValue: string | null },
+  proposedValue: string | null,
+): FieldDecision {
+  if (review.decision === 'accept')
+    return { decision: 'accept', proposedValue };
+  if (review.decision === 'correct' && review.replacementValue !== null)
+    return { decision: 'correct', replacementValue: review.replacementValue };
+  return { decision: 'reject' };
+}
+
+/** The native Application command represents a used consultant explicitly. */
+export function nativeFormValue(
+  field: FormField,
+  value: string,
+): NativeFormValue {
+  return field.target.record === 'ApplicationFacts' &&
+    field.target.property === 'consultant'
+    ? { used: true, name: value }
+    : nativeValue(field, value);
+}
 
 /**
  * The values an apply writes: the latest accept (the proposed value) or
@@ -69,10 +93,7 @@ export function mergedNativeBody(input: {
       const facts: Record<string, unknown> = { ...(record.value ?? {}) };
       for (const { field, value } of values) {
         if (field.target.record !== 'ApplicationFacts') continue;
-        facts[field.target.property] =
-          field.target.property === 'consultant'
-            ? { used: true, name: value }
-            : nativeValue(field, value);
+        facts[field.target.property] = nativeFormValue(field, value);
       }
       return { ...command, facts };
     }

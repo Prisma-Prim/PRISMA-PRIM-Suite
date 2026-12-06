@@ -1,3 +1,4 @@
+import { DRAFT_FIELD_KEY_PATTERN } from './draft-field-key.js';
 import { calendarDate } from '../certification/certification.validation.js';
 import type { FieldName } from '../dossier-analysis-engine/index.js';
 import {
@@ -40,7 +41,7 @@ export type Parsed<T> = { ok: true; value: T } | { ok: false; reason: string };
 
 const UUID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
-const FIELD_KEY = /^[a-zA-Z][a-zA-Z0-9]{0,63}$/u;
+const FIELD_KEY = new RegExp(DRAFT_FIELD_KEY_PATTERN, 'u');
 const MAX_FIELDS = 64;
 const MAX_CITATIONS = 10;
 const MAX_VALUE = 4000;

@@ -8,11 +8,7 @@ import {
   text,
   type CoverageWorld,
 } from '../audit-assistance/audit-agent-coverage.test-support.js';
-import {
-  AUDIT_AGENT_TOOLS,
-  RECORDED_ANSWER_SCHEMA,
-  type AuditAgentRestCall,
-} from './protocol.js';
+import { AUDIT_AGENT_TOOLS, type AuditAgentRestCall } from './protocol.js';
 
 /**
  * The MCP server rebuilds each tool result from the fields its output schema
@@ -110,26 +106,6 @@ describe.skipIf(!databaseUrl)(
       const reply = await send(tool.prepare(args).rest, status);
       replies.push({ tool: name, schema: tool.definition.outputSchema, reply });
       return reply;
-    }
-
-    /** Answers a rule question with the two calls answer_rule_question makes. */
-    async function answer(args: Json) {
-      const tool = toolNamed('answer_rule_question');
-      if (tool.kind !== 'rule_answer') throw new Error('No answer tool.');
-      const prepared = tool.prepare(args);
-      const question = prepared.readQuestion(
-        await send(prepared.question, 200),
-      );
-      if (question === null) throw new Error('No pending question.');
-      const reply = await send(
-        prepared.record(question, prepared.relayedAnswer ?? 'never', 'relayed'),
-        201,
-      );
-      replies.push({
-        tool: 'answer_rule_question',
-        schema: RECORDED_ANSWER_SCHEMA,
-        reply,
-      });
     }
 
     beforeAll(async () => {
@@ -248,28 +224,24 @@ describe.skipIf(!databaseUrl)(
       );
       const ruleIds: unknown = question?.ruleIds;
       const ruleId = text(Array.isArray(ruleIds) ? ruleIds[0] : undefined);
-      await answer({
-        ruleId,
-        idempotencyKey: randomUUID(),
-        language: 'fr',
-        relayedAnswer: 'not_now',
-      });
+      await call('list_rule_questions', { language: 'fr', ruleId });
     }, 300_000);
 
     afterAll(async () => {
       await world?.close();
     });
 
-    it.each(AUDIT_AGENT_TOOLS.map((tool) => tool.definition.name))(
-      'reads every field of the %s reply',
-      (name) => {
-        const answered = replies.filter((entry) => entry.tool === name);
-        expect(answered.length, name).toBeGreaterThan(0);
-        expect(
-          answered.flatMap(({ schema, reply }) => unread(schema, reply, '')),
-        ).toEqual([]);
-      },
-    );
+    it.each(
+      AUDIT_AGENT_TOOLS.filter((tool) => tool.kind === 'rest').map(
+        (tool) => tool.definition.name,
+      ),
+    )('reads every field of the %s reply', (name) => {
+      const answered = replies.filter((entry) => entry.tool === name);
+      expect(answered.length, name).toBeGreaterThan(0);
+      expect(
+        answered.flatMap(({ schema, reply }) => unread(schema, reply, '')),
+      ).toEqual([]);
+    });
 
     it('saw the fields that only some replies carry', () => {
       const listedDrafts = replies.filter(

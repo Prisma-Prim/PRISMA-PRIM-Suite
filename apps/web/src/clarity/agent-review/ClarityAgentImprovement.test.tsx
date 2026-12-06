@@ -147,6 +147,7 @@ function rule(
     instruction: input.instruction ?? null,
     severity: input.severity === undefined ? 'flag' : input.severity,
     status: input.status,
+    decisionRevision: 'a'.repeat(64),
     sourceReviewIds: [REVIEW_1, REVIEW_2],
     proposed: { by: ION, at: '2026-11-05T10:00:00.000Z' },
     origin: ORIGIN,
@@ -368,6 +369,10 @@ describe('Agent improvement settings', () => {
     expect(writes[0]?.body).toEqual({
       decision: 'confirm',
       ruleIds: [SUGGESTED_CHECK, SUGGESTED_REGRESSION],
+      expectedRevisions: {
+        [SUGGESTED_CHECK]: 'a'.repeat(64),
+        [SUGGESTED_REGRESSION]: 'a'.repeat(64),
+      },
     });
     expect(writes[0]?.key).toMatch(/^[0-9a-f-]{36}$/u);
     expect(screen.queryByRole('alertdialog')).toBeNull();
@@ -397,10 +402,18 @@ describe('Agent improvement settings', () => {
       {
         decision: 'postpone',
         ruleIds: [SUGGESTED_CHECK, SUGGESTED_REGRESSION],
+        expectedRevisions: {
+          [SUGGESTED_CHECK]: 'a'.repeat(64),
+          [SUGGESTED_REGRESSION]: 'a'.repeat(64),
+        },
       },
       {
         decision: 'dismiss',
         ruleIds: [SUGGESTED_CHECK, SUGGESTED_REGRESSION],
+        expectedRevisions: {
+          [SUGGESTED_CHECK]: 'a'.repeat(64),
+          [SUGGESTED_REGRESSION]: 'a'.repeat(64),
+        },
       },
     ]);
   });
@@ -459,6 +472,7 @@ describe('Agent improvement settings', () => {
     expect(writes[0]?.body).toEqual({
       decision: 'disable',
       ruleIds: [ACTIVE_RULE],
+      expectedRevisions: { [ACTIVE_RULE]: 'a'.repeat(64) },
     });
   });
 
@@ -471,6 +485,7 @@ describe('Agent improvement settings', () => {
     expect(writes[0]?.body).toEqual({
       decision: 'enable',
       ruleIds: [DISABLED_RULE],
+      expectedRevisions: { [DISABLED_RULE]: 'a'.repeat(64) },
     });
   });
 
@@ -510,7 +525,7 @@ describe('Agent improvement settings', () => {
     ).toBeTruthy();
   });
 
-  it('says in words when a member answered a rule in the agent conversation', async () => {
+  it('labels old agent-reported records as unconfirmed in Clarity', async () => {
     stubServer({
       rules: {
         ...rules,
@@ -547,12 +562,12 @@ describe('Agent improvement settings', () => {
     );
     expect(
       disabled.getByText(
-        / · Ion Fictiv · Confirmed · In the agent conversation, asked by the app$/u,
+        / · Ion Fictiv · Confirmed · Historical: reported by the agent app \(not confirmed in Clarity\)$/u,
       ),
     ).toBeTruthy();
     expect(
       disabled.getByText(
-        / · Ion Fictiv · Disabled · In the agent conversation, relayed by the agent$/u,
+        / · Ion Fictiv · Disabled · Historical: relayed by the agent \(not confirmed in Clarity\)$/u,
       ),
     ).toBeTruthy();
   });

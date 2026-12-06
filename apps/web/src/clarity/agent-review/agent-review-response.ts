@@ -56,8 +56,8 @@ export const RULE_DECISIONS = [
 export type RuleDecision = (typeof RULE_DECISIONS)[number];
 
 /**
- * Where a member answered a rule: in PRISMA, or in the agent conversation,
- * asked by the app or relayed by the agent; each is the member's own answer.
+ * New decisions are recorded in Clarity. Agent channel values describe
+ * historical assertions, not verified human decisions.
  */
 const DECISION_CHANNELS = [
   'human_channel',
@@ -776,6 +776,7 @@ export type Rule = Readonly<{
   instruction: string | null;
   severity: RuleSeverity | null;
   status: RuleStatus;
+  decisionRevision: string;
   sourceReviewIds: readonly string[];
   /** The member whose correction, or proposal, the suggestion came from. */
   proposed: Readonly<{ by: Person; at: string }>;
@@ -850,7 +851,12 @@ function rule(value: unknown): Rule {
   const x = record(value);
   const kind = choice(x.kind, RULE_KINDS);
   const proposed = act(x.proposed);
-  if (proposed === null) throw new Error(LIMIT);
+  if (
+    proposed === null ||
+    typeof x.decisionRevision !== 'string' ||
+    !/^[0-9a-f]{64}$/u.test(x.decisionRevision)
+  )
+    throw new Error(LIMIT);
   return {
     ruleId: identifier(x.ruleId),
     lineageId: identifier(x.lineageId),
@@ -862,6 +868,7 @@ function rule(value: unknown): Rule {
     instruction: optionalText(x.instruction, 600),
     severity: x.severity === null ? null : choice(x.severity, RULE_SEVERITIES),
     status: choice(x.status, RULE_STATUSES),
+    decisionRevision: x.decisionRevision,
     sourceReviewIds: list(x.sourceReviewIds, RULE_SOURCE_LIMIT).map(identifier),
     proposed,
     origin: list(x.origin, RULE_SOURCE_LIMIT).map((entry) => {

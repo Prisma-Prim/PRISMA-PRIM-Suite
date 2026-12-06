@@ -235,38 +235,36 @@ function entries(value: unknown): Map<string, unknown> {
   return new Map(Object.entries(value));
 }
 
-export interface FieldReader<K extends string> {
-  required<T>(key: K, codec: Codec<T>): T;
-  optional<T>(key: K, codec: Codec<T>): T | undefined;
-}
+type Shape = Record<string, Codec<unknown>>;
+type ShapeKey<P> = Extract<keyof P, string>;
+type CodecValue<C> = C extends Codec<infer T> ? T : never;
+type ShapeValue<P extends Shape, O extends ShapeKey<P>> = {
+  [K in keyof P as K extends O ? never : K]: CodecValue<P[K]>;
+} & {
+  [K in O]?: CodecValue<P[K]> | undefined;
+};
 
 /**
- * An object codec. `reject` refuses undeclared keys (tool arguments: no
- * argument can smuggle authority or configuration). `drop` ignores them
- * (upstream replies): `build` rebuilds the value from declared keys only.
+ * The shape supplies both the advertised members and their runtime readers.
+ * Inputs reject extra keys; outputs are rebuilt from the same allowlist.
  */
-export function record<P extends Record<string, Codec<unknown>>, T>(
+export function record<P extends Shape, const O extends ShapeKey<P> = never>(
   properties: P,
-  build: (fields: FieldReader<Extract<keyof P, string>>) => T,
   {
     unknownKeys,
     optional = [],
-  }: {
-    unknownKeys: 'reject' | 'drop';
-    optional?: readonly Extract<keyof P, string>[];
-  },
-): ObjectCodec<T> {
+  }: { unknownKeys: 'reject' | 'drop'; optional?: readonly O[] },
+): ObjectCodec<ShapeValue<P, O>> {
+  const members = Object.entries<Codec<unknown>>(properties);
+  const optionalKeys = new Set<string>(optional);
   const schema: ObjectSchema = {
     type: 'object',
     properties: Object.fromEntries(
-      Object.entries(properties).map(([key, codec]): [string, JsonSchema] => [
-        key,
-        codec.schema,
-      ]),
+      members.map(([key, codec]) => [key, codec.schema]),
     ),
-    required: Object.keys(properties).filter(
-      (key) => !optional.some((name) => name === key),
-    ),
+    required: members
+      .map(([key]) => key)
+      .filter((key) => !optionalKeys.has(key)),
     additionalProperties: false,
   };
   return {
@@ -277,14 +275,18 @@ export function record<P extends Record<string, Codec<unknown>>, T>(
         for (const key of fields.keys())
           if (!Object.hasOwn(properties, key))
             throw new InvalidAuditAgentValue([key]);
-      return build({
-        required: (key, codec) =>
-          member(key, () => codec.read(fields.get(key))),
-        optional: (key, codec) =>
-          fields.has(key)
-            ? member(key, () => codec.read(fields.get(key)))
-            : undefined,
-      });
+      const rebuilt = Object.fromEntries(
+        members.map(([key, codec]) => [
+          key,
+          optionalKeys.has(key) && !fields.has(key)
+            ? undefined
+            : member(key, () => codec.read(fields.get(key))),
+        ]),
+      );
+      // Every output key and value comes from the same declared codec; the
+      // optional set is also shared. fromEntries erases that key/value mapping.
+      // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- The record constructor establishes the full shape above.
+      return rebuilt as ShapeValue<P, O>;
     },
   };
 }

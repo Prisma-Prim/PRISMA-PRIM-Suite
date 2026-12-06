@@ -22,6 +22,7 @@ import { certificationStepVersions } from '../database/schema/certification.js';
 import { idempotencyConflict } from './audit-agent.service.js';
 import {
   appliedValues,
+  fieldDecision,
   mergedNativeBody,
   type FieldDecision,
 } from './apply-payload.js';
@@ -215,23 +216,11 @@ export class AuditDraftApplication {
       const decisions = new Map<string, FieldDecision>();
       for (const [fieldKey, review] of latestReviews(reviews)) {
         const row = fields.find((field) => field.fieldKey === fieldKey);
-        if (review.decision === 'accept')
-          decisions.set(fieldKey, {
-            decision: 'accept',
-            proposedValue:
-              row && row.status === 'proposed' && row.outcome !== 'rejected'
-                ? row.value
-                : null,
-          });
-        else if (
-          review.decision === 'correct' &&
-          review.replacementValue !== null
-        )
-          decisions.set(fieldKey, {
-            decision: 'correct',
-            replacementValue: review.replacementValue,
-          });
-        else decisions.set(fieldKey, { decision: 'reject' });
+        const proposal =
+          row && row.status === 'proposed' && row.outcome !== 'rejected'
+            ? row.value
+            : null;
+        decisions.set(fieldKey, fieldDecision(review, proposal));
       }
       const values = appliedValues(model, decisions);
       if (!values.length)

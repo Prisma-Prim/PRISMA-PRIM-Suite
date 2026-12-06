@@ -14,16 +14,9 @@ import {
 import { REVIEW_EXPORT_LABELS } from './review-export.labels.js';
 
 /**
- * Suggested improvement rules answered inside the agent conversation (agent
- * audit assistance PRD §10): the agent channel lists the questions the human
- * channel asks, each with a self-contained text in the member's language, and
- * records the member's own answer, elicited from them by the MCP client or
- * relayed by the agent, with its channel. The agent itself never decides: an
- * answer names exactly one question, is the decision of the member the token
- * belongs to, and is refused, without writing, for a rule the member may not
- * answer. Fictional data only.
+ * Agents can list pending improvement questions, but only a member using
+ * the ordinary Clarity channel can record a decision. Fictional data only.
  */
-
 const databaseUrl = process.env.TEST_DATABASE_URL;
 const WORKSPACE_ID = '00000000-0000-4000-8000-000000004111';
 const OWNER = CERTIFICATION_OWNER;
@@ -38,7 +31,7 @@ function idsOf(value: unknown): string[] {
 }
 
 describe.skipIf(!databaseUrl)(
-  'Agent audit assistance: rule questions answered in the agent conversation',
+  'Agent audit assistance: human-only rule decisions',
   { timeout: 120_000 },
   () => {
     let world: CoverageWorld;
@@ -50,12 +43,12 @@ describe.skipIf(!databaseUrl)(
       return world.agent(`/rule-questions${query}`, { subject });
     }
 
-    function answer(
+    function decide(
       body: Record<string, unknown>,
       key: string,
       subject = AUDITOR,
     ) {
-      return world.agent('/rule-questions/answers', {
+      return world.human('/improvement/rules/decisions', {
         subject,
         method: 'POST',
         body,
@@ -253,7 +246,7 @@ describe.skipIf(!databaseUrl)(
       expect(english).toContain(
         'Fictional guidance: take the report date from the report.',
       );
-      expect(english).toMatch(/Confirm.*Not now.*Never/u);
+      expect(english).toMatch(/In Clarity, choose Confirm.*Not now.*Never/u);
       // No value a person corrected travels through the agent conversation.
       expect(english).not.toContain('2026-10-04');
       expect(agentQuestion?.answers).toEqual([
@@ -267,6 +260,7 @@ describe.skipIf(!databaseUrl)(
       expect(text(frenchQuestion?.text)).toContain(
         REVIEW_EXPORT_LABELS.fr.family['stage-1-report'],
       );
+      expect(text(frenchQuestion?.text)).toContain('Dans Clarity');
       expect(frenchQuestion?.answers).toEqual([
         { answer: 'confirm', label: 'Confirmer' },
         { answer: 'not_now', label: 'Pas maintenant' },
@@ -277,6 +271,7 @@ describe.skipIf(!databaseUrl)(
           (await json(await questions(`?language=${language}`), 200)).questions,
         );
         expect(text(other[0]?.text)).toContain(orderReference);
+        expect(text(other[0]?.text)).toContain('Clarity');
       }
 
       // One rule names its question; another names none.
@@ -305,53 +300,87 @@ describe.skipIf(!databaseUrl)(
       expect(await traces('list_rule_questions')).toContain('ok');
     });
 
-    it('refuses part of a question and a rule the member may not answer, alike and without writing', async () => {
+    it('exposes no rule mutation on the agent channel and rejects an asserted agent channel on the human endpoint', async () => {
       const [question] = rows((await humanRules()).questions);
       const ruleIds = idsOf(question?.ruleIds);
       const before = await written();
+      for (const channel of ['relayed', 'elicited'])
+        expect(
+          (
+            await world.agent('/rule-questions/answers', {
+              subject: AUDITOR,
+              method: 'POST',
+              body: { ruleIds, answer: 'confirm', channel },
+              key: `legacy-${channel}`,
+            })
+          ).status,
+        ).toBe(404);
 
-      const part = await answer(
-        { ruleIds: ruleIds.slice(0, 1), answer: 'confirm', channel: 'relayed' },
-        `part-${randomUUID()}`,
-      );
-      expect(await code(part, 409)).toBe('question_changed');
-      // Another family's member, and a missing rule: the same 404.
-      const hidden = await answer(
-        { ruleIds, answer: 'confirm', channel: 'relayed' },
-        `hidden-${randomUUID()}`,
+      expect(
+        await code(
+          await decide(
+            { ruleIds, decision: 'confirm', channel: 'human_channel' },
+            'caller-channel',
+          ),
+          400,
+        ),
+      ).toBe('invalid_decision');
+      const hidden = await decide(
+        { ruleIds, decision: 'confirm' },
+        'hidden',
         OWNER,
       );
-      const missing = await answer(
-        { ruleIds: [randomUUID()], answer: 'confirm', channel: 'relayed' },
-        `missing-${randomUUID()}`,
+      const missing = await decide(
+        { ruleIds: [randomUUID()], decision: 'confirm' },
+        'missing',
+        OWNER,
       );
       expect(hidden.status).toBe(404);
       expect(missing.status).toBe(404);
       expect(await hidden.text()).toEqual(await missing.text());
-      for (const body of [
-        { ruleIds, answer: 'yes', channel: 'relayed' },
-        { ruleIds, answer: 'confirm', channel: 'agent' },
-        { ruleIds, answer: 'confirm' },
-        { ruleIds, decision: 'confirm', channel: 'relayed' },
-        { ruleIds: [], answer: 'confirm', channel: 'relayed' },
-      ])
-        expect(
-          await code(await answer(body, `invalid-${randomUUID()}`), 400),
-        ).toBe('invalid_answer');
       expect(await written()).toEqual(before);
     });
 
-    it('records a relayed confirmation as the member’s decision with its channel, once', async () => {
+    it('records the member’s Clarity confirmation once with verified web provenance', async () => {
       const [question] = rows((await humanRules()).questions);
       const ruleIds = idsOf(question?.ruleIds);
-      const key = `relayed-${randomUUID()}`;
-      const body = { ruleIds, answer: 'confirm', channel: 'relayed' };
+      const key = `human-${randomUUID()}`;
+      const body = { ruleIds, decision: 'confirm' };
       const before = await written();
 
-      const receipt = await json(await answer(body, key), 201);
+      const beforeRules = rows((await humanRules()).rules);
+      const oldRevisions = Object.fromEntries(
+        beforeRules
+          .filter((rule) => ruleIds.includes(text(rule.ruleId)))
+          .map((rule) => [text(rule.ruleId), text(rule.decisionRevision)]),
+      );
+      const [changedId] = ruleIds;
+      // The persisted evidence can grow while a member reads the question.
+      // Only this synthetic fixture's rule is revised.
+      await world.fixture.databasePool.query(
+        'UPDATE audit_improvement_rules SET source_review_ids = array_append(source_review_ids, $2::uuid) WHERE id = $1',
+        [changedId, randomUUID()],
+      );
+      expect(
+        await code(
+          await decide(
+            { ...body, expectedRevisions: oldRevisions },
+            'stale-revisions',
+          ),
+          409,
+        ),
+      ).toBe('rule_state_changed');
+      expect(await written()).toEqual(before);
+      const expectedRevisions = Object.fromEntries(
+        rows((await humanRules()).rules)
+          .filter((rule) => ruleIds.includes(text(rule.ruleId)))
+          .map((rule) => [text(rule.ruleId), text(rule.decisionRevision)]),
+      );
+      const approved = { ...body, expectedRevisions };
+      const receipt = await json(await decide(approved, key), 201);
       expect(receipt).toEqual({
         decision: 'confirm',
-        channel: 'agent_relayed',
+        channel: 'human_channel',
         rules: ruleIds.map((ruleId) => ({ ruleId, status: 'active' })),
       });
       const rules = rows((await humanRules()).rules).filter((rule) =>
@@ -362,7 +391,7 @@ describe.skipIf(!databaseUrl)(
         expect(rule.status).toBe('active');
         expect(rows(rule.history).at(-1)).toMatchObject({
           decision: 'confirm',
-          channel: 'agent_relayed',
+          channel: 'human_channel',
           by: { membershipId: world.fixture.membership(AUDITOR) },
         });
       }
@@ -380,39 +409,35 @@ describe.skipIf(!databaseUrl)(
 
       // The same key answers the stored receipt and writes nothing; another
       // answer under it is refused.
-      expect(await json(await answer(body, key), 201)).toEqual(receipt);
+      expect(await json(await decide(approved, key), 201)).toEqual(receipt);
       expect(await written()).toEqual(after);
       expect(
-        await code(await answer({ ...body, answer: 'never' }, key), 409),
+        await code(
+          await decide({ ...approved, decision: 'dismiss' }, key),
+          409,
+        ),
       ).toBe('idempotency_conflict');
-      // An answered question is no longer one: the same 404 as a missing rule.
-      expect((await answer(body, `again-${randomUUID()}`)).status).toBe(404);
+      expect(
+        await code(await decide(approved, `again-${randomUUID()}`), 409),
+      ).toBe('rule_state_changed');
       expect(await written()).toEqual(after);
-      expect(await traces('answer_rule_question')).toEqual(
-        expect.arrayContaining([
-          'ok',
-          'replayed',
-          'not_found',
-          'question_changed',
-          'idempotency_conflict',
-        ]),
-      );
+      expect(await traces('answer_rule_question')).toEqual([]);
     });
 
-    it('records an elicited not now and never, and replays only under live family authority', async () => {
+    it('records a human postponement and dismissal, and replays only under live family authority', async () => {
       const ruleId = await proposeGuidance(
         'Fictional guidance: read the report date on the report.',
       );
       const later = await json(
-        await answer(
-          { ruleIds: [ruleId], answer: 'not_now', channel: 'elicited' },
+        await decide(
+          { ruleIds: [ruleId], decision: 'postpone' },
           `later-${randomUUID()}`,
         ),
         201,
       );
       expect(later).toEqual({
         decision: 'postpone',
-        channel: 'agent_elicited',
+        channel: 'human_channel',
         rules: [{ ruleId, status: 'suggested' }],
       });
       const [postponed] = rows(
@@ -420,11 +445,11 @@ describe.skipIf(!databaseUrl)(
       );
       expect(postponed?.postponedAt).toEqual(expect.any(String));
       const key = `never-${randomUUID()}`;
-      const body = { ruleIds: [ruleId], answer: 'never', channel: 'elicited' };
-      const dismissed = await json(await answer(body, key), 201);
+      const body = { ruleIds: [ruleId], decision: 'dismiss' };
+      const dismissed = await json(await decide(body, key), 201);
       expect(dismissed).toEqual({
         decision: 'dismiss',
-        channel: 'agent_elicited',
+        channel: 'human_channel',
         rules: [{ ruleId, status: 'dismissed' }],
       });
 
@@ -435,10 +460,10 @@ describe.skipIf(!databaseUrl)(
       );
       expect(revoked.status).toBe(200);
       const before = await written();
-      expect((await answer(body, key)).status).toBe(404);
+      expect((await decide(body, key)).status).toBe(404);
       expect(await written()).toEqual(before);
       await world.fixture.grant(AUDITOR, AUDITOR_ASSIGNMENT);
-      expect(await json(await answer(body, key), 201)).toEqual(dismissed);
+      expect(await json(await decide(body, key), 201)).toEqual(dismissed);
       expect(await written()).toEqual(before);
     });
   },

@@ -1,8 +1,11 @@
+import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import {
   dossierSnapshotHash,
   type EvidenceSource,
 } from '../dossier-analysis-engine/index.js';
+import { DOCUMENT_TEXT_PARSER_VERSION } from '../document-text-extraction/index.js';
+import { readHistoryManifest } from './history.js';
 import { readSnapshot, snapshotIdentityHash } from './snapshot.js';
 
 const source: EvidenceSource = {
@@ -27,6 +30,58 @@ const source: EvidenceSource = {
   },
 };
 describe('preserved run snapshot', () => {
+  it('distinguishes new extraction provenance without changing a previous run', () => {
+    const text = 'Tax ID: RO12345678';
+    const historicalSource: EvidenceSource = {
+      ...source,
+      extraction: {
+        ...source.extraction,
+        parserVersion: 'native-text.v2',
+        state: 'complete',
+        passages: [
+          {
+            locator: 'page:1',
+            page: 1,
+            text,
+            sha256: createHash('sha256').update(text).digest('hex'),
+          },
+        ],
+        unitsTotal: 1,
+        unitsReadable: 1,
+      },
+    };
+    const previous = {
+      pipelineVersion: 'rules/v1',
+      parserVersion: historicalSource.extraction.parserVersion,
+      identity: 'b'.repeat(64),
+      sourceHash: dossierSnapshotHash([historicalSource]),
+      sources: [historicalSource],
+      missingDocuments: [],
+    };
+    const currentSource: EvidenceSource = {
+      ...historicalSource,
+      extraction: {
+        ...historicalSource.extraction,
+        parserVersion: DOCUMENT_TEXT_PARSER_VERSION,
+      },
+    };
+    const historicalHash = snapshotIdentityHash(previous);
+    const currentHash = snapshotIdentityHash({
+      ...previous,
+      parserVersion: currentSource.extraction.parserVersion,
+      sourceHash: dossierSnapshotHash([currentSource]),
+      sources: [currentSource],
+    });
+    expect(currentHash).not.toBe(historicalHash);
+    const preserved = { format: 'DOSSIER_ANALYSIS_SNAPSHOT/1', ...previous };
+    expect(readSnapshot(preserved, historicalHash).sources).toEqual([
+      historicalSource,
+    ]);
+    expect(readHistoryManifest(preserved, historicalHash).identity).toBe(
+      previous.identity,
+    );
+  });
+
   it('binds exact sources and native identity to the public hash', () => {
     const identity = 'b'.repeat(64),
       sourceHash = dossierSnapshotHash([source]);

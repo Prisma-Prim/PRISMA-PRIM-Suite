@@ -4,10 +4,7 @@ import {
 } from '../certification/certification-register.labels.js';
 import type { AuditFormFamily } from './form-models.js';
 import {
-  RULE_DECISION_LIMIT,
   type ReasonCode,
-  type RuleDecision,
-  type RuleDecisionChannel,
   type RuleQuestion,
   type RuleView,
 } from './review-contract.js';
@@ -17,27 +14,13 @@ import { pieceCategoryText } from './review-export.js';
 /**
  * The questions PRISMA asks about its suggested rules, as the agent channel
  * states them (agent audit assistance PRD §10): the human channel's question,
- * plus one self-contained text in the member's language, so a person answers
- * it in the agent conversation without a list or remembered context. The
- * answer is the member's own: asked by their MCP client (elicited) or passed
- * on by the agent (relayed). An agent never decides.
+ * plus one self-contained text in the member's language. They review the
+ * current question and record every decision directly in Clarity.
  */
 
 /** The three answers a person gives to one question. */
 export const RULE_ANSWERS = ['confirm', 'not_now', 'never'] as const;
 export type RuleAnswer = (typeof RULE_ANSWERS)[number];
-
-/** The rule decision each answer records. */
-export const RULE_ANSWER_DECISION: Readonly<
-  Record<RuleAnswer, Extract<RuleDecision, 'confirm' | 'postpone' | 'dismiss'>>
-> = { confirm: 'confirm', not_now: 'postpone', never: 'dismiss' };
-
-/** How the answer reached PRISMA from the agent conversation. */
-export const AGENT_ANSWER_CHANNELS = ['elicited', 'relayed'] as const;
-export type AgentAnswerChannel = (typeof AGENT_ANSWER_CHANNELS)[number];
-const DECISION_CHANNEL: Readonly<
-  Record<AgentAnswerChannel, Exclude<RuleDecisionChannel, 'human_channel'>>
-> = { elicited: 'agent_elicited', relayed: 'agent_relayed' };
 
 /** The most questions one list returns; answering one brings the next. */
 export const AGENT_QUESTION_LIMIT = 20;
@@ -56,13 +39,6 @@ export type AgentRuleQuestions = Readonly<{
   truncated: boolean;
 }>;
 
-export type AgentRuleAnswer = Readonly<{
-  ruleIds: readonly string[];
-  answer: RuleAnswer;
-  decision: Extract<RuleDecision, 'confirm' | 'postpone' | 'dismiss'>;
-  channel: Exclude<RuleDecisionChannel, 'human_channel'>;
-}>;
-
 const UUID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 
@@ -71,43 +47,6 @@ function member<T extends string>(
   value: unknown,
 ): T | null {
   return values.find((entry) => entry === value) ?? null;
-}
-
-/**
- * `{ruleIds, answer, channel}`, exact keys: the rule ids of one question as
- * listed, one of the three answers, and how the member's answer arrived.
- */
-export function parseRuleAnswer(body: unknown): AgentRuleAnswer | null {
-  if (!body || typeof body !== 'object' || Array.isArray(body)) return null;
-  const map = new Map(Object.entries(body));
-  if (
-    map.size !== 3 ||
-    !['ruleIds', 'answer', 'channel'].every((key) => map.has(key))
-  )
-    return null;
-  const answer = member(RULE_ANSWERS, map.get('answer'));
-  const channel = member(AGENT_ANSWER_CHANNELS, map.get('channel'));
-  const listed = map.get('ruleIds');
-  if (
-    answer === null ||
-    channel === null ||
-    !Array.isArray(listed) ||
-    listed.length < 1 ||
-    listed.length > RULE_DECISION_LIMIT
-  )
-    return null;
-  const ruleIds: string[] = [];
-  for (const entry of listed) {
-    const id = typeof entry === 'string' ? entry.toLowerCase() : null;
-    if (id === null || !UUID.test(id) || ruleIds.includes(id)) return null;
-    ruleIds.push(id);
-  }
-  return {
-    ruleIds,
-    answer,
-    decision: RULE_ANSWER_DECISION[answer],
-    channel: DECISION_CHANNEL[channel],
-  };
 }
 
 /** `language` (en, fr, ro or ru; en by default) and an optional `ruleId`. */
@@ -187,7 +126,7 @@ const TEXTS: Readonly<Record<RegisterLanguage, QuestionTexts>> = {
       'later agent drafts for dossier {dossier} are flagged when they propose a value for this field, which a person left empty',
     oneDossier: 'one dossier',
     answer:
-      'Answer {confirm} to apply these rules, {not_now} to be asked again later, or {never} to dismiss them for good. Nothing applies before a person confirms.',
+      'In Clarity, choose {confirm} to apply these rules, {not_now} to be asked again later, or {never} to dismiss them for good. Nothing applies before a person confirms.',
     postponed: 'This question was postponed on {date}.',
     or: ' or ',
     answers: { confirm: 'Confirm', not_now: 'Not now', never: 'Never' },
@@ -225,7 +164,7 @@ const TEXTS: Readonly<Record<RegisterLanguage, QuestionTexts>> = {
       'les futurs brouillons de l’agent pour le dossier {dossier} sont signalés lorsqu’ils proposent une valeur pour ce champ, qu’une personne a laissé vide',
     oneDossier: 'un dossier',
     answer:
-      'Répondez {confirm} pour appliquer ces règles, {not_now} pour que la question revienne plus tard, ou {never} pour les écarter définitivement. Rien ne s’applique avant la confirmation d’une personne.',
+      'Dans Clarity, choisissez {confirm} pour appliquer ces règles, {not_now} pour que la question revienne plus tard, ou {never} pour les écarter définitivement. Rien ne s’applique avant la confirmation d’une personne.',
     postponed: 'Cette question a été reportée le {date}.',
     or: ' ou ',
     answers: {
@@ -267,7 +206,7 @@ const TEXTS: Readonly<Record<RegisterLanguage, QuestionTexts>> = {
       'ciornele viitoare ale agentului pentru dosarul {dossier} sunt semnalate când propun o valoare pentru acest câmp, pe care o persoană l-a lăsat gol',
     oneDossier: 'un dosar',
     answer:
-      'Răspundeți {confirm} pentru a aplica aceste reguli, {not_now} pentru a fi întrebat din nou mai târziu sau {never} pentru a le respinge definitiv. Nimic nu se aplică înainte ca o persoană să confirme.',
+      'În Clarity, alegeți {confirm} pentru a aplica aceste reguli, {not_now} pentru a fi întrebat din nou mai târziu sau {never} pentru a le respinge definitiv. Nimic nu se aplică înainte ca o persoană să confirme.',
     postponed: 'Această întrebare a fost amânată la {date}.',
     or: ' sau ',
     answers: { confirm: 'Confirmați', not_now: 'Nu acum', never: 'Niciodată' },
@@ -305,7 +244,7 @@ const TEXTS: Readonly<Record<RegisterLanguage, QuestionTexts>> = {
       'следующие черновики агента для досье {dossier} отмечаются, если они предлагают значение для этого поля, которое человек оставил пустым',
     oneDossier: 'одного досье',
     answer:
-      'Ответьте «{confirm}», чтобы применить эти правила, «{not_now}», чтобы вопрос вернулся позже, или «{never}», чтобы отклонить их окончательно. Ничего не применяется, пока человек не подтвердит.',
+      'В Clarity выберите «{confirm}», чтобы применить эти правила, «{not_now}», чтобы вопрос вернулся позже, или «{never}», чтобы отклонить их окончательно. Ничего не применяется, пока человек не подтвердит.',
     postponed: 'Этот вопрос был отложен {date}.',
     or: ' или ',
     answers: { confirm: 'Подтвердить', not_now: 'Не сейчас', never: 'Никогда' },

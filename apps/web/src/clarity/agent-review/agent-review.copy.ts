@@ -607,7 +607,7 @@ export const agentReviewMessages = defineMessages(keys, {
     status_dismissed: 'Respinsă',
     questionsTitle: 'Întrebări',
     questionsHelp:
-      'Când o corectură se repetă, PRISMA sugerează reguli și întreabă aici o singură dată. Nimic nu se aplică până când un membru confirmă.',
+      'Când o corectură se repetă, PRISMA sugerează reguli și întreabă aici o singură dată. Nimic nu se aplică până la confirmarea unui membru în Clarity.',
     questionsEmpty: 'Nicio întrebare în așteptare.',
     questionTitle: '{family} · {field}',
     questionFacts:
@@ -792,9 +792,9 @@ export const agentReviewMessages = defineMessages(keys, {
     ruleUnreadableUnnamed:
       'O regulă nu poate fi afișată: datele ei salvate nu sunt valide.',
     channel_agent_elicited:
-      'În conversația cu agentul, întrebare pusă de aplicație',
+      'Istoric: răspuns raportat de aplicația agentului (neconfirmat în Clarity)',
     channel_agent_relayed:
-      'În conversația cu agentul, răspuns transmis de agent',
+      'Istoric: răspuns transmis de agent (neconfirmat în Clarity)',
     improvementLoading: 'Se încarcă întrebările, regulile și corecturile…',
     improvementLoadFailed:
       'Întrebările, regulile și corecturile nu au putut fi încărcate.',
@@ -1071,7 +1071,7 @@ export const agentReviewMessages = defineMessages(keys, {
     status_dismissed: 'Отклонено',
     questionsTitle: 'Вопросы',
     questionsHelp:
-      'Когда исправление повторяется, PRISMA предлагает правила и один раз спрашивает здесь. Ничего не применяется, пока участник не подтвердит.',
+      'Когда исправление повторяется, PRISMA предлагает правила и один раз спрашивает здесь. Правила применяются только после подтверждения участником в Clarity.',
     questionsEmpty: 'Вопросов нет.',
     questionTitle: '{family} · {field}',
     questionFacts:
@@ -1251,8 +1251,10 @@ export const agentReviewMessages = defineMessages(keys, {
       'Это правило нельзя показать: его сохранённые данные недействительны. Правило {id}.',
     ruleUnreadableUnnamed:
       'Одно правило нельзя показать: его сохранённые данные недействительны.',
-    channel_agent_elicited: 'В разговоре с агентом, вопрос задало приложение',
-    channel_agent_relayed: 'В разговоре с агентом, ответ передал агент',
+    channel_agent_elicited:
+      'История: ответ со слов приложения агента (не подтверждён в Clarity)',
+    channel_agent_relayed:
+      'История: ответ со слов агента (не подтверждён в Clarity)',
     improvementLoading: 'Загрузка вопросов, правил и исправлений…',
     improvementLoadFailed:
       'Не удалось загрузить вопросы, правила и исправления.',
@@ -1533,7 +1535,7 @@ export const agentReviewMessages = defineMessages(keys, {
     status_dismissed: 'Écartée',
     questionsTitle: 'Questions',
     questionsHelp:
-      'Quand une correction se répète, PRISMA suggère des règles et le demande ici une seule fois. Rien ne s’applique avant qu’un membre confirme.',
+      'Quand une correction se répète, PRISMA suggère des règles et le demande ici une seule fois. Rien ne s’applique sans confirmation d’un membre dans Clarity.',
     questionsEmpty: 'Aucune question en attente.',
     questionTitle: '{family} · {field}',
     questionFacts:
@@ -1719,9 +1721,9 @@ export const agentReviewMessages = defineMessages(keys, {
     ruleUnreadableUnnamed:
       'Une règle ne peut pas être affichée : ses données enregistrées ne sont pas valides.',
     channel_agent_elicited:
-      'Dans la conversation avec l’agent, question posée par l’application',
+      'Historique : réponse déclarée par l’application de l’agent (non confirmée dans Clarity)',
     channel_agent_relayed:
-      'Dans la conversation avec l’agent, réponse transmise par l’agent',
+      'Historique : réponse relayée par l’agent (non confirmée dans Clarity)',
     improvementLoading: 'Chargement des questions, règles et corrections…',
     improvementLoadFailed:
       'Les questions, règles et corrections n’ont pas pu être chargées.',
@@ -1997,7 +1999,7 @@ export const agentReviewMessages = defineMessages(keys, {
     status_dismissed: 'Dismissed',
     questionsTitle: 'Questions',
     questionsHelp:
-      'When a correction recurs, PRISMA suggests rules and asks here once. Nothing applies until a member confirms.',
+      'When a correction recurs, PRISMA suggests rules and asks here once. Nothing applies until a member confirms in Clarity.',
     questionsEmpty: 'No question to answer.',
     questionTitle: '{family} · {field}',
     questionFacts:
@@ -2173,8 +2175,10 @@ export const agentReviewMessages = defineMessages(keys, {
       'This rule cannot be shown: its stored data is not valid. Rule {id}.',
     ruleUnreadableUnnamed:
       'A rule cannot be shown: its stored data is not valid.',
-    channel_agent_elicited: 'In the agent conversation, asked by the app',
-    channel_agent_relayed: 'In the agent conversation, relayed by the agent',
+    channel_agent_elicited:
+      'Historical: reported by the agent app (not confirmed in Clarity)',
+    channel_agent_relayed:
+      'Historical: relayed by the agent (not confirmed in Clarity)',
     improvementLoading: 'Loading the questions, rules and corrections…',
     improvementLoadFailed:
       'The questions, rules and corrections could not be loaded.',

@@ -266,6 +266,23 @@ describe.skipIf(!baseUrl)(
       });
     });
 
+    it('does not admit an agent resource token to decide rules in Clarity', async () => {
+      const path = '/audit-assistance/improvement/rules/decisions';
+      const fixtureCommand = { decision: 'confirm', ruleIds: [randomUUID()] };
+      for (const transport of TRANSPORTS) {
+        const response = await call(
+          path,
+          credential(tokens.agent(), transport),
+          fixtureCommand,
+        );
+        expect([401, 403], transport).toContain(response.status);
+      }
+      const result = await pool?.query<{ total: number }>(
+        'SELECT count(*)::int AS total FROM audit_improvement_rule_decisions',
+      );
+      expect(result?.rows[0]?.total).toBe(0);
+    });
+
     it('serves each audience on its own routes only', async () => {
       const knowledgeRead = '/knowledge/sources';
       const agentRead = '/audit-agent/dossiers';

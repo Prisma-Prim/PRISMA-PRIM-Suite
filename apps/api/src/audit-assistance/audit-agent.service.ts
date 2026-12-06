@@ -30,9 +30,12 @@ import {
   AuditAgentScope,
   hidden,
   selectionExpired,
+  type CaseScope,
 } from './audit-agent-scope.js';
 import {
   AuditDossierPieces,
+  FULL_LISTING,
+  STATE_LISTING,
   pieceReason,
   type DossierPiece,
   type StoredPassage,
@@ -334,7 +337,8 @@ export class AuditAgentService {
   private dossier<T>(
     trace: InteractionTrace,
     selectionIdValue: unknown,
-    work: (view: DossierView) => T,
+    work: (view: DossierView, scope: CaseScope) => T | Promise<T>,
+    detail = FULL_LISTING,
   ): Promise<T> {
     const selectionId = requireUuid(selectionIdValue);
     return this.read(async () => {
@@ -346,9 +350,14 @@ export class AuditAgentService {
       trace.caseId = scope.caseRow.id;
       trace.targets = { ...trace.targets, selectionId };
       const view = await hidden(() =>
-        this.dossierPieces.listWithinTransaction(trace.actor, scope, false),
+        this.dossierPieces.listWithinTransaction(
+          trace.actor,
+          scope,
+          false,
+          detail,
+        ),
       );
-      const result = work(view);
+      const result = await work(view, scope);
       await this.interactions.recordWithinTransaction(trace, {
         companyId: scope.companyId,
       });
@@ -365,16 +374,21 @@ export class AuditAgentService {
     const trace = new InteractionTrace(actor, 'get_pieces', labels);
     return this.interactions.traced(trace, async () => {
       const parameters = queryObject(query, ['cursor']);
-      return this.dossier(trace, selectionId, (view) => {
+      const page = async (view: DossierView, scope: CaseScope) => {
+        // Offsets index this order, not just the set of reading identities.
+        const listing = createHash('sha256')
+          .update(view.readingSnapshotHash)
+          .update(JSON.stringify(view.pieces.map((piece) => piece.pieceId)))
+          .digest('hex');
         const [from = 0] =
-          readingCursor(
-            parameters.get('cursor'),
-            view.readingSnapshotHash,
-            'pieces',
-            1,
-          ) ?? [];
+          readingCursor(parameters.get('cursor'), listing, 'pieces', 1) ?? [];
         if (from > view.pieces.length) throw invalidCursor();
         const listed = view.pieces.slice(from, from + AGENT_READ_LIMITS.pieces);
+        const locators = await this.dossierPieces.pageLocatorsWithinTransaction(
+          actor,
+          scope,
+          listed,
+        );
         const next = from + listed.length;
         const blocking = view.pieces.filter(
           (piece) => piece.state !== 'readable',
@@ -394,7 +408,9 @@ export class AuditAgentService {
             unitsTotal: piece.reading?.unitsTotal ?? 0,
             unitsReadable: piece.reading?.unitsReadable ?? 0,
             ...issueSummary(piece.reading?.issues ?? []),
-            ...locatorSummary(piece.reading?.passages ?? []),
+            ...locatorSummary(
+              piece.reading ? (locators.get(piece.reading.id) ?? []) : [],
+            ),
             reason: pieceReason(piece),
             attemptsUsed: piece.attemptsUsed,
             attemptsLeft: piece.attemptsLeft,
@@ -413,10 +429,11 @@ export class AuditAgentService {
           truncated: next < view.pieces.length,
           nextCursor:
             next < view.pieces.length
-              ? encodeReadingCursor(view.readingSnapshotHash, 'pieces', [next])
+              ? encodeReadingCursor(listing, 'pieces', [next])
               : null,
         };
-      });
+      };
+      return this.dossier(trace, selectionId, page, STATE_LISTING);
     });
   }
 
@@ -731,13 +748,11 @@ function issueSummary(
 }
 
 /** The first passage locators of a piece, and how many it has. */
-function locatorSummary(passages: readonly { locator: string }[]) {
+function locatorSummary(locators: readonly string[]) {
   return {
-    locators: passages
-      .slice(0, AGENT_READ_LIMITS.pieceLocators)
-      .map((passage) => passage.locator),
-    locatorCount: passages.length,
-    locatorsTruncated: passages.length > AGENT_READ_LIMITS.pieceLocators,
+    locators: locators.slice(0, AGENT_READ_LIMITS.pieceLocators),
+    locatorCount: locators.length,
+    locatorsTruncated: locators.length > AGENT_READ_LIMITS.pieceLocators,
   };
 }
 

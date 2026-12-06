@@ -46,7 +46,6 @@ import {
   type ObservationGroups,
   type ProposedRule,
   type RuleDecision,
-  type RuleDecisionChannel,
   type RuleDecisionCommand,
   type RuleDecisionReceipt,
   type RuleOrigin,
@@ -62,7 +61,6 @@ import type { DeclaredAgentLabels } from './audit-agent-identity.js';
 import {
   AGENT_QUESTION_LIMIT,
   parseQuestionQuery,
-  parseRuleAnswer,
   ruleAnswers,
   ruleQuestionText,
   type AgentRuleQuestions,
@@ -75,6 +73,17 @@ const RULE_LIST_LIMIT = 500;
 const RULE_HISTORY_LIMIT = 100;
 
 type RuleRow = typeof auditImprovementRules.$inferSelect;
+/** The state and evidence of this immutable rule version as shown for a decision. */
+function decisionRevision(row: RuleRow): string {
+  return commandFingerprint([
+    'audit-rule-decision-revision/v1',
+    row.id,
+    row.version,
+    row.status,
+    [...row.sourceReviewIds].sort(),
+  ]);
+}
+
 type DecisionRow = typeof auditImprovementRuleDecisions.$inferSelect;
 
 /** The status a rule must hold for a decision, and the status it leaves it in. */
@@ -347,6 +356,7 @@ export class AuditImprovement {
             instruction: row.instruction,
             severity: row.severity,
             status: row.status,
+            decisionRevision: decisionRevision(row),
             sourceReviewIds: row.sourceReviewIds,
             proposed: {
               by: person(row.proposedBy),
@@ -471,45 +481,6 @@ export class AuditImprovement {
         })),
         truncated: pending.length > AGENT_QUESTION_LIMIT,
       };
-    });
-  }
-
-  /**
-   * A member's answer to one question, given in the agent conversation:
-   * asked by their MCP client (elicited) or passed on by the agent (relayed).
-   * It is recorded as the member's own decision with its channel, under the
-   * authority the human channel requires. The rules named must be exactly
-   * one pending question; a rule not suggested or not visible answers as
-   * missing.
-   */
-  answerQuestion(
-    actor: ActorContext,
-    labels: DeclaredAgentLabels,
-    body: unknown,
-    keyValue: string | undefined,
-  ): Promise<RuleDecisionReceipt> {
-    const trace = new InteractionTrace(actor, 'answer_rule_question', labels);
-    return this.interactions.traced(trace, async () => {
-      const key = idempotencyKey(keyValue);
-      const answer = parseRuleAnswer(body);
-      if (answer === null)
-        throw refused('invalid_answer', 'The answer is not well formed.');
-      const [first] = answer.ruleIds;
-      if (first !== undefined) trace.targets = { ruleId: first };
-      return this.database.transaction(async () => {
-        const result = await this.decideWithinTransaction(actor, {
-          command: { decision: answer.decision, ruleIds: answer.ruleIds },
-          key,
-          channel: answer.channel,
-          onReplay: () => {
-            trace.outcome = 'replayed';
-          },
-        });
-        await this.interactions.recordWithinTransaction(trace, {
-          companyId: result.companyId,
-        });
-        return result.receipt;
-      });
     });
   }
 
@@ -831,32 +802,22 @@ export class AuditImprovement {
     const command = parseRuleDecision(body);
     if (command === null)
       throw refused('invalid_decision', 'The decision is not well formed.');
-    return this.database.transaction(async () => {
-      const { receipt } = await this.decideWithinTransaction(actor, {
-        command,
-        key,
-        channel: 'human_channel',
-      });
-      return receipt;
-    });
+    return this.database.transaction(() =>
+      this.decideHumanWithinTransaction(actor, command, key),
+    );
   }
 
   /**
-   * One answer under the live authority of the rules' families, recorded
-   * with its channel. The agent channel answers one pending question only: a
-   * rule there that is not suggested answers as missing, and rules that are
-   * not exactly one question are refused (409 `question_changed`).
+   * Only the authenticated web command can call this transition. The channel
+   * is assigned here, not accepted from any request. A future delegated
+   * command needs its own verified principal, admission policy and provenance.
    */
-  private async decideWithinTransaction(
+  private async decideHumanWithinTransaction(
     actor: ActorContext,
-    input: Readonly<{
-      command: RuleDecisionCommand;
-      key: string;
-      channel: RuleDecisionChannel;
-      onReplay?: () => void;
-    }>,
-  ): Promise<{ companyId: string; receipt: RuleDecisionReceipt }> {
-    const { command, key, channel } = input;
+    command: RuleDecisionCommand,
+    key: string,
+  ): Promise<RuleDecisionReceipt> {
+    const channel = 'human_channel' as const;
     const fingerprint = commandFingerprint({
       operation: 'rule.decided',
       command,
@@ -893,8 +854,7 @@ export class AuditImprovement {
         );
       if (visible.length !== command.ruleIds.length)
         throw new NotFoundException();
-      input.onReplay?.();
-      return { companyId, receipt: replayed };
+      return replayed;
     }
     const named = await this.namedRulesWithinTransaction(
       actor,
@@ -903,8 +863,15 @@ export class AuditImprovement {
       command.ruleIds,
     );
     if (named.length !== command.ruleIds.length) throw new NotFoundException();
-    if (channel !== 'human_channel')
-      await this.requireOneQuestion(actor, companyId, named);
+    const expectedRevisions = command.expectedRevisions;
+    if (
+      expectedRevisions &&
+      named.some((row) => expectedRevisions[row.id] !== decisionRevision(row))
+    )
+      throw conflict(
+        'rule_state_changed',
+        'The rule or its supporting corrections changed; reload the rules.',
+      );
     const transition = TRANSITIONS[command.decision];
     if (named.some((rule) => rule.status !== transition.from))
       throw conflict(
@@ -1040,71 +1007,7 @@ export class AuditImprovement {
       targetId: target,
       receipt: result,
     });
-    return { companyId, receipt: result };
-  }
-
-  /**
-   * Rules named in the agent conversation are exactly one question as the
-   * human channel asks it: every rule suggested (otherwise missing, 404), and
-   * all the suggested rules of one field in the order and the slices of
-   * `questionsOf` (otherwise 409 `question_changed`), so an answer never
-   * decides a rule its question did not show. The field is locked by
-   * `namedRulesWithinTransaction`.
-   */
-  private async requireOneQuestion(
-    actor: ActorContext,
-    companyId: string,
-    named: readonly RuleRow[],
-  ): Promise<void> {
-    const [first] = named;
-    if (!first || named.some((rule) => rule.status !== 'suggested'))
-      throw new NotFoundException();
-    const changed = () =>
-      conflict(
-        'question_changed',
-        'The question changed since it was listed; list the questions again.',
-      );
-    if (
-      named.some(
-        (rule) =>
-          rule.family !== first.family || rule.fieldKey !== first.fieldKey,
-      )
-    )
-      throw changed();
-    const suggested = (
-      await this.database.connection
-        .select()
-        .from(auditImprovementRules)
-        .where(
-          and(
-            eq(auditImprovementRules.workspaceId, actor.workspaceId),
-            eq(auditImprovementRules.companyId, companyId),
-            eq(auditImprovementRules.family, first.family),
-            eq(auditImprovementRules.fieldKey, first.fieldKey),
-            eq(auditImprovementRules.status, 'suggested'),
-          ),
-        )
-    )
-      .filter(
-        (rule) => parseRuleParameters(rule.kind, rule.parameters) !== null,
-      )
-      .sort(
-        (a, b) =>
-          RULE_KINDS.indexOf(a.kind) - RULE_KINDS.indexOf(b.kind) ||
-          a.proposedAt.getTime() - b.proposedAt.getTime() ||
-          a.id.localeCompare(b.id),
-      );
-    const ids = new Set(named.map((rule) => rule.id));
-    for (
-      let start = 0;
-      start < suggested.length;
-      start += RULE_DECISION_LIMIT
-    ) {
-      const slice = suggested.slice(start, start + RULE_DECISION_LIMIT);
-      if (slice.length === ids.size && slice.every((rule) => ids.has(rule.id)))
-        return;
-    }
-    throw changed();
+    return result;
   }
 }
 
