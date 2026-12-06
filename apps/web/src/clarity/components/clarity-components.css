@@ -15,9 +15,9 @@
   text-decoration: none;
   cursor: pointer;
   transition:
-    background-color 0.15s,
-    border-color 0.15s,
-    box-shadow 0.15s;
+    background-color var(--clarity-transition-duration-standard),
+    border-color var(--clarity-transition-duration-standard),
+    box-shadow var(--clarity-transition-duration-standard);
 }
 
 .clarity-frame .clarity-button svg {
@@ -104,8 +104,8 @@
   background: var(--clarity-surface);
   outline: none;
   transition:
-    border-color 0.15s,
-    box-shadow 0.15s;
+    border-color var(--clarity-transition-duration-standard),
+    box-shadow var(--clarity-transition-duration-standard);
 }
 
 .clarity-frame .clarity-input:focus {

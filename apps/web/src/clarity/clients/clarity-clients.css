@@ -152,7 +152,7 @@
 /* A Company Client's whole card opens its dossier; its button stays for the keyboard. */
 .clarity-frame .clarity-client-card[data-opens] {
   cursor: pointer;
-  transition: border-color 120ms ease;
+  transition: border-color var(--clarity-transition-duration-fast) ease;
 }
 
 .clarity-frame .clarity-client-card[data-opens]:hover {

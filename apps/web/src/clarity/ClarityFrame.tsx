@@ -531,7 +531,10 @@ export function ClarityFrame({
               <span>{copy.noCompany}</span>
             </p>
           )}
-          <div className="clarity-screen-head">
+          <div
+            className="clarity-screen-head"
+            data-entry={activeEntry?.entry.id}
+          >
             <div className="clarity-screen-title-row">
               <div>
                 <h1 id="clarity-screen-title" tabIndex={-1} ref={titleRef}>
