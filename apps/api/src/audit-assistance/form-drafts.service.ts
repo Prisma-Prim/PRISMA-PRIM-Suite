@@ -169,10 +169,6 @@ export class AuditFormDrafts {
           companyId: scope.companyId,
           caseId: scope.caseRow.id,
         });
-        const rules = await this.ruleSet.forFamilyWithinTransaction(actor, {
-          companyId: scope.companyId,
-          family,
-        });
         const notDraftableReason = await this.notDraftableReason(
           actor,
           scope,
@@ -180,6 +176,13 @@ export class AuditFormDrafts {
           natives.values,
           false,
         );
+        const rules =
+          notDraftableReason === 'no_family_authority'
+            ? null
+            : await this.ruleSet.forFamilyWithinTransaction(actor, {
+                companyId: scope.companyId,
+                family,
+              });
         await this.interactions.recordWithinTransaction(trace, {
           companyId: scope.companyId,
         });
@@ -193,7 +196,7 @@ export class AuditFormDrafts {
           certificationBodyLayout: model.certificationBodyLayout,
           caseRevision: scope.caseRow.revision,
           readingSnapshotHash: view.readingSnapshotHash,
-          ruleSetFingerprint: rules.fingerprint,
+          ruleSetFingerprint: rules?.fingerprint ?? null,
           fields: model.fields.map((field) => ({
             key: field.key,
             type: field.type,
@@ -207,7 +210,7 @@ export class AuditFormDrafts {
           })),
           nativeValues: natives.values.get(family) ?? {},
           nativeStep: natives.steps.get(family) ?? null,
-          guidance: rules.guidance,
+          guidance: rules?.guidance ?? [],
         };
       });
     });

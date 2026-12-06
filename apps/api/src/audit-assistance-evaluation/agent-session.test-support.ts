@@ -187,7 +187,7 @@ export interface FormModel {
   modelVersion: string;
   caseRevision: number;
   readingSnapshotHash: string;
-  ruleSetFingerprint: string;
+  ruleSetFingerprint: string | null;
   fields: ModelField[];
   nativeValues: Record<string, string | null>;
   nativeStep: NativeStep;
@@ -380,7 +380,10 @@ const decode = {
       modelVersion: text(row.modelVersion, 'modelVersion'),
       caseRevision: count(row.caseRevision, 'caseRevision'),
       readingSnapshotHash: text(row.readingSnapshotHash, 'readingSnapshotHash'),
-      ruleSetFingerprint: text(row.ruleSetFingerprint, 'ruleSetFingerprint'),
+      ruleSetFingerprint: nullableText(
+        row.ruleSetFingerprint,
+        'ruleSetFingerprint',
+      ),
       fields: list(row.fields, 'fields', (entry, at) => {
         const field = object(entry, at);
         return {

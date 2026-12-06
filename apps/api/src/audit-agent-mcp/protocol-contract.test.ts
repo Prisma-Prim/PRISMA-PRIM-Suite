@@ -598,4 +598,29 @@ describe('item 20: every active guidance rule', () => {
       },
     );
   });
+
+  it('returns a null fingerprint when the member lacks family authority', async () => {
+    await withBridge(
+      (response) =>
+        json(response, {
+          ...formModel(0),
+          draftable: false,
+          notDraftableReason: 'no_family_authority',
+          ruleSetFingerprint: null,
+        }),
+      async (client) => {
+        const result = await client.callTool({
+          name: 'get_form_model',
+          arguments: { selectionId, family: 'certification-application' },
+        });
+        expect(result.isError).not.toBe(true);
+        expect(result.structuredContent).toMatchObject({
+          draftable: false,
+          notDraftableReason: 'no_family_authority',
+          ruleSetFingerprint: null,
+          guidance: [],
+        });
+      },
+    );
+  });
 });

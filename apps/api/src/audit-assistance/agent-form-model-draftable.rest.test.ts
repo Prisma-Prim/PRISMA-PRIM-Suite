@@ -1,9 +1,11 @@
+import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { CERTIFICATION_AUDITOR } from '../certification/certification.test-support.js';
 import {
   CERTIFICATION_OWNER,
   code,
   fictionalPdf,
+  json,
   openCoverageWorld,
   type CoverageWorld,
 } from './audit-agent-coverage.test-support.js';
@@ -115,6 +117,64 @@ describe.skipIf(!databaseUrl)(
       // The programme manager does not record audit reports.
       await expectConsistent(OWNER, 'stage-1-report', 'no_family_authority');
       await expectConsistent(OWNER, 'stage-2-report', 'no_family_authority');
+    });
+
+    it('shows active report guidance only with the family authority', async () => {
+      const family = 'stage-1-report';
+      const ruleId = randomUUID();
+      const instruction = 'Use the date on the fictional Stage 1 report.';
+      await world.fixture.databasePool.query(
+        `INSERT INTO audit_improvement_rules
+           (id, workspace_id, company_id, lineage_id, version, kind, family,
+            field_key, parameters, instruction, instruction_origin, status,
+            source_review_ids, proposed_by, proposed_at)
+         VALUES ($1, $2, $3, gen_random_uuid(), 1, 'agent_guidance', $4,
+                 $5, '{"preferPieceCategories":["case:report"]}'::jsonb,
+                 $6, 'member', 'active', ARRAY[gen_random_uuid()], $7, now())`,
+        [
+          ruleId,
+          WORKSPACE_ID,
+          world.fixture.companyId,
+          family,
+          FIELD[family],
+          instruction,
+          world.fixture.membership(AUDITOR),
+        ],
+      );
+
+      const auditorModel = await world.formModel(selection(AUDITOR), family, {
+        subject: AUDITOR,
+      });
+      expect(auditorModel.guidance).toEqual([
+        {
+          ruleId,
+          version: 1,
+          fieldKey: FIELD[family],
+          preferPieceCategories: ['case:report'],
+          instruction,
+        },
+      ]);
+      expect(auditorModel.ruleSetFingerprint).toMatch(/^[a-f0-9]{64}$/);
+
+      const ownerModel = await world.formModel(selection(OWNER), family);
+      expect(ownerModel.draftable).toBe(false);
+      expect(ownerModel.notDraftableReason).toBe('no_family_authority');
+      expect(ownerModel.guidance).toEqual([]);
+      expect(ownerModel.ruleSetFingerprint).toBeNull();
+      expect(ownerModel.fields).toEqual(auditorModel.fields);
+      expect(ownerModel.nativeValues).toEqual(auditorModel.nativeValues);
+
+      const refusal = await json(
+        await world.submit({
+          selectionId: selection(OWNER),
+          family,
+          fields: [{ key: FIELD[family], status: 'to_complete' }],
+        }),
+        409,
+      );
+      expect(refusal.code).toBe('not_draftable');
+      expect(refusal).not.toHaveProperty('guidance');
+      expect(refusal).not.toHaveProperty('ruleSetFingerprint');
     });
 
     it('names a Case step that does not take the form yet', async () => {

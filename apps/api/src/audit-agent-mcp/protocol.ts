@@ -170,7 +170,6 @@ const CATEGORY = text({
 const CODE = text({ maxLength: 160, pattern: '^[A-Za-z0-9_.:/-]+$' });
 const FIELD_KEY = text({ maxLength: 64, pattern: '^[A-Za-z][A-Za-z0-9_.-]*$' });
 const MODEL_VERSION = text({ maxLength: 100, pattern: '^[A-Za-z0-9._:/-]+$' });
-const FINGERPRINT = text({ maxLength: 160, pattern: '^[A-Za-z0-9._:/-]+$' });
 const SHA256 = text({
   minLength: 64,
   maxLength: 64,
@@ -1106,11 +1105,12 @@ const NATIVE_STEP = record(
 const NOT_DRAFTABLE_REASON = nullable(
   oneOf(['no_family_authority', 'not_at_case_step']),
 );
+const RULE_SET_FINGERPRINT = nullable(SHA256);
 
 const getFormModel = defineTool({
   name: 'get_form_model',
   description:
-    "Return PRISMA's current model of one native certification form family for the selected dossier: whether the member may draft it for the Case now (draftable, else notDraftableReason: no_family_authority or not_at_case_step; never submit a family that is not draftable), each field with its type, limits, writing contract (format; minLength, minimum, maximum, maxDecimals, zeroAllowed, maxItems and itemMaxLength, each null when it does not apply; checks, the validation codes a proposal of the field may receive) and whether the agent may propose it with citations or must leave it to a human, the current native values and whether the native step is recorded or validated by a human, the Case revision, the reading snapshot, the active rule set and any human-approved guidance. PRISMA chooses the model version; follow this model rather than assumptions about the form.",
+    "Return PRISMA's current model of one native certification form family for the selected dossier: whether the member may draft it for the Case now (draftable, else notDraftableReason: no_family_authority or not_at_case_step; never submit a family that is not draftable), each field with its type, limits, writing contract (format; minLength, minimum, maximum, maxDecimals, zeroAllowed, maxItems and itemMaxLength, each null when it does not apply; checks, the validation codes a proposal of the field may receive) and whether the agent may propose it with citations or must leave it to a human, the current native values and whether the native step is recorded or validated by a human, the Case revision, the reading snapshot, the active rule set fingerprint and any human-approved guidance. Without the family's native authority, the fingerprint is null and guidance is empty. PRISMA chooses the model version; follow this model rather than assumptions about the form.",
   annotations: READ_ONLY,
   input: record(
     { selectionId: uuid, family: FAMILY },
@@ -1129,7 +1129,7 @@ const getFormModel = defineTool({
       certificationBodyLayout: oneOf(['unqualified']),
       caseRevision: REVISION,
       readingSnapshotHash: SHA256,
-      ruleSetFingerprint: FINGERPRINT,
+      ruleSetFingerprint: RULE_SET_FINGERPRINT,
       fields: array(MODEL_FIELD, { maxItems: 200 }),
       nativeValues: NATIVE_VALUES,
       nativeStep: NATIVE_STEP,
@@ -1149,7 +1149,10 @@ const getFormModel = defineTool({
       ),
       caseRevision: row.required('caseRevision', REVISION),
       readingSnapshotHash: row.required('readingSnapshotHash', SHA256),
-      ruleSetFingerprint: row.required('ruleSetFingerprint', FINGERPRINT),
+      ruleSetFingerprint: row.required(
+        'ruleSetFingerprint',
+        RULE_SET_FINGERPRINT,
+      ),
       fields: row.required('fields', array(MODEL_FIELD, { maxItems: 200 })),
       nativeValues: row.required('nativeValues', NATIVE_VALUES),
       nativeStep: row.required('nativeStep', NATIVE_STEP),

@@ -11823,7 +11823,9 @@ components:
         certificationBodyLayout: { const: unqualified }
         caseRevision: { type: integer, minimum: 1 }
         readingSnapshotHash: { type: string, pattern: '^[a-f0-9]{64}$' }
-        ruleSetFingerprint: { type: string, pattern: '^[a-f0-9]{64}$' }
+        ruleSetFingerprint:
+          type: [string, 'null']
+          pattern: '^[a-f0-9]{64}$'
         fields:
           type: array
           items:
