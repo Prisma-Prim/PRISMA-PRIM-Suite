@@ -765,7 +765,7 @@
     font-size: 24px;
   }
 
-  .clarity-tabs ul {
+  .clarity-screen-head:not([data-entry='tasks']) .clarity-tabs ul {
     flex-wrap: nowrap;
     overflow-x: auto;
     scrollbar-width: none;
