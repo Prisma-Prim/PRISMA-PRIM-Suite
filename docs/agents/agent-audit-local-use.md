@@ -6,7 +6,7 @@
 
 ## 1. Start PRISMA with the agent channel
 
-1. Database and migrations: follow [README, Local setup](../../README.md#local-setup) (`docker compose up -d postgres`, then `pnpm db:migrate`). Migration 0124 changed during this branch's development and was never published, so a local database migrated by an earlier build of this branch must be recreated.
+1. Database and migrations: follow [README, Local setup](../../README.md#local-setup) (`docker compose up -d postgres`, then `pnpm db:migrate`). This branch's audit migration, now 0125 and numbered 0124 in earlier builds, changed during development and was never published, so a local database migrated by an earlier build of this branch must be recreated.
 2. API: export the root `.env` as in [README, Local identity demonstration](../../README.md#local-identity-demonstration), then also export `AUDIT_AGENT_ENABLED=true` and start `pnpm --filter @prisma-prim/api dev`. Without `AUDIT_AGENT_ENABLED=true` every `/api/audit-agent/*` route answers 503; the human screens work either way.
 3. Identity of the agent channel (PRD §4):
    - **Local demonstration.** With the `.env.example` values `NODE_ENV=development` and `ACCESS_IDENTITY_MODE=local-demo`, the API accepts the deterministic identity headers that the MCP server sends from its `PRISMA_AUDIT_AGENT_LOCAL_DEMO_*` variables. The same headers are accepted with `ACCESS_IDENTITY_MODE=test` and `NODE_ENV=test`, as in the acceptance journey. No other mode accepts them.

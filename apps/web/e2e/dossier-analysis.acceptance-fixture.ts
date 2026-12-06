@@ -151,6 +151,88 @@ export async function prepareDossier(
   };
 }
 
+/**
+ * Adds to the dossier's Project a second official Document whose preserved
+ * PDF holds one byte more than the 5 MiB of one dossier analysis source.
+ */
+export async function preserveOversizePdf(
+  request: APIRequestContext,
+  dossier: { companyId: string; clientId: string; projectId: string },
+  suffix: string,
+) {
+  const headers = { ...editor, 'x-company-context-id': dossier.companyId };
+  const documentPath = `${origin}/documents`;
+  const registered = await request.post(documentPath, {
+    headers: { ...headers, 'idempotency-key': randomUUID() },
+    data: {
+      clientId: dossier.clientId,
+      title: `Oversize Agreement ${suffix}`,
+      purpose: 'Synthetic test evidence',
+      url: 'https://example.test/fictional-oversize',
+    },
+  });
+  expect(registered.status(), await registered.text()).toBe(201);
+  const document = object(await registered.json());
+  const documentId = text(document.id);
+  const versionId = text(object(document.version).id);
+  const pdf = await PDFDocument.create();
+  pdf.addPage().drawText('Fictional signed agreement');
+  const valid = Buffer.from(await pdf.save({ useObjectStreams: false }));
+  const end = Buffer.from('\n%%EOF');
+  // Blank padding before a final end marker keeps the PDF readable.
+  const bytes = Buffer.concat([
+    valid,
+    Buffer.alloc(5 * 1024 * 1024 + 1 - valid.length - end.length, 0x20),
+    end,
+  ]);
+  const versionPath = `${documentPath}/${documentId}/versions/${versionId}`;
+  const upload = await request.post(
+    `${versionPath}/content?expectedRevision=1&fileName=oversize-agreement.pdf`,
+    {
+      headers: {
+        ...headers,
+        'idempotency-key': randomUUID(),
+        'content-type': 'application/pdf',
+      },
+      data: bytes,
+    },
+  );
+  expect(upload.status(), await upload.text()).toBe(201);
+  const representationId = text(object(await upload.json()).representationId);
+  const designation = await request.post(
+    `${versionPath}/official-designation`,
+    {
+      headers: { ...headers, 'idempotency-key': randomUUID() },
+      data: { expectedRevision: 2 },
+    },
+  );
+  expect(designation.status(), await designation.text()).toBe(200);
+  const linked = await request.post(
+    `${documentPath}/${documentId}/project-association`,
+    {
+      headers: { ...headers, 'idempotency-key': randomUUID() },
+      data: {
+        action: 'link',
+        projectId: dossier.projectId,
+        expectedRevision: 0,
+      },
+    },
+  );
+  expect(linked.status(), await linked.text()).toBe(201);
+  return {
+    bytes,
+    /** Reads the preserved PDF back, as its Document still holds it. */
+    preserved: async () => {
+      const read = await request.get(
+        `${versionPath}/content/${representationId}`,
+        { headers },
+      );
+      expect(read.status()).toBe(200);
+      return read.body();
+    },
+  };
+}
+
 export async function startNativeVersion(
   request: APIRequestContext,
   companyId: string,

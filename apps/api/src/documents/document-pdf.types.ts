@@ -32,4 +32,8 @@ export interface CleanDocumentScan {
   engine: string;
   scannedAt: Date;
 }
-export const MAXIMUM_DOCUMENT_PDF_BYTES = 5 * 1024 * 1024;
+/**
+ * The bound on one preserved native Document PDF (ADR 0008). The database check
+ * and the frozen-PDF rule carry the same number in their migration.
+ */
+export const MAXIMUM_DOCUMENT_PDF_BYTES = 10 * 1024 * 1024;

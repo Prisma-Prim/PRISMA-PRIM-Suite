@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "runId": "issue-1726-russian-document-pdf-bound",
+  "date": "2026-12-05",
+  "runType": "pull-request-proof",
+  "issue": 1726,
+  "pullRequest": 1727,
+  "harness": "claude-code-local",
+  "figuresSource": "claude-code-transcript",
+  "time": {
+    "start": "2026-12-05T15:41:24.252Z",
+    "end": "2026-12-05T15:56:25.553Z",
+    "durationSeconds": 901
+  },
+  "tokens": {
+    "input": 76,
+    "output": 44375,
+    "cacheCreation": 77902,
+    "cacheRead": 10513424
+  },
+  "models": [
+    {
+      "model": "claude-fable-5-2",
+      "tokens": {
+        "input": 76,
+        "output": 44375,
+        "cacheCreation": 77902,
+        "cacheRead": 10513424
+      },
+      "estimatedPriceUsd": 5.124725
+    }
+  ],
+  "price": {
+    "estimatedUsd": 5.124725,
+    "priceTable": "2026-11-11"
+  },
+  "outcome": {
+    "result": "pass",
+    "findings": {
+      "P0": 0,
+      "P1": 0,
+      "P2": 0,
+      "P3": 0
+    },
+    "notes": "Web unit, type, lint and format checks ran locally before the pull request opened. The window ends when the pull request opened; CI follow-up is not included."
+  }
+}

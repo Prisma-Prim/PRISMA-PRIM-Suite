@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "runId": "issue-1724-document-pdf-10-mib",
+  "date": "2026-12-05",
+  "runType": "pull-request-proof",
+  "issue": 1724,
+  "pullRequest": 1725,
+  "harness": "claude-code-local",
+  "figuresSource": "claude-code-transcript",
+  "time": {
+    "start": "2026-12-05T13:42:26.657Z",
+    "end": "2026-12-05T14:41:27.897Z",
+    "durationSeconds": 3541
+  },
+  "tokens": {
+    "input": 312,
+    "output": 180558,
+    "cacheCreation": 406713,
+    "cacheRead": 39779404
+  },
+  "models": [
+    {
+      "model": "claude-fable-5-2",
+      "tokens": {
+        "input": 312,
+        "output": 180558,
+        "cacheCreation": 406713,
+        "cacheRead": 39779404
+      },
+      "estimatedPriceUsd": 21.688105
+    }
+  ],
+  "price": {
+    "estimatedUsd": 21.688105,
+    "priceTable": "2026-11-11"
+  },
+  "outcome": {
+    "result": "pass",
+    "findings": {
+      "P0": 0,
+      "P1": 0,
+      "P2": 0,
+      "P3": 0
+    },
+    "notes": "Local PostgreSQL REST, web unit, type, lint, format, drift and docs checks ran before the pull request opened. The window ends when the pull request opened; CI follow-up is not included."
+  }
+}

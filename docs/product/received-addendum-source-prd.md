@@ -212,7 +212,7 @@ private source owner and independent family/Document gates.
 
 Reuse [Registry §§21–24](release-1-document-registry-prd.md#21-approved-provisional-official-document-versions-400)
 and ADR 0008's native private storage and validation: actual bounded stream of at
-most 5 MiB, quarantine, configured fail-closed malware scan and recorded scanner
+most 10 MiB, quarantine, configured fail-closed malware scan and recorded scanner
 attribution, pinned structural/encryption validation, immutable bytes and exact
 attachment downloads. No new storage/scanner provider, URL, inline preview, OCR
 or legal/signature parser is introduced. A clean scanner fixture is not real

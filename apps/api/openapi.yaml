@@ -1411,6 +1411,20 @@ paths:
                         },
                     },
                 },
+              '413':
+                {
+                  'description': 'The preserved PDF exceeds the 5 MiB analysis source bound. The body states the code dossier_analysis_pdf_too_large.',
+                  'content':
+                    {
+                      'application/json':
+                        {
+                          'schema':
+                            {
+                              '$ref': '#/components/schemas/DossierAnalysisError',
+                            },
+                        },
+                    },
+                },
               '503':
                 {
                   'description': 'Dossier analysis, preserved source, or history data is unavailable.',
@@ -7532,7 +7546,7 @@ paths:
         Payment Evidence requires its independent Recorder/Evidence/native/reference and
         Content Reader/Uploader captures, including original-Client/new-use/revision checks
         after scanning. No fresh payer copy is made by a content upload.
-        The unchanged 5 MiB adapter conserves original bytes and distinct equal-byte identities.
+        The unchanged 10 MiB adapter conserves original bytes and distinct equal-byte identities.
         An exact successful replay returns its original receipt without a new
         scan, revision, Activity event or change to the current PDF.
       tags: [Documents]
@@ -7552,7 +7566,7 @@ paths:
         required: true
         content:
           application/pdf:
-            schema: { type: string, format: binary, maxLength: 5242880 }
+            schema: { type: string, format: binary, maxLength: 10485760 }
       responses:
         '201':
           description: Durable representation_added receipt; original receipt on exact replay.
@@ -7561,14 +7575,20 @@ paths:
               schema:
                 $ref: '#/components/schemas/DocumentRepresentationAddedReceipt'
         '400':
-          description: Invalid PDF, unsafe filename, idempotent command or failed malware scan.
+          description: >-
+            Invalid PDF, unsafe filename, idempotent command or failed malware scan.
+            A document_pdf_invalid body names its cause in reason, one of
+            upload_request_malformed, media_type_not_pdf, file_name_not_pdf,
+            file_name_too_long, file_name_unsafe, transfer_incomplete,
+            file_empty, pdf_header_missing, pdf_end_missing, pdf_encrypted or
+            pdf_unreadable.
         '401': { description: No verified identity. }
         '403': { description: Missing or revoked live authority. }
         '404':
           { description: Document or Version is not visible in this scope. }
         '409':
           description: Stale revision, conflicting replay or non-draft Version.
-        '413': { description: Actual bytes or Content-Length exceed 5 MiB. }
+        '413': { description: Actual bytes or Content-Length exceed 10 MiB. }
         '503':
           description: Scanner is unconfigured, unavailable or did not prove clean content.
     get:
@@ -14254,7 +14274,7 @@ components:
                   {
                     '$ref': '#/components/schemas/WorkingEvidenceSupportInput',
                   },
-                'description': 'Ordered, distinct exact native Document/Version/Representation tuples. Only independently preserved clean final PDFs of at most 5 MiB qualify.',
+                'description': 'Ordered, distinct exact native Document/Version/Representation tuples. Only independently preserved clean final PDFs of at most 10 MiB qualify, and together they must fit the 16 MiB annex; a selection that cannot is refused as invalid_request.',
               },
           },
       }
@@ -14411,7 +14431,7 @@ components:
             'filename': { 'type': 'string', 'minLength': 1, 'maxLength': 120 },
             'mediaType': { 'type': 'string', 'const': 'application/pdf' },
             'sizeBytes':
-              { 'type': 'integer', 'minimum': 1, 'maximum': 5242880 },
+              { 'type': 'integer', 'minimum': 1, 'maximum': 10485760 },
             'sha256': { 'type': 'string', 'pattern': '^[a-f0-9]{64}$' },
             'locator':
               {
@@ -20088,7 +20108,7 @@ components:
         revision: { type: integer, minimum: 2, maximum: 2147483647 }
         fileName: { type: string, minLength: 5, maxLength: 120 }
         mediaType: { type: string, const: application/pdf }
-        size: { type: integer, minimum: 1, maximum: 5242880 }
+        size: { type: integer, minimum: 1, maximum: 10485760 }
         sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
         storedAt: { type: string, format: date-time }
         storedBy: { $ref: '#/components/schemas/DocumentActorLabel' }
@@ -23598,7 +23618,7 @@ components:
                                   {
                                     'type': 'integer',
                                     'minimum': 1,
-                                    'maximum': 5242880,
+                                    'maximum': 10485760,
                                   },
                                 'sha256':
                                   {
@@ -23842,7 +23862,7 @@ components:
             'versionState': { 'enum': ['official', 'superseded'] },
             'fileName': { 'type': 'string' },
             'byteLength':
-              { 'type': 'integer', 'minimum': 1, 'maximum': 5242880 },
+              { 'type': 'integer', 'minimum': 1, 'maximum': 10485760 },
             'sha256': { 'type': 'string', 'pattern': '^[a-f0-9]{64}$' },
             'copiedContext':
               { '$ref': '#/components/schemas/InvoiceRecordCopiedContext' },
@@ -24397,7 +24417,7 @@ components:
                         byteLength:
                           type: integer
                           minimum: 1
-                          maximum: 5242880
+                          maximum: 10485760
                         sha256:
                           type: string
                           pattern: ^[a-f0-9]{64}$
@@ -24456,7 +24476,7 @@ components:
         byteLength:
           type: integer
           minimum: 1
-          maximum: 5242880
+          maximum: 10485760
         sha256:
           type: string
           pattern: ^[a-f0-9]{64}$

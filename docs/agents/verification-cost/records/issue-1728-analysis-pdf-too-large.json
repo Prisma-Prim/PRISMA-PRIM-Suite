@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "runId": "issue-1728-analysis-pdf-too-large",
+  "date": "2026-12-05",
+  "runType": "pull-request-proof",
+  "issue": 1728,
+  "pullRequest": 1730,
+  "harness": "claude-code-local",
+  "figuresSource": "claude-code-transcript",
+  "time": {
+    "start": "2026-12-05T16:07:06.432Z",
+    "end": "2026-12-05T16:35:50.202Z",
+    "durationSeconds": 1724
+  },
+  "tokens": {
+    "input": 282,
+    "output": 136637,
+    "cacheCreation": 505056,
+    "cacheRead": 32220319
+  },
+  "models": [
+    {
+      "model": "claude-fable-5-2",
+      "tokens": {
+        "input": 282,
+        "output": 136637,
+        "cacheCreation": 505056,
+        "cacheRead": 32220319
+      },
+      "estimatedPriceUsd": 19.992696
+    }
+  ],
+  "price": {
+    "estimatedUsd": 19.992696,
+    "priceTable": "2026-11-11"
+  },
+  "outcome": {
+    "result": "pass",
+    "findings": {
+      "P0": 0,
+      "P1": 0,
+      "P2": 0,
+      "P3": 0
+    },
+    "notes": ""
+  }
+}

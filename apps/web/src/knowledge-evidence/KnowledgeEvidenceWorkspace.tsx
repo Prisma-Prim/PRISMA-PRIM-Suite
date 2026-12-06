@@ -1,3 +1,4 @@
+import { MAXIMUM_DOCUMENT_PDF_BYTES } from '../documents/document-pdf-bound';
 import {
   useActorObservation,
   useRequestLifetime,
@@ -247,7 +248,7 @@ export function useKnowledgeEvidence(props: KnowledgeEvidenceOwnerProps) {
           companyContextId: props.authority.companyId,
           signal: owner.signal,
           cache: 'no-store',
-          maximumBytes: 5 * 1024 * 1024,
+          maximumBytes: MAXIMUM_DOCUMENT_PDF_BYTES,
         },
       );
       if (!owner.live()) return;
@@ -267,7 +268,7 @@ export function useKnowledgeEvidence(props: KnowledgeEvidenceOwnerProps) {
         result.status !== 'ok' ||
         result.value.type !== 'application/pdf' ||
         result.value.size < 5 ||
-        result.value.size > 5 * 1024 * 1024
+        result.value.size > MAXIMUM_DOCUMENT_PDF_BYTES
       )
         throw new Error('Invalid PDF.');
       const bytes = new Uint8Array(await result.value.arrayBuffer());

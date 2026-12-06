@@ -77,7 +77,7 @@ export const workingEvidenceMessages = defineMessages(keys, {
     unavailable: 'Working evidence unavailable. Try an explicit refresh.',
     denied: 'You do not have the required current access.',
     validation:
-      'Check the complete statement and one to three distinct supports.',
+      'Check the complete statement and one to three distinct supports. Together, their PDFs must not exceed 15 MiB.',
     conflict:
       'The revision or command changed. Reload before starting a new intent.',
     pending: 'Saving complete revision…',
@@ -123,7 +123,7 @@ export const workingEvidenceMessages = defineMessages(keys, {
     unavailable: 'Probele de lucru nu sunt disponibile. Reîncarcă explicit.',
     denied: 'Nu ai accesul curent necesar.',
     validation:
-      'Verifică observația completă și unul până la trei suporturi distincte.',
+      'Verifică observația completă și unul până la trei suporturi distincte. Împreună, PDF-urile lor nu trebuie să depășească 15 MiB.',
     conflict:
       'Versiunea sau comanda s-a schimbat. Reîncarcă înaintea unei intenții noi.',
     pending: 'Se salvează versiunea completă…',
@@ -171,7 +171,7 @@ export const workingEvidenceMessages = defineMessages(keys, {
     unavailable: 'Preuves de travail indisponibles. Actualisez explicitement.',
     denied: 'Vous ne disposez pas des accès actuels requis.',
     validation:
-      'Vérifiez l’observation complète et un à trois supports distincts.',
+      'Vérifiez l’observation complète et un à trois supports distincts. Ensemble, leurs PDF ne doivent pas dépasser 15 Mio.',
     conflict:
       'La révision ou la commande a changé. Rechargez avant une nouvelle intention.',
     pending: 'Enregistrement de la révision complète…',
@@ -218,7 +218,7 @@ export const workingEvidenceMessages = defineMessages(keys, {
     unavailable: 'Рабочие доказательства недоступны. Обновите явно.',
     denied: 'Необходимый текущий доступ отсутствует.',
     validation:
-      'Проверьте полное наблюдение и от одного до трёх разных источников.',
+      'Проверьте полное наблюдение и от одного до трёх разных источников. Вместе их PDF не должны превышать 15 МиБ.',
     conflict:
       'Редакция или команда изменилась. Перезагрузите перед новой командой.',
     pending: 'Сохранение полной редакции…',

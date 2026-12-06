@@ -12,7 +12,7 @@ assuming an unconfigured external storage provider or durable API filesystem.
 ## Decision
 
 Keep provider-independent Document, Version and Representation identities. Store
-each PDF of at most 5 MiB through a private PostgreSQL byte-storage adapter.
+each PDF of at most 10 MiB (5 MiB until the [bound amendment](#bound-amendment-1724)) through a private PostgreSQL byte-storage adapter.
 Draft correction appends another immutable Representation while retaining all
 prior uploads; the highest successful Document upload revision identifies the
 current PDF of each Version, so replay never changes the current selection. Its table retains immutable bytes, size, SHA-256, safe
@@ -84,7 +84,7 @@ GuardDuty engine is proven against a local S3-compatible fake, not real AWS.
 ## Bounded scope extension — mission deliverables
 
 [Document Registry §23 / #825](../product/release-1-document-registry-prd.md#23-approved-bounded-mission-deliverable-pdfs-825)
-extends this same 5 MiB private adapter and scan/parse/immutable-Version guarantees
+extends this same bounded private adapter and scan/parse/immutable-Version guarantees
 to one Company-confidential mission-deliverable family. It adds no provider,
 filesystem persistence, real scanner configuration or storage permission. Its
 reference-free draft and explicit family-access gate remain capability-owned;
@@ -93,7 +93,7 @@ existing questionnaire bytes, history and authority are unchanged.
 ## Bounded scope extension — received Contract PDFs
 
 [Document Registry §24 / #870](../product/release-1-document-registry-24-received-contract-pdfs.md)
-extends the same 5 MiB private adapter, configured scan, structural parsing,
+extends the same bounded private adapter, configured scan, structural parsing,
 immutable upload history and exact-Version downloads to one received-Contract
 family. It adds no storage provider, filesystem persistence, scanner bypass or
 real configuration. The separate family gate and exact declared Contract relation
@@ -149,3 +149,42 @@ S3-compatible fake through an endpoint override honoured only with
 S3, not GuardDuty's detection. Activating the AWS account, bucket and GuardDuty
 plan, and their synthetic proof, are owner actions listed in the
 [operator checklist](../operations/document-malware-scanning.md).
+
+## Bound amendment (#1724)
+
+**Source:** the owner's decision of 2026-12-05, recorded in
+[#1724](https://github.com/Prisma-Prim/PRISMA-PRIM-Suite/issues/1724), after a
+real received dossier held a scanned PDF above 5 MiB that could not be
+preserved.
+
+**Value.** One native Document PDF may hold at most 10 MiB. Among 79 distinct
+PDFs of real received dossiers, kept outside the repository, 5 exceeded 5 MiB
+and none exceeded 10 MiB; the largest held 8.92 MiB. The decision above is
+otherwise unchanged: the bound still protects an in-memory scan and a
+transactional byte insertion.
+
+**What follows the bound.** The upload refusal, the database check on stored
+rows, the default of the frozen-PDF rule, every consumer that references or
+serves one exact native PDF, and the interface copy. The upload stream deadline
+scales with the bound, so the slowest accepted sustained upload stays
+512 KiB per second: 20 seconds instead of 10. That deadline ends before the
+scan starts and is separate from the scanner bound above.
+
+**What keeps its own bound.** Dossier analysis keeps 5 MiB per source and
+20 MiB per run; a larger preserved PDF selected as a source is refused as too
+large, not reported as an unavailable service. A Working Evidence annex keeps
+16 MiB for its one to three originals; a selection whose originals cannot share
+it is refused as an invalid request, because three originals no longer always
+fit. The Project PDF bundle, the dossier intake, the DOCX model upload and the
+scanner deadlines are unchanged.
+
+**Consequences.** The worst-case memory of one upload, the scanned volume and
+the stored bytes double; the scanner amendment's yearly cost estimate at most
+doubles. Reading one `bytea` value through node-postgres on a development
+machine (PostgreSQL 17.11, Node 24, hex output, five reads in a fresh process,
+random bytes) took 82–111 ms with a 148 MiB process peak at 5 MiB, and
+163–377 ms with a 194 MiB process peak at 10 MiB. This is neither a production
+measurement nor the complete download journey. How long GuardDuty takes on a
+10 MiB object is not measured; a scan slower than its deadline is still refused
+as unavailable. Larger files, streaming and object storage still require
+separate scope.

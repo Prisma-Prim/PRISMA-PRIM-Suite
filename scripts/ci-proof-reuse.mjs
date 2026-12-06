@@ -25,49 +25,42 @@ const fullJobs = [
 ];
 const none = { all: false, api: false, source: null, testedSha: null };
 const shaPattern = /^[a-f0-9]{40}$/u;
+const webManifest = 'apps/web/package.json';
+const costRecord = /^docs\/agents\/verification-cost\/records\/[^/]+\.json$/u;
 const terminalEscapeError =
   'the response contains terminal escape sequences; pass --allow-escape-sequences to output it anyway';
 
-function inputEntries(root, apps, web) {
-  if (
-    root.truncated ||
-    apps.truncated ||
-    web.truncated ||
-    !Array.isArray(root.tree) ||
-    !Array.isArray(apps.tree) ||
-    !Array.isArray(web.tree)
-  )
+export function apiProofInputs(listing) {
+  if (listing.truncated || !Array.isArray(listing.tree))
     throw new Error('Incomplete Git tree');
-  const manifest = web.tree.find(
+  const manifest = listing.tree.find(
     (entry) =>
-      entry.path === 'package.json' &&
+      entry.path === webManifest &&
       entry.type === 'blob' &&
       entry.mode === '100644',
   );
   if (!manifest) throw new Error('Missing regular web manifest');
-  return [
-    { ...manifest, path: 'apps/web/package.json' },
-    ...root.tree.filter((entry) => entry.path !== 'apps'),
-    ...apps.tree
-      .filter((entry) => entry.path !== 'web')
-      .map((entry) => ({ ...entry, path: `apps/${entry.path}` })),
-  ]
-    .map((entry) => `${entry.mode} ${entry.type} ${entry.sha} ${entry.path}`)
-    .sort();
+  return (
+    listing.tree
+      .filter((entry) => entry.type !== 'tree')
+      .filter(
+        (entry) => entry === manifest || !entry.path.startsWith('apps/web/'),
+      )
+      // The always-required script tests verify the cost ledger. Keep every
+      // other documentation input, including files used by API tests.
+      .filter(
+        (entry) =>
+          entry.type !== 'blob' ||
+          entry.mode !== '100644' ||
+          !costRecord.test(entry.path),
+      )
+      .map((entry) => `${entry.mode} ${entry.type} ${entry.sha} ${entry.path}`)
+      .sort()
+  );
 }
 
 async function backendInputs(api, tree) {
-  const root = await api(`git/trees/${tree}`);
-  const apps = root.tree?.find(
-    (entry) => entry.path === 'apps' && entry.type === 'tree',
-  );
-  if (!apps) throw new Error('Missing apps tree');
-  const applications = await api(`git/trees/${apps.sha}`);
-  const web = applications.tree?.find(
-    (entry) => entry.path === 'web' && entry.type === 'tree',
-  );
-  if (!web) throw new Error('Missing web tree');
-  return inputEntries(root, applications, await api(`git/trees/${web.sha}`));
+  return apiProofInputs(await api(`git/trees/${tree}?recursive=1`));
 }
 
 function eligibleRun(run, { repository, runId, now }) {
@@ -257,7 +250,7 @@ function git(...args) {
 }
 
 function localTree(ref) {
-  return git('ls-tree', '-z', ref)
+  return git('ls-tree', '-r', '-z', ref)
     .split('\0')
     .filter(Boolean)
     .map((line) => {
@@ -277,11 +270,7 @@ async function main() {
   console.log(`CI_ENVIRONMENT=${environment}`);
   let inputs;
   try {
-    inputs = inputEntries(
-      { tree: localTree('HEAD') },
-      { tree: localTree('HEAD:apps') },
-      { tree: localTree('HEAD:apps/web') },
-    );
+    inputs = apiProofInputs({ tree: localTree('HEAD') });
   } catch {
     // Unknown installation inputs disable API reuse, not verification itself.
   }
