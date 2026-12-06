@@ -450,6 +450,24 @@
   margin: 0;
 }
 
+/* The title wraps beside the close button, never pushing it to a row below. */
+.clarity-frame .clarity-agent-prefill > .clarity-card-head {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+}
+
+.clarity-frame .clarity-agent-prefill > .clarity-card-head h2 {
+  flex: 1;
+  min-width: 0;
+}
+
+.clarity-frame
+  .clarity-agent-prefill
+  > .clarity-card-head
+  > .clarity-card-actions {
+  flex: none;
+}
+
 .clarity-agent-prefill-values {
   display: grid;
   gap: 12px;
