@@ -108,10 +108,15 @@ export class AuditAgentScope {
         );
       const [caseRow] = await (mode.lock ? query.for('share') : query);
       if (!caseRow) throw new NotFoundException();
-      const project = await this.sources.project(
+      const access = mode.dossierWrite
+        ? 'write'
+        : mode.lock
+          ? 'locked-read'
+          : 'read';
+      const project = await this.sources.projectUnder(
         actor,
         caseRow.projectId,
-        mode.dossierWrite,
+        access,
       );
       if (project.companyId !== companyId || project.id !== caseRow.projectId)
         throw new NotFoundException();

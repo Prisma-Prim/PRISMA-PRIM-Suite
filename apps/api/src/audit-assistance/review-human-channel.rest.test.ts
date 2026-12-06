@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   compactPdfText,
   inspectCommercialPdf,
@@ -610,6 +610,98 @@ describe.skipIf(!databaseUrl)(
         reasonCode: 'wrong_format',
         scope: 'recurring',
       });
+    });
+
+    it('holds the document content reader assignment until the review commits', async () => {
+      const contentReaders = '/company-document-content-reader-assignments';
+      await fixture.grant(
+        RULE_AUTHOR,
+        '/company-document-registrar-assignments',
+      );
+      await fixture.grant(RULE_AUTHOR, contentReaders);
+      const reviewedDraftId = text(
+        (
+          await submitDraft(4, [
+            {
+              key: 'declaredLegalName',
+              status: 'proposed',
+              value: 'Lactis Demo SRL',
+              citations: [cite(questionnaire, 'Legal name: Lactis Demo SRL')],
+            },
+          ])
+        ).draftId,
+      );
+
+      // The first review write comes after all its authority checks.
+      const hold = await fixture.holdTable(
+        'audit_draft_field_reviews',
+        'SHARE',
+      );
+      const reviewing = human(`/drafts/${reviewedDraftId}/reviews`, {
+        subject: RULE_AUTHOR,
+        method: 'POST',
+        body: {
+          expectedRevision: 1,
+          fieldKey: 'declaredLegalName',
+          decision: 'accept',
+          scope: 'case_exception',
+        },
+      });
+      let revoking: Promise<Response> | undefined;
+      let lockObservation: string;
+      try {
+        await expect.poll(() => hold.waiting(), { timeout: 10_000 }).toBe(true);
+        let revocationStatus: number | undefined;
+        const membershipId = fixture.membership(RULE_AUTHOR);
+        revoking = fixture
+          .call(
+            CERTIFICATION_OWNER,
+            `${contentReaders}/${membershipId}/${fixture.companyId}`,
+            { method: 'DELETE', company: null },
+          )
+          .then((response) => {
+            revocationStatus = response.status;
+            return response;
+          });
+        lockObservation = await vi.waitUntil(
+          async () => {
+            if (revocationStatus !== undefined)
+              return `revocation completed with HTTP ${revocationStatus} while the review was held`;
+            const locks = await fixture.databasePool.query<{
+              waiting: boolean;
+            }>(
+              `SELECT EXISTS (
+               SELECT 1 FROM pg_stat_activity revocation
+               JOIN pg_locks review ON review.pid = ANY(pg_blocking_pids(revocation.pid))
+               WHERE revocation.datname = current_database()
+                 AND revocation.wait_event_type = 'Lock'
+                 AND review.relation = 'audit_draft_field_reviews'::regclass
+                 AND review.mode = 'RowExclusiveLock' AND NOT review.granted
+             ) AS waiting`,
+            );
+            return (
+              locks.rows[0]?.waiting &&
+              'revocation waiting for the review transaction'
+            );
+          },
+          { timeout: 10_000 },
+        );
+      } finally {
+        await hold.release();
+        await Promise.allSettled([reviewing, revoking]);
+      }
+      expect(await json(await reviewing, 201)).toMatchObject({
+        draftId: reviewedDraftId,
+        revision: 2,
+      });
+      expect((await revoking).status).toBe(200);
+      expect(lockObservation).toBe(
+        'revocation waiting for the review transaction',
+      );
+      expect(
+        (await human(`/cases/${caseId}/drafts`, { subject: RULE_AUTHOR }))
+          .status,
+      ).toBe(404);
     });
 
     it('answers another Company exactly as a missing draft', async () => {
