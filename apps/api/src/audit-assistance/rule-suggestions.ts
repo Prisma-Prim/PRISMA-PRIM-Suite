@@ -67,7 +67,6 @@ interface SupportingReview {
   decision: ReviewDecision;
   replacementValue: string | null;
   reasonCode: ReasonCode | null;
-  recordedAt: Date;
 }
 
 type RuleTarget = Readonly<{
@@ -154,12 +153,10 @@ export class AuditRuleSuggestions {
       ? qualifying
       : qualifying.filter((entry) => entry.id === review.id);
     const target = { companyId, family, fieldKey: field.key };
-    // One regression case per Case field, stating its latest correction.
-    for (const caseId of new Set(support.map((entry) => entry.caseId))) {
-      const latest = latestOfCase(corrections, caseId, review.id);
-      const regression = latest ? regressionOf(field, latest) : null;
-      if (regression) await this.ensureRegression(actor, target, regression);
-    }
+    // Each review updates only its own Case field. Earlier Cases already have
+    // their regression, which recurrence must not reconstruct from tied clocks.
+    const regression = regressionOf(field, review);
+    if (regression) await this.ensureRegression(actor, target, regression);
     const derived: DerivedRule[] = [];
     const value =
       review.decision === 'correct' && review.replacementValue !== null
@@ -210,7 +207,6 @@ export class AuditRuleSuggestions {
         decision: auditDraftFieldReviews.decision,
         replacementValue: auditDraftFieldReviews.replacementValue,
         reasonCode: auditDraftFieldReviews.reasonCode,
-        recordedAt: auditDraftFieldReviews.recordedAt,
         caseId: auditFormDrafts.caseId,
       })
       .from(auditDraftFieldReviews)
@@ -246,7 +242,6 @@ export class AuditRuleSuggestions {
         decision: row.decision,
         replacementValue: row.replacementValue,
         reasonCode: row.reasonCode,
-        recordedAt: row.recordedAt,
       }))
       .sort((a, b) => a.id.localeCompare(b.id));
   }
@@ -493,30 +488,13 @@ export function regressionCaseOf(
   return parsed?.kind === 'regression_case' ? parsed.parameters.caseId : null;
 }
 
-/**
- * The latest correction of a Case field among the drafts' current decisions:
- * the review just recorded for its own Case, otherwise the most recent.
- */
-function latestOfCase(
-  corrections: readonly SupportingReview[],
-  caseId: string,
-  reviewId: string,
-): SupportingReview | undefined {
-  const ofCase = corrections.filter((entry) => entry.caseId === caseId);
-  return (
-    ofCase.find((entry) => entry.id === reviewId) ??
-    [...ofCase].sort(
-      (a, b) =>
-        b.recordedAt.getTime() - a.recordedAt.getTime() ||
-        b.id.localeCompare(a.id),
-    )[0]
-  );
-}
-
 /** A correction's expected value, or a rejection's empty field, for its own Case. */
 function regressionOf(
   field: FormField,
-  source: SupportingReview,
+  source: Pick<
+    RecordedReview,
+    'id' | 'caseId' | 'decision' | 'replacementValue'
+  >,
 ): (DerivedRule & { caseId: string }) | null {
   if (source.decision === 'correct') {
     const expectedValue =

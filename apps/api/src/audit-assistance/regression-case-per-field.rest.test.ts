@@ -1,4 +1,5 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { randomUUID } from 'node:crypto';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   fictionalPdf,
   json,
@@ -8,6 +9,11 @@ import {
   text,
   type CoverageWorld,
 } from './audit-agent-coverage.test-support.js';
+
+vi.mock('node:crypto', async (importOriginal) => {
+  const crypto = await importOriginal<typeof import('node:crypto')>();
+  return { ...crypto, randomUUID: vi.fn(crypto.randomUUID) };
+});
 
 /**
  * A regression case states the value a person gave one field of one Case
@@ -196,6 +202,84 @@ describe.skipIf(!databaseUrl)(
         replacedBy: suggestion?.ruleId,
       });
       expect(await flagged('Lactis Nord SRL', LINES.nord)).toBe(false);
+    });
+
+    it('keeps the latest correction of Case A when Case B makes the same correction recur at the same instant', async () => {
+      const caseA = await world.fixture.caseWithApplication();
+      const caseB = await world.fixture.caseWithApplication();
+
+      async function separateDraft(targetCaseId: string) {
+        const selected = await world.select(targetCaseId);
+        return world.drafted(
+          await world.submit({
+            selectionId: selected,
+            family: FAMILY,
+            fields: [{ key: FIELD, status: 'to_complete' }],
+          }),
+        );
+      }
+
+      const firstA = await separateDraft(caseA);
+      const secondA = await separateDraft(caseA);
+      const firstB = await separateDraft(caseB);
+      const alphaReview = 'ffffffff-ffff-4fff-8fff-ffffffffffff';
+      const betaReview = '00000000-0000-4000-8000-000000000001';
+
+      async function correctSeparateDraft(
+        targetDraftId: string,
+        value: string,
+        reviewId?: ReturnType<typeof randomUUID>,
+      ) {
+        // Only randomness and time are controlled; both decisions and reads use REST.
+        const key = randomUUID();
+        if (reviewId) vi.mocked(randomUUID).mockReturnValueOnce(reviewId);
+        const receipt = await json(
+          await world.human(`/drafts/${targetDraftId}/reviews`, {
+            method: 'POST',
+            key,
+            body: {
+              expectedRevision: 1,
+              fieldKey: FIELD,
+              decision: 'correct',
+              replacementValue: value,
+              reasonCode: 'unsupported_value',
+              scope: 'case_exception',
+            },
+          }),
+          201,
+        );
+        if (reviewId) expect(receipt.reviewId).toBe(reviewId);
+      }
+
+      async function caseASuggestions() {
+        return (await improvement()).rules.filter(
+          (rule) =>
+            rule.kind === 'regression_case' &&
+            rule.fieldKey === FIELD &&
+            record(rule.parameters).caseId === caseA &&
+            rule.status === 'suggested',
+        );
+      }
+
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2026-10-15T12:00:00Z'));
+      try {
+        await correctSeparateDraft(firstA.draftId, 'Alpha', alphaReview);
+        await correctSeparateDraft(secondA.draftId, 'Beta', betaReview);
+        const before = await caseASuggestions();
+        expect(before.map(expected)).toEqual(['Beta']);
+
+        await correctSeparateDraft(firstB.draftId, 'Gamma');
+
+        const after = await caseASuggestions();
+        expect(after.map(expected)).toEqual(['Beta']);
+        expect(after.map((rule) => rule.ruleId)).toEqual(
+          before.map((rule) => rule.ruleId),
+        );
+      } finally {
+        vi.useRealTimers();
+        vi.mocked(randomUUID).mockReset();
+      }
     });
   },
 );
