@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -63,12 +64,30 @@ describe.skipIf(!databaseUrl)(
     let longPiece = '';
     let shortPiece = '';
 
+    /** The whole passage, read part by part as the agent channel serves it. */
     async function fullPassage(pieceId: string) {
-      const query = new URLSearchParams({ pieceId, locator: 'page:1' });
-      return json(
-        await world.agent(`/selections/${selectionId}/passages?${query}`),
-        200,
+      const parts: string[] = [];
+      let offset: unknown = 0;
+      let part: Record<string, unknown> = {};
+      while (typeof offset === 'number') {
+        const query = new URLSearchParams({
+          pieceId,
+          locator: 'page:1',
+          offset: String(offset),
+        });
+        part = await json(
+          await world.agent(`/selections/${selectionId}/passages?${query}`),
+          200,
+        );
+        parts.push(text(part.text));
+        offset = part.nextOffset;
+      }
+      const whole = parts.join('');
+      expect(whole.length).toBe(part.length);
+      expect(createHash('sha256').update(whole, 'utf8').digest('hex')).toBe(
+        part.sha256,
       );
+      return { text: whole, sha256: part.sha256 };
     }
 
     async function citedPassage(fieldKey: string) {
