@@ -392,11 +392,15 @@ export function ClarityAgentImprovement(access: AgentReviewAccess) {
   }
 
   if (view.status === 'loading')
-    return <ClarityLoadingState label={t('loading')} />;
+    return <ClarityLoadingState label={t('improvementLoading')} />;
   if (view.status !== 'ready')
     return (
       <ClarityErrorState
-        title={t(view.status === 'denied' ? 'denied' : 'loadFailed')}
+        title={t(
+          view.status === 'denied'
+            ? 'improvementDenied'
+            : 'improvementLoadFailed',
+        )}
         action={
           view.status === 'error' ? (
             <ClarityButton size="small" onClick={() => void load()}>
@@ -608,7 +612,7 @@ export function ClarityAgentImprovement(access: AgentReviewAccess) {
           onClick={() => void load()}
         >
           <RefreshCw aria-hidden="true" />
-          {t('reload')}
+          {t('improvementReload')}
         </ClarityButton>
       </div>
       {!shown && message}

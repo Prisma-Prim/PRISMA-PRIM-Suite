@@ -928,6 +928,98 @@ describe('Agent improvement settings', () => {
   });
 });
 
+describe('Agent improvement: its own words while loading, refused or failed', () => {
+  const LOCALES = ['ro', 'ru', 'fr', 'en'] as const;
+  /** The section's own load words; never those of the agent proposals. */
+  const WORDS = {
+    ro: {
+      loading: 'Se încarcă întrebările, regulile și corecturile…',
+      failed: 'Întrebările, regulile și corecturile nu au putut fi încărcate.',
+      denied: 'Îmbunătățirea agentului nu este disponibilă cu accesul actual.',
+      reload: 'Reîncărcați',
+    },
+    ru: {
+      loading: 'Загрузка вопросов, правил и исправлений…',
+      failed: 'Не удалось загрузить вопросы, правила и исправления.',
+      denied: 'Улучшение агента недоступно при текущем доступе.',
+      reload: 'Обновить',
+    },
+    fr: {
+      loading: 'Chargement des questions, règles et corrections…',
+      failed:
+        'Les questions, règles et corrections n’ont pas pu être chargées.',
+      denied:
+        'L’amélioration de l’agent n’est pas disponible avec votre accès actuel.',
+      reload: 'Recharger',
+    },
+    en: {
+      loading: 'Loading the questions, rules and corrections…',
+      failed: 'The questions, rules and corrections could not be loaded.',
+      denied: 'Agent improvement is not available with your current access.',
+      reload: 'Reload',
+    },
+  } as const;
+
+  function renderIn(locale: (typeof LOCALES)[number]) {
+    localStorage.setItem(interfaceLocaleStorageKey, locale);
+    onTestFinished(() => localStorage.setItem(interfaceLocaleStorageKey, 'en'));
+    return renderInLocale(
+      <InterfaceLocaleProvider>
+        <ClarityAgentImprovement
+          actor={actor}
+          identity={deterministicBrowserIdentity()}
+        />
+      </InterfaceLocaleProvider>,
+    );
+  }
+
+  /** The rules list answers with this status; the corrections are read. */
+  function answerRules(status: number) {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const { pathname } = new URL(input.toString(), window.location.origin);
+        if (pathname.endsWith('/audit-assistance/improvement/observations'))
+          return Response.json(observations);
+        if (pathname.endsWith('/audit-assistance/improvement/rules'))
+          return status === 200
+            ? Response.json(rules)
+            : new Response(null, { status });
+        return new Response(null, { status: 404 });
+      }),
+    );
+  }
+
+  it.each(LOCALES)(
+    'names its own content while loading and when it cannot load (%s)',
+    async (locale) => {
+      answerRules(500);
+      renderIn(locale);
+      expect(
+        within(screen.getByRole('status')).getByText(WORDS[locale].loading),
+      ).toBeTruthy();
+      expect(await screen.findByText(WORDS[locale].failed)).toBeTruthy();
+    },
+  );
+
+  it.each(LOCALES)(
+    'says the section is not available with the current access (%s)',
+    async (locale) => {
+      answerRules(403);
+      renderIn(locale);
+      expect(await screen.findByText(WORDS[locale].denied)).toBeTruthy();
+    },
+  );
+
+  it.each(LOCALES)('offers to reload the section (%s)', async (locale) => {
+    answerRules(200);
+    renderIn(locale);
+    expect(
+      await screen.findByRole('button', { name: WORDS[locale].reload }),
+    ).toBeTruthy();
+  });
+});
+
 describe('Agent improvement in another interface language', () => {
   /** The settings section in French, the language of these expectations. */
   function renderInFrench() {

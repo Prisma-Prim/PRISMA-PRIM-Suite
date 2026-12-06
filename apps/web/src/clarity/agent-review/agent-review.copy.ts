@@ -329,6 +329,10 @@ const keys = [
   'ruleUnreadableUnnamed',
   'channel_agent_elicited',
   'channel_agent_relayed',
+  'improvementLoading',
+  'improvementLoadFailed',
+  'improvementDenied',
+  'improvementReload',
   'field_declaredLegalName',
   'field_declaredAddress',
   'field_requestedScope',
@@ -791,6 +795,12 @@ export const agentReviewMessages = defineMessages(keys, {
       'În conversația cu agentul, întrebare pusă de aplicație',
     channel_agent_relayed:
       'În conversația cu agentul, răspuns transmis de agent',
+    improvementLoading: 'Se încarcă întrebările, regulile și corecturile…',
+    improvementLoadFailed:
+      'Întrebările, regulile și corecturile nu au putut fi încărcate.',
+    improvementDenied:
+      'Îmbunătățirea agentului nu este disponibilă cu accesul actual.',
+    improvementReload: 'Reîncărcați',
     field_declaredLegalName: 'Denumirea juridică',
     field_declaredAddress: 'Adresa',
     field_requestedScope: 'Domeniul solicitat',
@@ -1243,6 +1253,11 @@ export const agentReviewMessages = defineMessages(keys, {
       'Одно правило нельзя показать: его сохранённые данные недействительны.',
     channel_agent_elicited: 'В разговоре с агентом, вопрос задало приложение',
     channel_agent_relayed: 'В разговоре с агентом, ответ передал агент',
+    improvementLoading: 'Загрузка вопросов, правил и исправлений…',
+    improvementLoadFailed:
+      'Не удалось загрузить вопросы, правила и исправления.',
+    improvementDenied: 'Улучшение агента недоступно при текущем доступе.',
+    improvementReload: 'Обновить',
     field_declaredLegalName: 'Юридическое наименование',
     field_declaredAddress: 'Адрес',
     field_requestedScope: 'Запрошенная область',
@@ -1707,6 +1722,12 @@ export const agentReviewMessages = defineMessages(keys, {
       'Dans la conversation avec l’agent, question posée par l’application',
     channel_agent_relayed:
       'Dans la conversation avec l’agent, réponse transmise par l’agent',
+    improvementLoading: 'Chargement des questions, règles et corrections…',
+    improvementLoadFailed:
+      'Les questions, règles et corrections n’ont pas pu être chargées.',
+    improvementDenied:
+      'L’amélioration de l’agent n’est pas disponible avec votre accès actuel.',
+    improvementReload: 'Recharger',
     field_declaredLegalName: 'Dénomination légale',
     field_declaredAddress: 'Adresse',
     field_requestedScope: 'Périmètre demandé',
@@ -2154,6 +2175,12 @@ export const agentReviewMessages = defineMessages(keys, {
       'A rule cannot be shown: its stored data is not valid.',
     channel_agent_elicited: 'In the agent conversation, asked by the app',
     channel_agent_relayed: 'In the agent conversation, relayed by the agent',
+    improvementLoading: 'Loading the questions, rules and corrections…',
+    improvementLoadFailed:
+      'The questions, rules and corrections could not be loaded.',
+    improvementDenied:
+      'Agent improvement is not available with your current access.',
+    improvementReload: 'Reload',
     field_declaredLegalName: 'Legal name',
     field_declaredAddress: 'Address',
     field_requestedScope: 'Requested scope',
