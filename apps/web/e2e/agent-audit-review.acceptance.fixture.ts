@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { expect, type APIRequestContext } from '@playwright/test';
+import { expect, type APIRequestContext, type Locator } from '@playwright/test';
 import { PDFDocument, type PDFFont } from 'pdf-lib';
 import type { FictionalPiece } from '../../api/src/audit-assistance-evaluation/fictional-dossiers';
 import {
@@ -417,7 +417,12 @@ export async function prepareOtherCompanyCase(
 
 type ToolResult =
   | Readonly<{ ok: true; value: Record<string, unknown> }>
-  | Readonly<{ ok: false; error: string }>;
+  | Readonly<{
+      ok: false;
+      error: string;
+      /** On busy or timeout: how long the server asks to wait before the same call. */
+      retryAfterSeconds: number | null;
+    }>;
 
 /**
  * The prisma-audit-agent stdio MCP server, started from the API build as a
@@ -535,7 +540,15 @@ export async function startAuditAgentMcp(companyId: string) {
     if (result.isError === true) {
       const [first] = records(result.content);
       const refusal = record(JSON.parse(text(first?.text)));
-      return { ok: false, error: text(refusal.error) };
+      const wait = refusal.retryAfterSeconds;
+      return {
+        ok: false,
+        error: text(refusal.error),
+        retryAfterSeconds:
+          typeof wait === 'number' && Number.isSafeInteger(wait) && wait >= 0
+            ? wait
+            : null,
+      };
     }
     return { ok: true, value: record(result.structuredContent) };
   }
@@ -567,10 +580,32 @@ export async function startAuditAgentMcp(companyId: string) {
 }
 export type AuditAgentMcp = Awaited<ReturnType<typeof startAuditAgentMcp>>;
 
-/** Selects the Case through the agent channel and reads every piece. */
+/** Reading calls one dossier may take, busy answers included, before the journey fails. */
+export const READING_CALLS = 20;
+
+/**
+ * The wait before repeating a busy or timed-out reading step: what the server
+ * asks for, and at least a backoff doubling from 1 s up to 30 s.
+ */
+export function readingRetryDelayMs(
+  retryAfterSeconds: number | null,
+  retries: number,
+): number {
+  const backoff = Math.min(2 ** Math.max(retries - 1, 0), 30);
+  return Math.max(retryAfterSeconds ?? 0, backoff) * 1000;
+}
+
+/**
+ * Selects the Case through the agent channel and reads every piece. A busy or
+ * timed-out step is repeated with the same idempotency key after the wait the
+ * server asks for; the dossier must be read within {@link READING_CALLS}
+ * calls, otherwise the journey fails here rather than later on missing pieces.
+ */
 export async function selectAndReadDossier(
-  agent: AuditAgentMcp,
+  agent: Pick<AuditAgentMcp, 'tool' | 'value'>,
   caseId: string,
+  wait: (milliseconds: number) => Promise<void> = (milliseconds) =>
+    new Promise((resolve) => setTimeout(resolve, milliseconds)),
 ) {
   const listed = records((await agent.value('list_audit_dossiers', {})).items);
   const listing = listed.find((item) => item.caseId === caseId);
@@ -580,22 +615,91 @@ export async function selectAndReadDossier(
     idempotencyKey: randomUUID(),
   });
   const selectionId = text(selection.selectionId);
-  for (let step = 0; step < 20; step += 1) {
+  let key = randomUUID();
+  let retries = 0;
+  const answers: string[] = [];
+  for (let call = 1; ; call += 1) {
     const read = await agent.tool('read_dossier_pieces', {
       selectionId,
       maxPieces: 5,
-      idempotencyKey: randomUUID(),
+      idempotencyKey: key,
     });
-    if (!read.ok) {
-      expect(read.error).toBe('busy');
-      continue;
+    if (read.ok) {
+      answers.push(`remaining ${String(read.value.remaining)}`);
+      if (read.value.remaining === 0) break;
+      key = randomUUID();
+      retries = 0;
+    } else {
+      answers.push(read.error);
+      expect(['busy', 'timeout'], `read_dossier_pieces refused`).toContain(
+        read.error,
+      );
+      retries += 1;
     }
-    if (read.value.remaining === 0) break;
+    if (call >= READING_CALLS)
+      throw new Error(
+        `The dossier was not read within ${READING_CALLS} reading calls: ${answers.join(', ')}.`,
+      );
+    if (!read.ok)
+      await wait(readingRetryDelayMs(read.retryAfterSeconds, retries));
   }
   const pieces = records(
     (await agent.value('get_dossier_pieces', { selectionId })).pieces,
   );
   return { selectionId, listed, pieces };
+}
+
+/**
+ * Each named field is in the submitted draft, proposed, with the code: a
+ * missing or empty field fails instead of passing over nothing.
+ */
+export function expectFieldCodes(
+  fields: readonly Record<string, unknown>[],
+  keys: readonly string[],
+  code: string,
+) {
+  expect(keys.length, 'fields to check').toBeGreaterThan(0);
+  for (const key of keys) {
+    const field = fields.find((entry) => entry.key === key);
+    expect(field, `${key} is in the draft`).toBeDefined();
+    expect(record(field).status, key).toBe('proposed');
+    expect(record(field).codes, key).toContain(code);
+  }
+}
+
+/** Each named field of a shown draft says the text, not just one of them. */
+export async function expectEachFieldShows(
+  draft: Locator,
+  labels: readonly string[],
+  shown: string,
+) {
+  expect(labels.length, 'fields to check').toBeGreaterThan(0);
+  for (const label of labels)
+    await expect(
+      draft.getByRole('article', { name: label, exact: true }),
+      label,
+    ).toContainText(shown, { timeout: 15_000 });
+}
+
+/**
+ * A member's read naming another Company as its context is refused, and
+ * exactly as a Company that does not exist: the header grants nothing.
+ */
+export async function expectCompanyContextRefused(
+  request: Pick<APIRequestContext, 'get'>,
+  member: Identity,
+  url: string,
+  companyId: string,
+) {
+  const foreign = await request.get(url, {
+    headers: { ...member, 'x-company-context-id': companyId },
+  });
+  const unknown = await request.get(url, {
+    headers: { ...member, 'x-company-context-id': randomUUID() },
+  });
+  expect(foreign.status(), `${url} named in another Company`).toBe(403);
+  expect(foreign.status(), url).toBe(unknown.status());
+  expect(await foreign.text(), url).toBe(await unknown.text());
 }
 
 /** The piece of the selection with this document title. */

@@ -9,6 +9,7 @@ import {
 } from '@playwright/test';
 import {
   certificationMembers,
+  prepareCertificationJourney,
   record,
   records,
   text,
@@ -23,6 +24,9 @@ import {
 import { openSelect, selectOption } from './select-option';
 import {
   citeLine,
+  expectCompanyContextRefused,
+  expectEachFieldShows,
+  expectFieldCodes,
   fictionalLine,
   fictionalPiece,
   pieceTitled,
@@ -56,10 +60,14 @@ const MCP_TOOLS = [
   'get_dossier_pieces',
   'read_dossier_pieces',
   'get_dossier_findings',
+  'search_dossier_text',
+  'list_piece_passages',
   'read_dossier_passage',
   'get_form_model',
   'submit_form_draft',
   'get_draft_reviews',
+  'list_rule_questions',
+  'answer_rule_question',
 ];
 const questionnaire = fictionalPiece('questionnaire');
 const invoice = fictionalPiece('invoice');
@@ -378,12 +386,12 @@ test('agent proposals are reviewed, corrected, applied, refused when stale and i
         },
         { key: 'remoteDays', status: 'to_complete' },
       ]);
-      for (const field of plan.fields.filter(
-        (entry) => entry.status === 'proposed',
-      ))
-        expect(field.codes, text(field.key)).toContain(
-          'technical_copy_evidence',
-        );
+      // Every field cited from the declared technical copy says so.
+      expectFieldCodes(
+        plan.fields,
+        ['startDate', 'endDate', 'onSiteDays', 'scope'],
+        'technical_copy_evidence',
+      );
 
       const certificate = await submitDraft(
         agent,
@@ -494,10 +502,14 @@ test('agent proposals are reviewed, corrected, applied, refused when stale and i
       await capture(page, info, 'proposals-application', application);
 
       const plan = await openDraft(article, 'Stage 1 plan');
-      await expect(plan).toContainText(
+      await expectEachFieldShows(
+        plan,
+        ['Start date', 'End date', 'On-site auditor-days', 'Scope'],
         'The cited source is declared a technical copy, not the original.',
       );
-      await expect(plan).toContainText(
+      await expectEachFieldShows(
+        plan,
+        ['Remote auditor-days'],
         'The agent left this field to complete.',
       );
       await expect(plan).not.toContainText(RAW_CODE);
@@ -693,7 +705,29 @@ test('agent proposals are reviewed, corrected, applied, refused when stale and i
     });
 
     await test.step('the native application form stays reachable and editable without any proposal', async () => {
-      const article = await openCertificationCase(page, 'clarity', journey, {
+      // A Case of its own, which no agent ever selected: first proven empty.
+      const manual = await prepareCertificationJourney(
+        page.request,
+        `${suffix}-manual`,
+        { stopAfter: 'agreement' },
+      );
+      expect(
+        records(
+          (
+            await manual.read(
+              manager,
+              `/audit-assistance/cases/${manual.caseId}/drafts`,
+            )
+          ).drafts,
+        ),
+      ).toEqual([]);
+      const proposals = await openCertificationCase(page, 'clarity', manual, {
+        section: 'Agent proposals',
+      });
+      await expect(
+        proposals.getByText('No agent proposals for this Case.'),
+      ).toBeVisible();
+      const article = await openCertificationCase(page, 'clarity', manual, {
         section: 'Application',
       });
       await article
@@ -712,14 +746,13 @@ test('agent proposals are reviewed, corrected, applied, refused when stale and i
       const recorded = page.waitForResponse(
         (response) =>
           response.request().method() === 'POST' &&
-          new URL(response.url()).pathname ===
-            `/api${journey.base}/application`,
+          new URL(response.url()).pathname === `/api${manual.base}/application`,
       );
       await form
         .getByRole('button', { name: 'Record the correction', exact: true })
         .click();
       expect((await recorded).status()).toBe(201);
-      const after = record(await journey.read(manager, journey.base));
+      const after = record(await manual.read(manager, manual.base));
       expect(record(record(after.application).value).preferredAuditPeriod).toBe(
         'Fictional: third quarter',
       );
@@ -815,8 +848,12 @@ test('agent proposals are reviewed, corrected, applied, refused when stale and i
       const companies = await openSelect(
         page.getByRole('combobox', { name: 'Active Company', exact: true }),
       );
+      // The exact name: the manual journey's Company extends this one's.
       await expect(
-        companies.getByRole('option', { name: journey.companyName }),
+        companies.getByRole('option', {
+          name: journey.companyName,
+          exact: true,
+        }),
       ).toHaveCount(1);
       await expect(
         companies.getByRole('option', { name: other.companyName }),
@@ -852,6 +889,14 @@ test('agent proposals are reviewed, corrected, applied, refused when stale and i
         expect(shown.status(), path).toBe(404);
         expect(shown.status()).toBe(absent.status());
         expect(await shown.text()).toBe(await absent.text());
+        // Naming the other Company as her context instead is refused, and
+        // exactly as a Company that does not exist would be.
+        await expectCompanyContextRefused(
+          page.request,
+          manager,
+          `${api}/audit-assistance/cases/${other.caseId}/${path}`,
+          other.companyId,
+        );
       }
     });
   } finally {
