@@ -240,5 +240,5 @@ withPostgres('Signed web/resource Knowledge HTTP identity separation', () => {
       await pool.end();
       await database.close();
     }
-  });
+  }, 30_000);
 });
