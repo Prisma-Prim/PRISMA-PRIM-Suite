@@ -1,21 +1,12 @@
 import { spawn } from 'node:child_process';
-import {
-  mkdir,
-  mkdtemp,
-  readFile,
-  rm,
-  symlink,
-  writeFile,
-} from 'node:fs/promises';
 import { createServer } from 'node:http';
-import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
-import { ModuleKind, ScriptTarget, transpileModule } from 'typescript';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-let directory: string;
+import { compileStdioEntry } from './compiled-stdio.test-support.js';
+
+let compiled: Awaited<ReturnType<typeof compileStdioEntry>> | undefined;
 let entry: string;
 const workspaceId = '00000000-0000-4000-8000-000000000001';
 const companyId = '00000000-0000-4000-8000-000000000002';
@@ -29,43 +20,12 @@ const environment = {
 };
 
 beforeAll(async () => {
-  directory = await mkdtemp(join(tmpdir(), 'prisma-audit-agent-stdio-'));
-  // Compile this owned entry with the repository TypeScript compiler. The
-  // parent still verifies the complete Nest build; this proof runs real stdio.
-  for (const name of [
-    'audit-agent-mcp/configuration',
-    'audit-agent-mcp/wire',
-    'audit-agent-mcp/protocol',
-    'audit-agent-mcp/rest-client',
-    'audit-agent-mcp/server',
-    'audit-agent-mcp/stdio.main',
-    'audit-assistance/draft-field-key',
-  ]) {
-    const fileName = resolve('src', `${name}.ts`);
-    const source = await readFile(fileName, 'utf8');
-    const compiled = transpileModule(source, {
-      fileName,
-      compilerOptions: {
-        module: ModuleKind.CommonJS,
-        target: ScriptTarget.ES2023,
-        esModuleInterop: true,
-      },
-    });
-    const compiledFile = join(directory, `${name}.js`);
-    await mkdir(dirname(compiledFile), { recursive: true });
-    await writeFile(compiledFile, compiled.outputText);
-  }
-  // A junction needs no Windows symlink privilege; other platforms ignore the type.
-  await symlink(
-    resolve('node_modules'),
-    join(directory, 'node_modules'),
-    'junction',
-  );
-  entry = join(directory, 'audit-agent-mcp', 'stdio.main.js');
+  compiled = await compileStdioEntry();
+  entry = compiled.entry;
 });
 
 afterAll(async () => {
-  if (directory) await rm(directory, { recursive: true, force: true });
+  await compiled?.cleanup();
 });
 
 async function run(

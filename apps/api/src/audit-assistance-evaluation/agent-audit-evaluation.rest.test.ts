@@ -2,12 +2,12 @@ import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { compileStdioEntry } from '../audit-agent-mcp/compiled-stdio.test-support.js';
 import {
   AUDIT_AGENT_TOOL_NAMES,
   AuditAgentSession,
   IdempotencyKeys,
   agentEnvironment,
-  compileStdioEntry,
   required,
   type DraftFieldInput,
   type FormModel,

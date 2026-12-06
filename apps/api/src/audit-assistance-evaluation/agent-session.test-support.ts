@@ -1,11 +1,7 @@
 import { createHash } from 'node:crypto';
-import { mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import { ModuleKind, ScriptTarget, transpileModule } from 'typescript';
 import { createAuditAgentMcpServer } from '../audit-agent-mcp/server.js';
 
 /**
@@ -642,50 +638,4 @@ export class AuditAgentSession {
 export function required<T>(result: ToolResult<T>, what: string): T {
   if (!result.ok) throw new Error(`${what} failed: ${result.error}`);
   return result.value;
-}
-
-/**
- * Compiles the owned stdio entry with the repository TypeScript compiler into
- * a fresh temporary folder, as `stdio.test.ts` does, so a real child process
- * speaks MCP over stdio. `cleanup` removes only that folder.
- */
-export async function compileStdioEntry(): Promise<{
-  entry: string;
-  cleanup: () => Promise<void>;
-}> {
-  const directory = await mkdtemp(join(tmpdir(), 'prisma-audit-eval-stdio-'));
-  try {
-    for (const name of [
-      'configuration',
-      'wire',
-      'protocol',
-      'rest-client',
-      'server',
-      'stdio.main',
-    ]) {
-      const fileName = resolve('src/audit-agent-mcp', `${name}.ts`);
-      const source = await readFile(fileName, 'utf8');
-      const compiled = transpileModule(source, {
-        fileName,
-        compilerOptions: {
-          module: ModuleKind.CommonJS,
-          target: ScriptTarget.ES2023,
-          esModuleInterop: true,
-        },
-      });
-      await writeFile(join(directory, `${name}.js`), compiled.outputText);
-    }
-    await symlink(
-      resolve('node_modules'),
-      join(directory, 'node_modules'),
-      'junction',
-    );
-  } catch (error) {
-    await rm(directory, { recursive: true, force: true });
-    throw error;
-  }
-  return {
-    entry: join(directory, 'stdio.main.js'),
-    cleanup: () => rm(directory, { recursive: true, force: true }),
-  };
 }
