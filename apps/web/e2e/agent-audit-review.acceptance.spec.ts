@@ -541,6 +541,11 @@ test('agent proposals are reviewed, corrected, applied, refused when stale and i
       });
       await expect(openNative).toBeVisible();
       await capture(page, info, 'proposals-certificate-data', certificate);
+      // The reviewed address goes with the proposal into the native form.
+      await fieldArticle(certificate, 'Address')
+        .getByRole('button', { name: 'Accept', exact: true })
+        .click();
+      await expect(certificate.getByText('Decision recorded.')).toBeVisible();
       await openNative.click();
       await expect(
         page.getByRole('heading', {
@@ -549,6 +554,22 @@ test('agent proposals are reviewed, corrected, applied, refused when stale and i
           exact: true,
         }),
       ).toBeVisible();
+      const reviewed = page.getByRole('complementary', {
+        name: 'Reviewed values of the agent proposal',
+      });
+      await expect(reviewed).toContainText(REGISTERED_ADDRESS);
+      await expect(reviewed).toContainText('Accepted by');
+      await expect(reviewed.locator('mark').first()).toBeVisible();
+      await expect(reviewed).toContainText(
+        'Copy each value into the native form.',
+      );
+      await expect(reviewed.getByRole('textbox')).toHaveCount(0);
+      await capture(
+        page,
+        info,
+        'native-form-reviewed-values',
+        page.locator('.clarity-certification-step-prefill'),
+      );
     });
 
     let correctionReview = '';
