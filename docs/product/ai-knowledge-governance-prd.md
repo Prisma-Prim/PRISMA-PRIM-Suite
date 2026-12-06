@@ -831,7 +831,10 @@ Source administration uses the ordinary PRISMA identity boundary:
 Evidence reads use a legitimate PRISMA Bearer token for the explicitly configured
 `KNOWLEDGE_TOKEN_AUDIENCE`, verified through the existing Clerk identity adapter
 with the existing authorized web party plus that resource audience. This does
-not create an OAuth authorization server or widen ordinary web authentication.
+not create an OAuth authorization server or widen ordinary web authentication:
+the ordinary web identity refuses a token whose audience names
+`KNOWLEDGE_TOKEN_AUDIENCE`, whatever carries it, so such a token serves only
+these evidence reads.
 The existing narrowly gated deterministic test/demo identity mode is reused only
 in its allowed environment; it is not a production authentication fallback.
 

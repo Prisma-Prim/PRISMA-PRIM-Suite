@@ -51,8 +51,13 @@ import {
   type CaseRegisterLabel,
   type CaseStepId,
   type CaseStepStatus,
+  type NativeFormPrefill,
 } from './case-steps';
+import { applicationDraftValues, fillableFamily } from './agent-prefill';
+import { ClarityAgentPrefill } from '../agent-review/ClarityAgentPrefill';
 import { ApplicationPrefillShortcut } from './ClarityApplicationStep';
+import { useAgentReviewCopy } from '../agent-review/agent-review.copy';
+import type { AgentReviewAccess } from '../agent-review/use-agent-review-transport';
 import { useClarityCertificationCopy } from './clarity-certification.copy';
 import './clarity-certification.css';
 import './clarity-case-workflow.css';
@@ -61,7 +66,13 @@ import './clarity-case-workflow.css';
 type Shown = Readonly<{
   caseId: string;
   target:
-    { kind: 'step'; id: CaseStepId } | { kind: 'register'; id: CaseRegisterId };
+    | {
+        kind: 'step';
+        id: CaseStepId;
+        /** The agent proposal whose reviewed values stay beside the form. */
+        prefill?: NativeFormPrefill;
+      }
+    | { kind: 'register'; id: CaseRegisterId };
 }>;
 
 /**
@@ -84,6 +95,7 @@ export function ClarityCertification(
           canPrefill={dossierAnalysisAuthority(props.actor)}
           projectTitle={props.projectTitle}
           projectSources={props.projectSources}
+          access={props}
         />
       )}
       {registry.opening ? (
@@ -352,11 +364,13 @@ function CasePage({
   canPrefill,
   projectTitle,
   projectSources,
+  access,
 }: {
   registry: CertificationRegistry;
   canPrefill: boolean;
   projectTitle: string | undefined;
   projectSources: ReactNode;
+  access: AgentReviewAccess;
 }) {
   const { copy, busy, detail, caseView, selectedId, prefix, heading } =
     registry;
@@ -433,6 +447,7 @@ function CasePage({
           onBrowse={() => setBrowsing(true)}
           projectTitle={projectTitle}
           projectSources={projectSources}
+          access={access}
           onReload={reload}
           target={
             shown?.caseId === caseView.caseDetail.id
@@ -461,6 +476,7 @@ function CaseContent({
   onBrowse,
   projectTitle,
   projectSources,
+  access,
   onReload,
   target,
   onChoose,
@@ -471,6 +487,7 @@ function CaseContent({
   onBrowse: () => void;
   projectTitle: string | undefined;
   projectSources: ReactNode;
+  access: AgentReviewAccess;
   onReload: () => void;
   target: Shown['target'];
   onChoose: (target: Shown['target']) => void;
@@ -479,6 +496,7 @@ function CaseContent({
   const clarity = useClarityCertificationCopy();
   const exchangeCopy = useExchangeCopy();
   const consistencyCopy = useConsistencyCopy();
+  const agentReviewCopy = useAgentReviewCopy();
   const { formatDate } = useInterfaceLocale();
   const detail = view.caseDetail;
   const stepBody = useRef<HTMLDivElement>(null);
@@ -488,7 +506,16 @@ function CaseContent({
     step.covers.some((covered) => covered === detail.nextStep),
   );
   const download = registry.documents.registerPdfDownload(busy);
-  const context = { registry, view, busy, reload: onReload, projectSources };
+  const context = {
+    registry,
+    view,
+    busy,
+    reload: onReload,
+    projectSources,
+    access,
+    openStep: (id: CaseStepId, prefill?: NativeFormPrefill) =>
+      onChoose({ kind: 'step', id, ...(prefill ? { prefill } : {}) }),
+  };
   const registerLabel = (label: CaseRegisterLabel) => {
     switch (label.catalogue) {
       case 'certification':
@@ -497,6 +524,8 @@ function CaseContent({
         return exchangeCopy(label.key);
       case 'consistency':
         return consistencyCopy(label.key);
+      case 'agentReview':
+        return agentReviewCopy(label.key);
     }
     return unexpectedLabel(label);
   };
@@ -515,6 +544,16 @@ function CaseContent({
     title = registerLabel(register.label);
     body = register.render(context);
   }
+
+  const stepContent = (
+    <div
+      ref={stepBody}
+      className="clarity-certification-step-body"
+      data-step={target.id}
+    >
+      {body ?? <ClarityEmptyState title={clarity('stepWaiting')} />}
+    </div>
+  );
 
   return (
     <>
@@ -718,13 +757,27 @@ function CaseContent({
                 <ApplicationPrefillShortcut body={stepBody} busy={busy} />
               )}
           </header>
-          <div
-            ref={stepBody}
-            className="clarity-certification-step-body"
-            data-step={target.id}
-          >
-            {body ?? <ClarityEmptyState title={clarity('stepWaiting')} />}
-          </div>
+          {target.kind === 'step' && target.prefill ? (
+            // The reviewed values stay beside the native form they fill.
+            <div className="clarity-certification-step-prefill">
+              <ClarityAgentPrefill
+                access={access}
+                draftId={target.prefill.draftId}
+                onClose={() => onChoose({ kind: 'step', id: target.id })}
+                {...(fillableFamily(target.prefill.family)
+                  ? {
+                      onFill: (fields) =>
+                        registry.intake.prefillApplication(
+                          applicationDraftValues(fields),
+                        ),
+                    }
+                  : {})}
+              />
+              {stepContent}
+            </div>
+          ) : (
+            stepContent
+          )}
         </div>
       </div>
     </>

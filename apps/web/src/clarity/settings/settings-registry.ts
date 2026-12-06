@@ -1,4 +1,5 @@
 import {
+  Bot,
   Building2,
   Columns3,
   FileSignature,
@@ -91,6 +92,11 @@ export const settingsSections: readonly SettingsSection[] = [
     destination: 'procedure-deadlines',
     group: 'delivery',
     icon: Hourglass,
+  },
+  {
+    destination: 'agent-improvement',
+    group: 'delivery',
+    icon: Bot,
   },
   {
     destination: 'activity',

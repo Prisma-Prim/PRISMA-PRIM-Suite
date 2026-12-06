@@ -28,6 +28,7 @@ const sectionLabels = {
   'sales-stages': 'Sales stages',
   'project-templates': 'Project templates and Mission Plans',
   'procedure-deadlines': 'Procedure deadlines',
+  'agent-improvement': 'Agent improvement',
   projects: 'Projects',
   'my-tasks': 'My Tasks',
   'unassigned-tasks': 'Unassigned Tasks',
@@ -226,6 +227,7 @@ describe('Clarity entries and tabs', () => {
       'Contract model',
       'Project templates and Mission Plans',
       'Procedure deadlines',
+      'Agent improvement',
       'Activity Log',
     ]);
     // A section shows the screen its slice composed.

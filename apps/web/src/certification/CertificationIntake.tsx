@@ -21,6 +21,7 @@ import {
   emptyReviewDraft,
   factsFromDraft,
   reviewFromDraft,
+  type ApplicationDraft,
 } from './certification-draft';
 import {
   proposedConfirmation,
@@ -799,6 +800,20 @@ export function useCertificationIntake({
   ];
   return {
     render,
+    /**
+     * Puts reviewed values into the application draft, as a person would type
+     * them, and opens it; nothing is recorded until the person saves it.
+     */
+    prefillApplication: (values: Partial<ApplicationDraft>) => {
+      setApplicationDraft((current) => ({ ...current, ...values }));
+      setApplicationOpen(true);
+      if (
+        applicationFeedback.status === 'saved' ||
+        (applicationFeedback.status === 'refused' &&
+          !applicationFeedback.reload)
+      )
+        setApplicationFeedback(IDLE);
+    },
     reset: () => {
       for (const kind of INTAKE_KINDS) {
         resetDraft(kind);

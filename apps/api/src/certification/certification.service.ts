@@ -71,7 +71,10 @@ import {
   openCommand,
   reviewCommand,
 } from './certification.validation.js';
-import { CertificationCaseTransactions } from './certification-case-transactions.js';
+import {
+  CertificationCaseTransactions,
+  type CommandTransaction,
+} from './certification-case-transactions.js';
 import { CertificationCaseReadModel } from './certification-case-read-model.js';
 import { findingRecordView } from './certification-findings.js';
 import {
@@ -86,6 +89,14 @@ import {
 const CASE_LIST_LIMIT = 100;
 
 const HISTORY_PAGE_SIZE = 500;
+
+/** The application command as its route receives it. */
+interface ApplicationCommandInput {
+  actor: ActorContext;
+  caseId: string;
+  body: unknown;
+  key: string | undefined;
+}
 
 /** Owns Case intake, document access and public Case reads. */
 @Injectable()
@@ -186,22 +197,31 @@ export class CertificationService {
     });
   }
 
-  recordApplication({
-    actor,
-    caseId,
-    body,
-    key,
-  }: {
-    actor: ActorContext;
-    caseId: string;
-    body: unknown;
-    key: string | undefined;
-  }): Promise<unknown> {
+  recordApplication(input: ApplicationCommandInput): Promise<unknown> {
+    return this.applicationCommand(input, 'own');
+  }
+
+  /**
+   * `recordApplication` in the caller's open transaction: the same checks,
+   * Activity event and receipt, committed or rolled back with the caller's
+   * own writes (agent audit assistance apply).
+   */
+  recordApplicationWithinTransaction(
+    input: ApplicationCommandInput,
+  ): Promise<unknown> {
+    return this.applicationCommand(input, 'caller');
+  }
+
+  private applicationCommand(
+    { actor, caseId, body, key }: ApplicationCommandInput,
+    transaction: CommandTransaction,
+  ): Promise<unknown> {
     const idempotencyKey = requireIdempotencyKey(key);
     const targetId = requireUuid(caseId);
     return this.transactions.command({
       actor,
       kind: 'application',
+      transaction,
       key: idempotencyKey,
       fingerprint: commandFingerprint({ caseId, body }),
       execute: async (companyId) => {

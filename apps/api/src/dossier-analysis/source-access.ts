@@ -19,6 +19,15 @@ import { DocumentFamilyAccess } from '../documents/document-family-access.js';
 import { DocumentReadBoundary } from '../documents/document-read-boundary.js';
 import { ProjectService } from '../project/project.service.js';
 
+/**
+ * How a caller holds the authority behind what it lists: `read` in its
+ * snapshot; `locked-read` the same read authority with every grant it
+ * consults share-locked until the caller's transaction ends, for a write
+ * that relies on what was read; `write` Dossier Analysis write authority,
+ * with the Project and every listed source locked.
+ */
+export type DossierAccess = 'read' | 'locked-read' | 'write';
+
 /** Live native authority and association, acquired afresh in the caller's transaction. */
 @Injectable()
 export class DossierSourceAccess {
@@ -33,12 +42,26 @@ export class DossierSourceAccess {
     private readonly clients: ClientOperationalReferenceService,
   ) {}
 
-  async project(actor: ActorContext, projectId: string, write: boolean) {
+  project(actor: ActorContext, projectId: string, write: boolean) {
+    return this.projectUnder(actor, projectId, write ? 'write' : 'read');
+  }
+
+  /**
+   * The Project under Dossier Analysis authority. A locked read keeps its
+   * grants share-locked and takes no other lock; only a write serializes on
+   * the Project and locks its Client references.
+   */
+  async projectUnder(
+    actor: ActorContext,
+    projectId: string,
+    access: DossierAccess,
+  ) {
+    const write = access === 'write';
     const { companyId } = await this.authorization.requirePermissions(actor, {
       permissions: write
         ? ['document.content.upload']
         : ['document.content.read'],
-      lock: write,
+      lock: access !== 'read',
       prerequisites: [
         ...(write
           ? [{ permissions: ['document.version.manage'] as const }]
@@ -94,13 +117,17 @@ export class DossierSourceAccess {
     }
   }
 
-  /** Reuse the native Document row within the inventory's read snapshot. */
+  /**
+   * Reuse the native Document row within the inventory's read snapshot;
+   * `lock` keeps its family grants share-locked.
+   */
   async inventoryDocument(
     actor: ActorContext,
     project: { companyId: string; clientAccountId: string },
     documentId: string,
+    lock: boolean,
   ) {
-    const document = await this.readableDocument(actor, documentId, false);
+    const document = await this.readableDocument(actor, documentId, lock);
     if (
       document.companyId !== project.companyId ||
       document.clientId !== project.clientAccountId

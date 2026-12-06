@@ -996,3 +996,34 @@
     padding: 14px;
   }
 }
+
+/* The reviewed values of an agent proposal beside the native form they fill:
+   above it on a narrow screen, on its right where both fit. */
+.clarity-frame .clarity-certification-step-prefill {
+  display: grid;
+  gap: 16px;
+  align-items: start;
+  min-width: 0;
+}
+
+@media (min-width: 1280px) {
+  .clarity-frame .clarity-certification-step-prefill {
+    grid-template-columns: minmax(0, 1fr) minmax(280px, 360px);
+  }
+
+  .clarity-frame .clarity-certification-step-prefill > .clarity-agent-prefill {
+    position: sticky;
+    top: 88px;
+    grid-row: 1;
+    grid-column: 2;
+    max-height: calc(100vh - 104px);
+    overflow: auto;
+  }
+
+  .clarity-frame
+    .clarity-certification-step-prefill
+    > .clarity-certification-step-body {
+    grid-row: 1;
+    grid-column: 1;
+  }
+}

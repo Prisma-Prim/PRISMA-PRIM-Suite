@@ -1,7 +1,9 @@
 import type { ReactNode } from 'react';
 import {
   ArrowLeftRight,
+  Bot,
   CalendarClock,
+  FileCheck2,
   ListChecks,
   FileText,
   History,
@@ -30,6 +32,11 @@ import { ClarityApplicationStep } from './ClarityApplicationStep';
 import { ClarityTeamStep } from './ClarityTeamStep';
 import { useClarityCertificationCopy } from './clarity-certification.copy';
 import { OpenDossierAnalysis } from '../verification/ClarityAnalysisLayout';
+import type { AgentReviewMessageKey } from '../agent-review/agent-review.copy';
+import { ClarityAgentPieces } from '../agent-review/ClarityAgentPieces';
+import { ClarityAgentProposals } from '../agent-review/ClarityAgentProposals';
+import type { FormFamily } from '../agent-review/agent-review-response';
+import type { AgentReviewAccess } from '../agent-review/use-agent-review-transport';
 
 /** What a step or register renderer receives: the Case owner and its read Case. */
 export type CaseStepContext = Readonly<{
@@ -38,7 +45,35 @@ export type CaseStepContext = Readonly<{
   busy: boolean;
   reload: () => void;
   projectSources: ReactNode;
+  /** The actor, identity and access recoveries App gave the Certification owner. */
+  access: AgentReviewAccess;
+  /**
+   * Shows a step of this Case, as its step rail does; opened from an agent
+   * proposal, the step keeps that proposal's reviewed values in view.
+   */
+  openStep: (id: NativeFormStepId, prefill?: NativeFormPrefill) => void;
 }>;
+
+/** The agent proposal whose reviewed values a native form step shows. */
+export type NativeFormPrefill = Readonly<{
+  draftId: string;
+  family: FormFamily;
+}>;
+
+/** The steps holding a native form an agent can draft. */
+type NativeFormStepId =
+  'application' | 'agreement' | 'stage1' | 'stage2' | 'certificateData';
+
+/** The Case step holding each agent-draftable family's native form. */
+const NATIVE_FORM_STEP = {
+  'certification-application': 'application',
+  'stage-1-plan': 'stage1',
+  'stage-1-report': 'stage1',
+  'stage-2-plan': 'stage2',
+  'stage-2-report': 'stage2',
+  'certificate-data': 'certificateData',
+  'certification-agreement': 'agreement',
+} as const satisfies Record<FormFamily, NativeFormStepId>;
 
 /**
  * Renders the body of one step or register under the page's own heading.
@@ -252,7 +287,8 @@ export type CaseStepId = (typeof caseSteps)[number]['id'];
 export type CaseRegisterLabel =
   | { catalogue: 'certification'; key: CertificationMessageKey }
   | { catalogue: 'exchanges'; key: ExchangeMessageKey }
-  | { catalogue: 'consistency'; key: ConsistencyMessageKey };
+  | { catalogue: 'consistency'; key: ConsistencyMessageKey }
+  | { catalogue: 'agentReview'; key: AgentReviewMessageKey };
 
 /** A register of the whole Case, beside the steps. */
 export type CaseRegister = Readonly<{
@@ -312,6 +348,30 @@ export const caseRegisters = [
         })}
         {registry.documents.downloadFeedback()}
       </>
+    ),
+  },
+  {
+    id: 'agentProposals',
+    label: { catalogue: 'agentReview', key: 'registerTitle' },
+    icon: Bot,
+    render: ({ access, view, busy, reload, openStep }) => (
+      <ClarityAgentProposals
+        access={access}
+        caseId={view.caseDetail.id}
+        busy={busy}
+        onApplied={reload}
+        onOpenNativeForm={(family, draftId) =>
+          openStep(NATIVE_FORM_STEP[family], { draftId, family })
+        }
+      />
+    ),
+  },
+  {
+    id: 'agentPieces',
+    label: { catalogue: 'agentReview', key: 'piecesTitle' },
+    icon: FileCheck2,
+    render: ({ access, view }) => (
+      <ClarityAgentPieces access={access} caseId={view.caseDetail.id} />
     ),
   },
   {

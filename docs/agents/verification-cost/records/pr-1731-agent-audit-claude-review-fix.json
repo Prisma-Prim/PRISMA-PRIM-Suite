@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "runId": "pr-1731-agent-audit-claude-review-fix",
+  "date": "2026-12-06",
+  "runType": "pull-request-proof",
+  "issue": "not reported",
+  "pullRequest": 1731,
+  "harness": "claude-code-local",
+  "figuresSource": "claude-code-transcript",
+  "time": {
+    "start": "2026-12-06T07:16:00.227Z",
+    "end": "2026-12-06T08:36:23.687Z",
+    "durationSeconds": 4823
+  },
+  "tokens": {
+    "input": 44,
+    "output": 14995,
+    "cacheCreation": 32289,
+    "cacheRead": 3420912
+  },
+  "models": [
+    {
+      "model": "claude-opus-5-5",
+      "tokens": {
+        "input": 44,
+        "output": 14995,
+        "cacheCreation": 32289,
+        "cacheRead": 3420912
+      },
+      "estimatedPriceUsd": 1.24257
+    }
+  ],
+  "price": {
+    "estimatedUsd": 1.24257,
+    "priceTable": "2026-11-11"
+  },
+  "outcome": {
+    "result": "pass",
+    "findings": {
+      "P0": 0,
+      "P1": 1,
+      "P2": 0,
+      "P3": 0
+    },
+    "notes": "Window covers the CI read, the review finding check, the Codex fix brief and the recheck of that fix."
+  }
+}

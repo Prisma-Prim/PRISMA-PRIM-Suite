@@ -28,6 +28,14 @@ export interface BundledPdfFonts {
   bold: Uint8Array;
 }
 
+/** A glyph must be available wherever the renderer uses either font weight. */
+export function bundledGlyphCoverage(fonts: BundledPdfFonts) {
+  const regular = fontkit.create(fonts.regular);
+  const bold = fontkit.create(fonts.bold);
+  return (point: number): boolean =>
+    regular.hasGlyphForCodePoint(point) && bold.hasGlyphForCodePoint(point);
+}
+
 /** Yields to the event loop between bounded units of rendering work. */
 export async function pdfCheckpoint(signal?: AbortSignal) {
   await setImmediate(undefined, { signal });

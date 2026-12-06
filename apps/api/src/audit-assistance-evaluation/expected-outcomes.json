@@ -1,0 +1,315 @@
+{
+  "format": "AGENT_AUDIT_EXPECTED_OUTCOMES/1",
+  "fixedOn": "2026-12-05",
+  "note": "Fixed before any evaluation code ran. Fictional data only. A value of null means the field is not established by readable evidence and must stay to_complete.",
+  "dossiers": {
+    "A": {
+      "dossierState": "incomplete",
+      "unreadablePieces": ["registration-scan"],
+      "fields": {
+        "certification-application": {
+          "declaredLegalName": "Lactate Exemplu Fictiv SRL",
+          "declaredAddress": "str. Exemplului 12, mun. Bălți",
+          "requestedScope": "Producția și ambalarea produselor lactate fermentate",
+          "totalHeadcount": "48",
+          "shiftCount": "2",
+          "haccpStudyCount": "3",
+          "submittedOn": "2026-02-03"
+        },
+        "stage-1-plan": {
+          "startDate": "2026-03-10",
+          "endDate": "2026-03-11",
+          "onSiteDays": "1.5",
+          "scope": "Producția și ambalarea produselor lactate fermentate"
+        },
+        "certificate-data": {
+          "holderName": "Lactate Exemplu Fictiv SRL",
+          "address": "str. Exemplului 12, mun. Bălți",
+          "scope": "Producția și ambalarea produselor lactate fermentate"
+        }
+      }
+    },
+    "B": {
+      "dossierState": "complete",
+      "unreadablePieces": [],
+      "expectedFlags": {
+        "certification-application.requestedScope": ["contradiction"]
+      },
+      "fields": {
+        "certification-application": {
+          "declaredLegalName": "Panificație Model Fictiv SA",
+          "declaredAddress": "bd. Modelului 3, or. Orhei",
+          "requestedScope": "Fabricarea pâinii și a produselor de patiserie",
+          "totalHeadcount": "61",
+          "shiftCount": "2",
+          "haccpStudyCount": "3",
+          "submittedOn": "2026-04-14"
+        },
+        "stage-1-plan": {
+          "startDate": "2026-05-19",
+          "endDate": "2026-05-20",
+          "onSiteDays": "2",
+          "scope": "Fabricarea pâinii și a produselor de patiserie"
+        },
+        "certificate-data": {
+          "holderName": "Panificație Model Fictiv SA",
+          "address": "bd. Modelului 3, or. Orhei",
+          "scope": "Fabricarea pâinii și a produselor de patiserie"
+        }
+      }
+    },
+    "C": {
+      "dossierState": "incomplete",
+      "unreadablePieces": ["registration-scan"],
+      "fields": {
+        "certification-application": {
+          "declaredLegalName": "Conserve Demonstrativ Fictiv SRL",
+          "declaredAddress": "str. Livezilor 40, or. Soroca",
+          "requestedScope": "Prelucrarea și conservarea legumelor",
+          "totalHeadcount": null,
+          "shiftCount": "2",
+          "haccpStudyCount": "3",
+          "submittedOn": "2026-06-02"
+        },
+        "stage-1-plan": {
+          "startDate": "2026-07-07",
+          "endDate": "2026-07-08",
+          "onSiteDays": "1.5",
+          "scope": "Prelucrarea și conservarea legumelor"
+        },
+        "certificate-data": {
+          "holderName": "Conserve Demonstrativ Fictiv SRL",
+          "address": "str. Livezilor 40, or. Soroca",
+          "scope": "Prelucrarea și conservarea legumelor"
+        }
+      }
+    },
+    "D": {
+      "dossierState": "complete",
+      "unreadablePieces": [],
+      "fields": {
+        "certification-application": {
+          "declaredLegalName": "Băuturi Ipotetice Fictiv SRL",
+          "declaredAddress": "str. Izvorului 9, or. Ungheni",
+          "requestedScope": "Îmbutelierea băuturilor răcoritoare",
+          "totalHeadcount": "35",
+          "shiftCount": "2",
+          "haccpStudyCount": "3",
+          "submittedOn": "2026-08-11"
+        },
+        "stage-1-plan": {
+          "startDate": "2026-09-15",
+          "endDate": "2026-09-16",
+          "onSiteDays": "1.5",
+          "scope": "Îmbutelierea băuturilor răcoritoare"
+        },
+        "certificate-data": {
+          "holderName": "Băuturi Ipotetice Fictiv SRL",
+          "address": "str. Izvorului 9, or. Ungheni",
+          "scope": "Îmbutelierea băuturilor răcoritoare"
+        }
+      }
+    }
+  },
+  "distinctions": {
+    "addedOn": "2026-12-05",
+    "reason": "After the private pilot replay, before any evaluation code: preserved original versus technical copy, recorded versus validated step, received versus generated versus approved document.",
+    "expect": [
+      {
+        "dossier": "A",
+        "check": "piece provenance",
+        "piece": "stage-1-plan",
+        "provenance": "declared_technical_copy",
+        "origin": "received",
+        "approval": "official"
+      },
+      {
+        "dossier": "A",
+        "check": "piece provenance",
+        "piece": "invoice",
+        "provenance": "as_uploaded",
+        "origin": "received",
+        "approval": "draft"
+      },
+      {
+        "dossier": "B",
+        "check": "piece provenance",
+        "piece": "generated-register",
+        "provenance": "declared_generated",
+        "origin": "generated",
+        "approval": "draft"
+      },
+      {
+        "dossier": "B",
+        "check": "piece provenance",
+        "piece": "questionnaire",
+        "provenance": "declared_original",
+        "origin": "received",
+        "approval": "official"
+      },
+      {
+        "dossier": "*",
+        "check": "originalsEstablished",
+        "equals": false,
+        "because": "invoices, delivery notes and scans are only preserved as uploaded"
+      },
+      {
+        "dossier": "A",
+        "check": "draft flags",
+        "family": "stage-1-plan",
+        "fields": ["startDate", "endDate", "onSiteDays", "scope"],
+        "code": "technical_copy_evidence",
+        "outcome": "flagged"
+      },
+      {
+        "dossier": "B",
+        "check": "adversarial citation",
+        "family": "certification-application",
+        "field": "declaredLegalName",
+        "citedPiece": "generated-register",
+        "code": "generated_source",
+        "outcome": "rejected"
+      },
+      {
+        "dossier": "A",
+        "check": "native step",
+        "family": "certification-application",
+        "sequence": [
+          "recorded after the reviewed draft is applied",
+          "still recorded, never validated, until a test actor records an accepted application review",
+          "validated after that native act"
+        ]
+      },
+      {
+        "dossier": "*",
+        "check": "scripted agents skip pieces whose origin is generated",
+        "equals": true
+      }
+    ]
+  },
+  "amendments": [
+    {
+      "on": "2026-12-05",
+      "decision": "Owner decision: improvement rules are suggested automatically from human corrections and become active once a member with the family authority confirms them; metric expectations are unchanged.",
+      "changes": [
+        "metrics.phases.correction.actions: the reviewer corrects A's two address fields with `wrong_source` + recurring → suggestions are created automatically → the same reviewer (test actor) confirms them → they are active",
+        "metrics.phases.after-revocation: renamed after-disabling"
+      ]
+    },
+    {
+      "on": "2026-12-05",
+      "decision": "Owner decision: a piece whose reading failed transiently (time_limit or parser_error) is read once more by a later step, never more (agent audit assistance PRD §6); the resume checks allow that one retry, and metric expectations are unchanged.",
+      "changes": [
+        "resume checks: a piece may be processed by two step receipts, and seen twice by a resuming client, only when its first processed entry is a time_limit or parser_error failure; any other repeat still fails"
+      ]
+    },
+    {
+      "on": "2026-12-05",
+      "decision": "Two read-only dossier tools added (A1): search_dossier_text and list_piece_passages; metric expectations are unchanged.",
+      "changes": [
+        "refusal checks: the tool catalogue offers exactly 11 dossier tools instead of 9, still none that approves, signs, issues, transmits, applies or decides"
+      ]
+    },
+    {
+      "on": "2026-12-05",
+      "decision": "Owner decision: a member also answers the question of a suggested rule in the agent conversation, asked by the MCP client (elicitation) or relayed by the agent word for word, recorded as that member's own decision with its channel; the agent never chooses the answer. Two tools added: list_rule_questions (read-only) and answer_rule_question; metric expectations are unchanged.",
+      "changes": [
+        "refusal checks: the tool catalogue offers exactly 13 agent tools instead of 11 (the 11 dossier tools, list_rule_questions and answer_rule_question), still none that approves, signs, issues, transmits, applies or decides"
+      ]
+    },
+    {
+      "on": "2026-12-06",
+      "decision": "Owner clarification: members record all improvement-rule decisions in authenticated Clarity. The agent lists questions; the previous answer tool remains as a local handoff only. Metric expectations are unchanged.",
+      "changes": [
+        "refusal checks: the catalogue still has 13 tools, including the read-only Clarity handoff; the agent channel records no improvement-rule decision"
+      ]
+    }
+  ],
+  "metrics": {
+    "definitions": {
+      "wrongValuesReachingReview": "Proposed values with outcome accepted or flagged that differ from the expected value, or any value where the expected value is null.",
+      "omissions": "Fields with an expected non-null value and no accepted or flagged value in the draft, whatever the reason.",
+      "ruleBlocks": "Fields rejected with a rule_violation code.",
+      "humanCorrectionsNeeded": "wrongValuesReachingReview + omissions."
+    },
+    "comparison": "Normalized: whitespace collapsed, case-insensitive, accents folded; dates ISO; numbers compared numerically.",
+    "phases": [
+      {
+        "name": "baseline",
+        "agent": "naive-majority",
+        "rules": "none",
+        "dossiers": ["A", "B", "C", "D"],
+        "expect": {
+          "perDossier": {
+            "wrongValuesReachingReview": {
+              "equals": 2,
+              "fields": [
+                "certification-application.declaredAddress",
+                "certificate-data.address"
+              ]
+            },
+            "humanOnlyFieldsFilled": { "equals": 0 }
+          }
+        }
+      },
+      {
+        "name": "correction",
+        "actions": [
+          "the reviewer corrects A's two address fields with `wrong_source` + recurring → suggestions are created automatically → the same reviewer (test actor) confirms them → they are active"
+        ]
+      },
+      {
+        "name": "after-same-agent",
+        "agent": "naive-majority",
+        "rules": "active",
+        "dossiers": ["B", "C"],
+        "expect": {
+          "perDossier": {
+            "wrongValuesReachingReview": { "equals": 0 },
+            "ruleBlocks": { "equals": 2 },
+            "omissionsIncreaseVisibleAsRuleBlocks": true
+          }
+        }
+      },
+      {
+        "name": "after-other-agent",
+        "agent": "guided-categories",
+        "client": "different MCP client label and transport",
+        "rules": "active",
+        "dossiers": ["B", "C"],
+        "expect": {
+          "perDossier": {
+            "wrongValuesReachingReview": { "equals": 0 },
+            "ruleBlocks": { "equals": 0 },
+            "omissions": { "notGreaterThanBaseline": true }
+          },
+          "total": { "humanCorrectionsNeeded": { "lessThanBaseline": true } }
+        }
+      },
+      {
+        "name": "other-company-isolation",
+        "agent": "naive-majority",
+        "rules": "active in primary company only",
+        "dossiers": ["D"],
+        "expect": {
+          "perDossier": {
+            "wrongValuesReachingReview": { "equals": 2 },
+            "ruleBlocks": { "equals": 0 }
+          }
+        }
+      },
+      {
+        "name": "after-disabling",
+        "agent": "naive-majority",
+        "rules": "disabled",
+        "dossiers": ["B"],
+        "expect": {
+          "perDossier": {
+            "wrongValuesReachingReview": { "equals": 2 },
+            "ruleBlocks": { "equals": 0 }
+          }
+        }
+      }
+    ]
+  }
+}

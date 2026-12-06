@@ -2,18 +2,16 @@ import { UnauthorizedException } from '@nestjs/common';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   ClerkIdentityAdapter,
+  ClerkResourceIdentityAdapter,
   clerkGateway,
+  type ClerkClientGateway,
 } from '../identity/clerk-identity.adapter.js';
 import {
   createSignedKnowledgeIdentityFixture,
   resourceAudience as audience,
   resourceWebOrigin as webOrigin,
 } from './knowledge-resource-identity.test-support.js';
-import {
-  KnowledgeIdentityVerifier,
-  knowledgeClerkGateway,
-  type KnowledgeClerkClient,
-} from './knowledge-identity.js';
+import { KnowledgeIdentityVerifier } from './knowledge-identity.js';
 
 const fixture = createSignedKnowledgeIdentityFixture();
 const jwt = fixture.token;
@@ -33,8 +31,10 @@ function request(authorization?: string) {
   };
 }
 
-function fixtureGateway() {
-  return knowledgeClerkGateway(fixture.client, { audience, webOrigin });
+function fixtureVerifier(client: ClerkClientGateway = fixture.client) {
+  return new KnowledgeIdentityVerifier(
+    new ClerkResourceIdentityAdapter({ client, webOrigin }),
+  );
 }
 
 afterEach(() => {
@@ -44,25 +44,18 @@ afterEach(() => {
 
 describe('Knowledge resource identity', () => {
   it('forwards the fixed resource audience and existing authorized web party to Clerk', async () => {
+    vi.stubEnv('KNOWLEDGE_TOKEN_AUDIENCE', audience);
     const authenticateRequest = vi
-      .fn<KnowledgeClerkClient['authenticateRequest']>()
+      .fn<ClerkClientGateway['authenticateRequest']>()
       .mockResolvedValue({ isAuthenticated: false, toAuth: () => null });
-    const gateway = knowledgeClerkGateway(
-      {
-        authenticateRequest,
-        users: {
-          getUser: async () => ({
-            firstName: null,
-            lastName: null,
-            primaryEmailAddress: null,
-          }),
-        },
-      },
-      { audience, webOrigin },
-    );
-    const webRequest = new Request(`${audience}/sources`);
-    await gateway.authenticate(webRequest);
-    expect(authenticateRequest).toHaveBeenCalledWith(webRequest, {
+    const verifier = fixtureVerifier({
+      ...fixture.client,
+      authenticateRequest,
+    });
+    await expect(
+      verifier.verify(request('Bearer session')),
+    ).rejects.toBeInstanceOf(UnauthorizedException);
+    expect(authenticateRequest).toHaveBeenCalledWith(expect.any(Request), {
       authorizedParties: [webOrigin],
       audience,
     });
@@ -71,9 +64,7 @@ describe('Knowledge resource identity', () => {
   it('accepts a correctly signed, scoped synthetic PRISMA bearer through the existing identity adapter', async () => {
     vi.stubEnv('KNOWLEDGE_TOKEN_AUDIENCE', audience);
     await expect(
-      new KnowledgeIdentityVerifier(fixtureGateway()).verify(
-        request(`Bearer ${jwt()}`),
-      ),
+      fixtureVerifier().verify(request(`Bearer ${jwt()}`)),
     ).resolves.toEqual({
       provider: 'clerk',
       subject: 'user_fixture',
@@ -91,7 +82,7 @@ describe('Knowledge resource identity', () => {
       ),
     ).resolves.toMatchObject({ subject: 'user_fixture' });
     await expect(
-      new KnowledgeIdentityVerifier(fixtureGateway()).verify(ordinaryRequest),
+      fixtureVerifier().verify(ordinaryRequest),
     ).rejects.toBeInstanceOf(UnauthorizedException);
   });
 
@@ -110,9 +101,7 @@ describe('Knowledge resource identity', () => {
   ])('rejects a signed audience represented as %s', async (_name, aud) => {
     vi.stubEnv('KNOWLEDGE_TOKEN_AUDIENCE', audience);
     await expect(
-      new KnowledgeIdentityVerifier(fixtureGateway()).verify(
-        request(`Bearer ${jwt({ aud })}`),
-      ),
+      fixtureVerifier().verify(request(`Bearer ${jwt({ aud })}`)),
     ).rejects.toBeInstanceOf(UnauthorizedException);
   });
 
@@ -124,9 +113,7 @@ describe('Knowledge resource identity', () => {
     async ({ aud }) => {
       vi.stubEnv('KNOWLEDGE_TOKEN_AUDIENCE', audience);
       await expect(
-        new KnowledgeIdentityVerifier(fixtureGateway()).verify(
-          request(`Bearer ${jwt({ aud })}`),
-        ),
+        fixtureVerifier().verify(request(`Bearer ${jwt({ aud })}`)),
       ).resolves.toMatchObject({ subject: 'user_fixture' });
     },
   );
@@ -141,7 +128,7 @@ describe('Knowledge resource identity', () => {
     'fails closed if an authenticated SDK interop result loses its verified claims: %j',
     async ({ sessionClaims }) => {
       vi.stubEnv('KNOWLEDGE_TOKEN_AUDIENCE', audience);
-      const client: KnowledgeClerkClient = {
+      const client: ClerkClientGateway = {
         ...fixture.client,
         async authenticateRequest(webRequest, options) {
           const state = await fixture.client.authenticateRequest(
@@ -158,9 +145,7 @@ describe('Knowledge resource identity', () => {
         },
       };
       await expect(
-        new KnowledgeIdentityVerifier(
-          knowledgeClerkGateway(client, { audience, webOrigin }),
-        ).verify(request(`Bearer ${jwt()}`)),
+        fixtureVerifier(client).verify(request(`Bearer ${jwt()}`)),
       ).rejects.toBeInstanceOf(UnauthorizedException);
     },
   );
@@ -181,9 +166,7 @@ describe('Knowledge resource identity', () => {
     async (_name, claims, foreign) => {
       vi.stubEnv('KNOWLEDGE_TOKEN_AUDIENCE', audience);
       await expect(
-        new KnowledgeIdentityVerifier(fixtureGateway()).verify(
-          request(`Bearer ${jwt(claims, foreign)}`),
-        ),
+        fixtureVerifier().verify(request(`Bearer ${jwt(claims, foreign)}`)),
       ).rejects.toBeInstanceOf(UnauthorizedException);
     },
   );
@@ -199,9 +182,7 @@ describe('Knowledge resource identity', () => {
     async (authorization) => {
       vi.stubEnv('KNOWLEDGE_TOKEN_AUDIENCE', audience);
       await expect(
-        new KnowledgeIdentityVerifier(fixtureGateway()).verify(
-          request(authorization),
-        ),
+        fixtureVerifier().verify(request(authorization)),
       ).rejects.toBeInstanceOf(UnauthorizedException);
     },
   );
@@ -209,9 +190,7 @@ describe('Knowledge resource identity', () => {
   it('fails closed when the resource audience is not configured', async () => {
     vi.stubEnv('KNOWLEDGE_TOKEN_AUDIENCE', '');
     await expect(
-      new KnowledgeIdentityVerifier(fixtureGateway()).verify(
-        request(`Bearer ${jwt()}`),
-      ),
+      fixtureVerifier().verify(request(`Bearer ${jwt()}`)),
     ).rejects.toBeInstanceOf(UnauthorizedException);
   });
 });

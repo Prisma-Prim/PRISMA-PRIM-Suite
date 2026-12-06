@@ -22,6 +22,7 @@ export interface ApplicationSection {
     | 'sales-stages'
     | 'project-templates'
     | 'procedure-deadlines'
+    | 'agent-improvement'
     | 'projects'
     | 'my-tasks'
     | 'unassigned-tasks'

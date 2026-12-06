@@ -8,6 +8,7 @@ import {
   InternalServerErrorException,
 } from '@nestjs/common';
 import { and, eq } from 'drizzle-orm';
+import { PgTransaction } from 'drizzle-orm/pg-core';
 import type { ActorContext } from '../access/access.types.js';
 import {
   requireIdempotencyKey,
@@ -21,6 +22,7 @@ import {
   commandFingerprint,
   idempotencyConflict,
   runIdempotentCommand,
+  type CommandDatabase,
 } from '../command/idempotent-command.js';
 import { DatabaseContext } from '../database/database-context.js';
 import { readConsistently } from '../database/consistent-read.js';
@@ -69,6 +71,14 @@ const CERTIFICATION_REQUIRED_PERMISSION = {
 
 type CommandKind = (typeof CERTIFICATION_COMMAND_KINDS)[number];
 
+/**
+ * Who owns the transaction of a keyed command: the command itself, as when a
+ * native route calls it, or a caller already inside a transaction that also
+ * writes, so the native write commits or rolls back with the caller's.
+ * Authorization, key lock, replay, checks, event and receipt are the same.
+ */
+export type CommandTransaction = 'own' | 'caller';
+
 /** Owns Case authorization, transaction boundaries, exact command replay and versioned writes. */
 @Injectable()
 export class CertificationCaseTransactions {
@@ -98,6 +108,7 @@ export class CertificationCaseTransactions {
       }) => Promise<Record<string, string | number>>;
       status?: (payload: T) => CaseRow['status'] | undefined;
       statuses?: readonly CaseRow['status'][];
+      transaction?: CommandTransaction;
     },
   ): Promise<unknown> {
     const idempotencyKey = requireIdempotencyKey(input.key);
@@ -106,6 +117,7 @@ export class CertificationCaseTransactions {
       actor: input.actor,
       role: input.role,
       kind: input.kind,
+      transaction: input.transaction,
       key: idempotencyKey,
       fingerprint: commandFingerprint({
         caseId: input.caseId,
@@ -227,6 +239,7 @@ export class CertificationCaseTransactions {
     fingerprint,
     execute,
     role = 'programme_manager',
+    transaction = 'own',
   }: {
     actor: ActorContext;
     /** `contributor`: any mutating bundle; the command then checks which. */
@@ -235,9 +248,10 @@ export class CertificationCaseTransactions {
     key: string;
     fingerprint: string;
     execute: (companyId: string) => Promise<{ caseId: string; at: Date }>;
+    transaction?: CommandTransaction | undefined;
   }): Promise<unknown> {
     return this.protect(() =>
-      runIdempotentCommand(this.database, {
+      runIdempotentCommand(this.boundary(transaction), {
         fingerprint,
         authorize: async () => {
           if (role !== 'contributor') return this.authorize(actor, role);
@@ -280,6 +294,27 @@ export class CertificationCaseTransactions {
         },
       }),
     );
+  }
+
+  /**
+   * The transaction a command runs in. `caller` runs every step on the
+   * caller's open transaction and never opens a second one, so the command
+   * holds no second pool connection; outside a transaction it fails closed
+   * rather than letting each statement commit alone.
+   */
+  private boundary(transaction: CommandTransaction): CommandDatabase {
+    if (transaction === 'own') return this.database;
+    const database = this.database;
+    return {
+      get connection() {
+        return database.connection;
+      },
+      transaction: (work) => {
+        if (!(database.connection instanceof PgTransaction))
+          throw new InternalServerErrorException();
+        return work();
+      },
+    };
   }
 
   async appendStep(input: {

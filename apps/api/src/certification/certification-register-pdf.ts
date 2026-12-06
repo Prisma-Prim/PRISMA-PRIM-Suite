@@ -3,6 +3,7 @@ import fontkit from '@pdf-lib/fontkit';
 import { PDFDocument, rgb, type PDFFont, type PDFPage } from 'pdf-lib';
 import {
   PDF_TEXT_SHAPING,
+  bundledGlyphCoverage,
   pdfCheckpoint,
   pdfGraphemes,
   qualifyPdfText,
@@ -16,6 +17,21 @@ import type {
 
 export const CERTIFICATION_REGISTER_RENDERER =
   'CERTIFICATION_DOSSIER_REGISTER_PDF';
+
+/** What a rendered PDF names as its creator and its renderer, in its metadata. */
+export interface RegisterPdfIdentity {
+  creator: string;
+  renderer: string;
+  prepareDocument?: (
+    document: RegisterDocument,
+    hasGlyph: (point: number) => boolean,
+  ) => RegisterDocument;
+}
+
+const CERTIFICATION_REGISTER_IDENTITY: RegisterPdfIdentity = {
+  creator: 'PRISMA-PRIM Suite',
+  renderer: CERTIFICATION_REGISTER_RENDERER,
+};
 
 const PAGE_SIZE: [number, number] = [595.28, 841.89];
 const LEFT = 42;
@@ -48,8 +64,20 @@ export async function renderCertificationRegister(
   register: RegisterDocument,
   signal?: AbortSignal,
 ): Promise<Uint8Array> {
+  return renderRegisterPdf(register, CERTIFICATION_REGISTER_IDENTITY, signal);
+}
+
+/**
+ * Renders a register-shaped document under its own identity, so a PDF that is
+ * not the dossier register never names the register renderer.
+ */
+export async function renderRegisterPdf(
+  register: RegisterDocument,
+  identity: RegisterPdfIdentity,
+  signal?: AbortSignal,
+): Promise<Uint8Array> {
   try {
-    return await render(register, signal);
+    return await render(register, identity, signal);
   } catch (error) {
     signal?.throwIfAborted();
     if (error instanceof HttpException) throw error;
@@ -65,11 +93,14 @@ interface Cell {
 }
 
 async function render(
-  register: RegisterDocument,
+  input: RegisterDocument,
+  identity: RegisterPdfIdentity,
   signal?: AbortSignal,
 ): Promise<Uint8Array> {
   await pdfCheckpoint(signal);
   const fonts = await readBundledPdfFonts(signal);
+  const register =
+    identity.prepareDocument?.(input, bundledGlyphCoverage(fonts)) ?? input;
   const text = drawnText(register);
   for (const bytes of [fonts.regular, fonts.bold])
     await qualifyPdfText(bytes, text, signal);
@@ -80,9 +111,9 @@ async function render(
   document.setTitle(register.title);
   document.setSubject(register.subject);
   document.setLanguage(register.language);
-  document.setCreator('PRISMA-PRIM Suite');
+  document.setCreator(identity.creator);
   document.setProducer(
-    `${CERTIFICATION_REGISTER_RENDERER}/1; pdf-lib/1.17.1; fontkit/1.1.1; DejaVu Sans/2.37 Regular/Bold`,
+    `${identity.renderer}/1; pdf-lib/1.17.1; fontkit/1.1.1; DejaVu Sans/2.37 Regular/Bold`,
   );
   document.setCreationDate(register.date);
   document.setModificationDate(register.date);

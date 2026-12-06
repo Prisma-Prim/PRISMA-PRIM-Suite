@@ -14,7 +14,7 @@ import {
 } from '../database/schema/documents.js';
 import { documentPdfs } from '../database/schema/document-pdfs.js';
 import { CertificationService } from '../certification/certification.service.js';
-import { DossierSourceAccess } from './source-access.js';
+import { DossierSourceAccess, type DossierAccess } from './source-access.js';
 
 /** Inventory only emits tuples for which all current native read checks succeed. */
 @Injectable()
@@ -26,12 +26,30 @@ export class DossierInventoryService {
     private readonly authorization: CompanyContextAuthorization,
   ) {}
 
-  async listWithinTransaction(
+  listWithinTransaction(
     actor: ActorContext,
     projectId: string,
     write: boolean,
   ) {
-    const project = await this.access.project(actor, projectId, write);
+    return this.listUnder(actor, projectId, write ? 'write' : 'read');
+  }
+
+  /**
+   * The inventory under `access`. A locked read share-locks every grant its
+   * read consults, and nothing else: no Project or Case row. A caller writing
+   * to a Case already holds that Case for update, and locking the Project's
+   * other Cases after it would invert the order other Case commands take. The
+   * Case attachments are qualified in its snapshot, under the certification
+   * read authority that such a caller holds share-locked itself.
+   */
+  async listUnder(
+    actor: ActorContext,
+    projectId: string,
+    access: DossierAccess,
+  ) {
+    const write = access === 'write';
+    const lock = access !== 'read';
+    const project = await this.access.projectUnder(actor, projectId, access);
     const types: (
       | 'questionnaire'
       | 'project-source'
@@ -41,14 +59,14 @@ export class DossierInventoryService {
     if (
       await this.authorization.hasPermissions(actor, {
         permissions: ['document.mission_deliverable.access'],
-        lock: write,
+        lock,
       })
     )
       types.push('mission-deliverable');
     if (
       await this.authorization.hasPermissions(actor, {
         permissions: ['document.received_contract.access'],
-        lock: write,
+        lock,
       })
     )
       types.push('received-contract');
@@ -118,6 +136,7 @@ export class DossierInventoryService {
           actor,
           project,
           documentId,
+          lock,
         );
         visibleDocuments.set(documentId, document);
         return document;
