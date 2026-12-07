@@ -1,5 +1,5 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -190,6 +190,14 @@ function fittedSize(font: PDFFont, line: string): number {
   return size;
 }
 
+async function fixtureFont(pdf: PDFDocument) {
+  pdf.registerFontkit(fontkit());
+  return pdf.embedFont(await readFile(fileURLToPath(DEJAVU)), {
+    subset: false,
+    features: { liga: false, clig: false },
+  });
+}
+
 /** One A4 page: native text, one fictional line per row, or one image only. */
 export async function fictionalPdf(piece: FictionalPiece): Promise<Buffer> {
   const pdf = await PDFDocument.create();
@@ -199,11 +207,7 @@ export async function fictionalPdf(piece: FictionalPiece): Promise<Buffer> {
     const image = await pdf.embedPng(Buffer.from(PIXEL_PNG, 'base64'));
     page.drawImage(image, { x: 60, y: 120, width: 475, height: 600 });
   } else {
-    pdf.registerFontkit(fontkit());
-    const font = await pdf.embedFont(await readFile(fileURLToPath(DEJAVU)), {
-      subset: false,
-      features: { liga: false, clig: false },
-    });
+    const font = await fixtureFont(pdf);
     piece.content.lines.forEach((line, index) =>
       page.drawText(line, {
         x: 40,
@@ -216,15 +220,46 @@ export async function fictionalPdf(piece: FictionalPiece): Promise<Buffer> {
   return Buffer.from(await pdf.save({ useObjectStreams: false }));
 }
 
+const MEBIBYTE = 1024 * 1024;
+export const OVERSIZED_SOURCE = {
+  title: 'Fictional supplementary questionnaire',
+  legalName: 'Fictional Conflicting Dairy SRL',
+};
+
+/** A valid PDF with a conflicting text layer and an embedded opaque size fixture. */
+async function oversizedSupplement(): Promise<Buffer> {
+  const pdf = await PDFDocument.create();
+  pdf.setTitle(OVERSIZED_SOURCE.title);
+  const page = pdf.addPage([595, 842]);
+  const font = await fixtureFont(pdf);
+  page.drawText(`Legal name: ${OVERSIZED_SOURCE.legalName}`, {
+    x: 48,
+    y: 780,
+    size: 11,
+    font,
+  });
+  // Incompressible attachment bytes cross the analysis limit without
+  // constructing thousands of pages or mislabelling a non-PDF payload.
+  await pdf.attach(randomBytes(5 * MEBIBYTE), 'synthetic-padding.bin', {
+    mimeType: 'application/octet-stream',
+  });
+  const bytes = Buffer.from(await pdf.save());
+  expect(bytes.byteLength).toBeGreaterThan(5 * MEBIBYTE);
+  expect(bytes.byteLength).toBeLessThan(10 * MEBIBYTE);
+  return bytes;
+}
+
 /**
  * A Certification Case past its Stage 2 report, in a fresh Company, holding the
- * fictional dossier A: questionnaire and Stage 1 plan as Case attachments,
- * invoice, delivery note and an image-only registration scan as project
- * sources, plus the PRISMA-generated register of dossier B.
+ * a fictional questionnaire and Stage 1 plan. Both modes include the
+ * image-only registration scan. The full review adds the invoice, delivery
+ * note and generated register; the mixed-coverage caller can add and verify
+ * the preserved oversized supplement.
  */
 export async function prepareAgentAuditCase(
   request: APIRequestContext,
   suffix: string,
+  coverage: 'full-review' | 'mixed-coverage' = 'full-review',
 ) {
   const { manager, approver } = certificationMembers;
   const journey = await prepareCertificationJourney(request, suffix, {
@@ -257,6 +292,13 @@ export async function prepareAgentAuditCase(
   // application's native authority, so he can record a competing version.
   await grant(manager, ['document-project-organizer']);
   await grant(approver, ['certification-programme-manager']);
+  // Native programme authority alone does not grant access to evidence.
+  if (coverage === 'mixed-coverage')
+    await grant(approver, [
+      'document-registrar',
+      'document-content-reader',
+      'received-audit-source-access',
+    ]);
 
   const projectId = text((await journey.read(manager, journey.base)).projectId);
   const clientId = text(
@@ -277,7 +319,15 @@ export async function prepareAgentAuditCase(
   );
 
   /** A draft version of a project source: never designated official. */
-  async function projectSource(piece: FictionalPiece) {
+  async function projectSource({
+    title,
+    fileName,
+    bytes,
+  }: {
+    title: string;
+    fileName: string;
+    bytes: Buffer;
+  }) {
     const created = await request.post(`${api}/documents`, {
       headers: {
         ...companyHeaders(manager),
@@ -285,7 +335,7 @@ export async function prepareAgentAuditCase(
       },
       data: {
         clientId,
-        title: piece.title,
+        title,
         purpose: 'Fictional dossier source of the agent audit journey',
         url: 'https://example.test/fictional',
       },
@@ -295,14 +345,14 @@ export async function prepareAgentAuditCase(
     const documentId = text(document.id);
     const versionId = text(record(document.version).id);
     const uploaded = await request.post(
-      `${api}/documents/${documentId}/versions/${versionId}/content?expectedRevision=1&fileName=${encodeURIComponent(`${piece.key}.pdf`)}`,
+      `${api}/documents/${documentId}/versions/${versionId}/content?expectedRevision=1&fileName=${encodeURIComponent(fileName)}`,
       {
         headers: {
           ...companyHeaders(manager),
           'idempotency-key': randomUUID(),
           'content-type': 'application/pdf',
         },
-        data: await fictionalPdf(piece),
+        data: bytes,
       },
     );
     expect(uploaded.status(), await uploaded.text()).toBe(201);
@@ -317,16 +367,47 @@ export async function prepareAgentAuditCase(
       },
     );
     expect(linked.status(), await linked.text()).toBe(201);
+    return `${api}/documents/${documentId}/versions/${versionId}/content`;
   }
-  for (const piece of [
-    fictionalPiece('invoice'),
-    fictionalPiece('delivery-note'),
-    fictionalPiece('registration-scan'),
-    fictionalPiece('generated-register'),
-  ])
-    await projectSource(piece);
 
-  return { ...journey, projectId, clientId };
+  const scan = fictionalPiece('registration-scan');
+  const sources =
+    coverage === 'full-review'
+      ? [
+          fictionalPiece('invoice'),
+          fictionalPiece('delivery-note'),
+          scan,
+          fictionalPiece('generated-register'),
+        ]
+      : [scan];
+  for (const piece of sources)
+    await projectSource({
+      title: piece.title,
+      fileName: `${piece.key}.pdf`,
+      bytes: await fictionalPdf(piece),
+    });
+
+  async function addOversizedSource() {
+    const original = await oversizedSupplement();
+    const url = await projectSource({
+      title: OVERSIZED_SOURCE.title,
+      fileName: 'fictional-supplement.pdf',
+      bytes: original,
+    });
+    const download = await request.get(url, {
+      headers: companyHeaders(manager),
+    });
+    expect(download.status()).toBe(200);
+    expect(download.headers()['content-type']).toContain('application/pdf');
+    const preserved = await download.body();
+    // Boolean on purpose: a failure must not dump a 5 MiB Buffer.
+    expect(preserved.equals(original), 'preserved PDF byte identity').toBe(
+      true,
+    );
+    return preserved;
+  }
+
+  return { ...journey, projectId, clientId, addOversizedSource };
 }
 
 /**
