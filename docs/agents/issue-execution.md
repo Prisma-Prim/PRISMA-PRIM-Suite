@@ -89,10 +89,7 @@ Every pull request gets one review round, because repeated review-and-fix cycles
 5. When a correction would exceed a focused fix, or a confirmation review reports new blocking findings, keep the PR open: report the diagnosis and recommended re-scope on the issue and wait for the owner. The re-scoped correction lands on the same PR.
 6. Answer every review thread with its disposition: fixed in `<commit>`, follow-up `#N` (an issue you open or link), or not valid, with the reason. Only then resolve it with GraphQL `resolveReviewThread`. Threads opened after the correction commit get the same answers and, per steps 4–5, no further correction. Resolved threads are a merge precondition: the ruleset refuses the merge otherwise.
 
-The [sensitive review check](sensitive-review.md) records independent evidence
-on the exact PR head for selected high-consequence paths. It is report-only
-until the owner enrolls reviewers and enables enforcement. Keep review evidence
-on the final head; this is not a second review requirement for ordinary PRs.
+[Sensitive review](sensitive-review.md): observe by default.
 
 A failed check alone needs no re-scope: keep the branch and PR, and record the diagnosis and next action. A green CI result requests no further review.
 
