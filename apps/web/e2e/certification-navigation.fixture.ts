@@ -9,7 +9,7 @@ import type { InterfaceLocale } from '../src/localization/interface-locale';
 import { interfaceLocaleMessages } from '../src/localization/interface-locale.copy';
 import { resolveMessage } from '../src/localization/messages';
 import { projectMessages } from '../src/project/project-localized.copy';
-import { isPhoneLayout, openClarity } from './clarity.fixture';
+import { gotoFreshDocument } from './clarity.fixture';
 import { selectOption } from './select-option';
 
 export const certificationInterfaces = [
@@ -36,17 +36,19 @@ export async function openCertificationCase(
     locale,
     'activeCompany',
   );
-  isPhoneLayout(page);
-  page.locator('.production-menu-button');
-  await openClarity(page, '/', locale);
+  // A role change still needs a fresh document. Enter at Projects, not
+  // Today, and use the case's company picker as the readiness boundary.
+  const projectsPath = '/#projects';
+  if (new URL(page.url()).hash === '#projects') await page.reload();
+  else await gotoFreshDocument(page, projectsPath);
   const companyPicker = page.getByRole('combobox', {
     name: company,
     exact: true,
   });
-  await selectOption(companyPicker, location.companyId);
+  if ((await companyPicker.getAttribute('data-value')) !== location.companyId)
+    await selectOption(companyPicker, location.companyId);
   await expect(companyPicker).toHaveAttribute('data-value', location.companyId);
 
-  await page.goto('/#projects');
   return selectCertificationCase(page, mode, location, section, locale);
 }
 
@@ -130,7 +132,8 @@ export async function showCertificationStep(
     .getByRole('navigation', { name, exact: true })
     .getByRole('button')
     .filter({ has: article.page().getByText(label, { exact: true }) });
-  await button.click();
+  if ((await button.getAttribute('aria-current')) !== 'true')
+    await button.click();
   await expect(button).toHaveAttribute('aria-current', 'true');
 }
 
