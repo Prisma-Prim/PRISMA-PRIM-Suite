@@ -601,8 +601,8 @@ jobs:
           if [ "$(git rev-parse --verify HEAD^2 2>/dev/null)" != "$PULL_REQUEST_HEAD" ]; then
             echo "Sensitive PR review: checked-out merge commit does not match the PR head." | tee -a "$GITHUB_STEP_SUMMARY"
             test "$SENSITIVE_PR_REVIEW_MODE" != "enforce"
-          elif ! git cat-file -e "${PULL_REQUEST_BASE}^{commit}"; then
-            echo "Sensitive PR review: could not read the CI base commit." | tee -a "$GITHUB_STEP_SUMMARY"
+          elif [ "$(git rev-parse --verify HEAD^1 2>/dev/null)" != "$PULL_REQUEST_BASE" ]; then
+            echo "Sensitive PR review: checked-out merge commit does not match the PR base." | tee -a "$GITHUB_STEP_SUMMARY"
             test "$SENSITIVE_PR_REVIEW_MODE" != "enforce"
           elif git show "${PULL_REQUEST_BASE}:scripts/verify-sensitive-review.mjs" > "$verifier" 2>/dev/null; then
             node "$verifier"

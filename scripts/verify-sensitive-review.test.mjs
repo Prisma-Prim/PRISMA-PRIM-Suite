@@ -44,6 +44,7 @@ function check({
   return inspectSensitiveReview({
     number: 2,
     expectedHead: head,
+    expectedBase: old,
     reviewerLogins,
     source: {
       pullRequest: async () =>
@@ -76,6 +77,7 @@ test('ordinary, docs, and test-only changes need no additional review', async ()
 
 test('both sides of a rename and a deleted migration count', async () => {
   for (const changed of [
+    [{ filename: 'apps/web/src/clarity/agent-review/review-panel.tsx' }],
     [
       {
         filename: 'apps/api/src/moved.ts',
@@ -190,6 +192,35 @@ test('fails closed for stale changes or incomplete GitHub inventory', async () =
   );
 });
 
+test('base movement makes even early scope or enrollment results unverified', async () => {
+  const changedBase = { ...pull, base: { sha: 'c'.repeat(40) } };
+  await assert.rejects(
+    check({ metadata: changedBase }),
+    /does not match the CI base/,
+  );
+  for (const input of [
+    { changed: [{ filename: 'README.md' }] },
+    { reviewerLogins: '' },
+    {},
+  ]) {
+    let calls = 0;
+    await assert.rejects(
+      check({
+        ...input,
+        metadata: () => (calls++ === 0 ? pull : changedBase),
+      }),
+      /does not match the CI base/,
+    );
+  }
+  let calls = 0;
+  await assert.rejects(
+    check({
+      metadata: () => (calls++ < 2 ? pull : changedBase),
+    }),
+    /does not match the CI base/,
+  );
+});
+
 test('controlled REST fixture exercises observe, enforce, errors, and scope', async () => {
   const answers = new Map([
     ['/pulls/2', pull],
@@ -203,6 +234,7 @@ test('controlled REST fixture exercises observe, enforce, errors, and scope', as
     GH_TOKEN: 'fixture-only',
     PULL_REQUEST_NUMBER: '2',
     PULL_REQUEST_HEAD: head,
+    PULL_REQUEST_BASE: old,
     SENSITIVE_PR_REVIEWERS: 'independent',
     GITHUB_STEP_SUMMARY: 'summary fixture',
   };
@@ -245,6 +277,10 @@ test('controlled REST fixture exercises observe, enforce, errors, and scope', as
   answers.set('/pulls/2/files', [{ filename: 'README.md' }]);
   assert.equal(await run(enforce), 0);
   assert.match(notices.at(-1), /not-applicable/);
+  answers.set('/pulls/2', { ...pull, base: { sha: 'c'.repeat(40) } });
+  assert.equal(await run(observe), 0);
+  assert.match(notices.at(-1), /unverified.*does not match the CI base/);
+  assert.equal(await run(enforce), 1);
   assert.equal(await run({ GITHUB_EVENT_NAME: 'merge_group' }), 0);
 });
 
@@ -292,6 +328,8 @@ test(
     await mkdir(join(cwd, 'scripts'));
     const verifier = join(cwd, 'scripts', 'verify-sensitive-review.mjs');
     git('init', '-b', 'main');
+    git('commit', '--allow-empty', '-m', 'before verifier');
+    const bootstrapBase = git('rev-parse', 'HEAD');
     await writeFile(verifier, "console.log('base verifier');\n");
     git('add', 'scripts');
     git('commit', '-m', 'base verifier');
@@ -303,13 +341,13 @@ test(
     git('checkout', 'main');
     git('merge', '--no-ff', 'candidate', '-m', 'synthetic merge ref');
 
-    function run(sha, mode = 'enforce') {
+    function run(sha, mode = 'enforce', base = baseSha) {
       return spawnSync('bash', ['-e', '-o', 'pipefail', '-c', command], {
         cwd,
         env: {
           ...env,
           PULL_REQUEST_HEAD: sha,
-          PULL_REQUEST_BASE: baseSha,
+          PULL_REQUEST_BASE: base,
           SENSITIVE_PR_REVIEW_MODE: mode,
         },
         encoding: 'utf8',
@@ -324,5 +362,16 @@ test(
     assert.equal(stale.status, 1, stale.stderr);
     assert.match(stale.stdout, /does not match the PR head/);
     assert.equal(run(old, 'observe').status, 0);
+    const wrongBase = run(headSha, 'enforce', bootstrapBase);
+    assert.equal(wrongBase.status, 1, wrongBase.stderr);
+    assert.match(wrongBase.stdout, /does not match the PR base/);
+    assert.equal(run(headSha, 'observe', bootstrapBase).status, 0);
+
+    git('checkout', '--detach', bootstrapBase);
+    git('merge', '--no-ff', 'candidate', '-m', 'initial gate rollout');
+    const bootstrap = run(headSha, 'observe', bootstrapBase);
+    assert.equal(bootstrap.status, 0, bootstrap.stderr);
+    assert.match(bootstrap.stdout, /bootstrap; verifier not yet on the base/);
+    assert.equal(run(headSha, 'enforce', bootstrapBase).status, 1);
   },
 );

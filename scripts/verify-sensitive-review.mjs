@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 const sensitivePaths = [
   /^apps\/api\/drizzle\//u,
   /^apps\/api\/src\/(?:access|identity|accountability|audit-agent-mcp|audit-assistance|certification|documents|dossier-harness|payment)\//u,
-  /^apps\/web\/src\/(?:certification|clarity\/certification)\//u,
+  /^apps\/web\/src\/(?:certification|clarity\/(?:certification|agent-review))\//u,
   /^(?:\.github\/workflows\/ci\.yml|scripts\/verify-sensitive-review\.mjs)$/u,
 ];
 const evidence = /^Independent verification evidence: \S[^\r\n]*$/mu;
@@ -37,13 +37,26 @@ function allowedReviewers(raw) {
   return new Set(names.map(checkedLogin));
 }
 
-function matchingHead(pull, expectedHead) {
+function matchingRevision(pull, expectedHead, expectedBase) {
   if (
     pull?.head?.sha !== expectedHead ||
     pull.state !== 'open' ||
     !checkedLogin(pull.user?.login)
   )
     throw new Error('Current open pull request does not match the CI head.');
+  if (pull.base?.sha !== expectedBase)
+    throw new Error('Current pull request base does not match the CI base.');
+}
+
+function matchingInventory(current, initial) {
+  if (
+    checkedLogin(current.user.login) !== checkedLogin(initial.user.login) ||
+    current.changed_files !== initial.changed_files ||
+    current.commits !== initial.commits
+  )
+    throw new Error(
+      'Pull request scope changed during verification; rerun CI.',
+    );
 }
 
 function counted(items, count, ceiling) {
@@ -92,12 +105,20 @@ export async function inspectSensitiveReview({
   source,
   number,
   expectedHead,
+  expectedBase,
   reviewerLogins,
 }) {
   if (!shaPattern.test(expectedHead))
     throw new Error('Expected the full CI pull-request head SHA.');
+  if (!shaPattern.test(expectedBase))
+    throw new Error('Expected the full CI pull-request base SHA.');
   const pull = await source.pullRequest(number);
-  matchingHead(pull, expectedHead);
+  matchingRevision(pull, expectedHead, expectedBase);
+  async function recheck() {
+    const current = await source.pullRequest(number);
+    matchingRevision(current, expectedHead, expectedBase);
+    matchingInventory(current, pull);
+  }
   const files = counted(await source.files(number), pull.changed_files, 3000);
   if (
     files.some(
@@ -114,6 +135,7 @@ export async function inspectSensitiveReview({
       (typeof previous_filename === 'string' &&
         isSensitiveReviewPath(previous_filename)),
   );
+  await recheck();
   if (!sensitive) return { status: 'not-applicable' };
 
   const allowlist = allowedReviewers(reviewerLogins);
@@ -134,16 +156,7 @@ export async function inspectSensitiveReview({
       const login = checkedLogin(actor?.login);
       if (login) builders.add(login);
     }
-  const verifiedPull = await source.pullRequest(number);
-  matchingHead(verifiedPull, expectedHead);
-  if (
-    verifiedPull.base?.sha !== pull.base?.sha ||
-    verifiedPull.changed_files !== pull.changed_files ||
-    verifiedPull.commits !== pull.commits
-  )
-    throw new Error(
-      'Pull request scope changed during verification; rerun CI.',
-    );
+  await recheck();
 
   const verdicts = selectReviews(reviews, expectedHead, allowlist, builders);
   if (verdicts.some(({ review }) => review.state === 'CHANGES_REQUESTED'))
@@ -225,6 +238,7 @@ export async function runSensitiveReview({
       }),
       number: env.PULL_REQUEST_NUMBER,
       expectedHead: env.PULL_REQUEST_HEAD,
+      expectedBase: env.PULL_REQUEST_BASE,
       reviewerLogins: env.SENSITIVE_PR_REVIEWERS ?? '',
     });
   } catch (error) {
@@ -233,11 +247,14 @@ export async function runSensitiveReview({
   const head = shaPattern.test(env.PULL_REQUEST_HEAD ?? '')
     ? env.PULL_REQUEST_HEAD
     : 'unavailable';
+  const base = shaPattern.test(env.PULL_REQUEST_BASE ?? '')
+    ? env.PULL_REQUEST_BASE
+    : 'unavailable';
   const proof =
     verdict.status === 'verified'
       ? ` @${verdict.reviewer}: https://github.com/${env.GITHUB_REPOSITORY}/pull/${env.PULL_REQUEST_NUMBER}#pullrequestreview-${verdict.reviewId}`
       : '';
-  const message = `Sensitive PR review: ${verdict.status} (${validMode ? mode : 'invalid configuration'}), head ${head}.${proof}${verdict.reason ? ` ${verdict.reason}` : ''}`;
+  const message = `Sensitive PR review: ${verdict.status} (${validMode ? mode : 'invalid configuration'}), head ${head}, base ${base}.${proof}${verdict.reason ? ` ${verdict.reason}` : ''}`;
   log(message);
   if (env.GITHUB_STEP_SUMMARY)
     await summary(env.GITHUB_STEP_SUMMARY, `${message}\n\n`);

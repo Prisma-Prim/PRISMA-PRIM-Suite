@@ -43,8 +43,10 @@ status is not a live attestation after a withdrawal; do not merge on it.
 
 Without a setting, the check is **observe**: missing proof is visible in the
 run summary but does not stop work. The initial PR reports bootstrap until its
-verifier is on the base branch. New runs use the verifier from their event's
-base commit rather than executing the PR's candidate version for this step.
+verifier is on the base branch. New runs check that the merge checkout has the event's exact head and base
+parents, then execute the verifier from that base, not from the candidate. A
+live head or base mismatch makes the result unverified: start a new CI on the
+current merge revision when the base moves.
 It uses only a read token. This remains a PR-controlled workflow, not an
 adversarial enforcement boundary against workflow edits; owner review remains
 necessary for changes to the checking workflow itself.
