@@ -3,6 +3,7 @@ import { expect, type Locator, type Page } from '@playwright/test';
 import { certificationMessages } from '../src/certification/certification.copy';
 import { clarityCertificationMessages } from '../src/clarity/certification/clarity-certification.copy';
 import { clarityFrameMessages } from '../src/clarity/clarity-frame.copy';
+import { clarityMissionsMessages } from '../src/clarity/missions/clarity-missions.copy';
 import { companyContextMessages } from '../src/company/company-context.copy';
 import type { InterfaceLocale } from '../src/localization/interface-locale';
 import { interfaceLocaleMessages } from '../src/localization/interface-locale.copy';
@@ -45,9 +46,46 @@ export async function openCertificationCase(
   await selectOption(companyPicker, location.companyId);
   await expect(companyPicker).toHaveAttribute('data-value', location.companyId);
 
+  await page.goto('/#projects');
+  return selectCertificationCase(page, mode, location, section, locale);
+}
+
+/** Return to the Projects list and reopen the same Case without changing actors. */
+export async function reopenCertificationCase(
+  page: Page,
+  mode: CertificationInterface,
+  location: CaseLocation,
+  { section, locale = 'en' }: { section: string; locale?: InterfaceLocale },
+): Promise<Locator> {
+  const documentStartedAt = await page.evaluate(() => performance.timeOrigin);
+  await page
+    .getByRole('button', {
+      name: resolveMessage(clarityMissionsMessages, locale, 'backToProjects'),
+      exact: true,
+    })
+    .click();
+  const reopened = await selectCertificationCase(
+    page,
+    mode,
+    location,
+    section,
+    locale,
+  );
+  expect(await page.evaluate(() => performance.timeOrigin)).toBe(
+    documentStartedAt,
+  );
+  return reopened;
+}
+
+async function selectCertificationCase(
+  page: Page,
+  mode: CertificationInterface,
+  location: CaseLocation,
+  section: string,
+  locale: InterfaceLocale,
+): Promise<Locator> {
   const projectLabel = resolveMessage(projectMessages, locale, 'title');
   const searchLabel = resolveMessage(projectMessages, locale, 'searchLabel');
-  await page.goto('/#projects');
   const projects = page.getByRole('region', {
     name: projectLabel,
     exact: true,

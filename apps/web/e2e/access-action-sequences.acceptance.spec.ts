@@ -220,11 +220,19 @@ test.describe('generated Access sequences', () => {
     page,
   }, info) => {
     test.setTimeout(240_000);
-    await runBrowserSequences({
-      page,
-      info,
-      adapter: clarityAccessSequenceAdapter,
-    });
+    // Keep the modal-dismissal counterexample in ordinary CI, while a
+    // requested nightly seed still drives all adapters in that replay.
+    const environmentSeed = process.env.UI_CHAOS_SEED;
+    process.env.UI_CHAOS_SEED ??= '1232389331';
+    try {
+      await runBrowserSequences({
+        page,
+        info,
+        adapter: clarityAccessSequenceAdapter,
+      });
+    } finally {
+      if (environmentSeed === undefined) delete process.env.UI_CHAOS_SEED;
+    }
   });
   test('explores generated native Clarity Company context action sequences', async ({
     page,

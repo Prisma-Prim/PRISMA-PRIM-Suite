@@ -22,6 +22,7 @@ import { expect, expectApiFailure } from './ui-chaos.fixture';
 import {
   changeCertificationLocale,
   openCertificationCase,
+  reopenCertificationCase,
   showCertificationStep,
   type CertificationInterface,
 } from './certification-navigation.fixture';
@@ -309,7 +310,18 @@ const certificationSequence = {
         },
         {
           label: 'navigate-and-reopen-exact-certification-case',
-          run: () => openMember(auditor),
+          async run() {
+            // Keep the browser document only for this same-auditor navigation.
+            // Switching to the independent reader still uses a fresh document.
+            article = await reopenCertificationCase(
+              page,
+              interfaceMode,
+              source,
+              {
+                section: message('stepRecommendation'),
+              },
+            );
+          },
         },
       ];
     }
