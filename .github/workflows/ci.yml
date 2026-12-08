@@ -540,6 +540,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -584,6 +586,31 @@ jobs:
           CI_JOB_RESULTS: ${{ toJSON(needs) }}
           PROOF_EXCEPTION_APPROVERS: ${{ vars.PROOF_EXCEPTION_APPROVERS }}
         run: node scripts/verify-acceptance-proof.mjs
+
+      - name: Verify independent review of sensitive changes
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PULL_REQUEST_NUMBER: ${{ github.event.pull_request.number }}
+          PULL_REQUEST_HEAD: ${{ github.event.pull_request.head.sha }}
+          PULL_REQUEST_BASE: ${{ github.event.pull_request.base.sha }}
+          SENSITIVE_PR_REVIEW_MODE: ${{ vars.SENSITIVE_PR_REVIEW_MODE }}
+          SENSITIVE_PR_REVIEWERS: ${{ vars.SENSITIVE_PR_REVIEWERS }}
+        run: |
+          verifier="$RUNNER_TEMP/verify-sensitive-review.mjs"
+          if [ "$(git rev-parse --verify HEAD^2 2>/dev/null)" != "$PULL_REQUEST_HEAD" ]; then
+            echo "Sensitive PR review: checked-out merge commit does not match the PR head." | tee -a "$GITHUB_STEP_SUMMARY"
+            test "$SENSITIVE_PR_REVIEW_MODE" != "enforce"
+          elif [ "$(git rev-parse --verify HEAD^1 2>/dev/null)" != "$PULL_REQUEST_BASE" ]; then
+            echo "Sensitive PR review: checked-out merge commit does not match the PR base." | tee -a "$GITHUB_STEP_SUMMARY"
+            test "$SENSITIVE_PR_REVIEW_MODE" != "enforce"
+          elif git show "${PULL_REQUEST_BASE}:scripts/verify-sensitive-review.mjs" > "$verifier" 2>/dev/null; then
+            node "$verifier"
+          else
+            # The first rollout PR cannot use a verifier from its base.
+            echo "Sensitive PR review: bootstrap; verifier not yet on the base commit." | tee -a "$GITHUB_STEP_SUMMARY"
+            test "$SENSITIVE_PR_REVIEW_MODE" != "enforce"
+          fi
 
       - name: Upload complete browser evidence
         if: ${{ always() && (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch') }}

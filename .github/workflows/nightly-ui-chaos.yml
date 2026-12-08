@@ -83,7 +83,8 @@ jobs:
           JOURNEY: ${{ matrix.journey }}
           CHAOS_EVIDENCE: ${{ runner.temp }}/ui-chaos/${{ matrix.journey }}
           CHAOS_SEED: ${{ inputs.seed || 'random' }}
-          UI_SEQUENCE_BUDGET_MS: '120000'
+          # Fresh documents for the two generated Certification trials need more time.
+          UI_SEQUENCE_BUDGET_MS: ${{ matrix.journey == 'certification-action-sequences' && !inputs.sequence_replay && '140000' || '120000' }}
           SEQUENCE_REPLAY: ${{ inputs.sequence_replay }}
         run: |
           if [ -n "$SEQUENCE_REPLAY" ]; then
