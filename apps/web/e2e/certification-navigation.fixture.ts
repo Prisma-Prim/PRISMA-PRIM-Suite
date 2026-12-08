@@ -3,12 +3,13 @@ import { expect, type Locator, type Page } from '@playwright/test';
 import { certificationMessages } from '../src/certification/certification.copy';
 import { clarityCertificationMessages } from '../src/clarity/certification/clarity-certification.copy';
 import { clarityFrameMessages } from '../src/clarity/clarity-frame.copy';
+import { clarityMissionsMessages } from '../src/clarity/missions/clarity-missions.copy';
 import { companyContextMessages } from '../src/company/company-context.copy';
 import type { InterfaceLocale } from '../src/localization/interface-locale';
 import { interfaceLocaleMessages } from '../src/localization/interface-locale.copy';
 import { resolveMessage } from '../src/localization/messages';
 import { projectMessages } from '../src/project/project-localized.copy';
-import { isPhoneLayout, openClarity } from './clarity.fixture';
+import { gotoFreshDocument } from './clarity.fixture';
 import { selectOption } from './select-option';
 
 export const certificationInterfaces = [
@@ -35,19 +36,58 @@ export async function openCertificationCase(
     locale,
     'activeCompany',
   );
-  isPhoneLayout(page);
-  page.locator('.production-menu-button');
-  await openClarity(page, '/', locale);
+  // A role change still needs a fresh document. Enter at Projects, not
+  // Today, and use the case's company picker as the readiness boundary.
+  const projectsPath = '/#projects';
+  if (new URL(page.url()).hash === '#projects') await page.reload();
+  else await gotoFreshDocument(page, projectsPath);
   const companyPicker = page.getByRole('combobox', {
     name: company,
     exact: true,
   });
-  await selectOption(companyPicker, location.companyId);
+  if ((await companyPicker.getAttribute('data-value')) !== location.companyId)
+    await selectOption(companyPicker, location.companyId);
   await expect(companyPicker).toHaveAttribute('data-value', location.companyId);
 
+  return selectCertificationCase(page, mode, location, section, locale);
+}
+
+/** Return to the Projects list and reopen the same Case without changing actors. */
+export async function reopenCertificationCase(
+  page: Page,
+  mode: CertificationInterface,
+  location: CaseLocation,
+  { section, locale = 'en' }: { section: string; locale?: InterfaceLocale },
+): Promise<Locator> {
+  const documentStartedAt = await page.evaluate(() => performance.timeOrigin);
+  await page
+    .getByRole('button', {
+      name: resolveMessage(clarityMissionsMessages, locale, 'backToProjects'),
+      exact: true,
+    })
+    .click();
+  const reopened = await selectCertificationCase(
+    page,
+    mode,
+    location,
+    section,
+    locale,
+  );
+  expect(await page.evaluate(() => performance.timeOrigin)).toBe(
+    documentStartedAt,
+  );
+  return reopened;
+}
+
+async function selectCertificationCase(
+  page: Page,
+  mode: CertificationInterface,
+  location: CaseLocation,
+  section: string,
+  locale: InterfaceLocale,
+): Promise<Locator> {
   const projectLabel = resolveMessage(projectMessages, locale, 'title');
   const searchLabel = resolveMessage(projectMessages, locale, 'searchLabel');
-  await page.goto('/#projects');
   const projects = page.getByRole('region', {
     name: projectLabel,
     exact: true,
@@ -92,7 +132,8 @@ export async function showCertificationStep(
     .getByRole('navigation', { name, exact: true })
     .getByRole('button')
     .filter({ has: article.page().getByText(label, { exact: true }) });
-  await button.click();
+  if ((await button.getAttribute('aria-current')) !== 'true')
+    await button.click();
   await expect(button).toHaveAttribute('aria-current', 'true');
 }
 

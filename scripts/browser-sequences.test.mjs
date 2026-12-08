@@ -562,3 +562,34 @@ test('selects the native profitability replay only in its registered journey', (
     /Unknown sequence case/u,
   );
 });
+
+test('permits 140 seconds only for generated Certification trials', () => {
+  const options = (journey, budget, replay) =>
+    readBrowserSequenceOptions({
+      journey,
+      environment: {
+        UI_CHAOS_SEED: '313186738',
+        UI_SEQUENCE_BUDGET_MS: budget,
+        UI_SEQUENCE_REPLAY: replay,
+      },
+    });
+  const certification = 'certification-action-sequences';
+  const exact = 'certification-recommendation-clarity@narrow~10~0:1';
+  assert.equal(options(certification).budgetMilliseconds, 60_000);
+  assert.equal(options(certification, '140000').budgetMilliseconds, 140_000);
+  assert.equal(options(certification, '140000').runs, 2);
+  assert.throws(() => options(certification, '140001'), /1 to 140000/u);
+  for (const journey of [
+    'access-action-sequences',
+    'financial-action-sequences',
+  ]) {
+    assert.equal(options(journey, '120000').budgetMilliseconds, 120_000);
+    assert.throws(() => options(journey, '140000'), /1 to 120000/u);
+  }
+  assert.equal(
+    options(certification, undefined, exact).budgetMilliseconds,
+    120_000,
+  );
+  assert.equal(options(certification, '120000', exact).runs, 1);
+  assert.throws(() => options(certification, '140000', exact), /1 to 120000/u);
+});

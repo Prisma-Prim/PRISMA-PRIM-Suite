@@ -22,6 +22,7 @@ import { expect, expectApiFailure } from './ui-chaos.fixture';
 import {
   changeCertificationLocale,
   openCertificationCase,
+  reopenCertificationCase,
   showCertificationStep,
   type CertificationInterface,
 } from './certification-navigation.fixture';
@@ -230,7 +231,7 @@ const certificationSequence = {
       await expect(basisField('fr')).toHaveValue(phase.basis);
       await changeCertificationLocale(page, interfaceMode, 'fr', 'en');
     }
-    async function verify() {
+    async function verifyNative() {
       const detail = await source.read(manager, source.base);
       expect(detail).toMatchObject({
         id: source.caseId,
@@ -247,6 +248,8 @@ const certificationSequence = {
           value: { recommendation: 'grant', basis: recorded.basis },
         });
       } else expect(detail.recommendation).toBeNull();
+    }
+    async function verifyVisible() {
       if (phase.kind === 'ready' && recorded)
         await expect(recommendation()).toContainText(recorded.basis);
       if (phase.kind !== 'ready')
@@ -270,6 +273,23 @@ const certificationSequence = {
         interfaceMode,
         message('stepRecommendation'),
       );
+    }
+    async function verify() {
+      // These independently read the state left by the completed action.
+      // Drain both checks before cleanup or the next generated action.
+      const checks = await Promise.allSettled([
+        verifyNative(),
+        verifyVisible(),
+      ]);
+      const failures = checks.flatMap((check) =>
+        check.status === 'rejected' ? [check.reason] : [],
+      );
+      if (failures.length === 1) throw failures[0];
+      if (failures.length > 1)
+        throw new AggregateError(
+          failures,
+          'Certification sequence proof failed',
+        );
     }
     function actions(value: Variant): BrowserAction[] {
       if (phase.kind === 'uncertain')
@@ -309,7 +329,18 @@ const certificationSequence = {
         },
         {
           label: 'navigate-and-reopen-exact-certification-case',
-          run: () => openMember(auditor),
+          async run() {
+            // Keep the browser document only for this same-auditor navigation.
+            // Switching to the independent reader still uses a fresh document.
+            article = await reopenCertificationCase(
+              page,
+              interfaceMode,
+              source,
+              {
+                section: message('stepRecommendation'),
+              },
+            );
+          },
         },
       ];
     }
