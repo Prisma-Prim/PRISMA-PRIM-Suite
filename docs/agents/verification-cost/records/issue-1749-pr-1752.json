@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "runId": "issue-1749-pr-1752",
+  "date": "2026-12-10",
+  "runType": "pull-request-proof",
+  "issue": 1749,
+  "pullRequest": 1752,
+  "harness": "codex-cloud",
+  "figuresSource": "self-reported",
+  "time": {
+    "start": "not reported",
+    "end": "not reported",
+    "durationSeconds": "not reported"
+  },
+  "tokens": {
+    "input": "not reported",
+    "output": "not reported",
+    "cacheCreation": "not reported",
+    "cacheRead": "not reported"
+  },
+  "models": [
+    {
+      "model": "GPT-6",
+      "tokens": {
+        "input": "not reported",
+        "output": "not reported",
+        "cacheCreation": "not reported",
+        "cacheRead": "not reported"
+      },
+      "estimatedPriceUsd": "not reported"
+    }
+  ],
+  "price": {
+    "estimatedUsd": "not reported",
+    "priceTable": "2026-11-11"
+  },
+  "outcome": {
+    "result": "pass",
+    "findings": {
+      "P0": 0,
+      "P1": 0,
+      "P2": 1,
+      "P3": 0
+    },
+    "notes": "Lost response and 25-hour expiry with PostgreSQL, selection replay, human replacement, preserved citation, current permissions and freshness. A malformed REST lookup was corrected during review. Token usage and price unavailable."
+  }
+}
