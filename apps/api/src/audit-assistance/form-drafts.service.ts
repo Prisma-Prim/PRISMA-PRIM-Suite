@@ -29,6 +29,7 @@ import {
   hidden,
   type SelectionScope,
 } from './audit-agent-scope.js';
+import { draftFreshness } from './draft-freshness.js';
 import { idempotencyConflict } from './audit-agent.service.js';
 import { AuditDossierPieces, type DossierView } from './dossier-pieces.js';
 import {
@@ -71,6 +72,13 @@ function conflict(
   message: string,
 ) {
   return new ConflictException({ code, message });
+}
+
+function optionalSubmissionKey(value: unknown): string | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== 'string' || value.includes('\u0000'))
+    throw new BadRequestException('Invalid submission key.');
+  return requireBoundedIdempotencyKey(value, 200);
 }
 
 type FieldRow = typeof auditFormDraftFields.$inferSelect;
@@ -602,10 +610,12 @@ export class AuditFormDrafts {
     actor: ActorContext,
     labels: DeclaredAgentLabels,
     selectionIdValue: unknown,
+    submissionKeyValue?: unknown,
   ) {
     const trace = new InteractionTrace(actor, 'get_drafts', labels);
     return this.interactions.traced(trace, () => {
       const selectionId = requireUuid(selectionIdValue);
+      const submissionKey = optionalSubmissionKey(submissionKeyValue);
       trace.targets = { selectionId };
       return this.read(async () => {
         const scope = await this.scope.selectionWithinTransaction(
@@ -631,6 +641,15 @@ export class AuditFormDrafts {
                   eq(auditFormDrafts.companyId, scope.companyId),
                   eq(auditFormDrafts.caseId, scope.caseRow.id),
                   inArray(auditFormDrafts.family, families),
+                  submissionKey === undefined
+                    ? undefined
+                    : and(
+                        eq(
+                          auditFormDrafts.actorMembershipId,
+                          actor.workspaceMembershipId,
+                        ),
+                        eq(auditFormDrafts.idempotencyKey, submissionKey),
+                      ),
                 ),
               )
               .orderBy(
@@ -639,6 +658,14 @@ export class AuditFormDrafts {
               )
               .limit(DRAFT_LIST_LIMIT)
           : [];
+        // An ordinary list keeps its bounded historical view. For an exact
+        // recovery compare the immutable submission to the currently visible pieces.
+        const currentReading =
+          submissionKey !== undefined && drafts.length > 0
+            ? await hidden(() =>
+                this.dossierPieces.listWithinTransaction(actor, scope, false),
+              )
+            : null;
         const ids = drafts.map((draft) => draft.id);
         const fields = ids.length
           ? await this.database.connection
@@ -673,6 +700,17 @@ export class AuditFormDrafts {
             draftId: draft.id,
             family: draft.family,
             modelVersion: draft.modelVersion,
+            ...(currentReading && {
+              recovery: {
+                caseRevision: draft.caseRevision,
+                readingSnapshotHash: draft.readingSnapshotHash,
+                freshness: draftFreshness(draft, {
+                  modelVersion: currentFormModel(draft.family).modelVersion,
+                  caseRevision: scope.caseRow.revision,
+                  readingSnapshotHash: currentReading.readingSnapshotHash,
+                }),
+              },
+            }),
             status: draft.status,
             revision: draft.revision,
             createdAt: draft.createdAt.toISOString(),
