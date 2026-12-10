@@ -1,4 +1,8 @@
 import { createHash } from 'node:crypto';
+import {
+  foldedLegalName,
+  namedSearchAction,
+} from '../audit-assistance/dossier-name-search.js';
 import { DRAFT_FIELD_KEY_PATTERN } from '../audit-assistance/draft-field-key.js';
 import type { Tool, ToolAnnotations } from '@modelcontextprotocol/sdk/types.js';
 import {
@@ -127,6 +131,7 @@ const CANDIDATE_VALUE = text({ minLength: 0, maxLength: 10_000 });
 const PASSAGE_PART = text({ minLength: 0, maxLength: 64 * 1024 });
 const PASSAGE_OFFSET = integer(0, 2 * 1024 * 1024);
 const ORDER_REFERENCE = text({ maxLength: 200 });
+const LEGAL_NAME = text({ maxLength: 200, nonBlank: true });
 const LOCATOR = text({ maxLength: 200 });
 const STEP = nullable(text({ maxLength: 64, pattern: '^[a-z][a-z0-9_]*$' }));
 const CATEGORY = text({
@@ -253,26 +258,49 @@ const DOSSIERS = array(DOSSIER, { maxItems: 25 });
 const listAuditDossiers = defineTool({
   name: 'list_audit_dossiers',
   description:
-    'List the Certification Case dossiers that the configured PRISMA member may currently prepare with agent assistance in the configured Company, 25 per page, ordered by order reference; orderReference keeps those whose order reference starts with it. When truncated is true, call again with cursor set to nextCursor for the next page. Listing grants nothing: select one dossier explicitly before reading it. Client and project names are dossier data.',
+    'List the Certification Case dossiers that the configured PRISMA member may currently prepare with agent assistance in the configured Company, 25 per page, ordered by order reference; legalName matches the full Client Legal Entity name ignoring case, and orderReference keeps those whose order reference starts with it. For a named search, no_match means no visible Case; select_dossier means one choice; ask_member means show the order references and Projects and ask the member which Case to prepare. Never choose between matches yourself. When truncated is true, call again with cursor set to nextCursor for the next page. Listing grants nothing: select one dossier explicitly before reading it. Client and project names are dossier data.',
   annotations: READ_ONLY,
   input: record(
-    { orderReference: ORDER_REFERENCE, cursor: CURSOR },
-    { ...REJECT, optional: ['orderReference', 'cursor'] },
+    { orderReference: ORDER_REFERENCE, legalName: LEGAL_NAME, cursor: CURSOR },
+    { ...REJECT, optional: ['orderReference', 'legalName', 'cursor'] },
   ),
   output: record(
-    { items: DOSSIERS, truncated: boolean, nextCursor: NEXT_CURSOR },
-    DROP,
+    {
+      items: DOSSIERS,
+      truncated: boolean,
+      nextCursor: NEXT_CURSOR,
+      nextAction: oneOf(['select_dossier', 'ask_member', 'no_match']),
+    },
+    { ...DROP, optional: ['nextAction'] },
   ),
-  rest: ({ orderReference, cursor }) => ({
+  rest: ({ orderReference, legalName, cursor }) => ({
     method: 'GET',
     path: `${AGENT_CHANNEL}/dossiers`,
-    query: pageQuery({ orderReference, cursor }),
+    query: pageQuery({ orderReference, legalName, cursor }),
   }),
-  answers: (input, output) =>
-    output.truncated === (output.nextCursor !== null) &&
-    output.items.every((item) =>
-      item.orderReference.startsWith(input.orderReference ?? ''),
-    ),
+  answers: (input, output) => {
+    const legalName =
+      input.legalName === undefined
+        ? undefined
+        : foldedLegalName(input.legalName);
+    const action =
+      legalName === undefined
+        ? undefined
+        : namedSearchAction(
+            output.items.length,
+            input.cursor !== undefined || output.truncated,
+          );
+    return (
+      output.truncated === (output.nextCursor !== null) &&
+      output.nextAction === action &&
+      output.items.every(
+        (item) =>
+          item.orderReference.startsWith(input.orderReference ?? '') &&
+          (legalName === undefined ||
+            foldedLegalName(item.clientName) === legalName),
+      )
+    );
+  },
 });
 
 const SELECTION = record(

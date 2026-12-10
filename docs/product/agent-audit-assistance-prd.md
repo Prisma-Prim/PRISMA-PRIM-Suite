@@ -49,6 +49,8 @@ These working terms do not redefine Analysis, Extracted Field, Finding or Discre
 
 Every operation rechecks authority, Company, Project, Case and source in its own transaction. Hidden and missing objects return the same 404.
 
+Dossier discovery can start with the full legal name of the Client Legal Entity. `list_audit_dossiers` accepts `legalName` as a literal, case-insensitive match (surrounding spaces are trimmed), optionally combined with the existing `orderReference` prefix. It returns up to 25 visible Cases per page in order-reference order. The cursor continues only the same search. For a named search, `nextAction` is `no_match` for no visible Case, `select_dossier` for a single result, or `ask_member` for multiple results and their continuation pages. The member chooses among matching references and Projects. Search records no selection; selection still requires the Case id and its exact order reference.
+
 ## 6. Reading pieces
 
 - Pieces are the Dossier Analysis inventory items of the Case Project (direct Project documents and Case attachments) that have a PDF representation, plus selected DOCX sources. A version without a readable representation is a piece in state `not_evaluated` with reason `no_supported_representation`.

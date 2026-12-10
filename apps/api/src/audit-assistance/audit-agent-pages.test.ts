@@ -65,7 +65,10 @@ describe('dossier page cursors', () => {
         });
         expect(cursor.length, script).toBeLessThanOrEqual(mcp.maxLength);
         expect(cursor, script).toMatch(mcp.pattern);
-        expect(dossierCursor(cursor, filter), script).toEqual({
+        expect(
+          dossierCursor(cursor, { orderReferencePrefix: filter }),
+          script,
+        ).toEqual({
           orderReference,
           caseId: CASE_ID,
         });
@@ -79,7 +82,9 @@ describe('dossier page cursors', () => {
       caseId: CASE_ID,
     });
     for (const filter of ['', '界'.repeat(62), '界'.repeat(64)])
-      expect(refusal(() => dossierCursor(cursor, filter))).toMatchObject({
+      expect(
+        refusal(() => dossierCursor(cursor, { orderReferencePrefix: filter })),
+      ).toMatchObject({
         code: 'invalid_cursor',
       });
   });
@@ -114,7 +119,9 @@ describe('dossier page cursors', () => {
       replaced(1, 'not base64!'),
       replaced(1, reference(Buffer.from('界'.repeat(65), 'utf8'))),
     ])
-      expect(refusal(() => dossierCursor(cursor, ''))).toMatchObject({
+      expect(
+        refusal(() => dossierCursor(cursor, { orderReferencePrefix: '' })),
+      ).toMatchObject({
         code: 'invalid_cursor',
       });
   });
