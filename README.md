@@ -4,6 +4,8 @@ PRISMA-PRIM Suite is the repository for the PRISMA CERT AI MVP: an internal plat
 
 This first commit contains only the executable engineering foundation. Business features will be implemented from scoped GitHub issues with AI coding agents.
 
+One target outcome is to turn audit documents into a review-ready dossier. See the [product vision for audit preparation](docs/product/product-vision-prd.md#31-review-ready-audit-dossier).
+
 ## Architecture
 
 | Area            | Choice                                                       |

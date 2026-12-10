@@ -39,6 +39,16 @@ The platform makes the Client dossier the operational center, separates shared i
 
 Structured operations precede AI. AI proposes, cites, detects and drafts; the business application authorizes, validates and preserves final decisions.
 
+### 3.1 Review-ready audit dossier
+
+PRISMA-PRIM turns the documents in an audit dossier into a dossier ready for the auditor to review. This is a target outcome for audit preparation, not a claim that the full workflow is already available.
+
+- **Keep preparing what the evidence supports.** If a document is missing, continue with the rest of the dossier. Mark the conclusions that depend on the missing document as pending.
+- **Open the exact evidence.** Each cited item links to the passage in the exact version of the supporting document, within the authorized dossier. Finding the passage verifies the reference; it does not prove that the passage is sufficient.
+- **Leave the final judgment with the auditor.** The auditor decides whether the evidence is sufficient and retains final validation. Draft preparation neither issues a report nor makes a certification decision.
+
+The [Agent audit assistance PRD](agent-audit-assistance-prd.md) owns the detailed workflow and controls.
+
 ## 4. Desired outcomes
 
 1. One shared, protected Client identity can support separate Company relationships and activity.
@@ -63,6 +73,8 @@ Product and capability PRDs define exact metrics. At product level, success mean
 - each later integration has a tested degraded mode;
 - each AI capability demonstrates measurable time or quality improvement on representative Romanian, Russian and English cases;
 - the first tenant can export governed business data without proprietary lock-in.
+
+For the review-ready dossier outcome, compare the current workflow with assisted preparation on comparable, authorized dossiers. Measure the auditor's total time across preparation, review and correction. Track material corrections, wrong-document or wrong-version citations, and unsupported conclusions, including any that should have remained pending. Faster drafting alone does not count as success if review takes the time back or reliability gets worse.
 
 ## 6. Product principles
 
