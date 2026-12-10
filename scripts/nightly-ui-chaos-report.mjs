@@ -1,3 +1,9 @@
+import {
+  alertKey,
+  hasFailure,
+  readFuzzTriage,
+  resolveFuzzAlerts,
+} from './fuzz-triage.mjs';
 import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -33,7 +39,6 @@ export const CHAOS_JOURNEYS = [
   'certification-action-sequences',
 ];
 const INSPECTION_LABEL = 'weekly-inspection';
-const BUG_LABEL = 'fuzz-found';
 const DATA_VERSION = 1;
 const MAXIMUM_COMMENT_PAGES = 10;
 const MAXIMUM_COMMENT_LENGTH = 65536;
@@ -415,23 +420,23 @@ function result(entry) {
     : (entry.conclusion ?? 'no job');
 }
 
-/**
- * The number of the `fuzz-found` issue that cites a seed ("seed 123",
- * "Seed `123`" or "--chaos 123"), if any.
- */
-export function bugCiting(issues, seed) {
-  const cited = new RegExp(
-    `(?:seed[^0-9a-z]{0,3}|--chaos )${seed}(?![0-9])`,
-    'iu',
-  );
-  return (
-    issues.find((issue) => cited.test(`${issue.title}\n${issue.body ?? ''}`))
-      ?.number ?? null
-  );
+const dispositionLabels = {
+  'product-defect': 'confirmed product defect',
+  'false-alert': 'confirmed false alert',
+  untriaged: 'untriaged',
+};
+
+function describeTriage(disposition) {
+  const { result, reference, evidence } = disposition;
+  const label = dispositionLabels[result];
+  if (result === 'untriaged') return label;
+  const proof = evidence ? `[evidence](${evidence})` : '';
+  const issue = /^\d+$/u.test(String(reference)) ? `#${reference}` : '';
+  return [label, issue, proof].filter(Boolean).join(' ');
 }
 
 /** The whole comment of one week, with its data block last. */
-export function renderWeek({ week, nights, bugs, server, repository }) {
+export function renderWeek({ week, nights, dispositions, server, repository }) {
   const base = `${server}/${repository}`;
   const retained = nights.map(compactNight);
   const rows = retained.flatMap((night) =>
@@ -468,12 +473,23 @@ export function renderWeek({ week, nights, bugs, server, repository }) {
       }),
     ),
   );
+  const dispositionFor = (night, entry) =>
+    dispositions.get(
+      alertKey('nightly-ui-chaos.yml', night.runId, entry.journey),
+    ) ?? { result: 'untriaged' };
   const failures = retained.flatMap((night) =>
     night.journeys.flatMap((entry) =>
-      entry.failures.map((failure) => ({ night, entry, failure })),
+      entry.failures.map((failure) => ({
+        night,
+        entry,
+        failure,
+        disposition: dispositionFor(night, entry),
+      })),
     ),
   );
-  const filed = failures.filter(({ failure }) => bugs.has(failure.seed));
+  const counts = { 'product-defect': 0, 'false-alert': 0, untriaged: 0 };
+  for (const { disposition } of failures) counts[disposition.result]++;
+
   const harness = retained.flatMap((night) =>
     night.journeys
       .filter((entry) => !['passed', 'failed'].includes(result(entry)))
@@ -507,10 +523,9 @@ export function renderWeek({ week, nights, bugs, server, repository }) {
     '',
     failures.length === 0
       ? '**Failures:** none in this comment.'
-      : `**Failures:** ${failures.length} in this comment, ${filed.length} filed as a real bug, ${failures.length - filed.length} not filed (a false alarm once triaged).`,
+      : `**Failures:** ${failures.length} in this comment, ${counts['product-defect']} confirmed product defects, ${counts['false-alert']} confirmed false alerts, ${counts.untriaged} untriaged.`,
     '',
-    ...failures.map(({ night, entry, failure }, index) => {
-      const bug = bugs.get(failure.seed);
+    ...failures.map(({ night, entry, failure, disposition }, index) => {
       const preview = failure.error?.slice(
         0,
         MAXIMUM_VISIBLE_DIAGNOSTIC_LENGTH,
@@ -518,7 +533,7 @@ export function renderWeek({ week, nights, bugs, server, repository }) {
       const diagnostic = preview
         ? ` \`${inert(preview)}\`${preview.length < failure.error.length ? ' (complete diagnostic in run data and artifacts)' : ''}.`
         : '';
-      return `${index + 1}. ${night.startedAt.slice(0, 10)}, ${entry.journey}, run ${failure.run}, ${inert(failure.project)}: \`${inert(failure.title)}\`.${diagnostic} Seed \`${failure.seed}\`; replay \`${chaosReplayCommand(entry.journey, failure.seed)}\`. Triage: ${bug ? `real bug #${bug}` : 'not filed'}.`;
+      return `${index + 1}. ${night.startedAt.slice(0, 10)}, ${entry.journey}, run ${failure.run}, ${inert(failure.project)}: \`${inert(failure.title)}\`.${diagnostic} Seed \`${failure.seed}\`; replay \`${chaosReplayCommand(entry.journey, failure.seed)}\`. Triage: ${describeTriage(disposition)}.`;
     }),
     ...(harness.length === 0
       ? []
@@ -527,14 +542,12 @@ export function renderWeek({ week, nights, bugs, server, repository }) {
           `**Could not run:** ${harness
             .map(
               ({ night, entry }) =>
-                `${night.startedAt.slice(0, 10)} ${entry.journey} (${result(entry)})`,
+                `${night.startedAt.slice(0, 10)} ${entry.journey} (${result(entry)})${hasFailure(entry) ? `; triage: ${describeTriage(dispositionFor(night, entry))}` : ''}`,
             )
-            .join(
-              '; ',
-            )}. Read the run log; this is the harness or its setup, not a journey failure.`,
+            .join('; ')}. Read the run log for the cause.`,
         ]),
     '',
-    'Replay a failure on a local `*_test` database as the verify skill describes. Triage at the weekly inspection: a real bug becomes an issue labelled `fuzz-found` that cites its seed, and this comment then names it; a failure left unfiled counts as a false alarm.',
+    'Replay a failure on a local `*_test` database as the verify skill describes. Record the verified diagnosis in the weekly inspection or in a fuzz-found issue using its fuzz-triage marker. An alert stays untriaged until an authorized disposition is available.',
     '',
     ...[
       ...new Set(
@@ -630,28 +643,45 @@ export async function reportNightlyUiChaos({
   const previous = existing ? nightsInComment(existing.body, week) : [];
   const nights = withNight(previous ?? [], night);
 
-  const bugIssues = (
-    await api('GET', `issues?labels=${BUG_LABEL}&state=all&per_page=100`)
-  ).filter((issue) => !issue.pull_request);
-  const bugs = new Map();
   const wholeWeek = [
     ...weekComments.flatMap(
       (comment) => nightsInComment(comment.body, week) ?? [],
     ),
     ...nights,
   ];
-  for (const entry of wholeWeek.flatMap((item) => item.journeys))
-    for (const failure of entry.failures) {
-      const bug = bugCiting(bugIssues, failure.seed);
-      if (bug !== null) bugs.set(failure.seed, bug);
-    }
+  const triage = await readFuzzTriage(
+    (path) => api('GET', path),
+    week + 'T00:00:00Z',
+    {
+      inspection,
+      inspectionComments: comments,
+      nightsInComment,
+      currentNight: night,
+    },
+  );
+  const alertKeys = new Set(
+    wholeWeek.flatMap((item) =>
+      item.journeys
+        .filter((entry) => entry.failures.length || hasFailure(entry))
+        .map((entry) =>
+          alertKey('nightly-ui-chaos.yml', item.runId, entry.journey),
+        ),
+    ),
+  );
+  const dispositions = resolveFuzzAlerts(alertKeys, triage);
   async function refreshOtherParts(updatedCommentId) {
     for (const comment of weekComments) {
       if (comment.id === updatedCommentId) continue;
       const retained = nightsInComment(comment.body, week);
       if (retained === null) continue;
       const refreshed = retainPartNote(
-        renderWeek({ week, nights: retained, bugs, server, repository }),
+        renderWeek({
+          week,
+          nights: retained,
+          dispositions,
+          server,
+          repository,
+        }),
         comment.body,
       );
       requireCommentSize(refreshed, night.runId);
@@ -662,12 +692,18 @@ export async function reportNightlyUiChaos({
     }
   }
   let body = retainPartNote(
-    renderWeek({ week, nights, bugs, server, repository }),
+    renderWeek({ week, nights, dispositions, server, repository }),
     existing?.body,
   );
   const continuation = body.length > MAXIMUM_COMMENT_LENGTH;
   if (continuation) {
-    body = renderWeek({ week, nights: [night], bugs, server, repository });
+    body = renderWeek({
+      week,
+      nights: [night],
+      dispositions,
+      server,
+      repository,
+    });
     if (existing) {
       const earlier =
         existing.html_url ??

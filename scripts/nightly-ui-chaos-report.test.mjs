@@ -1,3 +1,4 @@
+import { weeklyFuzzSummary } from './weekly-fuzz-summary.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -5,7 +6,6 @@ import { join } from 'node:path';
 import test from 'node:test';
 import {
   CHAOS_JOURNEYS,
-  bugCiting,
   nightOf,
   nightsInComment,
   parseChaosSummary,
@@ -479,9 +479,11 @@ function github({
       return inspection;
     if (
       method === 'GET' &&
-      path === 'issues?labels=fuzz-found&state=all&per_page=100'
+      path.startsWith('issues?labels=fuzz-found&state=all&since=')
     )
       return bugs;
+    if (method === 'GET' && /^issues\/\d+\/comments\?since=/u.test(path))
+      return [];
     const listed = /^issues\/1132\/comments\?per_page=100&page=(\d+)$/u.exec(
       path,
     );
@@ -686,12 +688,12 @@ test('the first night of a week opens its comment with runtime, failure, seed, r
   );
   assert.ok(
     body.includes(
-      '**Failures:** 1 in this comment, 0 filed as a real bug, 1 not filed (a false alarm once triaged).',
+      '**Failures:** 1 in this comment, 0 confirmed product defects, 0 confirmed false alerts, 1 untriaged.',
     ),
   );
   assert.ok(
     body.includes(
-      'Seed `1376001`; replay `pnpm verify:journey multi-company-home --chaos 1376001`. Triage: not filed.',
+      'Seed `1376001`; replay `pnpm verify:journey multi-company-home --chaos 1376001`. Triage: untriaged.',
     ),
   );
   // Run text never mentions anyone nor closes its code span.
@@ -741,7 +743,7 @@ test('reports new attempts in the same week without erasing previous failures or
   // The multi-company-home job of the later night left no summary.
   assert.ok(
     patch.body.body.includes(
-      '**Could not run:** 2026-11-15 multi-company-home (failed without a summary); 2026-11-15 financial-action-sequences (success without a summary); 2026-11-15 access-action-sequences (success without a summary); 2026-11-15 document-action-sequences (success without a summary); 2026-11-15 contract-action-sequences (success without a summary); 2026-11-15 mission-result-action-sequences (success without a summary); 2026-11-15 offer-owner-action-sequences (success without a summary); 2026-11-15 pricing-owner-action-sequences (success without a summary); 2026-11-15 profitability-owner-action-sequences (success without a summary); 2026-11-15 project-task-action-sequences (success without a summary); 2026-11-15 operational-risk-action-sequences (success without a summary); 2026-11-15 working-evidence-action-sequences (success without a summary); 2026-11-15 certification-action-sequences (success without a summary).',
+      '**Could not run:** 2026-11-15 multi-company-home (failed without a summary); triage: untriaged; 2026-11-15 financial-action-sequences (success without a summary); 2026-11-15 access-action-sequences (success without a summary); 2026-11-15 document-action-sequences (success without a summary); 2026-11-15 contract-action-sequences (success without a summary); 2026-11-15 mission-result-action-sequences (success without a summary); 2026-11-15 offer-owner-action-sequences (success without a summary); 2026-11-15 pricing-owner-action-sequences (success without a summary); 2026-11-15 profitability-owner-action-sequences (success without a summary); 2026-11-15 project-task-action-sequences (success without a summary); 2026-11-15 operational-risk-action-sequences (success without a summary); 2026-11-15 working-evidence-action-sequences (success without a summary); 2026-11-15 certification-action-sequences (success without a summary).',
     ),
   );
 
@@ -798,33 +800,71 @@ test('reports new attempts in the same week without erasing previous failures or
   );
 });
 
-test('a failure whose seed a fuzz-found issue cites is shown as a real bug', async () => {
-  const { api, writes } = github({
-    bugs: [
-      {
-        number: 1400,
-        title: 'Stale Projects after a Company switch',
-        body: 'Found by the nightly UI chaos, seed `1376001`.',
-      },
-      {
-        number: 1401,
-        title: 'Another',
-        body: 'Unrelated #13760010 and 1376001x',
-      },
-    ],
+test('published nightly and weekly reports agree on the disposition of a recorded UI failure', async () => {
+  const marker = (result) =>
+    `<!-- fuzz-triage: nightly-ui-chaos 501 multi-company-home ${result} #1400 -->`;
+  const source = (body, author_association = 'OWNER') => ({
+    author_association,
+    body,
+    html_url: 'https://github.com/owner/repo/issues/1400',
+    number: 1400,
+    title: 'Investigate seed 1376001',
   });
-  await report(api);
-  const body = writes()[0].body.body;
-  assert.ok(body.includes('Triage: real bug #1400.'));
-  assert.ok(body.includes('1 filed as a real bug, 0 not filed'));
-  assert.equal(
-    bugCiting([{ number: 3, title: 'x', body: 'replay with --chaos 77' }], 77),
-    3,
+  const falseAlert = source(marker('false-alert'));
+  const defect = source(marker('product-defect'));
+  const legacy = source(
+    '<!-- triage-ui-chaos-501-multi-company-home -->\nThis is a test false alarm.',
   );
-  assert.equal(
-    bugCiting([{ number: 3, title: 'x', body: 'issue #77' }], 77),
-    null,
-  );
+  for (const [bugs, comments, label, totals] of [
+    [[source('Investigate seed 1376001')], [], 'untriaged', '0 | 0 | 1'],
+    [[source(marker('product-defect'), 'NONE')], [], 'untriaged', '0 | 0 | 1'],
+    [[], [legacy], 'confirmed false alert', '0 | 1 | 0'],
+    [[falseAlert], [], 'confirmed false alert', '0 | 1 | 0'],
+    [[defect], [], 'confirmed product defect', '1 | 0 | 0'],
+    [[defect], [falseAlert], 'untriaged', '0 | 0 | 1'],
+  ]) {
+    const { api, writes } = github({ bugs, comments });
+    await report(api);
+    const daily = writes()[0].body.body;
+    assert.ok(daily.includes(`Triage: ${label}`));
+    if (label !== 'untriaged')
+      assert.ok(
+        daily.includes('[evidence](https://github.com/owner/repo/issues/1400)'),
+      );
+    const weekly = await weeklyFuzzSummary(
+      async (path) => {
+        if (path.startsWith('issues?labels=weekly-inspection'))
+          return [{ number: 1132 }];
+        if (path.startsWith('issues/1132/comments')) return comments;
+        if (path.startsWith('actions/workflows/'))
+          return {
+            workflow_runs: path.includes('nightly-ui-chaos.yml')
+              ? [{ id: 501 }]
+              : [],
+          };
+        if (path.startsWith('actions/runs/501/jobs'))
+          return {
+            jobs: [
+              {
+                id: 1,
+                name: 'chaos (multi-company-home)',
+                conclusion: 'failure',
+                started_at: '2026-11-14T02:20:00Z',
+                completed_at: '2026-11-14T02:21:00Z',
+              },
+            ],
+          };
+        return api('GET', path);
+      },
+      '2026-11-09T00:00:00Z..2026-11-16T00:00:00Z',
+      server + '/' + repository,
+    );
+    assert.ok(
+      weekly.some((line) =>
+        line.includes(`nightly-ui-chaos.yml) | ${totals} | 1.0 |`),
+      ),
+    );
+  }
 });
 
 test('an unreadable comment of the week stays as it is and the night goes to a new one', async () => {
@@ -862,7 +902,7 @@ test('the data block survives any run text', () => {
   const body = renderWeek({
     week: '2026-11-09',
     nights: withNight([], night),
-    bugs: new Map(),
+    dispositions: new Map(),
     server,
     repository,
   });
@@ -916,7 +956,7 @@ test('keeps financial sequence coverage, reductions and exact replay in the week
   const body = renderWeek({
     week: '2026-11-09',
     nights: [night],
-    bugs: new Map(),
+    dispositions: new Map(),
     server,
     repository,
   });
@@ -959,7 +999,7 @@ test('a manual replay reports only the selected job and retains old two-journey 
   const body = renderWeek({
     week: '2026-11-09',
     nights: [historical],
-    bugs: new Map(),
+    dispositions: new Map(),
     server,
     repository,
   });
@@ -1056,7 +1096,12 @@ test('the financial-only repetition week remains bounded within one GitHub comme
     const body = renderWeek({
       week: '2026-11-09',
       nights,
-      bugs: new Map([[1376001, 1400]]),
+      dispositions: new Map(
+        nights.map((night) => [
+          `nightly-ui-chaos.yml:${night.runId}:multi-company-home`,
+          { result: 'product-defect', reference: '1400' },
+        ]),
+      ),
       server,
       repository,
     });
@@ -1077,7 +1122,11 @@ test('the financial-only repetition week remains bounded within one GitHub comme
         .flatMap((entry) => entry.failures).length,
       7,
     );
-    assert.ok(body.includes('7 filed as a real bug, 0 not filed'));
+    assert.ok(
+      body.includes(
+        '7 confirmed product defects, 0 confirmed false alerts, 0 untriaged',
+      ),
+    );
     assert.ok(body.includes(String(1422001 + 600 + repetitions - 1)));
     assert.equal(
       retained
@@ -1221,7 +1270,7 @@ test('keeps pathless interruption evidence separate from successful aggregates',
   const body = renderWeek({
     week: '2026-11-09',
     nights: [night],
-    bugs: new Map(),
+    dispositions: new Map(),
     server,
     repository,
   });
@@ -1273,7 +1322,7 @@ test('generated failures keep replay evidence without publishing private trace d
   const body = renderWeek({
     week: '2026-11-09',
     nights: [night],
-    bugs: new Map(),
+    dispositions: new Map(),
     server,
     repository,
   });
@@ -1351,7 +1400,14 @@ test('an oversized week opens a bounded continuation and republishing an attempt
   const rerun = github({
     comments: [earlier, current],
     run: workflowRun({ id: 501, attempt: 1 }),
-    bugs: [{ number: 1400, title: 'A confirmed defect', body: 'seed 1376001' }],
+    bugs: [
+      {
+        number: 1400,
+        author_association: 'OWNER',
+        title: 'A confirmed defect',
+        body: '<!-- fuzz-triage: nightly-ui-chaos 502 multi-company-home product-defect #1400 -->',
+      },
+    ],
   });
   await report(rerun.api, { summaries: evidence() });
   assert.equal(rerun.writes()[0].method, 'PATCH');
@@ -1363,7 +1419,7 @@ test('an oversized week opens a bounded continuation and republishing an attempt
       .some(
         (write) =>
           write.path === 'issues/comments/43' &&
-          write.body.body.includes('Triage: real bug #1400.'),
+          write.body.body.includes('Triage: confirmed product defect #1400.'),
       ),
   );
   assert.ok(rerun.writes().every((write) => write.body.body.length <= 65536));
