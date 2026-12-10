@@ -45,7 +45,7 @@ pnpm --filter @prisma-prim/api mcp:audit-agent
 
 The tools, in workflow order (the server also returns this order in its instructions):
 
-1. `list_audit_dossiers`: Cases the member may work on.
+1. `list_audit_dossiers`: for “prepare the audit for Fictional Mill SRL”, pass `{"legalName":"Fictional Mill SRL"}`. Use the full legal name of the client being audited. For `ask_member`, show the matching order references and Projects, follow any remaining pages with the same filter and ask which dossier to prepare. For `no_match`, report that no matching dossier is visible. For `select_dossier`, use the one result.
 2. `select_audit_dossier`: one Case by `caseId` and its exact order reference.
 3. `get_dossier_pieces`: inventory and reading state of every piece.
 4. `read_dossier_pieces`: one bounded reading step (at most 5 pieces); repeat with a new `idempotencyKey` until `remaining` is 0.

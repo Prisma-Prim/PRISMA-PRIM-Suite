@@ -10293,6 +10293,15 @@ paths:
           schema:
             type: string
             maxLength: 200
+        - in: query
+          name: legalName
+          required: false
+          description: Full Client Legal Entity name, trimmed and compared ignoring case, within the authorized Case list.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 200
+            pattern: '\S'
         - $ref: '#/components/parameters/AuditAgentCursor'
       responses:
         '200':
@@ -11337,6 +11346,10 @@ components:
       additionalProperties: false
       required: [items, truncated, nextCursor]
       properties:
+        nextAction:
+          type: string
+          enum: [select_dossier, ask_member, no_match]
+          description: Present on legal-name searches. An ambiguous search asks the member to choose a reference and Project.
         truncated: { type: boolean }
         nextCursor: { $ref: '#/components/schemas/AuditAgentNextCursor' }
         items:

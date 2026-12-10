@@ -247,6 +247,21 @@ describe.skipIf(!baseUrl)(
       });
     });
 
+    it('refuses an expired agent credential on a named dossier search', async () => {
+      const now = Math.floor(Date.now() / 1000);
+      const token = identity.token({
+        aud: AGENT_AUDIENCE,
+        iat: now - 3600,
+        nbf: now - 3600,
+        exp: now - 600,
+      });
+      const path = '/audit-agent/dossiers?legalName=Fictional%20Mill%20SRL';
+      expect(
+        (await call(path, credential(agentToken(), 'Bearer'))).status,
+      ).toBe(200);
+      expect((await call(path, credential(token, 'Bearer'))).status).toBe(401);
+    });
+
     it('accepts only the agent audience on the agent channel', async () => {
       const path = '/audit-agent/dossiers';
       expect(

@@ -25,6 +25,7 @@ export async function compileStdioEntry(): Promise<{
       'audit-agent-mcp/rest-client',
       'audit-agent-mcp/server',
       'audit-agent-mcp/stdio.main',
+      'audit-assistance/dossier-name-search',
       'audit-assistance/draft-field-key',
     ]) {
       const fileName = resolve('src', `${name}.ts`);

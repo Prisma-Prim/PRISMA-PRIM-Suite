@@ -22,6 +22,7 @@ import {
   auditAgentSelections,
   type AuditFormFamily,
 } from '../database/schema/audit-assistance.js';
+import { clientLegalEntities } from '../database/schema/client-legal-entity.js';
 import { certificationCases } from '../database/schema/certification.js';
 import { FIELDS } from '../dossier-analysis-engine/index.js';
 import { DossierSourceAccess } from '../dossier-analysis/source-access.js';
@@ -41,6 +42,7 @@ import {
   type StoredPassage,
   type DossierView,
 } from './dossier-pieces.js';
+import { foldedLegalName, namedSearchAction } from './dossier-name-search.js';
 import { dossierFindings, pieceFacts } from './findings.js';
 import { currentFormModel, formFamily } from './form-models.js';
 import {
@@ -117,11 +119,27 @@ export class AuditAgentService {
   ) {
     const trace = new InteractionTrace(actor, 'list_dossiers', labels);
     return this.interactions.traced(trace, async () => {
-      const parameters = queryObject(query, ['orderReference', 'cursor']);
+      const parameters = queryObject(query, [
+        'orderReference',
+        'legalName',
+        'cursor',
+      ]);
       const prefix = parameters.get('orderReference') ?? '';
       if (typeof prefix !== 'string' || prefix.length > 200)
         throw new BadRequestException('Invalid order reference.');
-      let after = dossierCursor(parameters.get('cursor'), prefix);
+      const name = parameters.get('legalName');
+      if (
+        name !== undefined &&
+        (typeof name !== 'string' ||
+          name.length > 200 ||
+          !name.trim() ||
+          name.includes('\0'))
+      )
+        throw new BadRequestException('Invalid legal name.');
+      const legalName = name === undefined ? undefined : foldedLegalName(name);
+      const filter = { orderReferencePrefix: prefix, legalName };
+      const cursor = parameters.get('cursor');
+      let after = dossierCursor(cursor, filter);
       const projects = new Map<string, { title: string } | null>();
       const items: {
         caseId: string;
@@ -140,8 +158,26 @@ export class AuditAgentService {
               id: certificationCases.id,
               projectId: certificationCases.projectId,
               orderReference: certificationCases.orderReference,
+              legalName: clientLegalEntities.legalName,
             })
             .from(certificationCases)
+            .innerJoin(
+              clientLegalEntities,
+              and(
+                eq(
+                  clientLegalEntities.workspaceId,
+                  certificationCases.workspaceId,
+                ),
+                eq(
+                  clientLegalEntities.clientAccountId,
+                  certificationCases.clientAccountId,
+                ),
+                eq(
+                  clientLegalEntities.id,
+                  certificationCases.clientLegalEntityId,
+                ),
+              ),
+            )
             .where(
               and(
                 eq(certificationCases.workspaceId, actor.workspaceId),
@@ -162,6 +198,13 @@ export class AuditAgentService {
         });
         for (const row of rows) {
           after = { orderReference: row.orderReference, caseId: row.id };
+          // Filter this batch before loading Project and Case details, using the
+          // same Unicode comparison as the authorized reread and MCP adapter.
+          if (
+            legalName !== undefined &&
+            foldedLegalName(row.legalName) !== legalName
+          )
+            continue;
           let project = projects.get(row.projectId);
           if (project === undefined) {
             // Dossier Analysis read authority on the Project, once per page.
@@ -184,6 +227,12 @@ export class AuditAgentService {
             if (isHidden(error)) continue;
             throw error;
           }
+          // The name can be corrected between the scan and the authorized Case read.
+          if (
+            legalName !== undefined &&
+            foldedLegalName(entry.clientLegalEntity.legalName) !== legalName
+          )
+            continue;
           items.push({
             caseId: entry.id,
             orderReference: entry.orderReference,
@@ -201,10 +250,18 @@ export class AuditAgentService {
       const truncated = items.length > page.length && last !== undefined;
       return {
         items: page,
+        ...(legalName === undefined
+          ? {}
+          : {
+              nextAction: namedSearchAction(
+                page.length,
+                cursor !== undefined || truncated,
+              ),
+            }),
         truncated,
         nextCursor: truncated
           ? encodeDossierCursor({
-              orderReferencePrefix: prefix,
+              ...filter,
               orderReference: last.orderReference,
               caseId: last.caseId,
             })

@@ -120,12 +120,27 @@ const CASE_ID =
 /** The native Case command's bound on an order reference, in UTF-16 code units. */
 const ORDER_REFERENCE_LENGTH = 64;
 
+interface DossierFilter {
+  orderReferencePrefix: string;
+  legalName?: string;
+}
+
 /** A fixed-length mark of the filter a dossier page was listed with. */
-function filterMark(orderReferencePrefix: string): string {
-  return createHash('sha256')
-    .update(orderReferencePrefix, 'utf8')
+function filterMark({
+  orderReferencePrefix,
+  legalName,
+}: DossierFilter): string {
+  // Keep the original cursor mark for callers using only orderReference.
+  // A distinct mark length separates named searches from reference-only searches.
+  const text =
+    legalName === undefined
+      ? orderReferencePrefix
+      : JSON.stringify([orderReferencePrefix, legalName]);
+  const mark = createHash('sha256')
+    .update(text, 'utf8')
     .digest('base64url')
     .slice(0, 22);
+  return legalName === undefined ? mark : 'n' + mark;
 }
 
 /**
@@ -135,13 +150,14 @@ function filterMark(orderReferencePrefix: string): string {
  * with any order reference the native command allows (at most 192 UTF-8
  * bytes), the cursor stays within the 512 characters its readers accept.
  */
-export function encodeDossierCursor(position: {
-  orderReferencePrefix: string;
-  orderReference: string;
-  caseId: string;
-}): string {
+export function encodeDossierCursor(
+  position: DossierFilter & {
+    orderReference: string;
+    caseId: string;
+  },
+): string {
   return encodeCursor([
-    filterMark(position.orderReferencePrefix),
+    filterMark(position),
     Buffer.from(position.orderReference, 'utf8').toString('base64url'),
     position.caseId,
   ]);
@@ -153,14 +169,14 @@ export function encodeDossierCursor(position: {
  */
 export function dossierCursor(
   value: unknown,
-  orderReferencePrefix: string,
+  filter: DossierFilter,
 ): { orderReference: string; caseId: string } | null {
   if (value === undefined) return null;
   const parts = decodeCursor(value);
   const [mark, reference, caseId] = parts;
   if (
     parts.length !== 3 ||
-    mark !== filterMark(orderReferencePrefix) ||
+    mark !== filterMark(filter) ||
     typeof caseId !== 'string' ||
     !CASE_ID.test(caseId)
   )

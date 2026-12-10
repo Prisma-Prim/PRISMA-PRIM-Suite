@@ -975,6 +975,28 @@ describe('real MCP client to the fixed-origin agent channel', () => {
       { items: [dossier], truncated: false, nextCursor: null },
     ],
     [
+      'a dossier outside the legal name filter',
+      'list_audit_dossiers',
+      { legalName: 'Different company SRL' },
+      {
+        items: [dossier],
+        truncated: false,
+        nextCursor: null,
+        nextAction: 'select_dossier',
+      },
+    ],
+    [
+      'two named dossiers presented as one choice',
+      'list_audit_dossiers',
+      { legalName: dossier.clientName },
+      {
+        items: [dossier, { ...dossier, orderReference: 'CERT-2026-002' }],
+        truncated: false,
+        nextCursor: null,
+        nextAction: 'select_dossier',
+      },
+    ],
+    [
       'a non-canonical expiry instant',
       'select_audit_dossier',
       { caseId, orderReference: 'CERT-2026-001', idempotencyKey },

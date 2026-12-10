@@ -26,7 +26,7 @@ export type AuditAgentToolErrorCode =
 
 const INSTRUCTIONS = `PRISMA audit assistance for one Certification Case dossier at a time.
 Safe workflow:
-1. list_audit_dossiers, then select_audit_dossier with the caseId and its exact order reference, as the member asked.
+1. For a named client, use list_audit_dossiers with legalName; when nextAction is ask_member, show the matching references and Projects and ask the member which Case to prepare. With one chosen Case, use select_audit_dossier with the caseId and its exact order reference, as the member asked.
 2. get_dossier_pieces, then read_dossier_pieces in bounded steps until remaining is 0 (a new idempotencyKey per step; reuse a key only to resume that step).
 3. get_dossier_findings (with family, the analysis fields that family's form draws on); for a form field without a finding, search_dossier_text, or list_piece_passages to see a piece's passages; then read_dossier_passage for the exact text behind each citation.
 Lists come in pages: when truncated is true, call again with cursor set to nextCursor.
