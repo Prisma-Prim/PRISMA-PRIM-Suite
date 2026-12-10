@@ -270,8 +270,8 @@ export async function openCoverageWorld(input: {
     documentId: string;
     versionId: string;
     bytes: Uint8Array<ArrayBuffer>;
-    company?: string;
     expectedRevision?: number;
+    company?: string;
   }) {
     const uploaded = await fetch(
       `${origin}/api/documents/${input.documentId}/versions/${input.versionId}/content?expectedRevision=${input.expectedRevision ?? 1}&fileName=fictional.pdf`,
@@ -663,8 +663,8 @@ export async function openCoverageWorld(input: {
     human,
     caseRevision,
     native,
-    upload,
     attachPdf,
+    upload,
     projectSource,
     docxSource,
     clientProject,

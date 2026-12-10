@@ -80,9 +80,9 @@ export async function openCertificationFixture(input: {
   workspaceId: string;
   additionalSubjects?: readonly string[];
   synchronizeIdentityProfile?: boolean;
-  serverClock?: ServerClock;
   /** Deterministic time and extraction for the agent reading step only. */
   readingRuntime?: ReadingRuntime;
+  serverClock?: ServerClock;
 }) {
   let database: IsolatedPostgresTestDatabase | undefined;
   let scanner:

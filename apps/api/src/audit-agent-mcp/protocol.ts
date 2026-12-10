@@ -221,8 +221,6 @@ function defineTool<I, O extends Record<string, unknown>>(tool: {
   };
 }
 
-const SELECTION_INPUT = record({ selectionId: uuid }, REJECT);
-
 const COUNTS = record(
   {
     pending: COUNT,
@@ -971,12 +969,27 @@ const DRAFT_SUMMARY = record(
     draftId: uuid,
     family: FAMILY,
     modelVersion: MODEL_VERSION,
+    recovery: record(
+      {
+        caseRevision: CASE_REVISION,
+        readingSnapshotHash: SHA256,
+        freshness: record(
+          {
+            modelChanged: boolean,
+            caseChanged: boolean,
+            readingChanged: boolean,
+          },
+          DROP,
+        ),
+      },
+      DROP,
+    ),
     status: DRAFT_STATUS,
     revision: REVISION,
     createdAt: timestamp,
     fields: array(REVIEWED_FIELD, { maxItems: 200 }),
   },
-  DROP,
+  { ...DROP, optional: ['recovery'] },
 );
 
 // PRISMA lists the 50 newest drafts of the Case.
@@ -985,15 +998,28 @@ const DRAFTS = array(DRAFT_SUMMARY, { maxItems: 50 });
 const getDraftReviews = defineTool({
   name: 'get_draft_reviews',
   description:
-    'List the 50 newest drafts submitted for the selected dossier with, per field, the proposed value (null when validation rejected it or the field was left to complete), the validation outcome and codes, and the latest human review once one exists, with the replacement value of a correction. Reviews and application happen only in PRISMA, by a human.',
+    'List the 50 newest drafts submitted for the selected dossier with, per field, the proposed value (null when validation rejected it or the field was left to complete), the validation outcome and codes, and the latest human review once one exists, with the replacement value of a correction. With submissionKey, recover only your exact submission in this Case, including its original binding and whether the model, Case revision or reading snapshot has changed. An empty list means no visible matching submission. Reviews and application happen only in PRISMA, by a human.',
   annotations: READ_ONLY,
-  input: SELECTION_INPUT,
+  input: record(
+    {
+      selectionId: uuid,
+      submissionKey: describedUuid(
+        'The exact idempotencyKey originally used to submit the draft.',
+      ),
+    },
+    { ...REJECT, optional: ['submissionKey'] },
+  ),
   output: record({ drafts: DRAFTS }, DROP),
-  rest: ({ selectionId }) => ({
+  rest: ({ selectionId, submissionKey }) => ({
     method: 'GET',
     path: selectionPath(selectionId, 'drafts'),
-    query: [],
+    query: pageQuery({ submissionKey }),
   }),
+  answers: (input, output) =>
+    input.submissionKey === undefined
+      ? output.drafts.every((draft) => draft.recovery === undefined)
+      : output.drafts.length <= 1 &&
+        output.drafts.every((draft) => draft.recovery !== undefined),
 });
 
 const BRIEF_CITATION = record(
@@ -1085,7 +1111,7 @@ const getPreparationBrief = defineTool({
   description:
     'Read the working brief for the selected Case: the newest draft in each authorized family, its immutable model, Case and reading versions, currently supported factual values with exact citation excerpts, current conflicts, unreadable sources and human work. Compare a linked readable representation of the same Document Version before requesting a further upload. Any changed freshness flag means the submitted proposal needs reassessment. Pending human review is not professional validation. Use get_dossier_pieces for further blockers and get_dossier_findings for comparisons.',
   annotations: READ_ONLY,
-  input: SELECTION_INPUT,
+  input: record({ selectionId: uuid }, REJECT),
   output: record(
     {
       caseId: uuid,

@@ -181,11 +181,13 @@ export class AuditAgentController {
   listDrafts(
     @Req() request: AuditAgentRequest,
     @Param('selectionId') selectionId: string,
+    @Query('submissionKey') submissionKey: unknown,
   ) {
     return this.drafts.listDrafts(
       requireActorContext(request),
       requireDeclaredLabels(request),
       selectionId,
+      submissionKey,
     );
   }
 
