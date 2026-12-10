@@ -1,3 +1,4 @@
+import { text } from './wire.js';
 import { describe, expect, it } from 'vitest';
 import {
   bearerEnvironment,
@@ -627,4 +628,39 @@ describe('item 20: every active guidance rule', () => {
       },
     );
   });
+});
+
+it('confines preparation brief quotations to eligible evidence and 240 Unicode code points', async () => {
+  const shape = (await toolSchemas()).get('get_audit_preparation_brief');
+  const draft = at(
+    shape,
+    'outputSchema',
+    'properties',
+    'families',
+    'items',
+    'properties',
+    'draft',
+  );
+  const [present] = Array.isArray(draft.anyOf) ? draft.anyOf : [];
+  const citation = at(
+    present,
+    'properties',
+    'fields',
+    'items',
+    'properties',
+    'citations',
+    'items',
+  );
+  expect(at(citation, 'properties', 'provenance').enum).toEqual([
+    'as_uploaded',
+    'declared_original',
+    'declared_technical_copy',
+  ]);
+  expect(at(citation, 'properties', 'quote').maxLength).toBe(240);
+  expect(
+    text({ maxLength: 240, codePoints: true }).read('😀'.repeat(240)),
+  ).toBe('😀'.repeat(240));
+  expect(() =>
+    text({ maxLength: 240, codePoints: true }).read('a'.repeat(241)),
+  ).toThrow();
 });

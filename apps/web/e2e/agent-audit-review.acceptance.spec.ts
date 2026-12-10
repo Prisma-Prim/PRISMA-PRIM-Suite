@@ -66,6 +66,7 @@ const MCP_TOOLS = [
   'get_form_model',
   'submit_form_draft',
   'get_draft_reviews',
+  'get_audit_preparation_brief',
   'list_rule_questions',
   'answer_rule_question',
 ];

@@ -1,3 +1,4 @@
+import type { ServerClock } from '../clock/server-clock.js';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -79,6 +80,7 @@ export async function openCertificationFixture(input: {
   workspaceId: string;
   additionalSubjects?: readonly string[];
   synchronizeIdentityProfile?: boolean;
+  serverClock?: ServerClock;
   /** Deterministic time and extraction for the agent reading step only. */
   readingRuntime?: ReadingRuntime;
 }) {
@@ -526,7 +528,9 @@ export async function openCertificationFixture(input: {
       databaseUrl: database.targetUrl,
       synchronizeIdentityProfile: input.synchronizeIdentityProfile,
       readingRuntime: input.readingRuntime,
-      serverClock: { now: () => new Date('2026-11-07T08:00:00.000Z') },
+      serverClock: input.serverClock ?? {
+        now: () => new Date('2026-11-07T08:00:00.000Z'),
+      },
       environment: {
         NODE_ENV: 'test',
         ACCESS_IDENTITY_MODE: 'test',

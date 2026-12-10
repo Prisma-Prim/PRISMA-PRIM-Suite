@@ -189,6 +189,18 @@ export class AuditAgentController {
     );
   }
 
+  @Get('selections/:selectionId/preparation-brief')
+  preparationBrief(
+    @Req() request: AuditAgentRequest,
+    @Param('selectionId') selectionId: string,
+  ) {
+    return this.drafts.preparationBrief(
+      requireActorContext(request),
+      requireDeclaredLabels(request),
+      selectionId,
+    );
+  }
+
   @Get('rule-questions')
   ruleQuestions(@Req() request: AuditAgentRequest, @Query() query: unknown) {
     return this.improvement.agentQuestions(

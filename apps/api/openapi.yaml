@@ -10729,6 +10729,37 @@ paths:
           description: Selection, Case or piece is missing, expired, of another actor or hidden; one identical refusal.
         '503':
           description: The audit agent capability is disabled.
+  /api/audit-agent/selections/{selectionId}/preparation-brief:
+    get:
+      operationId: getAuditAgentPreparationBrief
+      tags:
+        - Agent Audit Assistance
+      summary: Read the preparation brief for the selected Case
+      description: Read-and-draft agent channel. No operation writes a native record; every call is traced without content.
+      security:
+        - PrismaAuditAgentBearer: []
+      parameters:
+        - $ref: '#/components/parameters/AuditAgentSelectionId'
+        - $ref: '#/components/parameters/RequiredCompanyContextId'
+        - $ref: '#/components/parameters/AuditAgentClient'
+        - $ref: '#/components/parameters/AuditAgentModel'
+      responses:
+        '200':
+          description: Current authorized result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditAgentPreparationBrief'
+        '400':
+          description: Invalid closed request.
+        '401':
+          description: Missing or invalid PRISMA identity or agent-audience credential.
+        '403':
+          description: Current Certification read authority is absent.
+        '404':
+          description: Selection, Case or piece is missing, expired, of another actor or hidden; one identical refusal.
+        '503':
+          description: The audit agent capability is disabled.
   /api/audit-agent/rule-questions:
     get:
       operationId: listAuditAgentRuleQuestions
@@ -11977,6 +12008,272 @@ components:
         nativePayloadPreview:
           type: object
           additionalProperties: { type: string }
+    AuditAgentPreparationBrief:
+      type: object
+      properties:
+        caseId: { type: string, format: uuid }
+        caseRevision: { type: integer, minimum: 1, maximum: 2147483646 }
+        readingSnapshotHash:
+          {
+            type: string,
+            minLength: 64,
+            maxLength: 64,
+            pattern: '^[a-f0-9]{64}$',
+          }
+        coverage: { $ref: '#/components/schemas/AuditPreparationCoverage' }
+        families:
+          type: array
+          items: { $ref: '#/components/schemas/AuditPreparationFamily' }
+          minItems: 0
+          maxItems: 7
+      required: [caseId, caseRevision, readingSnapshotHash, coverage, families]
+      additionalProperties: false
+    AuditPreparationCoverage:
+      type: object
+      properties:
+        dossierState: { type: string, enum: [complete, incomplete] }
+        remaining: { type: integer, minimum: 0, maximum: 1000000 }
+        absenceEstablished: { type: boolean }
+        counts: { $ref: '#/components/schemas/AuditAgentPieceCounts' }
+        blockers:
+          type: array
+          items: { $ref: '#/components/schemas/AuditPreparationBlocker' }
+          minItems: 0
+          maxItems: 25
+        blockersTruncated: { type: boolean }
+      required:
+        [
+          dossierState,
+          remaining,
+          absenceEstablished,
+          counts,
+          blockers,
+          blockersTruncated,
+        ]
+      additionalProperties: false
+    AuditPreparationBlocker:
+      type: object
+      properties:
+        pieceId: { type: string, format: uuid }
+        versionId: { type: string, format: uuid }
+        documentTitle: { type: string, minLength: 1, maxLength: 500 }
+        state: { $ref: '#/components/schemas/AuditAgentPieceState' }
+        reason:
+          anyOf:
+            - {
+                type: string,
+                minLength: 1,
+                maxLength: 160,
+                pattern: '^[A-Za-z0-9_.:/-]+$',
+              }
+            - { type: 'null' }
+        next:
+          {
+            type: string,
+            enum:
+              [
+                continue_reading,
+                provide_readable_version,
+                compare_readable_representation,
+              ],
+          }
+        readablePieceId: { type: [string, 'null'], format: uuid }
+      required:
+        [
+          pieceId,
+          versionId,
+          documentTitle,
+          state,
+          reason,
+          next,
+          readablePieceId,
+        ]
+      additionalProperties: false
+    AuditPreparationFamily:
+      type: object
+      properties:
+        family: { $ref: '#/components/schemas/AuditFormFamily' }
+        modelVersion:
+          {
+            type: string,
+            minLength: 1,
+            maxLength: 100,
+            pattern: '^[A-Za-z0-9._:/-]+$',
+          }
+        draftable: { type: boolean }
+        nativeStep:
+          anyOf:
+            - type: object
+              properties:
+                state:
+                  { type: string, enum: [not_recorded, recorded, validated] }
+                validationAct:
+                  {
+                    type: string,
+                    enum:
+                      [
+                        application_review_accepted,
+                        stage_report_certification_body_approval,
+                        certificate_draft_approved,
+                        no_validation_act,
+                      ],
+                  }
+              required: [state, validationAct]
+              additionalProperties: false
+            - { type: 'null' }
+        humanOnlyFields:
+          type: array
+          items:
+            {
+              type: string,
+              minLength: 1,
+              maxLength: 64,
+              pattern: '^[A-Za-z][A-Za-z0-9_.-]*$',
+            }
+          minItems: 0
+          maxItems: 64
+        humanReviewPending: { type: boolean }
+        findings:
+          type: array
+          items: { $ref: '#/components/schemas/AuditPreparationFieldFinding' }
+          minItems: 0
+          maxItems: 12
+        draft:
+          anyOf:
+            - { $ref: '#/components/schemas/AuditPreparationDraft' }
+            - { type: 'null' }
+      required:
+        [
+          family,
+          modelVersion,
+          draftable,
+          nativeStep,
+          humanOnlyFields,
+          humanReviewPending,
+          findings,
+          draft,
+        ]
+      additionalProperties: false
+    AuditPreparationDraft:
+      type: object
+      properties:
+        draftId: { type: string, format: uuid }
+        status: { type: string, enum: [in_review, applied, superseded] }
+        modelVersion:
+          {
+            type: string,
+            minLength: 1,
+            maxLength: 100,
+            pattern: '^[A-Za-z0-9._:/-]+$',
+          }
+        caseRevision: { type: integer, minimum: 1, maximum: 2147483646 }
+        readingSnapshotHash:
+          {
+            type: string,
+            minLength: 64,
+            maxLength: 64,
+            pattern: '^[a-f0-9]{64}$',
+          }
+        freshness:
+          type: object
+          properties:
+            modelChanged: { type: boolean }
+            caseChanged: { type: boolean }
+            readingChanged: { type: boolean }
+          required: [modelChanged, caseChanged, readingChanged]
+          additionalProperties: false
+        fields:
+          type: array
+          items: { $ref: '#/components/schemas/AuditPreparationProposedField' }
+          minItems: 0
+          maxItems: 64
+      required:
+        [
+          draftId,
+          status,
+          modelVersion,
+          caseRevision,
+          readingSnapshotHash,
+          freshness,
+          fields,
+        ]
+      additionalProperties: false
+    AuditPreparationFieldFinding:
+      type: object
+      properties:
+        field:
+          {
+            type: string,
+            enum:
+              [
+                legalName,
+                taxId,
+                address,
+                standard,
+                auditType,
+                auditDate,
+                decisionDate,
+                validFrom,
+                validUntil,
+                auditorDays,
+                reference,
+                scope,
+              ],
+          }
+        evidence:
+          { type: string, enum: [found, none_in_readable, not_establishable] }
+        analysisComplete: { type: boolean }
+        conflict: { type: boolean }
+        clarify: { type: boolean }
+      required: [field, evidence, analysisComplete, conflict, clarify]
+      additionalProperties: false
+    AuditPreparationProposedField:
+      type: object
+      properties:
+        key:
+          {
+            type: string,
+            minLength: 1,
+            maxLength: 64,
+            pattern: '^[A-Za-z][A-Za-z0-9_.-]*$',
+          }
+        proposedValue: { type: string, minLength: 1, maxLength: 4000 }
+        review:
+          { type: [string, 'null'], enum: [accept, reject, correct, null] }
+        citations:
+          type: array
+          items: { $ref: '#/components/schemas/AuditPreparationCitation' }
+          minItems: 1
+          maxItems: 10
+      required: [key, proposedValue, review, citations]
+      additionalProperties: false
+    AuditPreparationCitation:
+      type: object
+      properties:
+        pieceId: { type: string, format: uuid }
+        versionId: { type: string, format: uuid }
+        versionNumber: { type: integer, minimum: 0, maximum: 9007199254740991 }
+        documentTitle: { type: string, minLength: 1, maxLength: 500 }
+        provenance:
+          {
+            type: string,
+            enum: [as_uploaded, declared_original, declared_technical_copy],
+          }
+        locator: { type: string, minLength: 1, maxLength: 200 }
+        quote: { type: string, minLength: 1, maxLength: 240 }
+        quoteTruncated: { type: boolean }
+      required:
+        [
+          pieceId,
+          versionId,
+          versionNumber,
+          documentTitle,
+          provenance,
+          locator,
+          quote,
+          quoteTruncated,
+        ]
+      additionalProperties: false
     AuditAgentRuleAnswer:
       type: string
       enum: [confirm, not_now, never]

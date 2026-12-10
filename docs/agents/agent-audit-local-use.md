@@ -56,8 +56,9 @@ The tools, in workflow order (the server also returns this order in its instruct
 9. `get_form_model`: fields with their writing contract (format, bounds, validation codes), `modelVersion`, `caseRevision`, `readingSnapshotHash` and active guidance of a form family.
 10. `submit_form_draft`: a draft bound to those three values, with exact quotes.
 11. `get_draft_reviews`: the human decisions on the drafts.
-12. `list_rule_questions`: the questions PRISMA asks this member about rules it suggested from recurring corrections, at most 20, each with `text`, the whole question in `language` (`en`, `fr`, `ro` or `ru`), and the answers **Confirm**, **Not now** and **Never**.
-13. `answer_rule_question`: a compatibility handoff. It says to open Clarity and never sends an answer or opens an elicitation dialogue.
+12. `get_audit_preparation_brief`: the latest draft in each visible family, currently supported citations, coverage blockers and the review work for a person.
+13. `list_rule_questions`: the questions PRISMA asks this member about rules it suggested from recurring corrections, at most 20, each with `text`, the whole question in `language` (`en`, `fr`, `ro` or `ru`), and the answers **Confirm**, **Not now** and **Never**.
+14. `answer_rule_question`: a compatibility handoff. It says to open Clarity and never sends an answer or opens an elicitation dialogue.
 
 An agent may explain a pending question, never answer it. A member must open **Settings** → **Agent improvement** in Clarity, review the current suggestion there, and confirm, postpone or dismiss it with their ordinary authenticated session. The action and history use the actual member and `human_channel` provenance. The API has no agent route that records the decision. There is no configuration switch for delegated decisions. The branch has not been deployed: recreate older local development data as noted above. If an environment nevertheless contains decisions from the older experimental agent route, their historical labels are not evidence of human confirmation; have an authorized member review those rules before relying on them.
 
@@ -179,7 +180,7 @@ It measures scripted agents on fictional dossiers, not a real model or a real do
 
 ## 8. Limits
 
-- No OCR: a scanned page without native text is **unreadable**, blocks completeness and never proves that a fact is absent.
+- No OCR: a scanned page without native text is **unreadable**, blocks completeness and never proves that a fact is absent. If the brief returns `compare_readable_representation`, inspect its `readablePieceId`. Someone has already provided a readable representation of that Document Version.
 - No certification body layout: every form model is `certificationBodyLayout: 'unqualified'`; the private CERT templates remain to qualify.
 - Compatibility with the real SALENT EXIM dossiers and models is not verified.
 - Time bounds (PRD §6): one piece 20 seconds, one reading step 30 seconds of extraction, the MCP server's wait for the API 45 seconds, a client tool call 60 seconds. A slow dossier takes more steps, never an error: a step that runs out of budget answers `continue_reading` with its progress saved. A piece over 20 seconds stays a `time_limit` blocker; upload a lighter or split version to read it.
