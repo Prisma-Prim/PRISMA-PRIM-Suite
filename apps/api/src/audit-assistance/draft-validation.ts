@@ -148,19 +148,18 @@ function parseField(value: unknown, path: string): Parsed<DraftFieldInput> {
   return refused();
 }
 
-/**
- * The piece ids of a field's stored citations, or null when the stored list
- * is not the shape the parser wrote: a reader then treats it as unproven.
- */
-export function citedPieceIds(stored: unknown): string[] | null {
-  if (!Array.isArray(stored)) return null;
-  const ids: string[] = [];
-  for (const entry of stored) {
-    const pieceId = record(entry)?.get('pieceId');
-    if (typeof pieceId !== 'string' || !UUID.test(pieceId)) return null;
-    ids.push(pieceId);
+/** Restore only the bounded citation shape that submission can preserve. */
+export function parseStoredDraftCitations(
+  stored: unknown,
+): DraftCitation[] | null {
+  if (!Array.isArray(stored) || stored.length > MAX_CITATIONS) return null;
+  const citations: DraftCitation[] = [];
+  for (const [index, entry] of stored.entries()) {
+    const parsed = parseCitation(entry, `citations[${index}]`);
+    if (!parsed.ok) return null;
+    citations.push(parsed.value);
   }
-  return ids;
+  return citations;
 }
 
 /** Whole-draft shape: unknown members, wrong JSON types and oversize input are refused. */
