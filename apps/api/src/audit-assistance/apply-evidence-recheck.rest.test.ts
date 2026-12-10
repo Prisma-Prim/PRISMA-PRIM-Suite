@@ -7,6 +7,10 @@ import {
   text,
   type CoverageWorld,
 } from './audit-agent-coverage.test-support.js';
+import {
+  scriptedReading,
+  ScriptedReadingRuntime,
+} from './scripted-reading-runtime.test-support.js';
 
 /**
  * Apply rechecks, in its own transaction, the evidence of every accepted
@@ -24,6 +28,8 @@ describe.skipIf(!databaseUrl)(
   { timeout: 120_000 },
   () => {
     let world: CoverageWorld;
+    const runtime = new ScriptedReadingRuntime();
+    let bytes = new Uint8Array();
     let caseId = '';
     let selectionId = '';
     let piece = '';
@@ -43,15 +49,17 @@ describe.skipIf(!databaseUrl)(
         databaseUrl,
         namePrefix: 'audit_apply_evidence',
         workspaceId: WORKSPACE_ID,
+        readingRuntime: runtime,
       });
       caseId = await world.fixture.caseWithApplication();
+      bytes = await fictionalPdf([
+        ['FICTIONAL QUESTIONNAIRE - no official value', PASSAGE],
+      ]);
       await world.attachPdf({
         caseId,
         role: 'questionnaire',
         title: 'Fictional questionnaire',
-        bytes: await fictionalPdf([
-          ['FICTIONAL QUESTIONNAIRE - no official value', PASSAGE],
-        ]),
+        bytes,
       });
       selectionId = await world.select(caseId);
       await world.readAll(selectionId);
@@ -64,6 +72,69 @@ describe.skipIf(!databaseUrl)(
 
     afterAll(async () => {
       await world?.close();
+    });
+
+    it('does not apply an accepted value when the exact quotation no longer resolves on the same piece', async () => {
+      const { draftId, fields } = await world.drafted(
+        await world.submit({
+          selectionId,
+          family: 'certification-application',
+          fields: [
+            {
+              key: 'totalHeadcount',
+              status: 'proposed',
+              value: '131',
+              citations: [
+                { pieceId: piece, locator: 'page:1', quote: PASSAGE },
+              ],
+            },
+          ],
+        }),
+      );
+      expect(fields.totalHeadcount).toEqual({ outcome: 'accepted', codes: [] });
+      await json(
+        await world.human(`/drafts/${draftId}/reviews`, {
+          method: 'POST',
+          body: {
+            expectedRevision: 1,
+            fieldKey: 'totalHeadcount',
+            decision: 'accept',
+            scope: 'case_exception',
+          },
+        }),
+        201,
+      );
+
+      const parser = runtime.parserVersion();
+      runtime.useParserVersion(`${parser}-citation-apply-test`);
+      runtime.answerNext(
+        bytes,
+        scriptedReading('Total headcount: 113 employees'),
+      );
+      try {
+        await world.readAll(selectionId);
+        expect(rows((await world.pieces(selectionId)).pieces)).toContainEqual(
+          expect.objectContaining({ pieceId: piece, state: 'readable' }),
+        );
+        const versions = await applicationVersions();
+        const response = await world.human(`/drafts/${draftId}/apply`, {
+          method: 'POST',
+          body: { expectedRevision: 2 },
+        });
+        expect(response.status).toBe(409);
+        expect(await response.json()).toMatchObject({
+          code: 'evidence_changed',
+          failures: [
+            { fieldKey: 'totalHeadcount', code: 'citation_unverifiable' },
+          ],
+        });
+        expect(await applicationVersions()).toBe(versions);
+        expect((await world.draftView(caseId, draftId)).status).toBe(
+          'in_review',
+        );
+      } finally {
+        runtime.useParserVersion(parser);
+      }
     });
 
     it('refuses to apply a value whose cited piece was declared generated after the review', async () => {
