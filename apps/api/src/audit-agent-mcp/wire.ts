@@ -66,7 +66,7 @@ const NON_BLANK = '\\S';
 /**
  * Lengths count UTF-16 code units, as PRISMA does (`String.length`). JSON
  * Schema `maxLength` counts code points, never more: the advertised bound
- * accepts everything this reader accepts. `nonBlank` refuses text that is
+ * accepts everything this reader accepts. Use `codePoints` for scalar-bounded excerpts. `nonBlank` refuses text that is
  * only white space, as PRISMA refuses it.
  */
 export function text({
@@ -74,11 +74,13 @@ export function text({
   maxLength,
   pattern,
   nonBlank = false,
+  codePoints = false,
 }: {
   minLength?: number;
   maxLength: number;
   pattern?: string;
   nonBlank?: boolean;
+  codePoints?: boolean;
 }): Codec<string> {
   if (nonBlank && pattern !== undefined)
     throw new Error('A non-blank text has no other pattern.');
@@ -93,9 +95,10 @@ export function text({
     },
     read(value) {
       if (typeof value !== 'string' || !wellFormed(value)) invalidValue();
+      const length = codePoints ? Array.from(value).length : value.length;
       if (
-        value.length < minLength ||
-        value.length > maxLength ||
+        length < minLength ||
+        length > maxLength ||
         (expression !== null && !expression.test(value)) ||
         (nonBlank && !value.trim())
       )

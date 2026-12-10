@@ -52,6 +52,7 @@ import {
 import { AuditAgentInteractions, InteractionTrace } from './interactions.js';
 import { AuditNativeRecords, type NativeValues } from './native-records.js';
 import { AuditDraftReviews, latestReviews } from './review.service.js';
+import { preparationCoverage, preparationFamily } from './preparation-brief.js';
 import { AuditRuleSet } from './rule-set.js';
 
 const DRAFT_LIST_LIMIT = 50;
@@ -604,6 +605,147 @@ export class AuditFormDrafts {
       }
     }
     return values;
+  }
+
+  preparationBrief(
+    actor: ActorContext,
+    labels: DeclaredAgentLabels,
+    selectionIdValue: unknown,
+  ) {
+    const trace = new InteractionTrace(actor, 'get_preparation_brief', labels);
+    return this.interactions.traced(trace, () => {
+      const selectionId = requireUuid(selectionIdValue);
+      trace.targets = { selectionId };
+      return this.read(async () => {
+        const scope = await this.scope.selectionWithinTransaction(
+          actor,
+          selectionId,
+          { lock: false, dossierWrite: false },
+        );
+        const caseId = scope.caseRow.id;
+        trace.caseId = caseId;
+        const families = await this.reviews.authorizedFamiliesWithinTransaction(
+          actor,
+          false,
+        );
+        const view = await hidden(() =>
+          this.dossierPieces.listWithinTransaction(actor, scope, false),
+        );
+        const findings = dossierFindings(view);
+        const pieces = new Map(
+          view.pieces.map((piece) => [piece.pieceId, piece]),
+        );
+        const current = {
+          caseRevision: scope.caseRow.revision,
+          readingSnapshotHash: view.readingSnapshotHash,
+        };
+        const latest = families.length
+          ? await this.database.connection
+              .selectDistinctOn([auditFormDrafts.family])
+              .from(auditFormDrafts)
+              .where(
+                and(
+                  eq(auditFormDrafts.workspaceId, actor.workspaceId),
+                  eq(auditFormDrafts.companyId, scope.companyId),
+                  eq(auditFormDrafts.caseId, caseId),
+                  inArray(auditFormDrafts.family, families),
+                ),
+              )
+              .orderBy(
+                auditFormDrafts.family,
+                desc(auditFormDrafts.createdAt),
+                desc(auditFormDrafts.id),
+              )
+          : [];
+        const fieldKey = [
+          auditFormDraftFields.draftId,
+          auditFormDraftFields.fieldKey,
+        ];
+        const fields = latest.length
+          ? await this.database.connection
+              .selectDistinctOn(fieldKey, {
+                draftId: auditFormDraftFields.draftId,
+                fieldKey: auditFormDraftFields.fieldKey,
+                status: auditFormDraftFields.status,
+                outcome: auditFormDraftFields.outcome,
+                value: auditFormDraftFields.value,
+                citations: auditFormDraftFields.citations,
+                review: auditDraftFieldReviews.decision,
+              })
+              .from(auditFormDraftFields)
+              .leftJoin(
+                auditDraftFieldReviews,
+                and(
+                  eq(
+                    auditDraftFieldReviews.workspaceId,
+                    auditFormDraftFields.workspaceId,
+                  ),
+                  eq(
+                    auditDraftFieldReviews.companyId,
+                    auditFormDraftFields.companyId,
+                  ),
+                  eq(
+                    auditDraftFieldReviews.draftId,
+                    auditFormDraftFields.draftId,
+                  ),
+                  eq(
+                    auditDraftFieldReviews.fieldKey,
+                    auditFormDraftFields.fieldKey,
+                  ),
+                ),
+              )
+              .where(
+                and(
+                  eq(auditFormDraftFields.workspaceId, actor.workspaceId),
+                  eq(auditFormDraftFields.companyId, scope.companyId),
+                  inArray(
+                    auditFormDraftFields.draftId,
+                    latest.map((draft) => draft.id),
+                  ),
+                ),
+              )
+              .orderBy(...fieldKey, desc(auditDraftFieldReviews.draftRevision))
+          : [];
+        const natives = await this.native.snapshotWithinTransaction(actor, {
+          companyId: scope.companyId,
+          caseId,
+        });
+        const briefs = [];
+        for (const family of families) {
+          const model = currentFormModel(family);
+          const draft = latest.find((row) => row.family === family);
+          const draftable =
+            (await this.notDraftableReason(
+              actor,
+              scope,
+              family,
+              natives.values,
+              false,
+            )) === null;
+          briefs.push(
+            preparationFamily({
+              model,
+              draftable,
+              nativeStep: natives.steps.get(family) ?? null,
+              current,
+              draft,
+              fields: fields.filter((row) => row.draftId === draft?.id),
+              findings,
+              pieces,
+            }),
+          );
+        }
+        await this.interactions.recordWithinTransaction(trace, {
+          companyId: scope.companyId,
+        });
+        return {
+          caseId,
+          ...current,
+          coverage: preparationCoverage(view, findings),
+          families: briefs,
+        };
+      });
+    });
   }
 
   listDrafts(

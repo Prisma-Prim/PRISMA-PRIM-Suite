@@ -1,3 +1,4 @@
+import { liveDraftEvidence } from './live-draft-evidence.js';
 import { createHash } from 'node:crypto';
 import {
   BadRequestException,
@@ -26,10 +27,7 @@ import {
   mergedNativeBody,
   type FieldDecision,
 } from './apply-payload.js';
-import {
-  normalizeValue,
-  parseStoredDraftCitations,
-} from './draft-validation.js';
+import { normalizeValue } from './draft-validation.js';
 import { nativeFieldValues, type AuditFormFamily } from './form-models.js';
 import { nativeRecord } from './native-records.js';
 import {
@@ -72,34 +70,11 @@ function evidenceFailures(input: {
     if (decision.decision !== 'accept' || decision.proposedValue === null)
       continue;
     const row = input.fields.find((field) => field.fieldKey === fieldKey);
-    const citations = row ? parseStoredDraftCitations(row.citations) : null;
-    if (!citations?.length) {
-      failures.push({ fieldKey, code: 'citation_not_found' });
-      continue;
-    }
-    const cited = citations.map((citation) => ({
-      citation,
-      source: input.visible.get(citation.pieceId),
-    }));
-    if (cited.some(({ source }) => source === undefined))
-      failures.push({ fieldKey, code: 'citation_not_found' });
-    else if (
-      cited.some(
-        ({ source }) => source?.standing.provenance === 'declared_generated',
-      )
-    )
-      failures.push({ fieldKey, code: 'generated_source' });
-    else if (
-      cited.some(
-        ({ citation, source }) =>
-          !source?.piece.reading?.passages.some(
-            (passage) =>
-              passage.locator === citation.locator &&
-              passage.text.includes(citation.quote),
-          ),
-      )
-    )
-      failures.push({ fieldKey, code: 'citation_unverifiable' });
+    const evidence = liveDraftEvidence(
+      row?.citations,
+      (id) => input.visible.get(id)?.piece,
+    );
+    if (!evidence.ok) failures.push({ fieldKey, code: evidence.code });
   }
   return failures;
 }

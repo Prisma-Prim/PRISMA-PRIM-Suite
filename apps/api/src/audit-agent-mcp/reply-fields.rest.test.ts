@@ -140,7 +140,13 @@ describe.skipIf(!databaseUrl)(
           )
         ).selectionId,
       );
-      // Before reading, every piece blocks.
+      // Exercise the brief both while reading is blocked and after human review.
+      const beforeReading = await call('get_audit_preparation_brief', {
+        selectionId,
+      });
+      expect(
+        rows(plain(beforeReading.coverage).blockers).length,
+      ).toBeGreaterThan(0);
       await call('get_dossier_pieces', { selectionId });
       for (let step = 0; step < 20; step += 1) {
         const receipt = await call('read_dossier_pieces', {
@@ -218,6 +224,19 @@ describe.skipIf(!databaseUrl)(
           201,
         );
       await call('get_draft_reviews', { selectionId });
+      const afterReview = await call('get_audit_preparation_brief', {
+        selectionId,
+      });
+      const family = rows(afterReview.families).find(
+        (item) => item.family === FAMILY,
+      );
+      expect(rows(plain(family?.draft).fields)).toContainEqual(
+        expect.objectContaining({
+          key: 'totalHeadcount',
+          review: 'accept',
+          citations: [expect.objectContaining({ pieceId, locator: 'page:1' })],
+        }),
+      );
       // The correction makes PRISMA suggest a rule, asked of the member.
       const [question] = rows(
         (await call('list_rule_questions', { language: 'fr' })).questions,

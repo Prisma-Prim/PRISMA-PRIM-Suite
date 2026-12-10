@@ -73,6 +73,7 @@ const ROUTES: Record<string, readonly [string, string, string]> = {
   read_dossier_passage: ['get', `${SELECTION}/passages`, '200'],
   get_form_model: ['get', `${SELECTION}/form-models/{family}`, '200'],
   submit_form_draft: ['post', `${SELECTION}/drafts`, '201'],
+  get_audit_preparation_brief: ['get', `${SELECTION}/preparation-brief`, '200'],
   get_draft_reviews: ['get', `${SELECTION}/drafts`, '200'],
   list_rule_questions: ['get', `${AGENT}/rule-questions`, '200'],
 };

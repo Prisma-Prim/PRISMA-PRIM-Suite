@@ -164,7 +164,7 @@ describe('compiled stdio entry of prisma-audit-agent', () => {
     try {
       await client.connect(transport);
       const tools = await client.listTools();
-      expect(tools.tools).toHaveLength(13);
+      expect(tools.tools).toHaveLength(14);
       expect(tools.tools.map(({ name }) => name)).toContain(
         'submit_form_draft',
       );

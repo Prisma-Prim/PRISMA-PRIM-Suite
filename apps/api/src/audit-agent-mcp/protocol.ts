@@ -1050,6 +1050,130 @@ const getDraftReviews = defineTool({
         output.drafts.every((draft) => draft.recovery !== undefined),
 });
 
+const BRIEF_CITATION = record(
+  {
+    pieceId: uuid,
+    versionId: uuid,
+    versionNumber: REVISION,
+    documentTitle: DISPLAY_TEXT,
+    provenance: oneOf([
+      'as_uploaded',
+      'declared_original',
+      'declared_technical_copy',
+    ]),
+    locator: LOCATOR,
+    quote: text({ maxLength: 240, codePoints: true }),
+    quoteTruncated: boolean,
+  },
+  DROP,
+);
+const BRIEF_DRAFT = record(
+  {
+    draftId: uuid,
+    status: DRAFT_STATUS,
+    modelVersion: MODEL_VERSION,
+    caseRevision: CASE_REVISION,
+    readingSnapshotHash: SHA256,
+    freshness: record(
+      { modelChanged: boolean, caseChanged: boolean, readingChanged: boolean },
+      DROP,
+    ),
+    fields: array(
+      record(
+        {
+          key: FIELD_KEY,
+          proposedValue: text({ maxLength: 4000 }),
+          review: nullable(oneOf(['accept', 'reject', 'correct'])),
+          citations: array(BRIEF_CITATION, { minItems: 1, maxItems: 10 }),
+        },
+        DROP,
+      ),
+      { maxItems: 64 },
+    ),
+  },
+  DROP,
+);
+const BRIEF_FAMILY = record(
+  {
+    family: FAMILY,
+    modelVersion: MODEL_VERSION,
+    draftable: boolean,
+    nativeStep: nullable(NATIVE_STEP),
+    humanOnlyFields: array(FIELD_KEY, { maxItems: 64 }),
+    humanReviewPending: boolean,
+    findings: array(
+      record(
+        {
+          field: ENGINE_FIELD,
+          evidence: oneOf(['found', 'none_in_readable', 'not_establishable']),
+          analysisComplete: boolean,
+          conflict: boolean,
+          clarify: boolean,
+        },
+        DROP,
+      ),
+      { maxItems: 12 },
+    ),
+    draft: nullable(BRIEF_DRAFT),
+  },
+  DROP,
+);
+const BRIEF_BLOCKER = record(
+  {
+    pieceId: uuid,
+    versionId: uuid,
+    documentTitle: DISPLAY_TEXT,
+    state: PIECE_STATE,
+    reason: nullable(CODE),
+    next: oneOf([
+      'continue_reading',
+      'provide_readable_version',
+      'compare_readable_representation',
+    ]),
+    readablePieceId: nullable(uuid),
+  },
+  DROP,
+);
+const getPreparationBrief = defineTool({
+  name: 'get_audit_preparation_brief',
+  description:
+    'Read the working brief for the selected Case: the newest draft in each authorized family, its immutable model, Case and reading versions, currently supported factual values with exact citation excerpts, current conflicts, unreadable sources and human work. Compare a linked readable representation of the same Document Version before requesting a further upload. Any changed freshness flag means the submitted proposal needs reassessment. Pending human review is not professional validation. Use get_dossier_pieces for further blockers and get_dossier_findings for comparisons.',
+  annotations: READ_ONLY,
+  input: record({ selectionId: uuid }, REJECT),
+  output: record(
+    {
+      caseId: uuid,
+      caseRevision: CASE_REVISION,
+      readingSnapshotHash: SHA256,
+      coverage: record(
+        {
+          dossierState: DOSSIER_STATE,
+          remaining: COUNT,
+          absenceEstablished: boolean,
+          counts: COUNTS,
+          blockers: array(BRIEF_BLOCKER, { maxItems: 25 }),
+          blockersTruncated: boolean,
+        },
+        DROP,
+      ),
+      families: array(BRIEF_FAMILY, { maxItems: 7 }),
+    },
+    DROP,
+  ),
+  rest: ({ selectionId }) => ({
+    method: 'GET',
+    path: selectionPath(selectionId, 'preparation-brief'),
+    query: [],
+  }),
+  answers: (_input, output) =>
+    output.coverage.blockers.every(
+      (blocker) =>
+        (blocker.next === 'compare_readable_representation') ===
+          (blocker.readablePieceId !== null) &&
+        blocker.readablePieceId !== blocker.pieceId,
+    ),
+});
+
 const LANGUAGE = oneOf(['en', 'fr', 'ro', 'ru']);
 const RULE_ANSWER = oneOf(RULE_ANSWERS);
 const RULE_ID_LIST = array(uuid, { minItems: 1, maxItems: 20 });
@@ -1181,6 +1305,7 @@ export const AUDIT_AGENT_TOOLS: readonly AuditAgentTool[] = [
   getFormModel,
   submitFormDraft,
   getDraftReviews,
+  getPreparationBrief,
   listRuleQuestions,
   answerRuleQuestion,
 ];

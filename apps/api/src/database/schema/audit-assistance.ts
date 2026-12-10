@@ -58,6 +58,7 @@ export const AUDIT_AGENT_OPERATIONS = [
   'get_form_model',
   'submit_draft',
   'get_drafts',
+  'get_preparation_brief',
   'list_rule_questions',
   'answer_rule_question',
 ] as const;

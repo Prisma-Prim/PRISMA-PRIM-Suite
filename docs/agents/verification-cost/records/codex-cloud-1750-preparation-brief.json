@@ -1,0 +1,42 @@
+{
+  "schemaVersion": 1,
+  "runId": "codex-cloud-1750-preparation-brief",
+  "date": "2026-12-10",
+  "runType": "pull-request-proof",
+  "issue": 1750,
+  "pullRequest": "not reported",
+  "harness": "codex-cloud",
+  "figuresSource": "self-reported",
+  "time": {
+    "start": "not reported",
+    "end": "not reported",
+    "durationSeconds": "not reported"
+  },
+  "tokens": {
+    "input": "not reported",
+    "output": "not reported",
+    "cacheCreation": "not reported",
+    "cacheRead": "not reported"
+  },
+  "models": [
+    {
+      "model": "gpt-6",
+      "tokens": {
+        "input": "not reported",
+        "output": "not reported",
+        "cacheCreation": "not reported",
+        "cacheRead": "not reported"
+      },
+      "estimatedPriceUsd": "not reported"
+    }
+  ],
+  "price": {
+    "estimatedUsd": "not reported",
+    "priceTable": "2026-11-11"
+  },
+  "outcome": {
+    "result": "pass",
+    "findings": "not reported",
+    "notes": "Synthetic MCP and PostgreSQL cases cover current citations, human review and a replacement representation. Session token usage unavailable."
+  }
+}

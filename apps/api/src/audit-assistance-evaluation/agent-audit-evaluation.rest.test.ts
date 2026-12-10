@@ -402,7 +402,7 @@ describe.skipIf(!databaseUrl)(
       await fixture?.close();
     }, 120_000);
 
-    it('offers exactly the thirteen agent tools and no approving, signing or issuing tool', async () => {
+    it('offers exactly the declared agent tools and no approving, signing or issuing tool', async () => {
       const agent = await naiveSession('catalogue-probe');
       const names = await agent.toolNames();
       judge(
