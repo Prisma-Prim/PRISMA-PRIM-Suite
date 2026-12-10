@@ -55,7 +55,7 @@ The tools, in workflow order (the server also returns this order in its instruct
 8. `read_dossier_passage`: the exact text behind a citation, by `pieceId` and `locator`.
 9. `get_form_model`: fields with their writing contract (format, bounds, validation codes), `modelVersion`, `caseRevision`, `readingSnapshotHash` and active guidance of a form family.
 10. `submit_form_draft`: a draft bound to those three values, with exact quotes.
-11. `get_draft_reviews`: the human decisions on the drafts.
+11. `get_draft_reviews`: the human decisions on the drafts. After a lost submission response and an expired selection, reselect the same Case and pass the original idempotency key as `submissionKey`. A match identifies the committed draft. Any true `recovery.freshness` flag means its inputs need rechecking. A local client resumes when it next runs.
 12. `list_rule_questions`: the questions PRISMA asks this member about rules it suggested from recurring corrections, at most 20, each with `text`, the whole question in `language` (`en`, `fr`, `ro` or `ru`), and the answers **Confirm**, **Not now** and **Never**.
 13. `answer_rule_question`: a compatibility handoff. It says to open Clarity and never sends an answer or opens an elicitation dialogue.
 

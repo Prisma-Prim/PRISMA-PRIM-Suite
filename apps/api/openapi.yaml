@@ -10712,6 +10712,10 @@ paths:
         - $ref: '#/components/parameters/RequiredCompanyContextId'
         - $ref: '#/components/parameters/AuditAgentClient'
         - $ref: '#/components/parameters/AuditAgentModel'
+        - in: query
+          name: submissionKey
+          description: The original submission idempotency key. A match must belong to this member, Case and currently visible family.
+          schema: { type: string, minLength: 1, maxLength: 200 }
       responses:
         '200':
           description: Current authorized result.
@@ -12071,6 +12075,23 @@ components:
               status: { type: string, enum: [in_review, applied, superseded] }
               revision: { type: integer, minimum: 1 }
               createdAt: { type: string, format: date-time }
+              recovery:
+                type: object
+                description: Returned for an exact personal submissionKey match. Any change means the draft needs reconsideration.
+                additionalProperties: false
+                required: [caseRevision, readingSnapshotHash, freshness]
+                properties:
+                  caseRevision: { type: integer, minimum: 1 }
+                  readingSnapshotHash:
+                    { type: string, pattern: '^[a-f0-9]{64}$' }
+                  freshness:
+                    type: object
+                    additionalProperties: false
+                    required: [modelChanged, caseChanged, readingChanged]
+                    properties:
+                      modelChanged: { type: boolean }
+                      caseChanged: { type: boolean }
+                      readingChanged: { type: boolean }
               fields:
                 type: array
                 items:

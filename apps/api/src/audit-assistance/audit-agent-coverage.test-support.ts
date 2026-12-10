@@ -1,3 +1,4 @@
+import type { ServerClock } from '../clock/server-clock.js';
 import { randomUUID } from 'node:crypto';
 import { strToU8, zipSync } from 'fflate';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
@@ -139,6 +140,7 @@ export async function openCoverageWorld(input: {
   workspaceId: string;
   additionalSubjects?: readonly string[];
   readingRuntime?: ReadingRuntime;
+  serverClock?: ServerClock;
 }) {
   process.env.AUDIT_AGENT_ENABLED = 'true';
   const fixture = await openCertificationFixture({
@@ -147,6 +149,7 @@ export async function openCoverageWorld(input: {
     workspaceId: input.workspaceId,
     additionalSubjects: input.additionalSubjects,
     readingRuntime: input.readingRuntime,
+    serverClock: input.serverClock,
   });
   const probe = await fixture.call(
     CERTIFICATION_OWNER,
@@ -267,10 +270,11 @@ export async function openCoverageWorld(input: {
     documentId: string;
     versionId: string;
     bytes: Uint8Array<ArrayBuffer>;
+    expectedRevision?: number;
     company?: string;
   }) {
     const uploaded = await fetch(
-      `${origin}/api/documents/${input.documentId}/versions/${input.versionId}/content?expectedRevision=1&fileName=fictional.pdf`,
+      `${origin}/api/documents/${input.documentId}/versions/${input.versionId}/content?expectedRevision=${input.expectedRevision ?? 1}&fileName=fictional.pdf`,
       {
         method: 'POST',
         headers: {
@@ -660,6 +664,7 @@ export async function openCoverageWorld(input: {
     caseRevision,
     native,
     attachPdf,
+    upload,
     projectSource,
     docxSource,
     clientProject,
