@@ -479,15 +479,19 @@ function github({
       return inspection;
     if (
       method === 'GET' &&
-      path.startsWith('issues?labels=fuzz-found&state=all&since=')
+      path.startsWith('issues?labels=fuzz-found&state=all&')
     )
       return bugs;
-    if (method === 'GET' && /^issues\/\d+\/comments\?since=/u.test(path))
+    if (method === 'GET' && /^issues\/(?!1132\/)\d+\/comments\?/u.test(path))
       return [];
     const listed = /^issues\/1132\/comments\?per_page=100&page=(\d+)$/u.exec(
       path,
     );
-    if (method === 'GET' && listed) return listed[1] === '1' ? comments : [];
+    if (method === 'GET' && listed)
+      return comments.slice(
+        (Number(listed[1]) - 1) * 100,
+        Number(listed[1]) * 100,
+      );
     if (method === 'POST' && path === 'issues/1132/comments') return { id: 77 };
     if (method === 'PATCH' && /^issues\/comments\/\d+$/u.test(path)) return {};
     throw new Error(`unexpected ${method} ${path}`);
@@ -864,6 +868,122 @@ test('published nightly and weekly reports agree on the disposition of a recorde
         line.includes(`nightly-ui-chaos.yml) | ${totals} | 1.0 |`),
       ),
     );
+  }
+});
+
+test('a late verdict remains visible after the first thousand inspection comments', async () => {
+  const comments = Array.from({ length: 1000 }, () => ({
+    body: 'Other inspection note',
+  }));
+  comments.push({
+    author_association: 'MEMBER',
+    body: '<!-- fuzz-triage: nightly-ui-chaos 501 multi-company-home false-alert -->',
+  });
+  const { api, writes } = github({ comments });
+  await report(api);
+  assert.match(writes()[0].body.body, /Triage: confirmed false alert/u);
+});
+
+test('a failing job with a passing journey summary retains the job disposition', async () => {
+  const { api, writes } = github();
+  const inputs = summaries();
+  inputs.set(
+    'multi-company-home',
+    parseChaosSummary(
+      JSON.stringify(
+        summary('multi-company-home', [
+          { status: 'passed', chaosSeed: 1376001 },
+        ]),
+      ),
+    ),
+  );
+  await report(api, { summaries: inputs });
+  assert.match(
+    writes()[0].body.body,
+    /multi-company-home \(job failure, journey passed\); triage: untriaged/u,
+  );
+});
+
+test('a later attempt can use the diagnosis from the week its run was created', async () => {
+  const firstWeek = '2026-11-14T01:00:00Z';
+  const nextWeek = '2026-11-16T02:20:00Z';
+  const source = github({
+    run: {
+      ...workflowRun({ attempt: 2, startedAt: nextWeek }),
+      created_at: firstWeek,
+    },
+  });
+  const api = async (method, path, body) => {
+    if (
+      path.includes('labels=fuzz-found') &&
+      (!path.includes('since=') || decodeURIComponent(path).includes(firstWeek))
+    ) {
+      return [
+        {
+          number: 1400,
+          author_association: 'COLLABORATOR',
+          body: '<!-- fuzz-triage: nightly-ui-chaos 501 multi-company-home product-defect #1400 -->',
+        },
+      ];
+    }
+    return source.api(method, path, body);
+  };
+  await report(api);
+  assert.match(
+    source.writes()[0].body.body,
+    /Triage: confirmed product defect #1400/u,
+  );
+});
+
+test('different shrunk sequence paths keep distinct diagnoses when the seed repeats', async () => {
+  const journey = 'working-evidence-action-sequences';
+  const evidence = (path) => {
+    const raw = summary(journey, [
+      {
+        status: 'failed',
+        chaosSeed: 1422017,
+        failures: [
+          { title: 'Checks evidence', project: 'narrow', error: 'trace' },
+        ],
+        sequences: [
+          {
+            ...passingWorkingEvidence.runs[0].sequences[1],
+            status: 'failed',
+            seed: 1422017,
+            path,
+          },
+        ],
+      },
+    ]);
+    return new Map([[journey, parseChaosSummary(JSON.stringify(raw))]]);
+  };
+  const initial = github();
+  await report(initial.api, { summaries: evidence('0:1') });
+  const comments = [
+    {
+      id: 42,
+      user: { login: 'github-actions[bot]' },
+      body: initial.writes()[0].body.body,
+    },
+    {
+      author_association: 'OWNER',
+      body: '<!-- fuzz-triage: nightly-ui-chaos 501 working-evidence-action-sequences false-alert -->',
+    },
+  ];
+  for (const [path, verdict] of [
+    ['0:2', 'untriaged'],
+    ['0:1', 'confirmed false alert'],
+  ]) {
+    const next = github({
+      comments,
+      run: workflowRun({ id: 502, startedAt: '2026-11-15T02:20:00Z' }),
+    });
+    await report(next.api, { runId: 502, summaries: evidence(path) });
+    const line = next
+      .writes()[0]
+      .body.body.split('\n')
+      .find((l) => l.startsWith('2. 2026-11-15'));
+    assert.ok(line?.includes('Triage: ' + verdict + '.'));
   }
 });
 
@@ -1423,6 +1543,58 @@ test('an oversized week opens a bounded continuation and republishing an attempt
       ),
   );
   assert.ok(rerun.writes().every((write) => write.body.body.length <= 65536));
+});
+
+test('a later diagnosis still fits an earlier full part and preserves its replay and stored night', async () => {
+  const raw = structuredClone(failingHome);
+  raw.runs[1].failures[0].error = 'x'.repeat(10000);
+  const oldReport = async () => {
+    const source = github();
+    await report(source.api, {
+      summaries: new Map([
+        ...summaries(),
+        ['multi-company-home', parseChaosSummary(JSON.stringify(raw))],
+      ]),
+    });
+    return source.writes()[0].body.body;
+  };
+  const initial = await oldReport();
+  raw.runs[1].failures[0].error += 'x'.repeat(65520 - initial.length);
+  const nearLimit = await oldReport();
+  assert.equal(nearLimit.length, 65520);
+  const second = github({
+    run: workflowRun({ id: 502, startedAt: '2026-11-15T02:20:00Z' }),
+  });
+  await report(second.api, { runId: 502 });
+  const retained = [
+    { id: 42, body: nearLimit },
+    { id: 43, body: second.writes()[0].body.body },
+  ];
+  const bug = {
+    number: 1400,
+    author_association: 'OWNER',
+    html_url: 'https://github.com/owner/repo/issues/1400',
+    body: '<!-- fuzz-triage: nightly-ui-chaos 501 multi-company-home product-defect #1400 -->',
+  };
+  const update = github({
+    comments: retained,
+    bugs: [bug],
+    run: workflowRun({ id: 502, startedAt: '2026-11-15T02:20:00Z' }),
+  });
+  await report(update.api, { runId: 502 });
+  const refreshed = update
+    .writes()
+    .find((call) => call.path === 'issues/comments/42').body.body;
+  assert.ok(refreshed.length <= 65536);
+  assert.match(refreshed, /Triage: confirmed product defect #1400/u);
+  assert.match(
+    refreshed,
+    /pnpm verify:journey multi-company-home --chaos 1376001/u,
+  );
+  assert.deepEqual(
+    nightsInComment(refreshed, '2026-11-09'),
+    nightsInComment(nearLimit, '2026-11-09'),
+  );
 });
 
 test('an oversized single night fails visibly without changing an earlier report', async () => {

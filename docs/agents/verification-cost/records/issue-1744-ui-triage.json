@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "runId": "issue-1744-ui-triage",
+  "date": "2026-12-10",
+  "runType": "pull-request-proof",
+  "issue": 1744,
+  "pullRequest": 1746,
+  "harness": "codex-cloud",
+  "figuresSource": "self-reported",
+  "time": {
+    "start": "not reported",
+    "end": "not reported",
+    "durationSeconds": "not reported"
+  },
+  "tokens": {
+    "input": "not reported",
+    "output": "not reported",
+    "cacheCreation": "not reported",
+    "cacheRead": "not reported"
+  },
+  "models": [],
+  "price": {
+    "estimatedUsd": "not reported",
+    "priceTable": "2026-11-11"
+  },
+  "outcome": {
+    "result": "pass",
+    "findings": {
+      "P0": 0,
+      "P1": 0,
+      "P2": 5,
+      "P3": 0
+    },
+    "notes": "Nightly and weekly report suites passed, including authorization, conflicting verdicts, a late comment, counterexample identity, cross-week reruns, job failure and bounded split reports. The hosted check is separate."
+  }
+}

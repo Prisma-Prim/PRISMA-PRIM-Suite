@@ -2,6 +2,7 @@ import {
   alertKey,
   hasFailure,
   readFuzzTriage,
+  readPages,
   resolveFuzzAlerts,
 } from './fuzz-triage.mjs';
 import { execFileSync } from 'node:child_process';
@@ -40,7 +41,6 @@ export const CHAOS_JOURNEYS = [
 ];
 const INSPECTION_LABEL = 'weekly-inspection';
 const DATA_VERSION = 1;
-const MAXIMUM_COMMENT_PAGES = 10;
 const MAXIMUM_COMMENT_LENGTH = 65536;
 const MAXIMUM_VISIBLE_DIAGNOSTIC_LENGTH = 4000;
 const STATUSES = ['passed', 'failed', 'error', 'interrupted', 'usage-error'];
@@ -410,6 +410,8 @@ function inert(text) {
 }
 
 function result(entry) {
+  if (hasFailure(entry) && entry.status === 'passed')
+    return `job ${entry.conclusion}, journey passed`;
   if (entry.status === 'passed' || entry.status === 'failed')
     return entry.status;
   if (entry.status !== null) return `could not run (${entry.status})`;
@@ -436,13 +438,24 @@ function describeTriage(disposition) {
 }
 
 /** The whole comment of one week, with its data block last. */
-export function renderWeek({ week, nights, dispositions, server, repository }) {
+export function renderWeek({
+  week,
+  nights,
+  dispositions,
+  server,
+  repository,
+  compact = false,
+}) {
   const base = `${server}/${repository}`;
   const retained = nights.map(compactNight);
   const rows = retained.flatMap((night) =>
     night.journeys
       // Missing jobs remain explicit below and in the retained data block.
-      .filter((entry) => entry.conclusion !== null || entry.status !== null)
+      .filter(
+        (entry) =>
+          (entry.conclusion !== null || entry.status !== null) &&
+          (!compact || result(entry) !== 'passed'),
+      )
       .map((entry) => {
         const time = night.startedAt.slice(0, 16).replace('T', ' ');
         const runs = `${entry.passed} of ${entry.runs}${entry.stoppedByBudget ? ' (budget)' : ''}`;
@@ -455,22 +468,27 @@ export function renderWeek({ week, nights, dispositions, server, repository }) {
   );
   const sequenceRows = retained.flatMap((night) =>
     night.journeys.flatMap((entry) =>
-      (entry.sequences ?? []).map((sequence) => {
-        const evidence = sequenceEvidence(sequence, entry.journey);
-        const samples = sequence.repetitions ?? [{ seed: evidence.seed }];
-        const replay =
-          evidence.path === null
-            ? `seeds: ${samples.map(({ seed }) => `\`${seed}\``).join(', ')}`
-            : `\`${browserSequenceReplayCommand(evidence)}\``;
-        const coverage =
-          Object.entries(evidence.coverage)
-            .map(([label, total]) => `${label}=${total}`)
-            .join(', ') || 'none';
-        const repetitions = sequence.repetitions
-          ? sequence.repetitions.map(({ run }) => run).join(', ')
-          : sequence.run;
-        return `| ${night.startedAt.slice(0, 10)} / ${repetitions} | ${evidence.caseId} / ${evidence.width} | ${evidence.status} | ${evidence.runs} | ${evidence.shrinks} | ${(evidence.durationMilliseconds / 1000).toFixed(1)} s | ${coverage} | ${replay} |`;
-      }),
+      (entry.sequences ?? [])
+        .filter(
+          (sequence) =>
+            !compact || sequence.status !== 'passed' || sequence.path !== null,
+        )
+        .map((sequence) => {
+          const evidence = sequenceEvidence(sequence, entry.journey);
+          const samples = sequence.repetitions ?? [{ seed: evidence.seed }];
+          const replay =
+            evidence.path === null
+              ? `seeds: ${samples.map(({ seed }) => `\`${seed}\``).join(', ')}`
+              : `\`${browserSequenceReplayCommand(evidence)}\``;
+          const coverage =
+            Object.entries(evidence.coverage)
+              .map(([label, total]) => `${label}=${total}`)
+              .join(', ') || 'none';
+          const repetitions = sequence.repetitions
+            ? sequence.repetitions.map(({ run }) => run).join(', ')
+            : sequence.run;
+          return `| ${night.startedAt.slice(0, 10)} / ${repetitions} | ${evidence.caseId} / ${evidence.width} | ${evidence.status} | ${evidence.runs} | ${evidence.shrinks} | ${(evidence.durationMilliseconds / 1000).toFixed(1)} s | ${coverage} | ${replay} |`;
+        }),
     ),
   );
   const dispositionFor = (night, entry) =>
@@ -508,6 +526,11 @@ export function renderWeek({ week, nights, dispositions, server, repository }) {
     '| Night (UTC) | Run | Commit | Journey | Runs passed | Result | Job time |',
     '| --- | --- | --- | --- | ---: | --- | ---: |',
     ...rows,
+    ...(compact
+      ? [
+          'Passing rows and diagnostic previews are omitted here to fit the comment. The stored nights below retain the measurements and diagnostics.',
+        ]
+      : []),
     ...(sequenceRows.length
       ? [
           '',
@@ -526,10 +549,8 @@ export function renderWeek({ week, nights, dispositions, server, repository }) {
       : `**Failures:** ${failures.length} in this comment, ${counts['product-defect']} confirmed product defects, ${counts['false-alert']} confirmed false alerts, ${counts.untriaged} untriaged.`,
     '',
     ...failures.map(({ night, entry, failure, disposition }, index) => {
-      const preview = failure.error?.slice(
-        0,
-        MAXIMUM_VISIBLE_DIAGNOSTIC_LENGTH,
-      );
+      const preview =
+        !compact && failure.error?.slice(0, MAXIMUM_VISIBLE_DIAGNOSTIC_LENGTH);
       const diagnostic = preview
         ? ` \`${inert(preview)}\`${preview.length < failure.error.length ? ' (complete diagnostic in run data and artifacts)' : ''}.`
         : '';
@@ -560,19 +581,6 @@ export function renderWeek({ week, nights, dispositions, server, repository }) {
     '',
     `<!-- nightly-ui-chaos-data ${data} -->`,
   ].join('\n');
-}
-
-async function allComments(api, issue) {
-  const comments = [];
-  for (let page = 1; page <= MAXIMUM_COMMENT_PAGES; page += 1) {
-    const batch = await api(
-      'GET',
-      `issues/${issue}/comments?per_page=100&page=${page}`,
-    );
-    comments.push(...batch);
-    if (batch.length < 100) break;
-  }
-  return comments;
 }
 
 function retainPartNote(body, previousBody) {
@@ -630,7 +638,8 @@ export async function reportNightlyUiChaos({
     throw new Error(
       'No open weekly-inspection issue: the Weekly inspection workflow creates it.',
     );
-  const comments = await allComments(api, inspection.number);
+  const get = (path) => api('GET', path);
+  const comments = await readPages(get, `issues/${inspection.number}/comments`);
   const weekComments = comments.filter((comment) =>
     comment.body?.startsWith(marker(week)),
   );
@@ -650,8 +659,10 @@ export async function reportNightlyUiChaos({
     ...nights,
   ];
   const triage = await readFuzzTriage(
-    (path) => api('GET', path),
-    week + 'T00:00:00Z',
+    get,
+    wholeWeek.some((item) => item.attempt > 1)
+      ? undefined
+      : week + 'T00:00:00Z',
     {
       inspection,
       inspectionComments: comments,
@@ -669,32 +680,20 @@ export async function reportNightlyUiChaos({
     ),
   );
   const dispositions = resolveFuzzAlerts(alertKeys, triage);
-  async function refreshOtherParts(updatedCommentId) {
-    for (const comment of weekComments) {
-      if (comment.id === updatedCommentId) continue;
-      const retained = nightsInComment(comment.body, week);
-      if (retained === null) continue;
-      const refreshed = retainPartNote(
-        renderWeek({
-          week,
-          nights: retained,
-          dispositions,
-          server,
-          repository,
-        }),
-        comment.body,
-      );
-      requireCommentSize(refreshed, night.runId);
-      if (refreshed !== comment.body)
-        await api('PATCH', `issues/comments/${comment.id}`, {
-          body: refreshed,
-        });
-    }
+  function renderPart(retained, original, fitExisting) {
+    const options = {
+      week,
+      nights: retained,
+      dispositions,
+      server,
+      repository,
+    };
+    const full = retainPartNote(renderWeek(options), original);
+    if (!fitExisting || full.length <= MAXIMUM_COMMENT_LENGTH) return full;
+    return retainPartNote(renderWeek({ ...options, compact: true }), original);
   }
-  let body = retainPartNote(
-    renderWeek({ week, nights, dispositions, server, repository }),
-    existing?.body,
-  );
+  const repeating = previous?.some((entry) => sameAttempt(entry, night));
+  let body = renderPart(nights, existing?.body, repeating);
   const continuation = body.length > MAXIMUM_COMMENT_LENGTH;
   if (continuation) {
     body = renderWeek({
@@ -724,17 +723,28 @@ export async function reportNightlyUiChaos({
     );
   requireCommentSize(body, night.runId);
 
-  if (existing && previous !== null && !continuation) {
-    await api('PATCH', `issues/comments/${existing.id}`, { body });
-    await refreshOtherParts(existing.id);
-    log(`Updated the week of ${week} on #${inspection.number}.`);
-    return;
+  const updating = existing && previous !== null && !continuation;
+  const refreshes = [];
+  for (const comment of weekComments) {
+    if (updating && comment.id === existing.id) continue;
+    const retained = nightsInComment(comment.body, week);
+    if (retained === null) continue;
+    const refreshed = renderPart(retained, comment.body, true);
+    requireCommentSize(refreshed, night.runId);
+    if (refreshed !== comment.body)
+      refreshes.push({ id: comment.id, body: refreshed });
   }
-  await api('POST', `issues/${inspection.number}/comments`, {
-    body,
-  });
-  await refreshOtherParts();
-  log(`Opened the week of ${week} on #${inspection.number}.`);
+  if (updating) {
+    await api('PATCH', `issues/comments/${existing.id}`, { body });
+  } else {
+    await api('POST', `issues/${inspection.number}/comments`, { body });
+  }
+  for (const refresh of refreshes) {
+    await api('PATCH', `issues/comments/${refresh.id}`, { body: refresh.body });
+  }
+  log(
+    `${updating ? 'Updated' : 'Opened'} the week of ${week} on #${inspection.number}.`,
+  );
 }
 
 function gitHubApi(method, path, body) {

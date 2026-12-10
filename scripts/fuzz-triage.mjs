@@ -1,3 +1,5 @@
+import { BROWSER_SEQUENCE_CASES } from './browser-sequences.mjs';
+
 const PAGE_SIZE = 100;
 const TRIAGE =
   /<!-- fuzz-triage: (nightly-fuzz|nightly-ui-chaos) (\d+) ([a-z0-9-]+) (product-defect|false-alert)(?: #(\d+))? -->/gu;
@@ -27,6 +29,33 @@ export async function readPages(get, path, key) {
   }
 }
 
+const generatedJourneys = new Set(
+  BROWSER_SEQUENCE_CASES.map(({ journey }) => journey),
+);
+
+function uiFailureSignature(entry, failure, runId) {
+  const { journey, sequences } = entry;
+  const { project, title, seed, error } = failure;
+  if (!generatedJourneys.has(journey))
+    return JSON.stringify([journey, project, title, seed, error]);
+  const trials = (sequences ?? []).filter(
+    (sequence) =>
+      sequence.run === failure.run &&
+      sequence.seed === seed &&
+      sequence.status !== 'passed',
+  );
+  // A generated failure can inherit another run's verdict only for the same
+  // counterexample. An interruption without a shrink path is local to its run.
+  if (!trials.length || trials.some(({ path }) => path === null))
+    return JSON.stringify([journey, runId, project, title, seed]);
+  const replays = trials
+    .map(({ caseId, width, steps, path }) =>
+      JSON.stringify([caseId, width, steps, path]),
+    )
+    .sort();
+  return JSON.stringify([journey, project, title, seed, replays]);
+}
+
 export async function readFuzzTriage(
   get,
   since,
@@ -34,7 +63,8 @@ export async function readFuzzTriage(
 ) {
   const fuzzIssues = await readPages(
     get,
-    'issues?labels=fuzz-found&state=all&since=' + encodeURIComponent(since),
+    'issues?labels=fuzz-found&state=all' +
+      (since ? '&since=' + encodeURIComponent(since) : ''),
   );
   const issues = [inspection, ...fuzzIssues].filter(
     (issue) => issue && !issue.pull_request,
@@ -62,8 +92,8 @@ export async function readFuzzTriage(
             get,
             'issues/' +
               issue.number +
-              '/comments?since=' +
-              encodeURIComponent(since),
+              '/comments' +
+              (since ? '?since=' + encodeURIComponent(since) : ''),
           );
     const discussion = [issue, ...comments];
     for (const entry of discussion.filter(trusted)) {
@@ -100,11 +130,11 @@ export async function readFuzzTriage(
       });
       if (currentNight) nights.push(currentNight);
       for (const night of nights)
-        for (const { journey, failures } of night.journeys)
-          for (const { project, title, seed, error } of failures)
+        for (const entry of night.journeys)
+          for (const failure of entry.failures)
             repeat(
-              alertKey('nightly-ui-chaos.yml', night.runId, journey),
-              JSON.stringify([journey, project, title, seed, error]),
+              alertKey('nightly-ui-chaos.yml', night.runId, entry.journey),
+              uiFailureSignature(entry, failure, night.runId),
             );
       continue;
     }
