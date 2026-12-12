@@ -1,0 +1,2 @@
+ts	phase	decision	why	evidence	result
+2026-12-10T18:49:03Z	contract	Expose a read-only preparation brief through the existing selected Case MCP/REST channel, under current family and evidence authority.	An immutable submitted draft can outlive its evidence visibility and revisions.	#1750; agent-audit-assistance-prd.md; preparation-brief.rest.test.ts	First MCP test reached unknown_tool after 51 newer drafts; no native mutation or new persistence.

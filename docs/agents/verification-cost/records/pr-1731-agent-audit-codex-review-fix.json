@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "runId": "pr-1731-agent-audit-codex-review-fix",
+  "date": "2026-12-06",
+  "runType": "pull-request-proof",
+  "issue": "not reported",
+  "pullRequest": 1731,
+  "harness": "codex-local",
+  "figuresSource": "codex-rollout",
+  "time": {
+    "start": "2026-12-06T08:15:47.691Z",
+    "end": "2026-12-06T08:35:17.339Z",
+    "durationSeconds": 1170
+  },
+  "tokens": {
+    "input": 125035,
+    "output": 19663,
+    "cacheCreation": 0,
+    "cacheRead": 8080512
+  },
+  "models": [
+    {
+      "model": "gpt-6.2-sol",
+      "tokens": {
+        "input": 125035,
+        "output": 19663,
+        "cacheCreation": 0,
+        "cacheRead": 8080512
+      },
+      "estimatedPriceUsd": "not reported"
+    }
+  ],
+  "price": {
+    "estimatedUsd": "not reported",
+    "priceTable": "2026-11-11"
+  },
+  "outcome": {
+    "result": "pass",
+    "findings": {
+      "P0": 0,
+      "P1": 1,
+      "P2": 0,
+      "P3": 0
+    },
+    "notes": "Automated review finding: form model exposed Improvement Rule guidance without the family authority. Proved red by a REST test, fixed, rechecked."
+  }
+}

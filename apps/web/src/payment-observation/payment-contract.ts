@@ -1,3 +1,4 @@
+import { MAXIMUM_DOCUMENT_PDF_BYTES } from '../documents/document-pdf-bound';
 import type {
   PaymentAction,
   PaymentActor,
@@ -316,7 +317,7 @@ function bytes(v: unknown) {
     typeof r.byteLength !== 'number' ||
     !Number.isInteger(r.byteLength) ||
     r.byteLength < 1 ||
-    r.byteLength > 5242880 ||
+    r.byteLength > MAXIMUM_DOCUMENT_PDF_BYTES ||
     typeof r.sha256 !== 'string' ||
     !/^[a-f0-9]{64}$/u.test(r.sha256)
   )

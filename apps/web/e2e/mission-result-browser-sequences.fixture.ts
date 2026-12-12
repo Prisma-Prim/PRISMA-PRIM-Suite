@@ -33,6 +33,7 @@ import {
   accessText,
 } from './access-sequence-source.fixture';
 import {
+  armNativeTokenOnClick,
   installNativeReadHolds,
   nativeReadProof,
 } from './native-read-holds.fixture';
@@ -598,10 +599,13 @@ function sequenceAdapter(
           ]);
         } else {
           const beforeToken = resultReads;
-          await nativeReadProof(page, 'arm', stage);
-          await results
-            .getByRole('button', { name: copy('reload'), exact: true })
-            .click();
+          const reload = results.getByRole('button', {
+            name: copy('reload'),
+            exact: true,
+          });
+          if (stage === 'token') await armNativeTokenOnClick(reload);
+          else await nativeReadProof(page, 'arm', stage);
+          await reload.click();
           await expect
             .poll(
               async () =>

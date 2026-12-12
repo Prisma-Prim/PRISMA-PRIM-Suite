@@ -1,5 +1,5 @@
 import { Plus, Search } from 'lucide-react';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { ClientUnionPanel } from '../../client/ClientUnionPanel';
 import { ClientDuplicateReviewPanel } from '../../client/ClientDuplicateReviewPanel';
 import { useClientDirectoryCopy } from '../../client/client-directory.copy';
@@ -27,17 +27,14 @@ import './clarity-clients.css';
 /**
  * The Clarity Clients screen (#1536): the active Company's directory with the
  * Workspace search, registration in a side panel and the possible
- * duplicates, then one dossier page per Client. App composes it with the
- * gates, key and callbacks of the current Clients section; the directory
- * and dossier owners are the ones the current interface uses.
+ * duplicates, then one dossier page per Client. App supplies the
+ * permission gates, key and callbacks.
  */
 export function ClarityClients(props: ClientWorkspaceProps) {
   const workspace = useClientWorkspace(props);
   const directoryCopy = useClientDirectoryCopy();
-  // One dossier page shows at a time. Leaving it only hides it, so a union
-  // command or correction already sent still completes, as it does in the
-  // current interface while the directory is used; opening another Client
-  // replaces it.
+  // Returning to the directory hides the dossier so a pending union or
+  // correction can finish. Selecting another Client replaces the dossier.
   const [opening, setOpening] = useState(0);
   const [pageShown, setPageShown] = useState(false);
   const selectedClientId = workspace.dossier.selectedClientId;
@@ -122,7 +119,6 @@ function ClientDirectoryScreen({
   const { message } = useClarityClientCopy();
   const { access, search, attachment, registration } = owner;
   const [registrationOpen, setRegistrationOpen] = useState(false);
-  const registrationTrigger = useRef<HTMLButtonElement>(null);
   const registrationState = registration.state.status;
   // A confirmed registration closes the panel; the new Client is in the list.
   useEffect(() => {
@@ -157,7 +153,6 @@ function ClientDirectoryScreen({
         </p>
         {access.canCreateClients && (
           <ClarityButton
-            ref={registrationTrigger}
             variant="primary"
             aria-expanded={registrationOpen}
             aria-haspopup="dialog"
@@ -182,6 +177,7 @@ function ClientDirectoryScreen({
               ? directoryCopy.workspaceSearchHint
               : directoryCopy.companySearchHint
           } ${directoryCopy.searchLimitHint}`}
+          announceError
           error={
             search.state.status === 'validation'
               ? directoryCopy.searchRequired

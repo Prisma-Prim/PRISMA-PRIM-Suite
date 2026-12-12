@@ -44,10 +44,8 @@ export type CompanyAccessAdministrationCallbacks = Readonly<{
 }>;
 
 /**
- * The Company access administration both interfaces present: the server
- * administration read, the selected member and Company, and the grant and
- * revoke commands with their exact retry. It never decides authority; the
- * server's administration read is the only state shown.
+ * Owns member and Company selection, grants, revocations and exact retries.
+ * The server's administration read is the only state shown.
  */
 export function useCompanyAccessAdministration({
   actor,
@@ -358,7 +356,6 @@ export function useCompanyAccessAdministration({
       setCompanyId(id);
     },
     submit,
-    resetCommand,
     retryAdministration,
     retrySubmission,
     reloadAdministration,

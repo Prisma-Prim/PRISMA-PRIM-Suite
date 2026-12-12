@@ -1,6 +1,3 @@
-import { TaskEditor } from './InternalTaskEditor';
-import { TaskDate } from './InternalTaskValues';
-import { InternalTaskDetail } from './InternalTaskDetail';
 import {
   responseState,
   formatFailure,
@@ -14,13 +11,10 @@ import type { BrowserIdentity } from '../access-composition';
 import { useAuthorityLifetime } from '../access/use-authority-lifetime';
 import { createAuthenticatedApiClient } from '../api/authenticated-api-client';
 import { handleAuthenticatedAccessRejection } from '../api/latest-authenticated-request';
-import { Select } from '../presentation/Select';
-import { useInternalTaskCopy } from './internal-task.copy';
 import {
   isNativeUuid,
   readMembers,
   readPage,
-  status,
   type Member,
   type Page,
   type Scope,
@@ -76,8 +70,7 @@ export const internalTaskFilters = [
 /**
  * The Company's internal Tasks: the filtered pages, the eligible assignees,
  * the authenticated request with access recovery, and which Tasks the reader
- * opened. Each opened Task keeps its own detail owner. Both interfaces
- * present it.
+ * opened. Each opened Task keeps its own detail owner.
  */
 export function useInternalTaskWorkspace(props: InternalTaskProps) {
   const scope: Scope = {
@@ -262,173 +255,3 @@ export function useInternalTaskWorkspace(props: InternalTaskProps) {
 export type InternalTaskWorkspaceOwner = ReturnType<
   typeof useInternalTaskWorkspace
 >;
-export function InternalTaskWorkspace(props: InternalTaskProps) {
-  const copy = useInternalTaskCopy();
-  const {
-    scope,
-    denied,
-    filter,
-    chooseFilter,
-    page,
-    pageState,
-    loadPage,
-    members,
-    memberState,
-    nextMember,
-    loadMembers,
-    request,
-    capture,
-    captureRecovery,
-    selected,
-    visited,
-    openTask,
-    created,
-  } = useInternalTaskWorkspace(props);
-  if (denied)
-    return (
-      <section
-        id="internal-tasks"
-        tabIndex={-1}
-        className="internal-tasks"
-        aria-labelledby="internal-tasks-title"
-      >
-        <h2 id="internal-tasks-title" tabIndex={-1}>
-          {copy('title')}
-        </h2>
-        <p role="alert">{copy('denied')}</p>
-      </section>
-    );
-  return (
-    <section
-      id="internal-tasks"
-      tabIndex={-1}
-      className="internal-tasks"
-      aria-labelledby="internal-tasks-title"
-    >
-      <header>
-        <h2 id="internal-tasks-title" tabIndex={-1}>
-          {copy('title')}
-        </h2>
-        <p>
-          {props.actor.activeCompany?.displayName} · {copy('help')}
-        </p>
-      </header>
-      <TaskEditor
-        identity={props.identity}
-        scope={scope}
-        members={members}
-        request={request}
-        capture={capture}
-        captureRecovery={captureRecovery}
-        onConfirmed={created}
-      />
-      <div className="internal-task-panel">
-        <label htmlFor="internal-task-filter">{copy('status')}</label>
-        <Select
-          id="internal-task-filter"
-          value={filter}
-          options={internalTaskFilters.map((value) => ({
-            value,
-            label: copy(
-              value === 'open'
-                ? 'open'
-                : value === 'all'
-                  ? 'all'
-                  : status(value),
-            ),
-          }))}
-          onValueChange={chooseFilter}
-        />
-        {pageState !== 'ready' && (
-          <p role={pageState === 'loading' ? 'status' : 'alert'}>
-            {copy(pageState)}
-          </p>
-        )}
-        {pageState === 'ready' && page.tasks.length === 0 && (
-          <p>{copy('empty')}</p>
-        )}
-        <ul className="internal-task-list">
-          {page.tasks.map((task) => (
-            <li key={task.id}>
-              <button
-                type="button"
-                onClick={(event) => openTask(task.id, event.currentTarget)}
-              >
-                {task.title}
-              </button>
-              <span>
-                {copy(task.status)} · {copy(task.priority)} ·{' '}
-                <TaskDate value={task.dueDate} />
-              </span>
-            </li>
-          ))}
-        </ul>
-        {page.nextBeforeTaskId && (
-          <button
-            type="button"
-            disabled={pageState === 'loading'}
-            onClick={() =>
-              void loadPage(filter, page.nextBeforeTaskId ?? undefined)
-            }
-          >
-            {copy('more')}
-          </button>
-        )}
-        <button
-          type="button"
-          disabled={pageState === 'loading'}
-          onClick={() => void loadPage()}
-        >
-          {copy('reload')}
-        </button>
-      </div>
-      <div className="internal-task-panel">
-        <p
-          role={
-            memberState === 'ready'
-              ? 'status'
-              : memberState === 'loading'
-                ? 'status'
-                : 'alert'
-          }
-        >
-          {memberState === 'ready'
-            ? members.length
-              ? ''
-              : copy('noMembers')
-            : copy(memberState)}
-        </p>
-        {nextMember && (
-          <button
-            type="button"
-            disabled={memberState === 'loading'}
-            onClick={() => void loadMembers(nextMember ?? undefined)}
-          >
-            {copy('more')} · {copy('assignee')}
-          </button>
-        )}
-        {memberState !== 'loading' && (
-          <button type="button" onClick={() => void loadMembers()}>
-            {copy('reload')} · {copy('assignee')}
-          </button>
-        )}
-      </div>
-      {visited.map((taskId) => (
-        <InternalTaskDetail
-          key={taskId}
-          taskId={taskId}
-          selected={selected?.id === taskId}
-          selection={selected?.id === taskId ? selected.generation : 0}
-          focusFrom={selected?.id === taskId ? selected.focusFrom : undefined}
-          identity={props.identity}
-          scope={scope}
-          members={members}
-          request={request}
-          capture={capture}
-          captureRecovery={captureRecovery}
-          onChanged={loadPage}
-        />
-      ))}
-    </section>
-  );
-}

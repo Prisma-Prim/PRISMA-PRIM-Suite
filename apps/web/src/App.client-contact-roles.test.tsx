@@ -10,7 +10,8 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { deterministicBrowserIdentity } from './access-composition';
 import type { ActorContext } from './access-types';
-import { ClientDossierPanel } from './client/ClientDossierPanel';
+import { showDossierView } from './test/client-interface';
+import { TestClientDossier } from './client/client-dossier.test-fixture';
 
 const ion = {
   name: 'Ion Demo',
@@ -99,7 +100,7 @@ function renderDossier({
     }),
   );
   render(
-    <ClientDossierPanel
+    <TestClientDossier
       clientAccountId={dossier.id}
       companyContextId="company-a"
       canUpdate
@@ -113,6 +114,7 @@ function renderDossier({
 }
 async function openCorrection() {
   await screen.findByRole('heading', { name: dossier.displayName });
+  await showDossierView('clarity', 'Contacts');
   fireEvent.click(
     screen.getByRole('button', { name: 'Correct Client dossier' }),
   );
@@ -157,6 +159,7 @@ describe('Client Contact position and decision roles', () => {
   it('shows each Contact position and decision-role labels below its name and nothing when absent', async () => {
     renderDossier();
     await screen.findByRole('heading', { name: dossier.displayName });
+    await showDossierView('clarity', 'Contacts');
 
     const first = contactItem('Ion Demo');
     expect(within(first).getByText('Director general')).toBeVisible();
@@ -171,7 +174,7 @@ describe('Client Contact position and decision roles', () => {
       ),
     ).toBeVisible();
     const plain = contactItem('Ana Demo');
-    expect(plain).toHaveTextContent(/^Ana Demoana\.demo@example\.test$/u);
+    expect(plain).toHaveTextContent(/^ADAna Demoana\.demo@example\.test$/u);
     expect(within(plain).queryByText(/Decision roles/u)).toBeNull();
   });
 
@@ -316,6 +319,7 @@ describe('Client Contact position and decision roles', () => {
         nextCursor: null,
       },
     });
+    await showDossierView('clarity', 'History');
     fireEvent.click(
       await screen.findByRole('button', { name: 'Show correction history' }),
     );
@@ -361,7 +365,7 @@ describe('Client Contact position and decision roles', () => {
       }),
     );
     const panel = (clientAccountId: string) => (
-      <ClientDossierPanel
+      <TestClientDossier
         clientAccountId={clientAccountId}
         companyContextId="company-a"
         canUpdate
@@ -375,6 +379,7 @@ describe('Client Contact position and decision roles', () => {
     await waitFor(() => expect(fetch).toHaveBeenCalled());
     rendered.rerender(panel('client-two'));
     await screen.findByRole('heading', { name: 'Second Demo SRL' });
+    await showDossierView('clarity', 'Contacts');
     expect(
       within(contactItem('Elena Demo')).getByText('Șef achiziții'),
     ).toBeVisible();

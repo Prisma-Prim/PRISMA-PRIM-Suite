@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "runId": "pr-1731-agent-audit-codex-preparation",
+  "date": "2026-12-06",
+  "runType": "pull-request-proof",
+  "issue": "not reported",
+  "pullRequest": 1731,
+  "harness": "codex-local",
+  "figuresSource": "codex-rollout",
+  "time": {
+    "start": "2026-12-06T05:58:07.225Z",
+    "end": "2026-12-06T07:08:46.312Z",
+    "durationSeconds": 4239
+  },
+  "tokens": {
+    "input": 201690,
+    "output": 54758,
+    "cacheCreation": 0,
+    "cacheRead": 39541760
+  },
+  "models": [
+    {
+      "model": "gpt-6.2-sol",
+      "tokens": {
+        "input": 201690,
+        "output": 54758,
+        "cacheCreation": 0,
+        "cacheRead": 39541760
+      },
+      "estimatedPriceUsd": "not reported"
+    }
+  ],
+  "price": {
+    "estimatedUsd": "not reported",
+    "priceTable": "2026-11-11"
+  },
+  "outcome": {
+    "result": "pass",
+    "findings": {
+      "P0": 0,
+      "P1": 0,
+      "P2": 0,
+      "P3": 0
+    },
+    "notes": "No issue; owner request. Codex renumbered the migration after the main merge, reran checks and drafted the PR text. Four Documents tests timed out locally; the same tests time out identically on main on this machine."
+  }
+}

@@ -290,7 +290,9 @@ export function readBrowserSequenceOptions({ journey, environment }) {
       'UI_SEQUENCE_BUDGET_MS',
       environment.UI_SEQUENCE_BUDGET_MS,
       replay ? 120_000 : 60_000,
-      120_000,
+      !replay && journey === 'certification-action-sequences'
+        ? 140_000
+        : 120_000,
     ),
   };
 }

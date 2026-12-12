@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 import { deterministicBrowserIdentity } from './access-composition';
 import type { ActorContext } from './access-types';
-import { ClientDossierPanel } from './client/ClientDossierPanel';
+import { TestClientDossier } from './client/client-dossier.test-fixture';
 import { appInterfaces, renderInInterface } from './test/app-interface';
 import {
   openClientDossierInInterface,
@@ -114,7 +114,7 @@ function renderDossier(history: HistoryRoute) {
     }),
   );
   render(
-    <ClientDossierPanel
+    <TestClientDossier
       clientAccountId={dossier.id}
       companyContextId={companyA.id}
       canUpdate
@@ -127,6 +127,7 @@ function renderDossier(history: HistoryRoute) {
   return requests;
 }
 async function expandHistory() {
+  await showDossierView('clarity', 'History');
   fireEvent.click(
     await screen.findByRole('button', { name: 'Show correction history' }),
   );
@@ -162,6 +163,7 @@ describe('Client correction history', () => {
   it('stays collapsed until expanded, then lists newest-first corrections with attributed before and after values', async () => {
     const requests = renderDossier(() => page([newest, oldest]));
     await screen.findByRole('heading', { name: dossier.displayName });
+    await showDossierView('clarity', 'History');
     const toggle = screen.getByRole('button', {
       name: 'Show correction history',
     });
@@ -242,7 +244,7 @@ describe('Client correction history', () => {
       screen.getByRole('button', { name: 'Correct Client dossier' }),
     ).toBeEnabled();
     expect(
-      screen.getByText('SICOM Demo SRL', { selector: 'h3' }),
+      screen.getByRole('heading', { name: 'SICOM Demo SRL', level: 2 }),
     ).toBeVisible();
 
     fireEvent.click(
@@ -423,7 +425,7 @@ describe('Client correction history', () => {
       }),
     );
     render(
-      <ClientDossierPanel
+      <TestClientDossier
         clientAccountId={dossier.id}
         companyContextId={companyA.id}
         canUpdate

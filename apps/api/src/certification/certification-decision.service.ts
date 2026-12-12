@@ -37,7 +37,10 @@ import {
   recommendation,
 } from './certification-decision.js';
 import { findingBlocks } from './certification-findings.js';
-import { CertificationCaseTransactions } from './certification-case-transactions.js';
+import {
+  CertificationCaseTransactions,
+  type CommandTransaction,
+} from './certification-case-transactions.js';
 import { CertificationCaseReadModel } from './certification-case-read-model.js';
 import {
   latest,
@@ -263,8 +266,27 @@ export class CertificationDecisionService {
 
   /** The Certificate data agreed with the client, after the Stage 2 report. */
   recordCertificateData(input: CaseCommandInput): Promise<unknown> {
+    return this.certificateDataCommand(input, 'own');
+  }
+
+  /**
+   * `recordCertificateData` in the caller's open transaction: the same
+   * checks, Activity event and receipt, committed or rolled back with the
+   * caller's own writes (agent audit assistance apply).
+   */
+  recordCertificateDataWithinTransaction(
+    input: CaseCommandInput,
+  ): Promise<unknown> {
+    return this.certificateDataCommand(input, 'caller');
+  }
+
+  private certificateDataCommand(
+    input: CaseCommandInput,
+    transaction: CommandTransaction,
+  ): Promise<unknown> {
     return this.transactions.versionedStep({
       ...input,
+      transaction,
       role: 'programme_manager',
       kind: 'certificate_data',
       statuses: ['open', 'certified'],

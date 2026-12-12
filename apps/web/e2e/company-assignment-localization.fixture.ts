@@ -4,11 +4,8 @@ import {
   assignmentAdministrator,
   assignmentBundleCases,
   assignmentCompanyId,
-  assignmentCompanyName,
   assignmentMemberId,
-  type AssignmentLocaleFixture,
 } from '../src/access/company-assignment-localization.test-fixtures';
-import { selectOption } from './select-option';
 
 export function deferredDecision<Value>() {
   let complete: ((value: Value) => void) | undefined;
@@ -186,58 +183,6 @@ export function assignmentRequestCounts({
     activity: state.activityReads,
     mutations: state.commands.length,
   };
-}
-
-export async function chooseCompanyAssignment({
-  page,
-  locale,
-  keyboard = false,
-}: {
-  page: Page;
-  locale: AssignmentLocaleFixture;
-  keyboard?: boolean;
-}) {
-  const member = page.getByRole('combobox', { name: locale.member });
-  const company = page.getByRole('combobox', {
-    name: locale.company,
-    exact: true,
-  });
-  await expect(member).toBeVisible();
-  if (keyboard) {
-    for (const control of [member, company]) {
-      await control.focus();
-      await control.press('Enter');
-      await expect(page.getByRole('listbox')).toBeVisible();
-      await control.press('ArrowDown');
-      await control.press('Enter');
-      await expect(control).toBeFocused();
-    }
-  } else {
-    await selectOption(member, { value: assignmentMemberId });
-    await selectOption(company, { value: assignmentCompanyId });
-  }
-  await expect(member).toHaveAttribute('data-value', assignmentMemberId);
-  await expect(company).toHaveAttribute('data-value', assignmentCompanyId);
-  await expect(company).toContainText(assignmentCompanyName);
-  await selectOption(page.getByRole('combobox', { name: locale.bundle }), {
-    label: locale.director,
-  });
-}
-
-export async function changeAssignmentLanguage({
-  page,
-  from,
-  to,
-}: {
-  page: Page;
-  from: AssignmentLocaleFixture;
-  to: AssignmentLocaleFixture;
-}) {
-  await selectOption(page.getByRole('combobox', { name: from.language }), {
-    label: to.option,
-  });
-  await expect(page.getByRole('combobox', { name: to.language })).toBeFocused();
-  await expect(page.locator('html')).toHaveAttribute('lang', to.locale);
 }
 
 export async function captureAssignmentState({

@@ -247,9 +247,19 @@ export function ClarityTeamAccess({
           </div>
         )}
       </ClarityCard>
+      {access.mutation.status === 'error' && !access.workspaceMembershipId && (
+        <p className="clarity-settings-alert" role="alert">
+          {copy('error')}
+        </p>
+      )}
       {suspension.state.status === 'ready' && (
         <p className="clarity-settings-status" role="status">
           {suspensionCopy.suspended}
+        </p>
+      )}
+      {suspension.state.status === 'error' && !openMember && (
+        <p className="clarity-settings-alert" role="alert">
+          {suspensionCopy.error}
         </p>
       )}
       <RightsHelpAndSessionRevocations

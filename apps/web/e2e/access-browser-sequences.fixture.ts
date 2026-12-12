@@ -8,6 +8,7 @@ import { randomUUID } from 'node:crypto';
 import type { Request, Route } from '@playwright/test';
 import type { InterfaceLocale } from '../src/localization/interface-locale';
 import { resolveMessage } from '../src/localization/messages';
+import { clarityComponentMessages } from '../src/clarity/components/clarity-components.copy';
 import { companyAssignmentMessages } from '../src/access/company-assignment-localization.copy';
 import { companyContextMessages } from '../src/company/company-context.copy';
 import type {
@@ -147,7 +148,16 @@ function createAccessSequenceAdapter(
           await openClarityMember(page, memberName);
       }
       async function closeMember() {
-        if (await panel.isVisible()) await page.keyboard.press('Escape');
+        if (!(await panel.isVisible())) return;
+        // History navigation can leave focus outside the newly opened panel.
+        // Use the visible dismissal control before interacting with the frame.
+        await panel
+          .getByRole('button', {
+            name: resolveMessage(clarityComponentMessages, locale, 'close'),
+            exact: true,
+          })
+          .click();
+        await expect(panel).toBeHidden();
       }
       const word = (key: (typeof companyAssignmentMessages)['keys'][number]) =>
         resolveMessage(companyAssignmentMessages, locale, key);

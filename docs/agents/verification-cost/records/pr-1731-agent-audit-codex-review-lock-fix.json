@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "runId": "pr-1731-agent-audit-codex-review-lock-fix",
+  "date": "2026-12-06",
+  "runType": "pull-request-proof",
+  "issue": "not reported",
+  "pullRequest": 1731,
+  "harness": "codex-local",
+  "figuresSource": "codex-rollout",
+  "time": {
+    "start": "2026-12-06T10:30:42.765Z",
+    "end": "2026-12-06T11:07:03.212Z",
+    "durationSeconds": 2180
+  },
+  "tokens": {
+    "input": 127363,
+    "output": 26296,
+    "cacheCreation": 0,
+    "cacheRead": 13154304
+  },
+  "models": [
+    {
+      "model": "gpt-6.2-sol",
+      "tokens": {
+        "input": 127363,
+        "output": 26296,
+        "cacheCreation": 0,
+        "cacheRead": 13154304
+      },
+      "estimatedPriceUsd": "not reported"
+    }
+  ],
+  "price": {
+    "estimatedUsd": "not reported",
+    "priceTable": "2026-11-11"
+  },
+  "outcome": {
+    "result": "pass",
+    "findings": {
+      "P0": 0,
+      "P1": 1,
+      "P2": 0,
+      "P3": 0
+    },
+    "notes": "Automated review finding: human review read dossier grants without locks, racing revocation. Proved red by a PostgreSQL lock-wait REST test, fixed with locked-read, audit batch and evaluation rerun."
+  }
+}

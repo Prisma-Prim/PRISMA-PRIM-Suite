@@ -46,6 +46,16 @@ test('changed files are grouped into the four repeatable test families', () => {
   );
 });
 
+test('a nested acceptance spec repeats on both viewports', () => {
+  const file = 'apps/web/e2e/nested/renamed.acceptance.spec.ts';
+  const grouped = classifyTestFiles([file], everythingExists);
+  const { include } = repeatMatrix(grouped);
+  assert.deepEqual(
+    include.map(({ project, files }) => [project, files]),
+    testFamilies.acceptance.projects.map((project) => [project, [file]]),
+  );
+});
+
 test('helpers, fixtures, scripts, documentation and configuration are never repeated', () => {
   const grouped = classifyTestFiles(
     [
@@ -147,6 +157,53 @@ test('acceptance repeats partition desktop and narrow without dropping or duplic
   }
 });
 
+test('API repeats spread long files across the existing jobs without dropping new or renamed tests', () => {
+  const long = 'apps/api/src/contract/contract.rest.test.ts';
+  const next = 'apps/api/src/demonstration/demonstration-runner.rest.test.ts';
+  const files = [
+    long,
+    next,
+    ...Array.from(
+      { length: 19 },
+      (_, i) => 'apps/api/src/renamed-' + i + '.test.ts',
+    ),
+  ];
+  const result = selectRepeatTests({
+    event: 'pull_request',
+    readChangedFiles: () => [...files, long],
+    exists: everythingExists,
+  });
+  const jobs = result.matrix.include;
+  assert.equal(jobs.length, 2);
+  assert.ok(jobs[0].files.includes(long));
+  assert.ok(jobs[1].files.includes(next));
+  assert.deepEqual(jobs.flatMap((job) => job.files).sort(), files.toSorted());
+  assert.deepEqual(repeatMatrix({ api: files.toReversed() }).include, jobs);
+});
+
+test('API repeat jobs respect the 20-file limit even when many short tests fit beside a single long one', () => {
+  const files = [
+    'apps/api/src/contract/contract.rest.test.ts',
+    ...Array.from(
+      { length: 39 },
+      (_, i) => 'apps/api/src/short-' + i + '.test.ts',
+    ),
+  ];
+  const { include } = repeatMatrix({ api: files });
+  assert.deepEqual(
+    include.map((job) => job.files.length),
+    [20, 20],
+  );
+  assert.deepEqual(
+    include.flatMap((job) => job.files).sort(),
+    files.toSorted(),
+  );
+  assert.deepEqual(
+    repeatMatrix({ api: files.slice(0, 20) }).include[0].files,
+    files.slice(0, 20),
+  );
+});
+
 test('each family keeps its own environment needs and splits into bounded parallel jobs', () => {
   const files = (count, prefix) =>
     Array.from({ length: count }, (_, i) => `${prefix}${i}.test.ts`);
@@ -167,8 +224,8 @@ test('each family keeps its own environment needs and splits into bounded parall
       'acceptance operational-acceptance-narrow',
     ],
   );
-  assert.equal(include[0].files.length, testFamilies.api.filesPerJob);
-  assert.equal(include[1].files.length, 1);
+  assert.equal(include[0].files.length, 11);
+  assert.equal(include[1].files.length, 10);
   assert.deepEqual(
     include.map(({ family, postgres, chromium, doctor }) => ({
       family,

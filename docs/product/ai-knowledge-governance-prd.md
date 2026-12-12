@@ -831,7 +831,10 @@ Source administration uses the ordinary PRISMA identity boundary:
 Evidence reads use a legitimate PRISMA Bearer token for the explicitly configured
 `KNOWLEDGE_TOKEN_AUDIENCE`, verified through the existing Clerk identity adapter
 with the existing authorized web party plus that resource audience. This does
-not create an OAuth authorization server or widen ordinary web authentication.
+not create an OAuth authorization server or widen ordinary web authentication:
+the ordinary web identity refuses a token whose audience names
+`KNOWLEDGE_TOKEN_AUDIENCE`, whatever carries it, so such a token serves only
+these evidence reads.
 The existing narrowly gated deterministic test/demo identity mode is reused only
 in its allowed environment; it is not a production authentication fallback.
 
@@ -999,7 +1002,7 @@ The PDF action starts with a fresh Knowledge passage read for the same exact sel
 
 `GET /api/documents/{documentId}/versions/{documentVersionId}/content/{representationId}`.
 
-Use the ordinary authenticated native content client and current Company. The Document owner re-establishes native visibility/content rights and exact Representation binding. The client bounds the actual body to 5 MiB, verifies PDF MIME/signature and SHA-256 equal to the Source's `sourceSha256`, and checks lifetime ownership after token lookup, response acquisition, body read, hashing and before creating or clicking a download URL. A safe fixed filename may be used; no filename or location field is added to the evidence summary. Revoke object URLs on completion/retirement. Malformed/unavailable/hash-mismatched bytes produce no download.
+Use the ordinary authenticated native content client and current Company. The Document owner re-establishes native visibility/content rights and exact Representation binding. The client bounds the actual body to 10 MiB, verifies PDF MIME/signature and SHA-256 equal to the Source's `sourceSha256`, and checks lifetime ownership after token lookup, response acquisition, body read, hashing and before creating or clicking a download URL. A safe fixed filename may be used; no filename or location field is added to the evidence summary. Revoke object URLs on completion/retirement. Malformed/unavailable/hash-mismatched bytes produce no download.
 
 There is no fallback to a mutable latest PDF, different Representation, successor Version, external reference or public/signed URL. `sourceSha256` identifies preserved bytes, `projectionSha256` binds curated projection content and `passageSha256` binds literal passage text; none proves a license or semantic support. Multiple earlier uploads with equal bytes do not make their Representation identities interchangeable.
 

@@ -2,6 +2,9 @@ import { createHash } from 'node:crypto';
 import { zipSync, type Zippable } from 'fflate';
 import { refuse, type SupportView } from './working-evidence.contract.js';
 
+/** The annex bound. One to three originals at the native Document PDF bound do not always fit it. */
+const MAXIMUM_ANNEX_BYTES = 16 * 1024 * 1024;
+
 export const digest = (bytes: Uint8Array) =>
   createHash('sha256').update(bytes).digest('hex');
 function escaped(value: string | number | null): string {
@@ -59,6 +62,13 @@ export function buildWorkingEvidenceOutput(input: {
   };
   const statement = html(false),
     offline = html(true);
+  // Originals that cannot share the annex are an invalid selection, not an
+  // unavailable service: refuse before building an archive that cannot be kept.
+  if (
+    input.supports.reduce((sum, s) => sum + s.bytes.length, 0) >
+    MAXIMUM_ANNEX_BYTES
+  )
+    return refuse('invalid_request');
   const files: Zippable = {};
   const options = {
     level: 0,
@@ -72,7 +82,7 @@ export function buildWorkingEvidenceOutput(input: {
     files[`evidence/${s.evidenceId}.pdf`] = [s.bytes, options];
   }
   const annex = Buffer.from(zipSync(files, { level: 0 }));
-  if (annex.length > 16777216) return refuse('content_unavailable');
+  if (annex.length > MAXIMUM_ANNEX_BYTES) return refuse('invalid_request');
   return {
     statement,
     statementSha256: digest(statement),

@@ -64,12 +64,6 @@
   font: inherit;
   font-size: 0.9rem;
 }
-.task-filters input:focus-visible,
-.task-filters select:focus-visible,
-.task-filters .shared-select__trigger:focus-visible {
-  outline: 3px solid #4b36b5;
-  outline-offset: 2px;
-}
 .task-filters button:not(:where(.shared-select__trigger)) {
   align-self: end;
   min-height: 2.5rem;

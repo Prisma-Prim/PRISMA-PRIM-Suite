@@ -1,0 +1,2 @@
+ts	phase	decision	why	evidence	result
+2026-12-10T18:47:18Z	discovery	Extend list_audit_dossiers with a full legalName filter and a nextAction on name searches	Keep one authorized discovery path and the exact Case selection command; let callers distinguish no match, one match and a choice	#1748; docs/product/agent-audit-assistance-prd.md §5	Additive, no schema migration

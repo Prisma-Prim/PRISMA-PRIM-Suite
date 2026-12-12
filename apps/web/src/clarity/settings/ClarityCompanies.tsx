@@ -43,6 +43,7 @@ export function ClarityCompanies(
           noValidate
         >
           <ClarityField
+            announceError
             label={copy.displayNameLabel}
             hint={copy.description}
             error={

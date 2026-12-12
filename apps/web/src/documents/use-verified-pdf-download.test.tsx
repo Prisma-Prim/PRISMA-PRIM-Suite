@@ -6,10 +6,8 @@ import type {
   ApiResult,
   AuthenticatedApiClient,
 } from '../api/authenticated-api-client';
-import {
-  MAXIMUM_DOCUMENT_PDF_BYTES,
-  useVerifiedPdfDownload,
-} from './use-verified-pdf-download';
+import { MAXIMUM_DOCUMENT_PDF_BYTES } from './document-pdf-bound';
+import { useVerifiedPdfDownload } from './use-verified-pdf-download';
 
 const body = '%PDF-1.7\nfixture\n';
 const file = {
@@ -73,7 +71,7 @@ it('offers the exact bounded verified PDF and revokes its URL', async () => {
   expect(document.querySelector('a[download]')).toBeNull();
 });
 
-it('refuses bytes beyond 5 MiB even when declared size matches', async () => {
+it('refuses bytes beyond the native bound even when declared size matches', async () => {
   const blob = new Blob([new Uint8Array(MAXIMUM_DOCUMENT_PDF_BYTES + 1)], {
     type: 'application/pdf',
   });

@@ -61,3 +61,4 @@ export * from './working-evidence.js';
 export * from './certification.js';
 export * from './dossier-analysis.js';
 export * from './dossier-harness.js';
+export * from './audit-assistance.js';

@@ -63,6 +63,18 @@ test('opens Internal Tasks from the Tasks entry after switching to a Company wit
       },
     });
   });
+  // Only the first Company owns the seeded internal Tasks.
+  await page.route('**/api/company-internal-tasks?status=open', (route) => {
+    if (route.request().headers()['x-company-context-id'] !== company.id)
+      return route.fallback();
+    return route.fulfill({
+      json: {
+        format: 'company-internal-task-page-v1',
+        tasks: [],
+        nextBeforeTaskId: null,
+      },
+    });
+  });
   await openClarity(page);
   const activeCompany = page.getByRole('combobox', {
     name: 'Active Company',
@@ -71,9 +83,15 @@ test('opens Internal Tasks from the Tasks entry after switching to a Company wit
   await selectOption(activeCompany, company.id);
   await expect(activeCompany).toHaveAttribute('data-value', company.id);
   await navigateTaskApp(page, 'clarity', isPhoneLayout(page), 'Internal Tasks');
+  const internal = page.getByRole('region', {
+    name: 'Internal Tasks',
+    exact: true,
+  });
+  await expect(internal).toBeVisible();
   await expect(
-    page.getByRole('region', { name: 'Internal Tasks', exact: true }),
+    internal.getByText('No internal Tasks in this view.'),
   ).toBeVisible();
+  await expect(internal.getByRole('alert')).toHaveCount(0);
   await expect(
     page.getByRole('navigation', { name: 'Tasks views' }),
   ).toHaveCount(0);
@@ -238,6 +256,7 @@ test('blocks a Task with a reason, declares another Task’s result and download
   await expect(
     internal.getByRole('heading', { name: 'Order the new archive boxes' }),
   ).toBeVisible();
+  await expect(internal.getByRole('alert')).toHaveCount(0);
   await noHorizontalScroll(page);
   await screenshot(page, 'clarity-tasks-internal');
   test.info().annotations.push({

@@ -113,7 +113,11 @@ test('the chaos job replays its journey with a random seed on PostgreSQL within 
     /\$\{\{/u,
     'Dispatch inputs reach the shell only through quoted environment values.',
   );
-  assert.ok(step.includes("UI_SEQUENCE_BUDGET_MS: '120000'"));
+  assert.ok(
+    step.includes(
+      "UI_SEQUENCE_BUDGET_MS: ${{ matrix.journey == 'certification-action-sequences' && !inputs.sequence_replay && '140000' || '120000' }}",
+    ),
+  );
   const summary = stepBody(chaos, 'Upload the chaos summary');
   assert.match(summary, /if: \$\{\{ !cancelled\(\) \}\}/);
   assert.match(

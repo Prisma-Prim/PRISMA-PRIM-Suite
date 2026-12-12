@@ -141,3 +141,56 @@ it('preserves the same immutable File/path/key for an uncertain upload independe
   expect(screen.getByText('The PDF was preserved.')).toBeInTheDocument();
   expect(writes).toHaveLength(2);
 });
+
+it('names the cause of a refused payment-evidence PDF, whether the browser or the server finds it', async () => {
+  const fetch = vi.fn(async () =>
+    Response.json(
+      {
+        code: 'document_pdf_invalid',
+        reason: 'pdf_encrypted',
+        message: 'Server wording DEMO.',
+      },
+      { status: 400 },
+    ),
+  );
+  vi.stubGlobal('fetch', fetch);
+  render(
+    <PaymentEvidencePdfUpload
+      identity={deterministicBrowserIdentity()}
+      companyId={ids.company}
+      documentId={ids.document}
+      versionId={ids.version}
+      versionNumber={1}
+      workingRevision={1}
+      uploadKey="independent-recorder-upload"
+      canUpload
+      onConfirmed={vi.fn()}
+      onProtectedWorkChange={vi.fn()}
+      onRejected={vi.fn()}
+    />,
+  );
+  const choose = (name: string) => {
+    fireEvent.change(screen.getByLabelText('Choose the PDF file'), {
+      target: {
+        files: [
+          new File(['%PDF-1.4 synthetic notice'], name, {
+            type: 'application/pdf',
+          }),
+        ],
+      },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Preserve PDF' }));
+  };
+  choose('fictional-notice.txt');
+  expect(screen.getByRole('alert').textContent).toBe(
+    'The file name must end in .pdf, for example report.pdf. Rename the file, then choose it again.',
+  );
+  expect(fetch).not.toHaveBeenCalled();
+  choose('fictional-notice.pdf');
+  await waitFor(() =>
+    expect(screen.getByRole('alert').textContent).toBe(
+      'This PDF is protected by a password or by encryption. Save a copy without protection, then choose that copy.',
+    ),
+  );
+  expect(fetch).toHaveBeenCalledTimes(1);
+});

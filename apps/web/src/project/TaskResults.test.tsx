@@ -657,6 +657,27 @@ it('blocks a stale command until explicit reload, then captures fresh observatio
   );
 });
 
+it.each([false, true])(
+  'keeps keyboard focus in Result history unless it moved elsewhere (moved: %s)',
+  async (move) => {
+    installTransport({
+      current: () => ({ ...snapshot, revision: 1, current: declaration }),
+    });
+    render(show());
+    const button = await screen.findByRole('button', {
+      name: 'Result history',
+    });
+    const correct = screen.getByRole('button', { name: 'Correct result' });
+    button.focus();
+    fireEvent.click(button);
+    if (move) correct.focus();
+    const heading = await screen.findByRole('heading', {
+      name: 'Result history',
+    });
+    expect(move ? correct : heading).toHaveFocus();
+  },
+);
+
 it('corrects an attributed result with a reason and shows ordered exact historical references', async () => {
   let corrected = false;
   const commands: RequestInit[] = [];
@@ -868,6 +889,12 @@ it('reads history without Recorder and shows an authorized empty state separatel
   };
   let denied = false;
   installTransport({
+    history: () => ({
+      taskId: 'task',
+      declarations: [],
+      hasMore: false,
+      nextBeforeRevision: null,
+    }),
     current: () => (denied ? new Response(null, { status: 403 }) : snapshot),
   });
   render(show({ actor: reader }));
@@ -875,6 +902,12 @@ it('reads history without Recorder and shows an authorized empty state separatel
   expect(
     screen.queryByRole('button', { name: 'Record result' }),
   ).not.toBeInTheDocument();
+  const history = screen.getByRole('button', { name: 'Result history' });
+  history.focus();
+  fireEvent.click(history);
+  const title = await screen.findByRole('heading', { name: 'Result history' });
+  expect(title).toHaveFocus();
+  expect(title.tabIndex).toBe(0);
   denied = true;
   fireEvent.click(screen.getByRole('button', { name: 'Reload result' }));
   await screen.findByText(

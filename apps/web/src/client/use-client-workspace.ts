@@ -78,7 +78,7 @@ export type ClientRegistrationDraft = Readonly<{
 export type ClientLinkTarget = { id: string; displayName: string };
 
 /**
- * What App composes for the Clients section, in either interface: the actor
+ * What App composes for the Clients section: the actor
  * and its access callbacks, and the cross-links and embedded overviews of
  * the other owners.
  */
@@ -114,10 +114,10 @@ const emptyRegistrationDraft: ClientRegistrationDraft = {
 };
 
 /**
- * The Clients directory owner shared by both interfaces: the Company's list,
+ * The Clients directory owner holds the Company's list,
  * the Workspace search and attachment, the registration draft with its retry
- * key, the selected dossier and the union outcome. Each interface renders it;
- * neither decides authority, which the server and the grants below keep.
+ * key, the selected dossier and the union outcome. The server and the
+ * grants below determine access.
  */
 export function useClientWorkspace({
   actor,
@@ -187,7 +187,7 @@ export function useClientWorkspace({
     dossierOpeningTrigger.current = document.activeElement;
     setSelectedClientId(clientId);
   }
-  /** Leaves the dossier for the directory; only Clarity shows one at a time. */
+  /** Leaves the dossier for the directory. */
   function closeDossier() {
     setConfirmedUnionClientId(undefined);
     dossierOpeningTrigger.current = null;

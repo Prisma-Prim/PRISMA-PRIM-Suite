@@ -1,6 +1,5 @@
 import { optionalProperty } from './client-command';
 import { useClientContactEditorCopy } from './client-contact-editor.copy';
-import { clientWorkspaceCopy as copy } from './client-workspace.copy';
 
 /** Closed provisional vocabulary, in the order the server stores it. */
 export const clientContactDecisionRoles = [
@@ -45,7 +44,7 @@ export type ClientContactValidationIssue =
 
 export type ClientContactDraftResult =
   | { status: 'valid'; contacts: ClientContact[] }
-  | { status: 'invalid'; message: string; issue: ClientContactValidationIssue };
+  | { status: 'invalid'; issue: ClientContactValidationIssue };
 
 export function isClientContactDecisionRole(
   value: unknown,
@@ -225,21 +224,12 @@ export function normalizedContacts(
   drafts: ClientContactDraft[],
 ): ClientContactDraftResult {
   if (drafts.some((contact) => !contact.name.trim()))
-    return {
-      status: 'invalid',
-      message: copy.contactsInvalid,
-      issue: 'contactsInvalid',
-    };
+    return { status: 'invalid', issue: 'contactsInvalid' };
   if (drafts.some(positionTooLong))
-    return {
-      status: 'invalid',
-      message: copy.contactPositionTooLong,
-      issue: 'contactPositionTooLong',
-    };
+    return { status: 'invalid', issue: 'contactPositionTooLong' };
   if (drafts.some(communicationPreferencesTooLong))
     return {
       status: 'invalid',
-      message: copy.contactCommunicationPreferencesTooLong,
       issue: 'contactCommunicationPreferencesTooLong',
     };
   return {

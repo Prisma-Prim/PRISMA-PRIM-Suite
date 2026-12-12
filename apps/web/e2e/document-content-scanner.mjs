@@ -2,6 +2,9 @@ import { Buffer } from 'node:buffer';
 import { setTimeout, clearTimeout } from 'node:timers';
 import { createServer } from 'node:net';
 
+/** The native Document PDF bound the API enforces before scanning (ADR 0008). */
+const MAXIMUM_DOCUMENT_PDF_BYTES = 10 * 1024 * 1024;
+
 /** Synthetic external provider for browser acceptance, never production malware proof. */
 export async function startDocumentAcceptanceScanner() {
   const sockets = new Set();
@@ -13,7 +16,7 @@ export async function startDocumentAcceptanceScanner() {
     let input = Buffer.alloc(0);
     socket.on('data', (chunk) => {
       input = Buffer.concat([input, chunk]);
-      if (input.length > 5242880 + 4096) {
+      if (input.length > MAXIMUM_DOCUMENT_PDF_BYTES + 4096) {
         socket.destroy();
         return;
       }
@@ -36,7 +39,7 @@ export async function startDocumentAcceptanceScanner() {
           else socket.end('stream: OK\0');
           return;
         }
-        if (size > 5242880) {
+        if (size > MAXIMUM_DOCUMENT_PDF_BYTES) {
           socket.destroy();
           return;
         }

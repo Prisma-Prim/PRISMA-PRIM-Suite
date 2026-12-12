@@ -1,3 +1,5 @@
+import { backToProjects, closePanel } from './project-screen.test-fixture';
+import { projectDetailSection } from '../test/project-interface';
 import {
   changeValue,
   selectOptionByLabel,
@@ -14,7 +16,7 @@ import {
 import { afterEach, expect, it, vi } from 'vitest';
 import { deterministicBrowserIdentity } from '../access-composition';
 import type { ActorContext } from '../access-types';
-import { ProjectWorkspace } from './ProjectWorkspace';
+import { ClarityMissions } from '../clarity/missions/ClarityMissions';
 import {
   isLifecycleRead,
   preparatoryLifecycle,
@@ -214,10 +216,7 @@ it('creates an unassigned Task, reloads, edits, completes and reopens with attri
     }),
   );
   render(
-    <ProjectWorkspace
-      actor={actor}
-      identity={deterministicBrowserIdentity()}
-    />,
+    <ClarityMissions actor={actor} identity={deterministicBrowserIdentity()} />,
   );
   fireEvent.click(
     await screen.findByRole('button', {
@@ -237,6 +236,7 @@ it('creates an unassigned Task, reloads, edits, completes and reopens with attri
       name: 'Collect preparation notes',
     }),
   );
+  await editTask(tasks);
   changeValue(
     await within(tasks).findByLabelText('Task title'),
     'Review preparation notes',
@@ -249,11 +249,12 @@ it('creates an unassigned Task, reloads, edits, completes and reopens with attri
   await within(tasks).findByText(/Completion declared by Owner/);
   fireEvent.click(within(tasks).getByRole('button', { name: 'Reopen Task' }));
   await within(tasks).findByRole('button', { name: 'Mark done' });
-  const history = within(tasks).getByRole('region', { name: 'Task history' });
+  const history = openHistory(tasks);
   expect(within(history).getByText('Task created')).toBeInTheDocument();
   expect(within(history).getByText('Task edited')).toBeInTheDocument();
   expect(within(history).getByText('Completion declared')).toBeInTheDocument();
   expect(within(history).getByText('Task reopened')).toBeInTheDocument();
+  closePanel();
   const detail = screen.getByRole('article', { name: project.title });
   expect(
     within(detail).getByText(
@@ -261,7 +262,7 @@ it('creates an unassigned Task, reloads, edits, completes and reopens with attri
     ),
   ).toBeInTheDocument();
   expect(
-    within(within(detail).getByRole('region', { name: 'Lifecycle' })).getByText(
+    within(projectDetailSection('clarity', detail, 'Lifecycle')).getByText(
       'Preparatory',
     ),
   ).toBeInTheDocument();
@@ -331,7 +332,22 @@ function fixture(
   vi.stubGlobal('fetch', fetcher);
   return fetcher;
 }
+async function editTask(tasks: HTMLElement) {
+  fireEvent.click(
+    await within(tasks).findByRole('button', { name: 'Edit the Task' }),
+  );
+}
+
+function taskDetail(tasks: HTMLElement) {
+  return within(within(tasks).getByRole('dialog'));
+}
+function openHistory(tasks: HTMLElement) {
+  fireEvent.click(within(tasks).getByRole('tab', { name: 'History' }));
+  return within(tasks).getByRole('region', { name: 'Task history' });
+}
+
 async function openSavedTask() {
+  backToProjects();
   fireEvent.click(
     await screen.findByRole('button', {
       name: `${project.title} Client: ${project.clientDisplayName}`,
@@ -345,6 +361,7 @@ async function openSavedTask() {
     within(navigation).getByRole('button', { name: savedTask.title }),
   );
   await within(tasks).findByRole('heading', { name: savedTask.title });
+  await taskDetail(tasks).findByText('Created by', { selector: 'dt' });
   return tasks;
 }
 
@@ -373,10 +390,7 @@ it('filters loaded Tasks locally by title and current status while preserving se
         : undefined,
   });
   render(
-    <ProjectWorkspace
-      actor={actor}
-      identity={deterministicBrowserIdentity()}
-    />,
+    <ClarityMissions actor={actor} identity={deterministicBrowserIdentity()} />,
   );
   fireEvent.click(
     await screen.findByRole('button', {
@@ -504,7 +518,7 @@ async function openFilteredTasks(
   taskActor: ActorContext = actor,
 ): Promise<HTMLElement> {
   render(
-    <ProjectWorkspace
+    <ClarityMissions
       actor={taskActor}
       identity={deterministicBrowserIdentity()}
     />,
@@ -730,6 +744,7 @@ it('keeps the exact uncertain Task correction while Romanian title filtering hid
   const tasks = await openFilteredTasks();
   changeValue(within(tasks).getByLabelText('Search Tasks'), 'Stefan');
   fireEvent.click(within(tasks).getByRole('button', { name: original.title }));
+  await editTask(tasks);
   await within(tasks).findByRole('heading', { name: original.title });
   await waitFor(() =>
     expect(
@@ -884,6 +899,7 @@ it('separates homonymous responsible members and keeps the open detail and draft
     within(tasks).getByRole('button', { name: 'Collect Ana evidence' }),
   );
   await within(tasks).findByRole('heading', { name: 'Collect Ana evidence' });
+  await editTask(tasks);
   changeValue(within(tasks).getByLabelText('Task title'), 'Unsaved correction');
 
   selectResponsible(tasks, 'Ana Pop', 1);
@@ -1216,6 +1232,7 @@ it('keeps the selected Task, its draft and the exact uncertain command while a d
   await within(tasks).findByRole('heading', {
     name: 'Collect October evidence',
   });
+  await editTask(tasks);
   changeValue(within(tasks).getByLabelText('Task title'), 'Unsaved correction');
   fireEvent.click(within(tasks).getByRole('button', { name: 'Save Task' }));
   await within(tasks).findByRole('button', {
@@ -1309,7 +1326,7 @@ it('reapplies the date range to the authoritative rows after a completion refres
 it('clears an obsolete date filter when the authorization context is replaced', async () => {
   datedFixture();
   const identity = deterministicBrowserIdentity();
-  const view = render(<ProjectWorkspace actor={actor} identity={identity} />);
+  const view = render(<ClarityMissions actor={actor} identity={identity} />);
   fireEvent.click(
     await screen.findByRole('button', {
       name: `${project.title} Client: ${project.clientDisplayName}`,
@@ -1322,7 +1339,7 @@ it('clears an obsolete date filter when the authorization context is replaced', 
   expect(listedTitles(tasks)).toEqual(['Archive November evidence']);
 
   view.rerender(
-    <ProjectWorkspace
+    <ClarityMissions
       actor={{ ...actor, workspaceMembershipId: 'replacement' }}
       identity={identity}
     />,
@@ -1374,12 +1391,10 @@ it('keeps the selected detail, draft and exact retry command when filters hide i
         : undefined,
   });
   render(
-    <ProjectWorkspace
-      actor={actor}
-      identity={deterministicBrowserIdentity()}
-    />,
+    <ClarityMissions actor={actor} identity={deterministicBrowserIdentity()} />,
   );
   const tasks = await openSavedTask();
+  await editTask(tasks);
   changeValue(within(tasks).getByLabelText('Task title'), 'Unsaved correction');
   fireEvent.click(within(tasks).getByRole('button', { name: 'Save Task' }));
   await within(tasks).findByRole('button', {
@@ -1446,10 +1461,7 @@ it('refreshes filtered navigation after complete and reopen while keeping the op
     },
   });
   render(
-    <ProjectWorkspace
-      actor={actor}
-      identity={deterministicBrowserIdentity()}
-    />,
+    <ClarityMissions actor={actor} identity={deterministicBrowserIdentity()} />,
   );
   fireEvent.click(
     await screen.findByRole('button', {
@@ -1495,7 +1507,7 @@ it.each([403, 404])(
           : undefined,
     });
     render(
-      <ProjectWorkspace
+      <ClarityMissions
         actor={actor}
         identity={deterministicBrowserIdentity()}
       />,
@@ -1504,6 +1516,7 @@ it.each([403, 404])(
     expect(
       await within(tasks).findByRole('heading', { name: savedTask.title }),
     ).toBeVisible();
+    await editTask(tasks);
     expect(
       within(tasks).getByRole('button', { name: 'Save Task' }),
     ).toBeDisabled();
@@ -1537,15 +1550,14 @@ it('keeps the new Task selected after an earlier confirmed Task refresh is denie
     },
   });
   render(
-    <ProjectWorkspace
-      actor={actor}
-      identity={deterministicBrowserIdentity()}
-    />,
+    <ClarityMissions actor={actor} identity={deterministicBrowserIdentity()} />,
   );
   const tasks = await openSavedTask();
+  await editTask(tasks);
   changeValue(within(tasks).getByLabelText('Task title'), 'Confirmed edit');
   fireEvent.click(within(tasks).getByRole('button', { name: 'Save Task' }));
   await waitFor(() => expect(held).toBe(true));
+  closePanel();
   fireEvent.click(
     within(tasks).getByRole('button', { name: 'Another preparation Task' }),
   );
@@ -1583,12 +1595,10 @@ it('reconciles completed planning with the Task selected while planning was load
     },
   });
   render(
-    <ProjectWorkspace
-      actor={actor}
-      identity={deterministicBrowserIdentity()}
-    />,
+    <ClarityMissions actor={actor} identity={deterministicBrowserIdentity()} />,
   );
   const tasks = await openSavedTask();
+  closePanel();
   fireEvent.click(screen.getByRole('button', { name: 'Plan selected Tasks' }));
   const panel = screen.getByRole('region', { name: 'Grouped Task planning' });
   await within(panel).findByRole('checkbox', { name: savedTask.title });
@@ -1643,20 +1653,33 @@ it('keeps the original edit key and expected version across Task navigation and 
           })
         : undefined,
   });
-  render(
-    <ProjectWorkspace
-      actor={actor}
-      identity={deterministicBrowserIdentity()}
-    />,
-  );
+  const identity = deterministicBrowserIdentity();
+  const view = render(<ClarityMissions actor={actor} identity={identity} />);
   const tasks = await openSavedTask();
+  await editTask(tasks);
   changeValue(within(tasks).getByLabelText('Task title'), 'My correction');
   fireEvent.click(within(tasks).getByRole('button', { name: 'Save Task' }));
   await within(tasks).findByRole('button', {
     name: 'Retry pending Task change',
   });
-  fireEvent.click(
-    within(tasks).getByRole('button', { name: 'Another preparation Task' }),
+  const dialog = within(tasks).getByRole('dialog', { name: savedTask.title });
+  expect(within(dialog).getByRole('button', { name: 'Close' })).toBeDisabled();
+  fireEvent.keyDown(dialog, { key: 'Escape' });
+  expect(dialog).toBeVisible();
+
+  // An external navigation request can arrive while a pending retry
+  // prevents the user from dismissing the Task panel.
+  view.rerender(
+    <ClarityMissions
+      actor={actor}
+      identity={identity}
+      navigation={{
+        kind: 'project',
+        projectId: project.id,
+        taskId: 'other-task',
+        requestId: 1,
+      }}
+    />,
   );
   await within(tasks).findByRole('heading', {
     name: 'Another preparation Task',
@@ -1682,10 +1705,7 @@ it('keeps the original edit key and expected version across Task navigation and 
 it('requires an explicit reload after a conflict, including after selecting a different Task', async () => {
   fixture({ mutate: () => new Response(null, { status: 409 }) });
   render(
-    <ProjectWorkspace
-      actor={actor}
-      identity={deterministicBrowserIdentity()}
-    />,
+    <ClarityMissions actor={actor} identity={deterministicBrowserIdentity()} />,
   );
   const tasks = await openSavedTask();
   fireEvent.click(within(tasks).getByRole('button', { name: 'Mark done' }));
@@ -1695,6 +1715,7 @@ it('requires an explicit reload after a conflict, including after selecting a di
   expect(
     within(tasks).getByRole('button', { name: 'Mark done' }),
   ).toBeDisabled();
+  closePanel();
   fireEvent.click(
     within(tasks).getByRole('button', { name: 'Another preparation Task' }),
   );
@@ -1726,12 +1747,10 @@ it('keeps the Task draft and reloads the Project when closure wins the command r
       ),
   });
   render(
-    <ProjectWorkspace
-      actor={actor}
-      identity={deterministicBrowserIdentity()}
-    />,
+    <ClarityMissions actor={actor} identity={deterministicBrowserIdentity()} />,
   );
   const tasks = await openSavedTask();
+  await editTask(tasks);
   changeValue(within(tasks).getByLabelText('Task title'), 'Final draft title');
   fireEvent.click(within(tasks).getByRole('button', { name: 'Save Task' }));
   expect(
@@ -1764,22 +1783,23 @@ it('keeps the Task draft and reloads the Project when closure wins the command r
 it('preserves useful drafts when changing Tasks and returning', async () => {
   fixture();
   render(
-    <ProjectWorkspace
-      actor={actor}
-      identity={deterministicBrowserIdentity()}
-    />,
+    <ClarityMissions actor={actor} identity={deterministicBrowserIdentity()} />,
   );
   const tasks = await openSavedTask();
+  await editTask(tasks);
   changeValue(within(tasks).getByLabelText('Task title'), 'Unsaved correction');
   changeValue(within(tasks).getByLabelText('Due date'), '2026-10-15');
+  closePanel();
   fireEvent.click(
     within(tasks).getByRole('button', { name: 'Another preparation Task' }),
   );
   await within(tasks).findByRole('heading', {
     name: 'Another preparation Task',
   });
+  closePanel();
   fireEvent.click(within(tasks).getByRole('button', { name: savedTask.title }));
   await within(tasks).findByRole('heading', { name: savedTask.title });
+  await editTask(tasks);
   expect(within(tasks).getByLabelText('Task title')).toHaveValue(
     'Unsaved correction',
   );
@@ -1789,20 +1809,16 @@ it('preserves useful drafts when changing Tasks and returning', async () => {
 it('keeps a superseded original Client read-only with Task history and no assignee query', async () => {
   const fetcher = fixture({ mutable: false });
   render(
-    <ProjectWorkspace
-      actor={actor}
-      identity={deterministicBrowserIdentity()}
-    />,
+    <ClarityMissions actor={actor} identity={deterministicBrowserIdentity()} />,
   );
   const tasks = await openSavedTask();
   expect(
-    within(tasks).getByText(
+    taskDetail(tasks).getByText(
       'Read-only: the original Client has been superseded. Task history remains available.',
     ),
   ).toBeInTheDocument();
-  expect(
-    within(tasks).getByRole('region', { name: 'Task history' }),
-  ).toBeInTheDocument();
+  expect(openHistory(tasks)).toBeVisible();
+  fireEvent.click(within(tasks).getByRole('tab', { name: 'Task' }));
   expect(
     within(tasks).queryByRole('button', { name: 'Mark done' }),
   ).not.toBeInTheDocument();
@@ -1836,12 +1852,10 @@ it('preserves an ineligible historical assignee while allowing a title-only corr
     },
   });
   render(
-    <ProjectWorkspace
-      actor={actor}
-      identity={deterministicBrowserIdentity()}
-    />,
+    <ClarityMissions actor={actor} identity={deterministicBrowserIdentity()} />,
   );
   const tasks = await openSavedTask();
+  await editTask(tasks);
   const assigneeSelect = within(tasks).getByLabelText('Responsible member');
   fireEvent.click(assigneeSelect);
   expect(
@@ -1863,10 +1877,7 @@ it('shows a missing Task without stale detail or actions and allows another list
         : undefined,
   });
   render(
-    <ProjectWorkspace
-      actor={actor}
-      identity={deterministicBrowserIdentity()}
-    />,
+    <ClarityMissions actor={actor} identity={deterministicBrowserIdentity()} />,
   );
   const tasks = await openSavedTask();
   missing = true;
@@ -1874,6 +1885,7 @@ it('shows a missing Task without stale detail or actions and allows another list
   await within(tasks).findByText(
     'This Task could not be found. Reload the Task or choose another Task from the list.',
   );
+  expect(within(tasks).getByRole('dialog', { name: 'Tasks' })).toBeVisible();
   expect(
     within(tasks).queryByText(
       'Task, Project and Client read access are required for this Company.',
@@ -1883,20 +1895,25 @@ it('shows a missing Task without stale detail or actions and allows another list
     within(tasks).queryByRole('heading', { name: savedTask.title }),
   ).not.toBeInTheDocument();
   expect(
+    within(tasks).queryByRole('tab', { name: 'History' }),
+  ).not.toBeInTheDocument();
+  expect(
     within(tasks).queryByRole('region', { name: 'Task history' }),
   ).not.toBeInTheDocument();
   expect(within(tasks).queryByLabelText('Task title')).not.toBeInTheDocument();
   expect(
     within(tasks).queryByRole('button', {
-      name: /Save Task|Mark done|Reopen Task/,
+      name: /Edit the Task|Save Task|Mark done|Reopen Task/,
     }),
   ).not.toBeInTheDocument();
+  closePanel();
   fireEvent.click(
     within(tasks).getByRole('button', { name: 'Another preparation Task' }),
   );
   await within(tasks).findByRole('heading', {
     name: 'Another preparation Task',
   });
+  await taskDetail(tasks).findByText('Created by', { selector: 'dt' });
 });
 
 it.each(['/api/projects/project/tasks', '/api/tasks/task'])(
@@ -1910,7 +1927,7 @@ it.each(['/api/projects/project/tasks', '/api/tasks/task'])(
           : undefined,
     });
     render(
-      <ProjectWorkspace
+      <ClarityMissions
         actor={actor}
         identity={deterministicBrowserIdentity()}
       />,
@@ -1941,7 +1958,7 @@ it.each(['Company', 'membership', 'identity', 'assignment', 'permission'])(
         }),
     });
     const identity = deterministicBrowserIdentity();
-    const view = render(<ProjectWorkspace actor={actor} identity={identity} />);
+    const view = render(<ClarityMissions actor={actor} identity={identity} />);
     const tasks = await openSavedTask();
     fireEvent.click(within(tasks).getByRole('button', { name: 'Mark done' }));
     const activeCompany = actor.activeCompany;
@@ -1976,7 +1993,7 @@ it.each(['Company', 'membership', 'identity', 'assignment', 'permission'])(
                 }
               : actor;
     view.rerender(
-      <ProjectWorkspace
+      <ClarityMissions
         actor={changed}
         identity={
           context === 'identity' ? deterministicBrowserIdentity() : identity
@@ -1992,6 +2009,7 @@ it.each(['Company', 'membership', 'identity', 'assignment', 'permission'])(
         version: 2,
       }),
     );
+    backToProjects();
     await screen.findByRole('button', {
       name: `${project.title} Client: ${project.clientDisplayName}`,
     });
@@ -2029,10 +2047,7 @@ it('fails closed for malformed Task history', async () => {
         : undefined,
   });
   render(
-    <ProjectWorkspace
-      actor={actor}
-      identity={deterministicBrowserIdentity()}
-    />,
+    <ClarityMissions actor={actor} identity={deterministicBrowserIdentity()} />,
   );
   fireEvent.click(
     await screen.findByRole('button', {
@@ -2041,9 +2056,13 @@ it('fails closed for malformed Task history', async () => {
   );
   fireEvent.click(await screen.findByRole('button', { name: savedTask.title }));
   const tasks = screen.getByRole('region', { name: 'Tasks' });
-  await within(tasks).findByText(
-    'Tasks could not be loaded. Reload to try again.',
-  );
+  expect(
+    (
+      await within(tasks).findAllByText(
+        'Tasks could not be loaded. Reload to try again.',
+      )
+    )[0],
+  ).toBeVisible();
   expect(
     within(tasks).queryByRole('region', { name: 'Task history' }),
   ).not.toBeInTheDocument();
@@ -2220,16 +2239,13 @@ function actionNames(tasks: HTMLElement) {
     .filter((name) => transitionNames.includes(name));
 }
 function waitForState(tasks: HTMLElement, label: string) {
-  return within(tasks).findByText(label, { selector: 'p.task-status' });
+  return within(tasks).findByText(label, { selector: '[role=dialog] dd span' });
 }
 
 it('starts, blocks with a validated reason, resumes, cancels with a reason and reopens with state labels and reasoned history', async () => {
   const commands = executionFixture();
   render(
-    <ProjectWorkspace
-      actor={actor}
-      identity={deterministicBrowserIdentity()}
-    />,
+    <ClarityMissions actor={actor} identity={deterministicBrowserIdentity()} />,
   );
   const tasks = await openSavedTask();
   await waitForState(tasks, 'To do');
@@ -2248,7 +2264,7 @@ it('starts, blocks with a validated reason, resumes, cancels with a reason and r
     body: { expectedVersion: 1, status: 'in_progress' },
   });
   expect(
-    within(tasks).getByText('In progress', { selector: 'span.task-status' }),
+    within(tasks).getByText('In progress', { selector: 'nav dd span' }),
   ).toBeInTheDocument();
 
   fireEvent.click(within(tasks).getByRole('button', { name: 'Mark blocked' }));
@@ -2270,9 +2286,9 @@ it('starts, blocks with a validated reason, resumes, cancels with a reason and r
     body: { expectedVersion: 2, status: 'blocked', reason: blockageReason },
   });
   expect(
-    within(tasks).getByText(blockageReason, { selector: 'dd' }),
+    taskDetail(tasks).getByText(blockageReason, { selector: 'dd' }),
   ).toBeInTheDocument();
-  expect(within(tasks).getByText(/Blocked by Owner/)).toBeInTheDocument();
+  expect(taskDetail(tasks).getByText(/Blocked by Owner/)).toBeInTheDocument();
   expect(within(tasks).queryByLabelText('Blockage reason')).toBeNull();
   expect(actionNames(tasks)).toEqual([
     'Mark to do',
@@ -2280,6 +2296,7 @@ it('starts, blocks with a validated reason, resumes, cancels with a reason and r
     'Mark done',
     'Cancel Task',
   ]);
+  await editTask(tasks);
   expect(within(tasks).getByLabelText('Task title')).toBeEnabled();
 
   fireEvent.click(
@@ -2315,9 +2332,9 @@ it('starts, blocks with a validated reason, resumes, cancels with a reason and r
     body: { expectedVersion: 4, reason: 'Duplicate of A' },
   });
   expect(
-    within(tasks).getByText('Duplicate of A', { selector: 'dd' }),
+    taskDetail(tasks).getByText('Duplicate of A', { selector: 'dd' }),
   ).toBeInTheDocument();
-  expect(within(tasks).getByText(/Cancelled by Owner/)).toBeInTheDocument();
+  expect(taskDetail(tasks).getByText(/Cancelled by Owner/)).toBeInTheDocument();
   expect(actionNames(tasks)).toEqual(['Reopen Task']);
   expect(within(tasks).queryByLabelText('Task title')).toBeNull();
 
@@ -2327,7 +2344,7 @@ it('starts, blocks with a validated reason, resumes, cancels with a reason and r
   await waitForState(tasks, 'Done');
   expect(new Set(commands.map((command) => command.key)).size).toBe(6);
 
-  const history = within(tasks).getByRole('region', { name: 'Task history' });
+  const history = openHistory(tasks);
   const items = within(history).getAllByRole('listitem');
   expect(
     items.map((item) => item.querySelector('strong')?.textContent),
@@ -2355,10 +2372,7 @@ it('starts, blocks with a validated reason, resumes, cancels with a reason and r
 it('counts reason characters as Unicode code points like the server', async () => {
   const commands = executionFixture();
   render(
-    <ProjectWorkspace
-      actor={actor}
-      identity={deterministicBrowserIdentity()}
-    />,
+    <ClarityMissions actor={actor} identity={deterministicBrowserIdentity()} />,
   );
   const tasks = await openSavedTask();
   // Each supplementary character is one character but two UTF-16 code units.
@@ -2382,7 +2396,7 @@ it('counts reason characters as Unicode code points like the server', async () =
     reason: blockage,
   });
   expect(
-    within(tasks).getByText(blockage, { selector: 'dd' }),
+    taskDetail(tasks).getByText(blockage, { selector: 'dd' }),
   ).toBeInTheDocument();
 
   fireEvent.click(within(tasks).getByRole('button', { name: 'Cancel Task' }));
@@ -2405,9 +2419,9 @@ it('counts reason characters as Unicode code points like the server', async () =
     reason: cancellation,
   });
   expect(
-    within(tasks).getByText(cancellation, { selector: 'dd' }),
+    taskDetail(tasks).getByText(cancellation, { selector: 'dd' }),
   ).toBeInTheDocument();
-  const history = within(tasks).getByRole('region', { name: 'Task history' });
+  const history = openHistory(tasks);
   expect(
     await within(history).findByText(`Reason: ${blockage}`),
   ).toBeInTheDocument();
@@ -2423,10 +2437,7 @@ it('preserves the exact blockage payload and key for an explicit retry after an 
       ++attempts === 1 ? new Response(null, { status: 502 }) : undefined,
   });
   render(
-    <ProjectWorkspace
-      actor={actor}
-      identity={deterministicBrowserIdentity()}
-    />,
+    <ClarityMissions actor={actor} identity={deterministicBrowserIdentity()} />,
   );
   const tasks = await openSavedTask();
   fireEvent.click(within(tasks).getByRole('button', { name: 'Mark blocked' }));
@@ -2456,10 +2467,7 @@ it('requires an explicit reload after a conflicting cancellation', async () => {
     reply: () => new Response(null, { status: 409 }),
   });
   render(
-    <ProjectWorkspace
-      actor={actor}
-      identity={deterministicBrowserIdentity()}
-    />,
+    <ClarityMissions actor={actor} identity={deterministicBrowserIdentity()} />,
   );
   const tasks = await openSavedTask();
   fireEvent.click(within(tasks).getByRole('button', { name: 'Cancel Task' }));
@@ -2488,20 +2496,17 @@ it('requires an explicit reload after a conflicting cancellation', async () => {
 it('keeps a blocked Task and its declaration readable but offers no transition for a superseded original Client', async () => {
   executionFixture({ task: blockedTask, mutable: false });
   render(
-    <ProjectWorkspace
-      actor={actor}
-      identity={deterministicBrowserIdentity()}
-    />,
+    <ClarityMissions actor={actor} identity={deterministicBrowserIdentity()} />,
   );
   const tasks = await openSavedTask();
   await waitForState(tasks, 'Blocked');
   expect(
-    within(tasks).getByText(
+    taskDetail(tasks).getByText(
       'Read-only: the original Client has been superseded. Task history remains available.',
     ),
   ).toBeInTheDocument();
   expect(
-    within(tasks).getByText(blockageReason, { selector: 'dd' }),
+    taskDetail(tasks).getByText(blockageReason, { selector: 'dd' }),
   ).toBeInTheDocument();
   expect(actionNames(tasks)).toEqual([]);
 });
@@ -2520,7 +2525,7 @@ it('shows states and declarations to a task.read reader without offering transit
     },
   });
   render(
-    <ProjectWorkspace
+    <ClarityMissions
       actor={{
         ...actor,
         activeCompany:
@@ -2531,9 +2536,9 @@ it('shows states and declarations to a task.read reader without offering transit
   );
   const tasks = await openSavedTask();
   await waitForState(tasks, 'Cancelled');
-  expect(within(tasks).getByText(/Cancelled by Owner/)).toBeInTheDocument();
+  expect(taskDetail(tasks).getByText(/Cancelled by Owner/)).toBeInTheDocument();
   expect(
-    within(tasks).getByText('Duplicate of A', { selector: 'dd' }),
+    taskDetail(tasks).getByText('Duplicate of A', { selector: 'dd' }),
   ).toBeInTheDocument();
   expect(actionNames(tasks)).toEqual([]);
 });
@@ -2545,7 +2550,7 @@ it('drops an open reason draft and a late transition reply when the authorizatio
   });
   const commands = executionFixture({ reply: () => late });
   const identity = deterministicBrowserIdentity();
-  const view = render(<ProjectWorkspace actor={actor} identity={identity} />);
+  const view = render(<ClarityMissions actor={actor} identity={identity} />);
   let tasks = await openSavedTask();
   fireEvent.click(within(tasks).getByRole('button', { name: 'Cancel Task' }));
   changeValue(
@@ -2553,7 +2558,7 @@ it('drops an open reason draft and a late transition reply when the authorizatio
     'Unsaved reason',
   );
   view.rerender(
-    <ProjectWorkspace
+    <ClarityMissions
       actor={{ ...actor, workspaceMembershipId: 'replacement' }}
       identity={identity}
     />,
@@ -2567,7 +2572,7 @@ it('drops an open reason draft and a late transition reply when the authorizatio
   );
   await waitFor(() => expect(commands).toHaveLength(1));
   view.rerender(
-    <ProjectWorkspace
+    <ClarityMissions
       actor={{ ...actor, workspaceMembershipId: 'second-replacement' }}
       identity={identity}
     />,
@@ -2577,7 +2582,9 @@ it('drops an open reason draft and a late transition reply when the authorizatio
   await waitForState(tasks, 'To do');
   expect(within(tasks).queryByText('Task change recorded.')).toBeNull();
   expect(
-    within(tasks).queryByText('In progress', { selector: 'p.task-status' }),
+    within(tasks).queryByText('In progress', {
+      selector: '[role=dialog] dd span',
+    }),
   ).toBeNull();
 });
 
@@ -2609,6 +2616,7 @@ async function expectFormFields(
   tasks: HTMLElement,
   expected: typeof unsavedFields,
 ) {
+  if (!within(tasks).queryByLabelText('Task title')) await editTask(tasks);
   await waitFor(() => {
     const fields = formFields(tasks);
     expect(fields.title).toHaveValue(expected.title);
@@ -2626,10 +2634,7 @@ async function expectFormFields(
 it('keeps unsaved title, responsible member, date and priority through moves between open states and saves them at the current version', async () => {
   const commands = executionFixture({ members: [anaPop] });
   render(
-    <ProjectWorkspace
-      actor={actor}
-      identity={deterministicBrowserIdentity()}
-    />,
+    <ClarityMissions actor={actor} identity={deterministicBrowserIdentity()} />,
   );
   const tasks = await openSavedTask();
   await expectFormFields(tasks, {
@@ -2678,11 +2683,9 @@ it('keeps unsaved title, responsible member, date and priority through moves bet
   expect(
     within(tasks).getByText(anaPop.displayLabel, { selector: 'dd' }),
   ).toBeInTheDocument();
-  const dueDate = tasks.querySelector(
-    `.task-facts time[datetime="${unsavedFields.dueDate}"]`,
-  );
-  expect(dueDate).toBeInTheDocument();
-  expect(dueDate?.textContent).toBe('Oct 15, 2026');
+  expect(
+    taskDetail(tasks).getByText('Oct 15, 2026', { selector: 'dd time' }),
+  ).toHaveAttribute('datetime', unsavedFields.dueDate);
   expect(
     within(tasks).getByText('Critical', { selector: 'dd' }),
   ).toBeInTheDocument();
@@ -2711,12 +2714,10 @@ it('discards a kept draft when the Task changed after its own move, so newer fie
     },
   });
   render(
-    <ProjectWorkspace
-      actor={actor}
-      identity={deterministicBrowserIdentity()}
-    />,
+    <ClarityMissions actor={actor} identity={deterministicBrowserIdentity()} />,
   );
   const tasks = await openSavedTask();
+  await editTask(tasks);
   changeValue(within(tasks).getByLabelText('Task title'), unsavedFields.title);
   fireEvent.click(
     within(tasks).getByRole('button', { name: 'Mark in progress' }),
@@ -2732,16 +2733,14 @@ it('discards a kept draft when the Task changed after its own move, so newer fie
     await within(tasks).findByRole('button', { name: changed.title }),
   );
   await within(tasks).findByRole('heading', { name: changed.title });
+  await editTask(tasks);
   expect(within(tasks).getByLabelText('Task title')).toHaveValue(changed.title);
 });
 
 it('consumes the draft when the Task is completed or cancelled, so reopening shows the recorded fields', async () => {
   const commands = executionFixture({ members: [anaPop] });
   render(
-    <ProjectWorkspace
-      actor={actor}
-      identity={deterministicBrowserIdentity()}
-    />,
+    <ClarityMissions actor={actor} identity={deterministicBrowserIdentity()} />,
   );
   const tasks = await openSavedTask();
   const recorded = {
@@ -2816,10 +2815,7 @@ it('offers All plus the five states in the status filter and filters on the real
         : undefined,
   });
   render(
-    <ProjectWorkspace
-      actor={actor}
-      identity={deterministicBrowserIdentity()}
-    />,
+    <ClarityMissions actor={actor} identity={deterministicBrowserIdentity()} />,
   );
   fireEvent.click(
     await screen.findByRole('button', {
@@ -2839,7 +2835,7 @@ it('offers All plus the five states in the status filter and filters on the real
   ]);
   expect(
     Array.from(
-      tasks.querySelectorAll('.task-list .task-status'),
+      tasks.querySelectorAll('nav dd .clarity-badge'),
       (label) => label.textContent,
     ),
   ).toEqual(['To do', 'In progress', 'Blocked', 'Done', 'Cancelled']);
@@ -2866,10 +2862,7 @@ it('fails closed for an unknown Task state', async () => {
         : undefined,
   });
   render(
-    <ProjectWorkspace
-      actor={actor}
-      identity={deterministicBrowserIdentity()}
-    />,
+    <ClarityMissions actor={actor} identity={deterministicBrowserIdentity()} />,
   );
   fireEvent.click(
     await screen.findByRole('button', {
@@ -2877,9 +2870,13 @@ it('fails closed for an unknown Task state', async () => {
     }),
   );
   const tasks = await screen.findByRole('region', { name: 'Tasks' });
-  await within(tasks).findByText(
-    'Tasks could not be loaded. Reload to try again.',
-  );
+  expect(
+    (
+      await within(tasks).findAllByText(
+        'Tasks could not be loaded. Reload to try again.',
+      )
+    )[0],
+  ).toBeVisible();
   expect(
     within(tasks).queryByRole('navigation', { name: 'Tasks' }),
   ).not.toBeInTheDocument();
@@ -2924,10 +2921,7 @@ function sentCommand(request: RequestInit) {
 }
 async function openProjectTasks() {
   render(
-    <ProjectWorkspace
-      actor={actor}
-      identity={deterministicBrowserIdentity()}
-    />,
+    <ClarityMissions actor={actor} identity={deterministicBrowserIdentity()} />,
   );
   fireEvent.click(
     await screen.findByRole('button', {
@@ -2942,6 +2936,7 @@ async function openPriorityTask() {
     await within(tasks).findByRole('button', { name: priorityTask.title }),
   );
   await within(tasks).findByRole('heading', { name: priorityTask.title });
+  await taskDetail(tasks).findByText('Created by', { selector: 'dt' });
   return tasks;
 }
 function listRow(tasks: HTMLElement, title: string) {
@@ -2953,7 +2948,9 @@ function listRow(tasks: HTMLElement, title: string) {
 }
 function historyEntries(tasks: HTMLElement) {
   return within(
-    within(tasks).getByRole('region', { name: 'Task history' }),
+    within(tasks).queryByRole('dialog')
+      ? openHistory(tasks)
+      : within(tasks).getByRole('region', { name: 'Task history' }),
   ).getAllByRole('listitem');
 }
 
@@ -3023,9 +3020,7 @@ it('creates a Critical Task, shows its priority label in the list, detail and hi
     dueDate: null,
     priority: 'critical',
   });
-  expect(listRow(tasks, priorityTask.title)).toHaveTextContent(
-    'Priority: Critical',
-  );
+  expect(listRow(tasks, priorityTask.title)).toHaveTextContent('Critical');
   expect(
     within(tasks).getByText('Critical', { selector: 'dd' }),
   ).toBeInTheDocument();
@@ -3043,9 +3038,7 @@ it('creates a Critical Task, shows its priority label in the list, detail and hi
     priority: 'important',
   });
   expect(commands[1]?.key).not.toBe(commands[0]?.key);
-  expect(listRow(tasks, priorityTask.title)).toHaveTextContent(
-    'Priority: Important',
-  );
+  expect(listRow(tasks, priorityTask.title)).toHaveTextContent('Important');
   const [, changed] = historyEntries(tasks);
   if (!changed) throw new Error('Missing priority change');
   expect(
@@ -3078,6 +3071,7 @@ it('keeps an uncertain priority change and its key for an explicit retry and req
     },
   });
   const tasks = await openPriorityTask();
+  await editTask(tasks);
   changeValue(within(tasks).getByLabelText('Priority'), 'important');
   fireEvent.click(within(tasks).getByRole('button', { name: 'Save Task' }));
   fireEvent.click(
@@ -3151,10 +3145,11 @@ it.each([
     expect(
       within(tasks).getByText('Critical', { selector: 'dd' }),
     ).toBeInTheDocument();
-    expect(listRow(tasks, priorityTask.title)).toHaveTextContent(
-      'Priority: Critical',
-    );
+    expect(listRow(tasks, priorityTask.title)).toHaveTextContent('Critical');
     expect(within(tasks).queryByLabelText('Priority')).not.toBeInTheDocument();
+    expect(
+      within(tasks).queryByRole('button', { name: 'Edit the Task' }),
+    ).not.toBeInTheDocument();
     expect(
       within(tasks).queryByRole('button', { name: 'Save Task' }),
     ).not.toBeInTheDocument();
@@ -3296,9 +3291,13 @@ it.each([
     fireEvent.click(
       await within(tasks).findByRole('button', { name: priorityTask.title }),
     );
-  await within(tasks).findByText(
-    'Tasks could not be loaded. Reload to try again.',
-  );
+  expect(
+    (
+      await within(tasks).findAllByText(
+        'Tasks could not be loaded. Reload to try again.',
+      )
+    )[0],
+  ).toBeVisible();
   expect(within(tasks).queryByText(/Priority/)).not.toBeInTheDocument();
 });
 
@@ -3319,10 +3318,13 @@ it('keeps the server order and adds no priority filter with mixed priorities', a
     },
   ];
   fixture({
-    read: (url) =>
-      url === '/api/projects/project/tasks'
-        ? Response.json({ mutable: true, tasks: rows })
-        : undefined,
+    read: (url) => {
+      if (url === '/api/projects/project/tasks')
+        return Response.json({ mutable: true, tasks: rows });
+      if (url === '/api/tasks/normal-task')
+        return Response.json({ mutable: true, task: rows[0] });
+      return undefined;
+    },
   });
   const tasks = await openFilteredTasks();
   expect(listedTitles(tasks)).toEqual([
@@ -3330,41 +3332,55 @@ it('keeps the server order and adds no priority filter with mixed priorities', a
     'Prepare questionnaire',
     'Review evidence',
   ]);
-  expect(rows.map((row) => listRow(tasks, row.title).textContent)).toEqual([
-    expect.stringContaining('Priority: Normal'),
-    expect.stringContaining('Priority: Critical'),
-    expect.stringContaining('Priority: Important'),
-  ]);
+  // Clarity marks the two non-default priorities on their rows.
+  expect(
+    rows.map(
+      (row) =>
+        within(listRow(tasks, row.title)).queryByText(
+          /^(Normal|Critical|Important)$/,
+        )?.textContent,
+    ),
+  ).toEqual([undefined, 'Critical', 'Important']);
   expect(
     within(
       within(tasks).getByRole('navigation', { name: 'Tasks' }),
     ).queryByLabelText(/priority/i),
   ).not.toBeInTheDocument();
+  fireEvent.click(within(tasks).getByRole('button', { name: 'Archive notes' }));
+  expect(
+    await taskDetail(tasks).findByText('Normal', { selector: 'dd' }),
+  ).toBeVisible();
 });
 
 it('keeps a priority draft across Task navigation and drops it when the authorization context is replaced', async () => {
   fixture();
   const identity = deterministicBrowserIdentity();
-  const view = render(<ProjectWorkspace actor={actor} identity={identity} />);
+  const view = render(<ClarityMissions actor={actor} identity={identity} />);
   const tasks = await openSavedTask();
+  await editTask(tasks);
   changeValue(within(tasks).getByLabelText('Priority'), 'critical');
+  closePanel();
   fireEvent.click(
     within(tasks).getByRole('button', { name: 'Another preparation Task' }),
   );
   await within(tasks).findByRole('heading', {
     name: 'Another preparation Task',
   });
+  await editTask(tasks);
   expect(within(tasks).getByLabelText('Priority')).toHaveValue('normal');
+  closePanel();
   fireEvent.click(within(tasks).getByRole('button', { name: savedTask.title }));
   await within(tasks).findByRole('heading', { name: savedTask.title });
+  await editTask(tasks);
   expect(within(tasks).getByLabelText('Priority')).toHaveValue('critical');
 
   view.rerender(
-    <ProjectWorkspace
+    <ClarityMissions
       actor={{ ...actor, workspaceMembershipId: 'replacement' }}
       identity={identity}
     />,
   );
   const replaced = await openSavedTask();
+  await editTask(replaced);
   expect(within(replaced).getByLabelText('Priority')).toHaveValue('normal');
 });

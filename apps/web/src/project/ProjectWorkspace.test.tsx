@@ -1,3 +1,10 @@
+import {
+  openRegistration,
+  beginRegistration,
+  closePanel,
+  backToProjects,
+} from './project-screen.test-fixture';
+import { returnToOpenProject } from '../test/project-interface';
 import { changeValue } from '../test/select-option';
 import {
   act,
@@ -12,7 +19,7 @@ import { deterministicBrowserIdentity } from '../access-composition';
 import type { ActorContext } from '../access-types';
 import { useInterfaceLocale } from '../localization/interface-locale';
 import { useLayoutEffect } from 'react';
-import { ProjectWorkspace } from './ProjectWorkspace';
+import { ClarityMissions } from '../clarity/missions/ClarityMissions';
 import type { ProjectNavigationRequest } from './use-project-navigation';
 import {
   isLifecycleRead,
@@ -142,12 +149,13 @@ it('keeps the current Project when a held refresh of the previous Project is den
     }
   });
   const identity = deterministicBrowserIdentity();
-  render(<ProjectWorkspace actor={currentActor} identity={identity} />);
+  render(<ClarityMissions actor={currentActor} identity={identity} />);
   fireEvent.click(
     await screen.findByRole('button', {
       name: 'ISO preparation Client: Synthetic Client',
     }),
   );
+  fireEvent.click(await screen.findByRole('button', { name: 'Owner' }));
   fireEvent.click(await screen.findByRole('button', { name: /^Change$/u }));
   fireEvent.click(
     await screen.findByRole('button', { name: 'Clear responsible member' }),
@@ -158,6 +166,8 @@ it('keeps the current Project when a held refresh of the previous Project is den
       screen.getByRole('button', { name: 'Reload responsible member' }),
     ).toBeEnabled(),
   );
+  closePanel();
+  backToProjects();
   fireEvent.click(
     screen.getByRole('button', {
       name: 'Other audit Client: Synthetic Client',
@@ -186,7 +196,7 @@ it('shows open Projects by default, includes closed Projects on request and rese
     ),
   );
   const identity = deterministicBrowserIdentity();
-  const view = render(<ProjectWorkspace actor={actor} identity={identity} />);
+  const view = render(<ClarityMissions actor={actor} identity={identity} />);
 
   expect(
     await screen.findByRole('button', {
@@ -207,7 +217,7 @@ it('shows open Projects by default, includes closed Projects on request and rese
   ).toBeInTheDocument();
 
   view.rerender(
-    <ProjectWorkspace
+    <ClarityMissions
       actor={actor}
       identity={identity}
       navigation={{ kind: 'directory', requestId: 1 }}
@@ -244,13 +254,13 @@ function DirectoryIntentHost({
       throw new Error('Expected the Project search input.');
     presented.push({
       search: search.value,
-      rows: within(screen.getByRole('list', { name: 'Projects' }))
+      rows: within(screen.getByRole('table', { name: 'Projects' }))
         .queryAllByRole('button')
         .map((row) => row.textContent ?? ''),
     });
   }, [navigation, presented]);
   return (
-    <ProjectWorkspace
+    <ClarityMissions
       actor={actor}
       identity={identity}
       navigation={navigation}
@@ -338,10 +348,7 @@ it('explains when only closed Projects exist', async () => {
     ),
   );
   render(
-    <ProjectWorkspace
-      actor={actor}
-      identity={deterministicBrowserIdentity()}
-    />,
+    <ClarityMissions actor={actor} identity={deterministicBrowserIdentity()} />,
   );
   expect(
     await screen.findByText(
@@ -364,10 +371,7 @@ it('reports the existing load error when a listed Project carries a non-instant 
   );
 
   render(
-    <ProjectWorkspace
-      actor={actor}
-      identity={deterministicBrowserIdentity()}
-    />,
+    <ClarityMissions actor={actor} identity={deterministicBrowserIdentity()} />,
   );
 
   expect(await screen.findByText(loadOrSaveError)).toBeInTheDocument();
@@ -400,10 +404,7 @@ it('keeps the loaded Projects and reports the existing error when a reopened Pro
   );
 
   render(
-    <ProjectWorkspace
-      actor={actor}
-      identity={deterministicBrowserIdentity()}
-    />,
+    <ClarityMissions actor={actor} identity={deterministicBrowserIdentity()} />,
   );
   const row = await screen.findByRole('button', {
     name: 'ISO preparation Client: Synthetic Client',
@@ -464,17 +465,17 @@ it('keeps the create draft and the request key when the created Project carries 
   );
 
   render(
-    <ProjectWorkspace
-      actor={actor}
-      identity={deterministicBrowserIdentity()}
-    />,
+    <ClarityMissions actor={actor} identity={deterministicBrowserIdentity()} />,
   );
+  await openRegistration();
   changeValue(
     await screen.findByLabelText('Project title'),
     validProject.title,
   );
   changeValue(screen.getByLabelText('Client'), 'client');
-  fireEvent.click(screen.getByRole('button', { name: 'Create Project' }));
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Create preparatory Project' }),
+  );
 
   expect(await screen.findByText(loadOrSaveError)).toBeInTheDocument();
   expect(screen.getByLabelText('Project title')).toHaveValue(
@@ -483,7 +484,9 @@ it('keeps the create draft and the request key when the created Project carries 
   expect(screen.getByLabelText('Client')).toHaveValue('client');
   expect(screen.queryByText(/Registered:/)).not.toBeInTheDocument();
 
-  fireEvent.click(screen.getByRole('button', { name: 'Create Project' }));
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Create preparatory Project' }),
+  );
   const detail = await screen.findByRole('article', {
     name: validProject.title,
   });
@@ -521,18 +524,13 @@ it('shows the persisted registration time of each loaded Project row and of the 
   stubFetch('fetch', fetch);
 
   render(
-    <ProjectWorkspace
-      actor={actor}
-      identity={deterministicBrowserIdentity()}
-    />,
+    <ClarityMissions actor={actor} identity={deterministicBrowserIdentity()} />,
   );
 
   const row = within(
-    await screen.findByRole('list', { name: 'Projects' }),
-  ).getByRole('listitem');
-  expect(row).toHaveTextContent(
-    `Registered: ${applicationDateTime(listedProject.createdAt)}`,
-  );
+    await screen.findByRole('table', { name: 'Projects' }),
+  ).getByRole('row', { name: /ISO preparation/ });
+  expect(row).toHaveTextContent(applicationDateTime(listedProject.createdAt));
   expect(row).not.toHaveTextContent(listedProject.createdAt);
   expect(row.querySelector('time')).toHaveAttribute(
     'datetime',
@@ -606,13 +604,10 @@ it('filters loaded Projects by visible title or Client without requesting again 
   stubFetch('fetch', fetch);
 
   render(
-    <ProjectWorkspace
-      actor={actor}
-      identity={deterministicBrowserIdentity()}
-    />,
+    <ClarityMissions actor={actor} identity={deterministicBrowserIdentity()} />,
   );
 
-  const projectList = await screen.findByRole('list', { name: 'Projects' });
+  const projectList = await screen.findByRole('table', { name: 'Projects' });
   expect(
     within(projectList)
       .getAllByRole('button')
@@ -621,9 +616,11 @@ it('filters loaded Projects by visible title or Client without requesting again 
     'ISO preparation Client: Alpha Advisory',
     'ISO preparation Client: Beta Certification',
   ]);
-  expect(within(projectList).getByText(/Alpha Advisory/)).toBeInTheDocument();
   expect(
-    within(projectList).getByText(/Beta Certification/),
+    within(projectList).getByRole('cell', { name: 'Alpha Advisory' }),
+  ).toBeInTheDocument();
+  expect(
+    within(projectList).getByRole('cell', { name: 'Beta Certification' }),
   ).toBeInTheDocument();
   const readsAfterLoad = fetch.mock.calls.length;
 
@@ -662,12 +659,9 @@ it('finds an already loaded Project by Romanian plain spelling without rewriting
   );
   stubFetch('fetch', fetch);
   render(
-    <ProjectWorkspace
-      actor={actor}
-      identity={deterministicBrowserIdentity()}
-    />,
+    <ClarityMissions actor={actor} identity={deterministicBrowserIdentity()} />,
   );
-  const list = await screen.findByRole('list', { name: 'Projects' });
+  const list = await screen.findByRole('table', { name: 'Projects' });
   const rowName = 'Pregătire Ștefan Client: Synthetic Client';
   expect(within(list).getByRole('button', { name: rowName })).toBeVisible();
   const readsAfterLoad = fetch.mock.calls.length;
@@ -710,12 +704,12 @@ it.each([
     );
     stubFetch('fetch', fetch);
     render(
-      <ProjectWorkspace
+      <ClarityMissions
         actor={actor}
         identity={deterministicBrowserIdentity()}
       />,
     );
-    const list = await screen.findByRole('list', { name: 'Projects' });
+    const list = await screen.findByRole('table', { name: 'Projects' });
     const originalRow = within(list).getByRole('button');
     const readsAfterLoad = fetch.mock.calls.length;
 
@@ -744,12 +738,9 @@ it('preserves the Russian й and и distinction while accepting their canonical 
     ),
   );
   render(
-    <ProjectWorkspace
-      actor={actor}
-      identity={deterministicBrowserIdentity()}
-    />,
+    <ClarityMissions actor={actor} identity={deterministicBrowserIdentity()} />,
   );
-  const list = await screen.findByRole('list', { name: 'Projects' });
+  const list = await screen.findByRole('table', { name: 'Projects' });
   const search = screen.getByRole('searchbox', { name: 'Find Projects' });
 
   changeValue(search, 'И');
@@ -796,7 +787,7 @@ it('uses an authorized dossier identity for navigation and an exact loaded filte
   );
 
   render(
-    <ProjectWorkspace
+    <ClarityMissions
       actor={actor}
       identity={deterministicBrowserIdentity()}
       navigation={{
@@ -831,6 +822,7 @@ it('uses an authorized dossier identity for navigation and an exact loaded filte
   );
   expect(openDossier).toHaveBeenCalledWith('canonical-client');
 
+  backToProjects();
   fireEvent.click(screen.getByRole('button', { name: 'Reload Projects' }));
   await waitFor(() =>
     expect(
@@ -838,7 +830,7 @@ it('uses an authorized dossier identity for navigation and an exact loaded filte
     ).toHaveValue(''),
   );
   expect(
-    within(screen.getByRole('list', { name: 'Projects' })).getAllByRole(
+    within(screen.getByRole('table', { name: 'Projects' })).getAllByRole(
       'button',
     ),
   ).toHaveLength(2);
@@ -867,7 +859,7 @@ it('does not expose Project-to-dossier navigation without a derived authorized d
     ),
   );
   render(
-    <ProjectWorkspace
+    <ClarityMissions
       actor={actor}
       identity={deterministicBrowserIdentity()}
       onOpenClientDossier={vi.fn()}
@@ -910,12 +902,8 @@ it('keeps an opened detail while filtering and reflects its authoritative reopen
     }),
   );
 
-  render(
-    <ProjectWorkspace
-      actor={actor}
-      identity={deterministicBrowserIdentity()}
-    />,
-  );
+  const identity = deterministicBrowserIdentity();
+  const view = render(<ClarityMissions actor={actor} identity={identity} />);
   changeValue(
     await screen.findByRole('searchbox', { name: 'Find Projects' }),
     'ISO',
@@ -932,12 +920,19 @@ it('keeps an opened detail while filtering and reflects its authoritative reopen
   expect(
     screen.getByText('No Project matches this search.'),
   ).toBeInTheDocument();
+  view.rerender(
+    <ClarityMissions
+      actor={actor}
+      identity={identity}
+      navigation={{ kind: 'directory', requestId: 1 }}
+    />,
+  );
   changeValue(
     screen.getByRole('searchbox', { name: 'Find Projects' }),
     'nothing',
   );
   expect(
-    screen.getByRole('heading', { name: reopenedProject.title }),
+    screen.getByText(reopenedProject.title, { selector: 'h1' }),
   ).toBeInTheDocument();
   changeValue(screen.getByRole('searchbox', { name: 'Find Projects' }), 'beta');
   expect(
@@ -945,6 +940,13 @@ it('keeps an opened detail while filtering and reflects its authoritative reopen
       name: `${reopenedProject.title} Client: ${reopenedProject.clientDisplayName}`,
     }),
   ).toBeInTheDocument();
+  returnToOpenProject(
+    'clarity',
+    screen.getByRole('region', { name: 'Projects' }),
+  );
+  expect(
+    screen.getByRole('heading', { name: reopenedProject.title }),
+  ).toBeVisible();
 });
 
 it('resets the local Project filter when the active Company changes', async () => {
@@ -980,7 +982,7 @@ it('resets the local Project filter when the active Company changes', async () =
     ),
   );
   const identity = deterministicBrowserIdentity();
-  const view = render(<ProjectWorkspace actor={actor} identity={identity} />);
+  const view = render(<ClarityMissions actor={actor} identity={identity} />);
   const search = await screen.findByRole('searchbox', {
     name: 'Find Projects',
   });
@@ -989,7 +991,7 @@ it('resets the local Project filter when the active Company changes', async () =
 
   activeCompanyId = 'company-two';
   view.rerender(
-    <ProjectWorkspace
+    <ClarityMissions
       actor={{
         ...actor,
         activeCompany: {
@@ -1040,32 +1042,34 @@ it('creates, reloads and reopens a preparatory Project in the selected Company',
     }),
   );
   const props = { actor, identity: deterministicBrowserIdentity() };
-  const view = render(<ProjectWorkspace {...props} />);
+  const view = render(<ClarityMissions {...props} />);
   expect(
     await screen.findByText('No Projects for this Company yet.'),
   ).toBeInTheDocument();
+  expect(
+    within(beginRegistration()).getByText(
+      'Preparation only. This record does not authorize work to start.',
+    ),
+  ).toBeVisible();
   changeValue(screen.getByLabelText('Project title'), 'ISO preparation');
   changeValue(screen.getByLabelText('Client'), 'client');
-  fireEvent.click(screen.getByRole('button', { name: 'Create Project' }));
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Create preparatory Project' }),
+  );
   expect(
     await screen.findByRole('heading', { name: 'ISO preparation' }),
   ).toBeInTheDocument();
   const projectDetail = screen.getByRole('article', {
     name: 'ISO preparation',
   });
-  // The notice stays beside the registration form and on the preparatory Project.
-  expect(
-    screen.getAllByText(
-      'Preparation only. This record does not authorize work to start.',
-    ),
-  ).toHaveLength(2);
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   expect(
     within(projectDetail).getByText(
       'Preparation only. This record does not authorize work to start.',
     ),
   ).toBeInTheDocument();
   view.unmount();
-  render(<ProjectWorkspace {...props} />);
+  render(<ClarityMissions {...props} />);
   fireEvent.click(
     await screen.findByRole('button', {
       name: 'ISO preparation Client: Synthetic Client',
@@ -1105,12 +1109,8 @@ it('clears a previously opened Project when the server revokes access', async ()
       );
     }),
   );
-  render(
-    <ProjectWorkspace
-      actor={actor}
-      identity={deterministicBrowserIdentity()}
-    />,
-  );
+  const identity = deterministicBrowserIdentity();
+  const view = render(<ClarityMissions actor={actor} identity={identity} />);
   fireEvent.click(
     await screen.findByRole('button', {
       name: `${project.title} Client: ${project.clientDisplayName}`,
@@ -1120,12 +1120,22 @@ it('clears a previously opened Project when the server revokes access', async ()
     await screen.findByRole('heading', { name: project.title }),
   ).toBeInTheDocument();
   denied = true;
+  view.rerender(
+    <ClarityMissions
+      actor={actor}
+      identity={identity}
+      navigation={{ kind: 'directory', requestId: 1 }}
+    />,
+  );
+  expect(
+    screen.getByText(project.title, { selector: 'h1' }),
+  ).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Reload Projects' }));
   expect(await screen.findByRole('alert')).toHaveTextContent(
     'Project access and Client read access are required for this Company.',
   );
   expect(
-    screen.queryByRole('heading', { name: project.title }),
+    screen.queryByText(project.title, { selector: 'h1' }),
   ).not.toBeInTheDocument();
 });
 
@@ -1168,7 +1178,7 @@ it('reuses a stable request key after an uncertain create result', async () => {
   render(
     <>
       <LocaleSwitch />
-      <ProjectWorkspace
+      <ClarityMissions
         actor={actor}
         identity={deterministicBrowserIdentity()}
       />
@@ -1177,9 +1187,12 @@ it('reuses a stable request key after an uncertain create result', async () => {
   const search = await screen.findByRole('searchbox', {
     name: 'Find Projects',
   });
+  beginRegistration();
   changeValue(screen.getByLabelText('Project title'), project.title);
   changeValue(screen.getByLabelText('Client'), 'client');
-  fireEvent.click(screen.getByRole('button', { name: 'Create Project' }));
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Create preparatory Project' }),
+  );
   await screen.findByRole('alert');
   changeValue(search, 'retry');
   fireEvent.click(screen.getByRole('button', { name: 'Passer en français' }));
@@ -1191,7 +1204,9 @@ it('reuses a stable request key after an uncertain create result', async () => {
   ).toHaveValue('retry');
   expect(screen.getByLabelText('Titre du Projet')).toHaveValue(project.title);
   expect(screen.getByLabelText('Client')).toHaveTextContent('Synthetic Client');
-  fireEvent.click(screen.getByRole('button', { name: 'Créer le Projet' }));
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Créer le projet préparatoire' }),
+  );
   await screen.findByRole('heading', { name: project.title });
   expect(keys).toHaveLength(2);
   expect(keys[0]).toBe(keys[1]);
@@ -1252,7 +1267,7 @@ it('passes Open Document unchanged to the opened Project’s linked Documents', 
   );
   const onOpenDocument = vi.fn();
   render(
-    <ProjectWorkspace
+    <ClarityMissions
       actor={{
         ...actor,
         activeCompany: {
@@ -1489,7 +1504,7 @@ describe('Client identity changes', () => {
     const openDossier = vi.fn();
     let requestId = 0;
     const workspace = (revision: number, clientFilter?: ClientFilter) => (
-      <ProjectWorkspace
+      <ClarityMissions
         actor={options.actor ?? actor}
         identity={identity}
         clientIdentityRevision={revision}
@@ -1517,11 +1532,25 @@ describe('Client identity changes', () => {
     return screen.findByRole('article', { name: historicalProject.title });
   }
   const dossierAction = (detail: HTMLElement) =>
-    within(detail).queryByRole('button', { name: 'Open Client dossier' });
-  const listedRows = () =>
-    within(screen.getByRole('list', { name: 'Projects' }))
-      .queryAllByRole('button')
-      .map((button) => button.textContent);
+    within(detail).queryByText('Open Client dossier', { selector: 'button' });
+  // The list remains mounted behind an open Project, and has no table
+  // when its filter excludes every row.
+  function listedRows() {
+    const table = screen
+      .queryByText('Projects', { selector: 'caption' })
+      ?.closest('table');
+    return table
+      ? within(table)
+          .queryAllByRole('button', { hidden: true })
+          .map((button) => button.textContent)
+      : [];
+  }
+  function returnToDetail() {
+    returnToOpenProject(
+      'clarity',
+      screen.getByRole('region', { name: 'Projects' }),
+    );
+  }
 
   it('lists a superseded Client’s historical Project under the canonical dossier and offers its dossier only after a current read', async () => {
     const server = identityServer();
@@ -1550,6 +1579,7 @@ describe('Client identity changes', () => {
     expect(dossierAction(detail)).not.toBeInTheDocument();
 
     await server.release(`GET ${detailPath}`);
+    returnToDetail();
     fireEvent.click(
       await within(detail).findByRole('button', {
         name: 'Open Client dossier',
@@ -1573,6 +1603,7 @@ describe('Client identity changes', () => {
     });
 
     expect(listedRows()).toEqual([historicalRow]);
+    returnToDetail();
     expect(dossierAction(detail)).toBeInTheDocument();
     await act(async () => await new Promise((resolve) => setTimeout(resolve)));
     expect(server.count('GET /api/projects')).toBe(reads);
@@ -1652,6 +1683,7 @@ describe('Client identity changes', () => {
     expect(dossierAction(detail)).not.toBeInTheDocument();
     expect(listedRows()).toEqual([historicalRow]);
     await server.release(`GET ${detailPath}`);
+    returnToDetail();
     fireEvent.click(
       await within(detail).findByRole('button', {
         name: 'Open Client dossier',
@@ -1736,7 +1768,7 @@ describe('Client identity changes', () => {
         screen.queryByRole('button', { name: 'Open Client dossier' }),
       ).not.toBeInTheDocument();
       expect(
-        screen.queryByRole('list', { name: 'Projects' }),
+        screen.queryByRole('table', { name: 'Projects' }),
       ).not.toBeInTheDocument();
     },
   );
@@ -1758,12 +1790,15 @@ describe('Client identity changes', () => {
       title: registeredProject.title,
       taskRoute: `GET /api/projects/${registeredProject.id}/tasks`,
       start: () => {
+        beginRegistration();
         changeValue(
           screen.getByLabelText('Project title'),
           registeredProject.title,
         );
         changeValue(screen.getByLabelText('Client'), supersededClient.id);
-        fireEvent.click(screen.getByRole('button', { name: 'Create Project' }));
+        fireEvent.click(
+          screen.getByRole('button', { name: 'Create preparatory Project' }),
+        );
       },
     },
   ];
@@ -1868,6 +1903,7 @@ describe('Client identity changes', () => {
     const server = identityServer();
     const workspace = renderWorkspace();
     await screen.findByRole('button', { name: historicalRow });
+    beginRegistration();
     changeValue(
       screen.getByLabelText('Project title'),
       registeredProject.title,
@@ -1876,7 +1912,9 @@ describe('Client identity changes', () => {
     server.hold('POST /api/projects');
     server.hold('GET /api/projects');
     server.hold(`GET /api/projects/${registeredProject.id}`);
-    fireEvent.click(screen.getByRole('button', { name: 'Create Project' }));
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Create preparatory Project' }),
+    );
     // The server resolves the new Project's dossier before the union.
     const registration = await server.requested('POST /api/projects');
 
@@ -1888,7 +1926,7 @@ describe('Client identity changes', () => {
       registeredProject.title,
     );
     expect(
-      screen.getByRole('button', { name: 'Create Project' }),
+      screen.getByRole('button', { name: 'Create preparatory Project' }),
     ).toBeDisabled();
 
     await server.release('POST /api/projects');
@@ -1910,6 +1948,7 @@ describe('Client identity changes', () => {
     expect(dossierAction(detail)).not.toBeInTheDocument();
     await server.release(`GET /api/projects/${registeredProject.id}`);
     expect(listedRows()).toEqual([historicalRow, registeredRow]);
+    returnToDetail();
     fireEvent.click(
       within(detail).getByRole('button', { name: 'Open Client dossier' }),
     );
@@ -1923,6 +1962,7 @@ describe('Client identity changes', () => {
     const server = identityServer();
     const workspace = renderWorkspace();
     await screen.findByRole('button', { name: historicalRow });
+    beginRegistration();
     changeValue(
       screen.getByLabelText('Project title'),
       registeredProject.title,
@@ -1930,7 +1970,9 @@ describe('Client identity changes', () => {
     changeValue(screen.getByLabelText('Client'), supersededClient.id);
     server.hold('POST /api/projects');
     server.hold(`GET /api/projects/${registeredProject.id}`);
-    fireEvent.click(screen.getByRole('button', { name: 'Create Project' }));
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Create preparatory Project' }),
+    );
     await server.requested('POST /api/projects');
 
     server.unite();
@@ -1960,6 +2002,7 @@ describe('Client identity changes', () => {
       displayName: supersededClient.displayName,
     });
     expect(listedRows()).toEqual([historicalRow, registeredRow]);
+    returnToDetail();
     fireEvent.click(
       within(detail).getByRole('button', { name: 'Open Client dossier' }),
     );
@@ -1981,8 +2024,9 @@ describe('Client identity changes', () => {
 
     server.unite();
     workspace.deliver(1, canonicalFilter);
+    await waitFor(() => expect(listedRows()).toEqual([historicalRow]));
+    returnToDetail();
     await waitFor(() => expect(dossierAction(detail)).toBeInTheDocument());
-    expect(listedRows()).toEqual([historicalRow]);
     expect(pendingCommand.signal?.aborted).toBe(false);
     expect(within(tasks).getByLabelText('Task title')).toHaveValue(
       createdTask.title,

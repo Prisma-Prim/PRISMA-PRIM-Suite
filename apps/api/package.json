@@ -5,9 +5,11 @@
   "scripts": {
     "build": "nest build",
     "evaluate:dossier": "pnpm build && node dist/dossier-analysis-engine/evaluate.main.js",
+    "evaluate:agent-audit": "vitest run src/audit-assistance-evaluation/agent-audit-evaluation.rest.test.ts --maxWorkers=1",
     "dev": "nest start --watch",
     "start": "node dist/main.js",
     "demo:seed": "node dist/demonstration/demonstration-seed.main.js",
+    "mcp:audit-agent": "node dist/audit-agent-mcp/stdio.main.js",
     "typecheck": "tsc --noEmit",
     "test": "pnpm test:parallel && pnpm test:postgres:serial",
     "test:parallel": "vitest run --exclude src/access/access.rest.test.ts --exclude src/access/company-context-assignment.rest.test.ts --exclude src/access/workspace-membership-suspension.rest.test.ts --exclude src/client/client.rest.test.ts --exclude src/company/company.rest.test.ts --exclude src/company/company-idempotency.rest.test.ts",

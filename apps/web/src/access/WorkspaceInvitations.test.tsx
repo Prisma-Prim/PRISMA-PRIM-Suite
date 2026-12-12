@@ -12,7 +12,7 @@ import {
   useInterfaceLocale,
   type InterfaceLocale,
 } from '../localization/interface-locale';
-import { WorkspaceInvitations } from './WorkspaceInvitations';
+import { ClarityInvitations } from '../clarity/settings/ClarityInvitations';
 
 const actor: ActorContext = {
   internalUserId: 'user',
@@ -60,12 +60,12 @@ describe('Workspace invitation controls', () => {
       onActivityRecorded: vi.fn(),
       onWorkspaceAccessRejected,
     };
-    const view = render(<WorkspaceInvitations {...props} />);
+    const view = render(<ClarityInvitations {...props} />);
     await waitFor(() =>
       expect(currentIdentity.getToken).toHaveBeenCalledOnce(),
     );
     view.rerender(
-      <WorkspaceInvitations
+      <ClarityInvitations
         {...props}
         actor={{ ...actor, workspacePermissions: [] }}
       />,
@@ -98,7 +98,7 @@ describe('Workspace invitation controls', () => {
         ),
       );
       render(
-        <WorkspaceInvitations
+        <ClarityInvitations
           actor={actor}
           identity={identity}
           onActivityRecorded={() => {}}
@@ -109,12 +109,10 @@ describe('Workspace invitation controls', () => {
         await screen.findByText(
           'Accepted into the Workspace. Business access is assigned separately.',
         );
-        expect(
-          screen.queryByRole('button', { name: 'Revoke invitation' }),
-        ).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Revoke' })).toBeNull();
       } else
         expect(
-          await screen.findByRole('button', { name: 'Revoke invitation' }),
+          await screen.findByRole('button', { name: 'Revoke' }),
         ).toBeInTheDocument();
     },
   );
@@ -136,7 +134,7 @@ describe('Workspace invitation controls', () => {
       ),
     );
     render(
-      <WorkspaceInvitations
+      <ClarityInvitations
         actor={actor}
         identity={identity}
         onActivityRecorded={() => {}}
@@ -146,9 +144,7 @@ describe('Workspace invitation controls', () => {
     await screen.findByText(
       'Clerk reports that this invitation was already used. Local revocation remains recorded; no Workspace access is granted here.',
     );
-    expect(
-      screen.queryByRole('button', { name: 'Revoke invitation' }),
-    ).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Revoke' })).toBeNull();
   });
   it('reuses the exact command after an uncertain HTTP response', async () => {
     const sends: RequestInit[] = [];
@@ -164,7 +160,7 @@ describe('Workspace invitation controls', () => {
     vi.stubGlobal('fetch', transport);
     render(
       <>
-        <WorkspaceInvitations
+        <ClarityInvitations
           actor={actor}
           identity={identity}
           onActivityRecorded={() => {}}
@@ -173,7 +169,7 @@ describe('Workspace invitation controls', () => {
         <LocaleChange locale="fr" />
       </>,
     );
-    await screen.findByLabelText('Recipient email');
+    fireEvent.click(await screen.findByRole('button', { name: 'Invite' }));
     fireEvent.change(screen.getByLabelText('Recipient email'), {
       target: { value: invitation.email },
     });
@@ -201,7 +197,7 @@ describe('Workspace invitation controls', () => {
     vi.stubGlobal('fetch', transport);
     render(
       <>
-        <WorkspaceInvitations
+        <ClarityInvitations
           actor={actor}
           identity={identity}
           onActivityRecorded={() => {}}
@@ -211,7 +207,7 @@ describe('Workspace invitation controls', () => {
       </>,
     );
 
-    await screen.findByLabelText('Recipient email');
+    fireEvent.click(await screen.findByRole('button', { name: 'Invite' }));
     fireEvent.change(screen.getByLabelText('Expires in days'), {
       target: { value: '' },
     });
@@ -239,7 +235,7 @@ describe('Workspace invitation controls', () => {
     );
     vi.stubGlobal('fetch', transport);
     render(
-      <WorkspaceInvitations
+      <ClarityInvitations
         actor={actor}
         identity={identity}
         onActivityRecorded={() => {}}
@@ -247,7 +243,8 @@ describe('Workspace invitation controls', () => {
       />,
     );
 
-    const emailInput = await screen.findByLabelText('Recipient email');
+    fireEvent.click(await screen.findByRole('button', { name: 'Invite' }));
+    const emailInput = screen.getByLabelText('Recipient email');
     const expiryInput = screen.getByLabelText('Expires in days');
     fireEvent.change(emailInput, { target: { value: 'not-an-email' } });
     fireEvent.change(expiryInput, { target: { value: '1.5' } });
@@ -284,16 +281,14 @@ describe('Workspace invitation controls', () => {
     );
     vi.stubGlobal('fetch', transport);
     render(
-      <WorkspaceInvitations
+      <ClarityInvitations
         actor={actor}
         identity={identity}
         onActivityRecorded={() => {}}
         onWorkspaceAccessRejected={() => {}}
       />,
     );
-    fireEvent.click(
-      await screen.findByRole('button', { name: 'Revoke invitation' }),
-    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Revoke' }));
     expect(transport).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole('button', { name: 'Confirm revocation' }));
     await screen.findByText(

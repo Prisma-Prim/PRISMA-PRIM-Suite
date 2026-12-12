@@ -146,7 +146,7 @@ checksum, upload history and bytes without concealing permitted Document metadat
 
 ## 24.5 PDF, Versions and existing organization
 
-Reuse §§21–23 and ADR 0008's 5 MiB PDF validation based on the actual stream, quarantine,
+Reuse §§21–23 and ADR 0008's 10 MiB PDF validation based on the actual stream, quarantine,
 configured fail-closed malware scan, structural parsing, immutable private
 PostgreSQL bytes/provenance and exact attachment downloads. No PDF preview provider,
 new storage location, OCR, automatic equivalence or signature parser is introduced.

@@ -1,11 +1,11 @@
+import { changeRight } from './team-rights.test-fixture';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import {
   InterfaceLocaleProvider,
   interfaceLocaleStorageKey,
 } from '../localization/interface-locale';
-import { selectOption } from '../test/select-option';
-import { CompanyContextAccess } from './CompanyContextAccess';
+import { ClarityTeamAccess } from '../clarity/settings/ClarityTeamAccess';
 import {
   assignmentAdministration,
   assignmentAdministrator,
@@ -13,6 +13,7 @@ import {
   assignmentCompanyId,
   assignmentLocaleCases,
   assignmentMemberId,
+  assignmentMemberName,
 } from './company-assignment-localization.test-fixtures';
 import { companyAccessAdministrationResponse } from './company-access-administration-response';
 
@@ -57,7 +58,7 @@ it.each(assignmentLocaleCases)(
     localStorage.setItem(interfaceLocaleStorageKey, locale.locale);
     render(
       <InterfaceLocaleProvider>
-        <CompanyContextAccess
+        <ClarityTeamAccess
           actor={assignmentAdministrator}
           identity={{
             loaded: true,
@@ -70,23 +71,21 @@ it.each(assignmentLocaleCases)(
         />
       </InterfaceLocaleProvider>,
     );
-    const member = await screen.findByRole('combobox', { name: locale.member });
-    selectOption(member, assignmentMemberId);
-    selectOption(
-      screen.getByRole('combobox', { name: locale.company }),
-      assignmentCompanyId,
-    );
-    const control = screen.getByRole('combobox', { name: locale.bundle });
-    selectOption(control, bundle.value);
-    expect(control).toHaveTextContent(bundle.labels[locale.locale]);
-    fireEvent.click(screen.getByRole('button', { name: locale.grant }));
+    const [member] = await screen.findAllByRole('button', {
+      name: assignmentMemberName,
+    });
+    fireEvent.click(member);
+    const control = screen.getByRole('switch', {
+      name: bundle.labels[locale.locale],
+    });
+    changeRight(control, 'grant');
     await screen.findByText(locale.granted);
-    expect(screen.getByRole('button', { name: locale.revoke })).toBeEnabled();
-    fireEvent.click(screen.getByRole('button', { name: locale.revoke }));
+    changeRight(control, 'revoke');
     await screen.findByText(locale.revoked);
     await waitFor(() =>
-      expect(screen.getByRole('button', { name: locale.grant })).toBeEnabled(),
+      expect(control).toHaveAttribute('aria-disabled', 'false'),
     );
+    expect(control).toHaveAttribute('aria-checked', 'false');
     expect(commands).toEqual([
       {
         path: assignmentPath,

@@ -93,6 +93,232 @@ function failuresMatching(verdict, pattern) {
   return verdict.failures.filter((failure) => pattern.test(failure));
 }
 
+async function hostedReports(t) {
+  const checkout = await mkdtemp(path.join(tmpdir(), 'ci-proof-'));
+  t.after(() => rm(checkout, { recursive: true, force: true }));
+  const directory = path.join(checkout, 'ci-test-results');
+  const e2e = path.join(checkout, 'apps/web/e2e');
+  await mkdir(directory);
+  await mkdir(e2e, { recursive: true });
+  const write = (name, value) =>
+    writeFile(
+      path.join(directory, name),
+      String(value).replaceAll(workspace, checkout.replaceAll('\\', '/')),
+    );
+  const reports = new Map();
+  const jobs = {};
+  for (const [family, sample, parts] of [
+    ['scripts', 'scripts.json', ['']],
+    ['api', 'web_unit.json', [0, 1, 2, 3, 4, 5, 6]],
+    ['web_unit', 'web_unit.json', [1, 2]],
+    ['browser', 'browser-1.json', [1, 2, 3]],
+    ['acceptance', 'acceptance-1.json', [1, 2, 3, 4, 5, 6]],
+  ]) {
+    jobs[family === 'scripts' ? 'checks' : family] = { result: 'success' };
+    const report = await readFile(
+      fixturePath(`run/ci-test-results/${sample}`),
+      'utf8',
+    );
+    for (const part of parts) {
+      const filename = part === '' ? sample : `${family}-${part}.json`;
+      let content = report.replaceAll('client-', `client-${part}-`);
+      if (family === 'api')
+        content = content
+          .replace('/apps/web/', '/apps/api/')
+          .replace('.tsx', '.ts');
+      if (family === 'acceptance') {
+        const receipt = JSON.parse(content);
+        // The second suite in the demonstration deliberately fails.
+        receipt.suites.pop();
+        receipt.stats = { expected: 4, skipped: 0, unexpected: 0, flaky: 0 };
+        await writeFile(path.join(e2e, receipt.suites[0].file), '');
+        content = JSON.stringify(receipt);
+      }
+      reports.set(filename, content);
+      await write(filename, content);
+    }
+  }
+  return {
+    directory,
+    e2e,
+    jobs,
+    reports,
+    write,
+    remove: (name) => rm(path.join(directory, name)),
+    read: () =>
+      readTestResults({
+        directory,
+        evidenceDirectory: directory,
+        workspace: checkout,
+        jobs,
+      }),
+  };
+}
+
+test('PR proof requires actual Playwright passes, never discovery results or expected failures', async (t) => {
+  const run = await hostedReports(t);
+  const name = 'browser-1.json';
+  const report = JSON.parse(run.reports.get(name));
+  const [desktop, narrow] = report.suites[0].specs[0].tests;
+  const read = async () => {
+    await run.write(name, JSON.stringify(report));
+    return run.read();
+  };
+  desktop.results = [];
+  await assert.rejects(read(), /browser-1\.json/u);
+  desktop.expectedStatus = 'failed';
+  desktop.results = [{ status: 'failed' }];
+  await assert.rejects(read(), /browser-1\.json/u);
+  desktop.expectedStatus = desktop.status = 'skipped';
+  desktop.results = [{ status: 'skipped' }];
+  report.stats.expected = report.stats.skipped = 1;
+  assert.ok(
+    (await read()).records.some(
+      (r) => r.family === 'browser' && r.status === 'skipped',
+    ),
+  );
+  narrow.status = 'skipped';
+  narrow.results = [];
+  report.stats.expected = 0;
+  report.stats.skipped = 2;
+  await assert.rejects(read(), /browser-1\.json/u);
+  narrow.results = [{ status: 'skipped' }];
+  await assert.rejects(read(), /browser-1\.json/u);
+});
+
+test('PR proof checks both acceptance projects against the checked-out specs, including new nested files', async (t) => {
+  const run = await hostedReports(t);
+  const name = 'acceptance-2.json';
+  const report = JSON.parse(run.reports.get(name));
+  const specs = report.suites[0].suites[0].specs;
+  specs[0].tests[1].projectName = ['operational-acceptance-narrow'];
+  await run.write(name, JSON.stringify(report));
+  await assert.rejects(run.read(), /acceptance-2\.json/u);
+  specs[0].tests[1].projectName = 'unknown-narrow';
+  await run.write(name, JSON.stringify(report));
+  await assert.rejects(run.read(), /unknown-narrow/u);
+  for (const spec of specs) spec.tests.pop();
+  report.stats.expected = 2;
+  await run.write(name, JSON.stringify(report));
+  await assert.rejects(run.read(), /operational-acceptance-narrow/u);
+  await run.write(name, run.reports.get(name));
+  await mkdir(path.join(run.e2e, 'new'));
+  await writeFile(path.join(run.e2e, 'new/journey.acceptance.spec.ts'), '');
+  await assert.rejects(run.read(), /new\/journey\.acceptance\.spec\.ts/u);
+});
+
+test('PR proof requires every result of every successful test family, including the serial API part', async (t) => {
+  const run = await hostedReports(t);
+  assert.equal((await run.read()).families.length, 5);
+  for (const [name, content] of run.reports) {
+    await run.remove(name);
+    await assert.rejects(
+      run.read(),
+      (error) => error.message.includes(name),
+      name,
+    );
+    await run.write(name, content);
+  }
+});
+
+test('PR proof rejects malformed, empty, misplaced, duplicate and unexpected results', async (t) => {
+  const run = await hostedReports(t);
+  for (const [name, content] of [
+    ['acceptance-1.json', '{'],
+    ['api-0.json', '{"testResults":[]}'],
+    [
+      'api-1.json',
+      run.reports
+        .get('api-1.json')
+        .replace('"success": true', '"success": false'),
+    ],
+    [
+      'web_unit-1.json',
+      run.reports
+        .get('web_unit-1.json')
+        .replace('"numTotalTests": 1', '"numTotalTests": 2'),
+    ],
+    [
+      'browser-1.json',
+      run.reports
+        .get('browser-1.json')
+        .replace('"expected": 2', '"expected": 3'),
+    ],
+    [
+      'api-0.json',
+      run.reports.get('api-0.json').replaceAll('"passed"', '"failed"'),
+    ],
+    [
+      'api-0.json',
+      run.reports.get('api-0.json').replace('"title":', '"missing":'),
+    ],
+    ['web_unit-2.json', run.reports.get('api-0.json')],
+    ['web_unit-2.json', run.reports.get('web_unit-1.json')],
+    ['browser-3.json', run.reports.get('browser-1.json')],
+    ['acceptance-7.json', run.reports.get('acceptance-6.json')],
+  ]) {
+    await run.write(name, content);
+    await assert.rejects(
+      run.read(),
+      (error) => error.message.includes(name),
+      name,
+    );
+    if (run.reports.has(name)) await run.write(name, run.reports.get(name));
+  }
+});
+
+test('PR proof checks the hosted reports before reading the PR or considering an exception', async (t) => {
+  const { directory, jobs } = await hostedReports(t);
+  const run = spawnSync(process.execPath, [script], {
+    encoding: 'utf8',
+    env: {
+      PATH: process.env.PATH,
+      GITHUB_WORKSPACE: directory,
+      GITHUB_EVENT_NAME: 'pull_request',
+      GITHUB_API_URL: 'invalid',
+      GH_TOKEN: 'offline',
+      PULL_REQUEST_NUMBER: '900',
+      CI_JOB_RESULTS: JSON.stringify(jobs),
+    },
+  });
+  assert.equal(run.status, 1);
+  assert.match(run.stderr, /Missing CI result file scripts\.json/u);
+});
+
+test('PR proof keeps failed test details when a test job already failed', async (t) => {
+  const run = await hostedReports(t);
+  run.jobs.api.result = 'failure';
+  await run.write(
+    'api-0.json',
+    await readFile(fixturePath('run/ci-test-results/api-0.json')),
+  );
+  await run.remove('api-1.json');
+  const loaded = await run.read();
+  assert.ok(
+    loaded.records.some((r) => r.family === 'api' && r.status === 'failed'),
+  );
+});
+
+test('PR proof requires only the reports of jobs that ran for API reuse and documentation changes', async (t) => {
+  const run = await hostedReports(t);
+  run.jobs.api.result = 'skipped';
+  run.jobs.scope = {
+    result: 'success',
+    outputs: { reuse_api: 'true', proof_run: '42' },
+  };
+  await assert.rejects(run.read(), /api-0\.json/u);
+  for (const name of run.reports.keys())
+    if (name.startsWith('api-')) await run.remove(name);
+  assert.equal((await run.read()).families.length, 4);
+  run.jobs.scope.outputs = { docs_only: 'true' };
+  for (const family of ['web_unit', 'browser', 'acceptance']) {
+    run.jobs[family].result = 'skipped';
+    for (const name of run.reports.keys())
+      if (name.startsWith(family)) await run.remove(name);
+  }
+  assert.deepEqual((await run.read()).families, ['scripts']);
+});
+
 test('a complete section with passing tests and both screenshots passes', () => {
   const verdict = verify();
   assert.deepEqual(verdict.failures, []);

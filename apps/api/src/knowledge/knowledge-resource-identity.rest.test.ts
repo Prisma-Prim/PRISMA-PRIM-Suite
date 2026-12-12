@@ -16,12 +16,9 @@ import { createPostgresRestTestHarness } from '../database/postgres-rest-test-ha
 import { knowledgeInteractions } from '../database/schema/index.js';
 import {
   ClerkIdentityAdapter,
+  ClerkResourceIdentityAdapter,
   clerkGateway,
 } from '../identity/clerk-identity.adapter.js';
-import {
-  KnowledgeIdentityVerifier,
-  knowledgeClerkGateway,
-} from './knowledge-identity.js';
 import {
   createSignedKnowledgeIdentityFixture,
   resourceAudience,
@@ -135,14 +132,12 @@ withPostgres('Signed Knowledge resource HTTP identity', () => {
           clerkGateway(fixture.client, resourceWebOrigin),
         ),
       )
-      .overrideProvider(KnowledgeIdentityVerifier)
+      .overrideProvider(ClerkResourceIdentityAdapter)
       .useValue(
-        new KnowledgeIdentityVerifier(
-          knowledgeClerkGateway(fixture.client, {
-            webOrigin: resourceWebOrigin,
-            audience: resourceAudience,
-          }),
-        ),
+        new ClerkResourceIdentityAdapter({
+          client: fixture.client,
+          webOrigin: resourceWebOrigin,
+        }),
       )
       .compile();
     app = module.createNestApplication();

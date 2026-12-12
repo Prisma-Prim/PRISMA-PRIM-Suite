@@ -1,4 +1,3 @@
-import { ForbiddenException } from '@nestjs/common';
 import {
   COMPANY_CERTIFICATION_APPROVER_BUNDLE,
   COMPANY_CERTIFICATION_AUDITOR_BUNDLE,
@@ -133,61 +132,6 @@ export function projectCertificationAssignment(
   return unexpectedCertificationGrant(grant.bundle);
 }
 
-/** Admit only the requested role; callers retain live-check and lock ordering. */
-export function requireCertificationCapturedGrant(
-  company: CertificationActorProjection,
-  role: CertificationRole,
-): CertificationCapturedGrant {
-  switch (role) {
-    case 'reader':
-      return requireCapturedProjection({
-        bundle: COMPANY_CERTIFICATION_READER_BUNDLE,
-        permissionSetVersion: company.certificationReaderPermissionSetVersion,
-        assignmentId: company.certificationReaderAssignmentId,
-        permissions: company.certificationReaderPermissions,
-      });
-    case 'programme_manager':
-      return requireCapturedProjection({
-        bundle: COMPANY_CERTIFICATION_PROGRAMME_MANAGER_BUNDLE,
-        permissionSetVersion:
-          company.certificationProgrammeManagerPermissionSetVersion,
-        assignmentId: company.certificationProgrammeManagerAssignmentId,
-        permissions: company.certificationProgrammeManagerPermissions,
-      });
-    case 'approver':
-      return requireCapturedProjection({
-        bundle: COMPANY_CERTIFICATION_APPROVER_BUNDLE,
-        permissionSetVersion: company.certificationApproverPermissionSetVersion,
-        assignmentId: company.certificationApproverAssignmentId,
-        permissions: company.certificationApproverPermissions,
-      });
-    case 'auditor':
-      return requireCapturedProjection({
-        bundle: COMPANY_CERTIFICATION_AUDITOR_BUNDLE,
-        permissionSetVersion: company.certificationAuditorPermissionSetVersion,
-        assignmentId: company.certificationAuditorAssignmentId,
-        permissions: company.certificationAuditorPermissions,
-      });
-  }
-  return unexpectedCertificationGrant(role);
-}
-
 function unexpectedCertificationGrant(value: never): never {
   throw new Error(`Unexpected certification grant: ${String(value)}`);
-}
-
-function requireCapturedProjection(
-  projection: CapturedAssignment & {
-    readonly permissions: readonly string[] | undefined;
-  },
-): CertificationCapturedGrant {
-  const grant = captureCertificationGrant(projection);
-  if (
-    !grant ||
-    !companyRolePermissionsFor(grant.bundle, grant.permissionSetVersion).every(
-      (permission) => projection.permissions?.includes(permission),
-    )
-  )
-    throw new ForbiddenException();
-  return grant;
 }

@@ -8,7 +8,8 @@ import {
 import { afterEach, expect, it, vi } from 'vitest';
 import { deterministicBrowserIdentity } from '../access-composition';
 import type { ActorContext } from '../access-types';
-import { WorkspaceSessionRevocations } from './WorkspaceSessionRevocations';
+import { ClarityTeamAccess } from '../clarity/settings/ClarityTeamAccess';
+import { stubSessionRequests } from './session-requests.test-fixture';
 const memberId = '11111111-1111-4111-8111-111111111111';
 const actor: ActorContext = {
   internalUserId: '00000000-0000-4000-8000-000000000001',
@@ -39,10 +40,10 @@ it('shows failure explicitly, retries and reads canonical completion', async () 
     .mockResolvedValueOnce(response(page('retry_required')))
     .mockResolvedValueOnce(response({ status: 'checked' }))
     .mockResolvedValueOnce(response(page('complete')));
-  vi.stubGlobal('fetch', fetch);
+  stubSessionRequests(fetch);
   const activity = vi.fn();
   render(
-    <WorkspaceSessionRevocations
+    <ClarityTeamAccess
       actor={actor}
       identity={deterministicBrowserIdentity()}
       onWorkspaceAccessRejected={vi.fn()}
@@ -50,7 +51,7 @@ it('shows failure explicitly, retries and reads canonical completion', async () 
     />,
   );
   fireEvent.click(
-    screen.getByRole('button', { name: 'Check session revocations' }),
+    await screen.findByRole('button', { name: 'Check session revocations' }),
   );
   expect(await screen.findByText(/needs another attempt/)).toBeInTheDocument();
   fireEvent.click(
@@ -65,15 +66,14 @@ it('shows failure explicitly, retries and reads canonical completion', async () 
   expect(activity).toHaveBeenCalledOnce();
 });
 it('does not report success from a malformed retry acknowledgement', async () => {
-  vi.stubGlobal(
-    'fetch',
+  stubSessionRequests(
     vi
       .fn()
       .mockResolvedValueOnce(response(page('pending')))
       .mockResolvedValueOnce(response({ status: 'complete' })),
   );
   render(
-    <WorkspaceSessionRevocations
+    <ClarityTeamAccess
       actor={actor}
       identity={deterministicBrowserIdentity()}
       onWorkspaceAccessRejected={vi.fn()}
@@ -81,7 +81,7 @@ it('does not report success from a malformed retry acknowledgement', async () =>
     />,
   );
   fireEvent.click(
-    screen.getByRole('button', { name: 'Check session revocations' }),
+    await screen.findByRole('button', { name: 'Check session revocations' }),
   );
   fireEvent.click(
     await screen.findByRole('button', { name: 'Retry session revocation' }),
@@ -101,7 +101,7 @@ it('discards a delayed result after identity or Workspace replacement', async ()
         release = resolve;
       }),
   );
-  vi.stubGlobal('fetch', fetch);
+  stubSessionRequests(fetch);
   const identity = deterministicBrowserIdentity();
   const props = {
     actor,
@@ -109,13 +109,13 @@ it('discards a delayed result after identity or Workspace replacement', async ()
     onWorkspaceAccessRejected: vi.fn(),
     onActivityRecorded: vi.fn(),
   };
-  const view = render(<WorkspaceSessionRevocations {...props} />);
+  const view = render(<ClarityTeamAccess {...props} />);
   fireEvent.click(
-    screen.getByRole('button', { name: 'Check session revocations' }),
+    await screen.findByRole('button', { name: 'Check session revocations' }),
   );
   await waitFor(() => expect(fetch).toHaveBeenCalledOnce());
   view.rerender(
-    <WorkspaceSessionRevocations
+    <ClarityTeamAccess
       {...props}
       actor={{ ...actor, workspaceId: '00000000-0000-4000-8000-000000000009' }}
     />,
@@ -126,20 +126,20 @@ it('discards a delayed result after identity or Workspace replacement', async ()
   expect(screen.queryByText('Suspended Person')).not.toBeInTheDocument();
 });
 it('clears restricted data when authority is lost', async () => {
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response(page('complete'))));
+  stubSessionRequests(vi.fn().mockResolvedValue(response(page('complete'))));
   const props = {
     actor,
     identity: deterministicBrowserIdentity(),
     onWorkspaceAccessRejected: vi.fn(),
     onActivityRecorded: vi.fn(),
   };
-  const view = render(<WorkspaceSessionRevocations {...props} />);
+  const view = render(<ClarityTeamAccess {...props} />);
   fireEvent.click(
-    screen.getByRole('button', { name: 'Check session revocations' }),
+    await screen.findByRole('button', { name: 'Check session revocations' }),
   );
   expect(await screen.findByText('Suspended Person')).toBeInTheDocument();
   view.rerender(
-    <WorkspaceSessionRevocations
+    <ClarityTeamAccess
       {...props}
       actor={{ ...actor, workspacePermissions: [] }}
     />,
@@ -159,12 +159,12 @@ it.each([
     if (action === 'retry')
       fetch.mockResolvedValueOnce(response(page('retry_required')));
     fetch.mockResolvedValueOnce(new Response(null, { status }));
-    vi.stubGlobal('fetch', fetch);
+    stubSessionRequests(fetch);
     const rejectSession = vi.fn();
     const rejectWorkspace = vi.fn();
     const activity = vi.fn();
     render(
-      <WorkspaceSessionRevocations
+      <ClarityTeamAccess
         actor={actor}
         identity={{ ...deterministicBrowserIdentity(), rejectSession }}
         onWorkspaceAccessRejected={rejectWorkspace}
@@ -172,7 +172,7 @@ it.each([
       />,
     );
     fireEvent.click(
-      screen.getByRole('button', { name: 'Check session revocations' }),
+      await screen.findByRole('button', { name: 'Check session revocations' }),
     );
     if (action === 'retry') {
       fireEvent.click(
