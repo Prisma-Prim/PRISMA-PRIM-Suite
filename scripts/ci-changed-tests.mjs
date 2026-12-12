@@ -1,4 +1,4 @@
-import { appendFileSync, existsSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { changedFiles } from './ci-change-scope.mjs';
 
@@ -35,7 +35,7 @@ export const testFamilies = {
   },
   acceptance: {
     root: 'apps/web/',
-    pattern: /^apps\/web\/e2e\/[^/]+\.acceptance\.spec\.ts$/u,
+    pattern: /^apps\/web\/e2e\/.+\.acceptance\.spec\.ts$/u,
     filesPerJob: 6,
     projects: [
       'operational-acceptance-desktop',
@@ -77,22 +77,57 @@ export function classifyTestFiles(files, exists = existsSync) {
   );
 }
 
+// Scope runs before dependency installation. Use the same checked-in timing
+// data as the API sequencer while keeping every existing job and file cap.
+function repeatSlices(family, files, limit) {
+  const count = Math.ceil(files.length / limit);
+  if (family !== 'api' || count < 2)
+    return Array.from({ length: count }, (_, index) =>
+      files.slice(index * limit, (index + 1) * limit),
+    );
+  const profile = JSON.parse(
+    readFileSync(
+      new URL(
+        '../apps/api/test-support/api-shard-profile.json',
+        import.meta.url,
+      ),
+      'utf8',
+    ),
+  );
+  const weighted = files.toSorted().map((file) => {
+    const path = file.slice(testFamilies.api.root.length);
+    const duration =
+      profile.secondsByFile[path] ??
+      (path.endsWith('.rest.test.ts') ? profile.defaultRestSeconds : 0);
+    return { file, seconds: duration + profile.fileOverheadSeconds };
+  });
+  const jobs = Array.from({ length: count }, () => ({ files: [], seconds: 0 }));
+  for (const { file, seconds } of weighted.sort(
+    (a, b) => b.seconds - a.seconds,
+  )) {
+    const next = jobs
+      .filter((job) => job.files.length < limit)
+      .reduce((a, b) => (a.seconds <= b.seconds ? a : b));
+    next.files.push(file);
+    next.seconds += seconds;
+  }
+  return jobs.map((job) => job.files.sort());
+}
+
 /** One parallel matrix job per bounded slice of each family's files. */
 export function repeatMatrix(grouped) {
   const include = [];
   for (const [family, definition] of Object.entries(testFamilies)) {
     const files = grouped[family] ?? [];
-    const jobs = Math.ceil(files.length / definition.filesPerJob);
+    const slices = repeatSlices(family, files, definition.filesPerJob);
+    const jobs = slices.length;
     for (let index = 0; index < jobs; index += 1)
       for (const project of definition.projects ?? [undefined]) {
         const group = jobs === 1 ? family : `${family} ${index + 1}/${jobs}`;
         include.push({
           label: project ? `${group} ${project}` : group,
           family,
-          files: files.slice(
-            index * definition.filesPerJob,
-            (index + 1) * definition.filesPerJob,
-          ),
+          files: slices[index],
           ...(project ? { project } : {}),
           postgres: definition.postgres,
           chromium: definition.chromium,
