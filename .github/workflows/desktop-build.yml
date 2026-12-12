@@ -11,6 +11,8 @@ on:
       - 'desktop/**'
       - 'scripts/desktop/**'
       - 'scripts/desktop-*.test.mjs'
+      - 'scripts/fixtures/desktop-ocr/**'
+      - 'tools/ocr-benchmark/models.json'
   workflow_dispatch:
 
 permissions:
@@ -104,7 +106,7 @@ jobs:
             $runtime = Join-Path $payload node/node
           }
           $env:PRISMA_DESKTOP_TEST_POSTGRES_BIN = Join-Path $payload postgres/bin
-          & $runtime --test scripts/desktop-postgres.test.mjs scripts/desktop-runtime.test.mjs
+          & $runtime --test scripts/desktop-ocr.test.mjs scripts/desktop-postgres.test.mjs scripts/desktop-runtime.test.mjs
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           & $runtime scripts/desktop/installed-smoke.mjs $payload
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
