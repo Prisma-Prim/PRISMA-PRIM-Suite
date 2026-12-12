@@ -2,6 +2,8 @@
 
 **Result on prepared examples, 12 December 2026, #1769.** Sol 6.2 is the chosen default for assisted OCR in the pilot. The live connection remains disabled. This second experiment asked for named fields, whereas the [100-page comparison](vision-trial.md) scored full transcriptions. Keep their denominators separate.
 
+See the [repeat at Ultra effort and independent local checks](sol-checks.md) on the same images, including a wrong agreement with portable Best.
+
 ## Where a reviewer should look first
 
 On 492 of 500 pages all four answers matched, including required abstentions. There were 249 such pages out of 250 in Romanian and 243 out of 250 in Russian. Of 1,840 printed target values, 1,832 were read exactly, four were changed and four were omitted. The model left all 160 unavailable targets empty. A missing reading cannot establish that a document or fact is missing.

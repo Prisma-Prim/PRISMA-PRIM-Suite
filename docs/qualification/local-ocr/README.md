@@ -2,7 +2,7 @@
 
 To compare one prepared scan with editable suggested text, use the [offline review companion](review.md).
 The [assisted OCR pilot](vision-trial.md#review-a-recorded-reading) defaults to Sol 6.2 for offline replay of its 100 fictional pages. It has no live model connection.
-See the [500-page Sol 6.2 field check](sol-stress.md) for individual errors and the second reading.
+See the [500-page Sol 6.2 field check](sol-stress.md) for individual errors and the second reading. The [full-effort repeat and local cross-checks](sol-checks.md) cover wrong agreements, visual alerts and review workload.
 
 Neither tested configuration is ready to supply unattended audit facts. Both recover only 10 of the 20 independently labelled critical values across these ten prepared pages per repetition. Rotated/noisy pages and Russian table cells fail visibly. `best` improves some literal text and Romanian cells, but that is a reason to retain it for the next private evaluation, not to activate production OCR.
 

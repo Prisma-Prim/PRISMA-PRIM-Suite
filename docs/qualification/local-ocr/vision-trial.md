@@ -1,6 +1,6 @@
 # Comparing three vision models with local OCR on 100 fictional pages
 
-**Result on prepared examples, 12 December 2026, #1769.** Sol 6.2 is the default assisted OCR reader for this pilot. It recovered 399 of 400 literal values here. Keep the original in view and have a person resolve differences. The [offline companion](review.md) uses local Tesseract fast. It has no model connection. The preprocessing variants below are experiments.
+**Result on prepared examples, 12 December 2026, #1769.** Sol 6.2 is the default assisted OCR reader for this pilot. It recovered 399 of 400 literal values here. Keep the original in view and have a person resolve differences. The [offline companion](review.md) uses local Tesseract best. It has no model connection. The preprocessing variants below are experiments.
 
 ## Review a recorded reading
 
