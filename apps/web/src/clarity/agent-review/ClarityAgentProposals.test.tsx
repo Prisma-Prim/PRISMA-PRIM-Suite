@@ -1,4 +1,4 @@
-import { strToU8, zipSync } from 'fflate';
+import { strToU8, Zip, ZipPassThrough, zipSync } from 'fflate';
 import { render as renderInLocale } from '@testing-library/react';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { deterministicBrowserIdentity } from '../../access-composition';
@@ -1110,6 +1110,39 @@ describe('Agent proposals: the review export download', () => {
       },
     );
   }
+
+  it('saves a review ZIP carrying four 25 MiB originals', async () => {
+    stubExport(
+      () => {
+        const body = new ReadableStream<Uint8Array>({
+          start(controller) {
+            const archive = new Zip((error, chunk, final) => {
+              if (error) throw error;
+              controller.enqueue(chunk);
+              if (final) controller.close();
+            });
+            const block = new Uint8Array(1024 * 1024);
+            for (let i = 1; i <= 4; i++) {
+              const pdf = new ZipPassThrough(`source-0${i}.pdf`);
+              archive.add(pdf);
+              for (let n = 1; n <= 25; n++) pdf.push(block, n === 25);
+            }
+            archive.end();
+          },
+        });
+        return new Response(body, {
+          headers: { 'content-type': 'application/zip' },
+        });
+      },
+      draft({ reviewPackAvailable: true }),
+    );
+    const saved = savedFiles();
+    renderProposals();
+    fireEvent.click(await screen.findByRole('button', packButton));
+    await waitFor(() =>
+      expect(saved).toEqual([`agent-proposal-${DRAFT_ID.slice(0, 8)}.zip`]),
+    );
+  });
 
   it('keeps a denied pack hidden independently of Word and saves no truncated ZIP', async () => {
     let response = new Response(null, { status: 404 });

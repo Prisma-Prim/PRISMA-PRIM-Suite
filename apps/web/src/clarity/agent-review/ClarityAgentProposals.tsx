@@ -126,7 +126,7 @@ const EXPORT_FORMAT = {
 } as const;
 type ExportFormat = keyof typeof EXPORT_FORMAT;
 
-const MAXIMUM_PACK_BYTES = 21 * 1024 * 1024;
+const MAXIMUM_PACK_BYTES = 101 * 1024 * 1024;
 
 /** The server sends a bounded ZIP with no archive comment. */
 async function hasZipEnvelope(blob: Blob): Promise<boolean> {

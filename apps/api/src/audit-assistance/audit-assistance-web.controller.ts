@@ -210,11 +210,16 @@ export class AuditAssistanceWebController {
       draftId,
       query,
     );
-    return new StreamableFile(exported.bytes, {
+    const options = {
       type: exported.contentType,
-      length: exported.bytes.length,
       disposition: `attachment; filename="${exported.fileName}"`,
-    });
+    };
+    return exported.contentType === 'application/zip'
+      ? new StreamableFile(exported.stream, {
+          ...options,
+          length: exported.length,
+        })
+      : new StreamableFile(exported.bytes, options);
   }
 
   /** The reviewed values of a draft for its native form, which a person submits (PRD §9). */

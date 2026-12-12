@@ -101,11 +101,13 @@ const DRAFT_LIST_LIMIT = 50;
 // Each native content read is bounded independently. A preview must not read
 // every PDF in a large dossier; beyond this cap fields stay pending.
 const WORD_PDF_PROOF_LIMIT = 4;
-type ReviewExport = {
-  bytes: Uint8Array;
-  fileName: string;
-  contentType: 'application/pdf' | 'application/zip' | typeof REVIEW_WORD_MIME;
-};
+type ReviewExport = { fileName: string } & (
+  | {
+      contentType: 'application/pdf' | typeof REVIEW_WORD_MIME;
+      bytes: Uint8Array;
+    }
+  | ({ contentType: 'application/zip' } & ReturnType<typeof renderReviewPack>)
+);
 const RULE_CODE = /^rule_(violation|flag):([0-9a-f-]{36})\/v(\d{1,9})$/u;
 /** The most characters of a passage shown on each side of a quote. */
 const PASSAGE_MARGIN = 2000;
@@ -681,7 +683,7 @@ export class AuditDraftReviews {
         AGENT_REVIEW_EXPORT_PDF,
       );
       return {
-        bytes: renderReviewPack({
+        ...renderReviewPack({
           ...snapshot.pack,
           language,
           fields: snapshot.word.fields,

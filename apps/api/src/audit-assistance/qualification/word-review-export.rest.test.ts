@@ -9,6 +9,7 @@ import {
   CERTIFICATION_READER,
 } from '../../certification/certification.test-support.js';
 import { extractDocumentText } from '../../document-text-extraction/index.js';
+import { MAXIMUM_DOCUMENT_PDF_BYTES } from '../../documents/document-pdf.types.js';
 import {
   CERTIFICATION_OWNER,
   fictionalDocx,
@@ -32,9 +33,11 @@ const programmeGrant = '/company-certification-programme-manager-assignments';
 const quote = 'Total headcount: 131 employees';
 const nameQuote = 'Legal name: Lactis Demo SRL';
 
-/** Four PDFs at the extractor's 5 MiB limit reach the 20 MiB pack limit. */
-async function fiveMiBPdf() {
-  const size = 5 * 1024 * 1024;
+const MiB = 1024 * 1024;
+
+/** Before the native 25 MiB migration the pilot's extractor accepts 5 MiB. */
+async function preservedPdfAtLimit() {
+  const size = MAXIMUM_DOCUMENT_PDF_BYTES >= 25 * MiB ? 25 * MiB : 5 * MiB;
   const pdf = await PDFDocument.load(await fictionalPdf([[quote]]));
   const stream = pdf.context.register(pdf.context.stream(new Uint8Array()));
   pdf.getPage(0).node.addContentStream(stream);
@@ -1059,7 +1062,9 @@ describe.skipIf(!databaseUrl)(
         vi.stubEnv('AUDIT_REVIEW_WORD_ENABLED', 'true');
         const caseId = await world.fixture.caseWithApplication();
         const bytes =
-          count === 4 ? await fiveMiBPdf() : await fictionalPdf([[quote]]);
+          count === 4
+            ? await preservedPdfAtLimit()
+            : await fictionalPdf([[quote]]);
         for (let i = 0; i < count; i++)
           await world.attachPdf({
             caseId,
@@ -1095,6 +1100,10 @@ describe.skipIf(!databaseUrl)(
         );
         expect(fields.totalHeadcount).toMatchObject({ outcome: 'accepted' });
         await accept(draftId);
+        if (count === 4)
+          expect(
+            (await readWord(await exportOf(draftId))).paragraphs,
+          ).toContain(quote);
         const response = await packOf(draftId, 2);
         if (count === 5) {
           expect(response.status).toBe(413);
@@ -1106,7 +1115,11 @@ describe.skipIf(!databaseUrl)(
         }
         expect(response.status).toBe(200);
         const archive = new Uint8Array(await response.arrayBuffer());
-        expect(archive.byteLength).toBeLessThanOrEqual(21 * 1024 * 1024);
+        expect(archive.byteLength).toBeGreaterThan(4 * bytes.byteLength);
+        expect(archive.byteLength).toBeLessThanOrEqual(101 * MiB);
+        expect(response.headers.get('content-length')).toBe(
+          String(archive.byteLength),
+        );
         const files = unzipSync(archive);
         const manifest = record(
           JSON.parse(new TextDecoder().decode(files['manifest.json'])),
@@ -1116,10 +1129,15 @@ describe.skipIf(!databaseUrl)(
         expect(
           new Set(originals.map((entry) => entry.representationId)).size,
         ).toBe(4);
-        for (const original of originals)
+        for (const original of originals) {
+          expect(original.byteSize).toBe(bytes.byteLength);
           expect(
-            Buffer.from(files[text(original.path)] ?? []).equals(bytes),
-          ).toBe(true);
+            Buffer.compare(
+              files[text(original.path)] ?? new Uint8Array(),
+              bytes,
+            ),
+          ).toBe(0);
+        }
       },
     );
   },

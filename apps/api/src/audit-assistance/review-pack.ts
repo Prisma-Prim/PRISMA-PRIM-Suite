@@ -1,10 +1,11 @@
 import { createHash } from 'node:crypto';
+import { storedZip } from '../documents/stored-zip.js';
 import {
   BadRequestException,
   NotFoundException,
   PayloadTooLargeException,
 } from '@nestjs/common';
-import { strToU8, zipSync } from 'fflate';
+import { strToU8 } from 'fflate';
 import { REGISTER_LABELS } from '../certification/certification-register.labels.js';
 import type { PieceProvenance } from './dossier-pieces.js';
 import type { FormModelVersion } from './form-models.js';
@@ -58,8 +59,8 @@ export function reviewPackRequest(query: unknown) {
   return { language, expectedRevision: Number(query.expectedRevision) };
 }
 
-const MAXIMUM_ZIP_BYTES = 21 * 1024 * 1024;
-export const MAXIMUM_ORIGINAL_BYTES = 20 * 1024 * 1024;
+export const MAXIMUM_ORIGINAL_BYTES = 100 * 1024 * 1024;
+const MAXIMUM_ZIP_BYTES = MAXIMUM_ORIGINAL_BYTES + 1024 * 1024;
 
 function fileInfo(path: string, bytes: Uint8Array) {
   return {
@@ -193,13 +194,9 @@ export function renderReviewPack(input: {
       '',
     ].join('\n'),
   );
-  if (
-    Object.values(files).reduce((sum, bytes) => sum + bytes.byteLength, 0) >
-    MAXIMUM_ZIP_BYTES
-  )
-    throw new PayloadTooLargeException();
-  const archive = zipSync(files, { level: 0 });
-  if (archive.byteLength > MAXIMUM_ZIP_BYTES)
-    throw new PayloadTooLargeException();
-  return archive;
+  return storedZip(
+    files,
+    MAXIMUM_ZIP_BYTES,
+    () => new PayloadTooLargeException(),
+  );
 }
