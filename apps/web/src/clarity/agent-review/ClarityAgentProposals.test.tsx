@@ -1,3 +1,5 @@
+import { strToU8, zipSync } from 'fflate';
+import { companyGrants } from '../../access/company-grants.test-fixture';
 import { render as renderInLocale } from '@testing-library/react';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { deterministicBrowserIdentity } from '../../access-composition';
@@ -8,6 +10,7 @@ import {
   type InterfaceLocale,
 } from '../../localization/interface-locale';
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -1043,7 +1046,10 @@ describe('Agent proposals: what the reviewer typed and what the server refused',
 
 describe('Agent proposals: the review export download', () => {
   /** Serves the drafts, and the export as `exported` answers it. */
-  function stubExport(exported: (url: URL) => Response, entry = draft()) {
+  function stubExport(
+    exported: (url: URL) => Response | Promise<Response>,
+    entry = draft(),
+  ) {
     const fetch = stubServer([entry]);
     const drafts = fetch.getMockImplementation();
     fetch.mockImplementation(async (input, init) => {
@@ -1090,6 +1096,131 @@ describe('Agent proposals: the review export download', () => {
   const docxMime =
     'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
+  const packButton = {
+    name: 'Download draft and evidence (ZIP)',
+    exact: true,
+  };
+
+  function packResponse() {
+    return new Response(
+      new Uint8Array(zipSync({ 'index.txt': strToU8('Fictional review') })),
+      {
+        headers: { 'content-type': 'application/zip' },
+      },
+    );
+  }
+
+  it('keeps a denied pack hidden independently of Word and saves no truncated ZIP', async () => {
+    let response = new Response(null, { status: 404 });
+    stubExport(
+      () => response,
+      draft({ reviewPackAvailable: true, wordReviewExportAvailable: true }),
+    );
+    const saved = savedFiles();
+    renderProposals();
+    fireEvent.click(await screen.findByRole('button', packButton));
+    const message =
+      'The review pack could not be downloaded. Reload proposals and check the evidence.';
+    await screen.findByText(message);
+    expect(screen.queryByRole('button', packButton)).toBeNull();
+    expect(screen.getByRole('button', wordButton)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Reload proposals' }));
+    response = new Response(new Uint8Array([80, 75, 3, 4]), {
+      headers: { 'content-type': 'application/zip' },
+    });
+    fireEvent.click(await screen.findByRole('button', packButton));
+    await screen.findByText(message);
+    expect(saved).toEqual([]);
+    response = packResponse();
+    fireEvent.click(screen.getByRole('button', packButton));
+    await waitFor(() =>
+      expect(saved).toEqual([`agent-proposal-${DRAFT_ID.slice(0, 8)}.zip`]),
+    );
+  });
+
+  it('discards a held review ZIP across source access loss and restoration', async () => {
+    let deliver: (response: Response) => void = () => {
+      throw new Error('Expected a pending download.');
+    };
+    const held = new Promise<Response>((resolve) => {
+      deliver = resolve;
+    });
+    const fetch = stubExport(() => held, draft({ reviewPackAvailable: true }));
+    const saved = savedFiles();
+    const identity = deterministicBrowserIdentity();
+    const company = actor.activeCompany;
+    if (!company) throw new Error('Expected the fictional Company');
+    const withSource = {
+      ...actor,
+      activeCompany: {
+        ...company,
+        grants: companyGrants({
+          bundle: 'company_received_audit_source_access',
+          version: 'v1',
+          assignmentId: 'fixture-source',
+        }),
+      },
+    };
+    const screenFor = (current: ActorContext) => (
+      <ClarityAgentProposals
+        access={{ actor: current, identity }}
+        caseId={CASE_ID}
+        busy={false}
+        onApplied={vi.fn()}
+        onOpenNativeForm={vi.fn()}
+      />
+    );
+    const view = render(screenFor(withSource));
+    fireEvent.click(await screen.findByRole('button', packButton));
+    const signal = () =>
+      fetch.mock.calls.find(([input]) =>
+        input.toString().includes('format=zip'),
+      )?.[1]?.signal;
+    await waitFor(() => expect(signal()?.aborted).toBe(false));
+    view.rerender(screenFor(actor));
+    view.rerender(screenFor(withSource));
+    expect(signal()?.aborted).toBe(true);
+    await act(async () => {
+      deliver(packResponse());
+      await held;
+    });
+    expect(saved).toEqual([]);
+  });
+
+  it.each([
+    ['en', packButton.name],
+    ['fr', 'Télécharger le brouillon et les justificatifs (ZIP)'],
+    ['ro', 'Descărcați proiectul și dovezile (ZIP)'],
+    ['ru', 'Скачать черновик и подтверждения (ZIP)'],
+  ] as const)(
+    'downloads the review ZIP only on request for the displayed revision in %s',
+    async (locale, name) => {
+      const fetch = stubExport(
+        packResponse,
+        draft({ reviewPackAvailable: true, revision: 7 }),
+      );
+      const saved = savedFiles();
+      renderProposalsIn(locale);
+      const action = await screen.findByRole('button', { name });
+      const exports = () =>
+        fetch.mock.calls
+          .map(([input]) => new URL(input.toString(), window.location.origin))
+          .filter((url) => url.pathname.endsWith('/export'));
+      expect(exports()).toHaveLength(0);
+      fireEvent.click(action);
+      await waitFor(() =>
+        expect(saved).toEqual([`agent-proposal-${DRAFT_ID.slice(0, 8)}.zip`]),
+      );
+      expect(exports()).toHaveLength(1);
+      expect(exports()[0]?.pathname).toBe(
+        `/api/audit-assistance/drafts/${DRAFT_ID}/export`,
+      );
+      expect(exports()[0]?.searchParams.get('format')).toBe('zip');
+      expect(exports()[0]?.searchParams.get('expectedRevision')).toBe('7');
+      expect(exports()[0]?.searchParams.get('language')).toBe(locale);
+    },
+  );
+
   it('does not imply Word availability when the server omits it', async () => {
     const fetch = stubExport(() => new Response(null, { status: 404 }));
     renderProposals();
@@ -1097,6 +1228,7 @@ describe('Agent proposals: the review export download', () => {
       name: 'Export for review (non-official)',
     });
     expect(screen.queryByRole('button', wordButton)).toBeNull();
+    expect(screen.queryByRole('button', packButton)).toBeNull();
     expect(
       fetch.mock.calls.some(([request]) =>
         request.toString().includes('format=docx'),

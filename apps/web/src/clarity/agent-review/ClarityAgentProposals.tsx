@@ -1,10 +1,12 @@
-import { Bot, FileDown, FileText, RefreshCw } from 'lucide-react';
+import { Bot, FileArchive, FileDown, FileText, RefreshCw } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import {
   conflictCode,
   conflictFailures,
   type ApiResult,
 } from '../../api/authenticated-api-client';
+import { grantOf } from '../../access/company-grants';
+import { documentFamilyCaptureKey } from '../../documents/document-family-access';
 import { useScopedOperation } from '../../api/use-scoped-operation';
 import {
   useInterfaceLocale,
@@ -110,14 +112,30 @@ const EXPORT_LANGUAGE = {
 } as const satisfies Record<InterfaceLocale, 'en' | 'fr' | 'ro' | 'ru'>;
 
 const EXPORT_FORMAT = {
-  pdf: { contentType: 'application/pdf', query: '' },
+  pdf: { contentType: 'application/pdf', query: '', failure: 'exportFailed' },
+  zip: {
+    contentType: 'application/zip',
+    query: '&format=zip',
+    failure: 'exportPackFailed',
+  },
   docx: {
     contentType:
       'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
     query: '&format=docx',
+    failure: 'exportWordFailed',
   },
 } as const;
 type ExportFormat = keyof typeof EXPORT_FORMAT;
+
+const MAXIMUM_PACK_BYTES = 21 * 1024 * 1024;
+
+/** The server sends a bounded ZIP with no archive comment. */
+async function hasZipEnvelope(blob: Blob): Promise<boolean> {
+  if (blob.size < 26 || blob.size > MAXIMUM_PACK_BYTES) return false;
+  const start = new DataView(await blob.slice(0, 4).arrayBuffer());
+  const end = new DataView(await blob.slice(-22).arrayBuffer());
+  return start.getUint32(0) === 0x504b0304 && end.getUint32(0) === 0x504b0506;
+}
 
 /**
  * Agent proposals of one Certification Case (agent audit assistance §9): each
@@ -150,6 +168,21 @@ export function ClarityAgentProposals({
   const reads = useScopedOperation(`${owner}:read`);
   const downloads = useScopedOperation(`${owner}:download`);
   const wordDownloads = useScopedOperation(`${owner}:word-download`);
+  // Source grants may change independently of the certification grants.
+  const company = access.actor.activeCompany;
+  const packDownloads = useScopedOperation(
+    JSON.stringify([
+      owner,
+      'pack-download',
+      access.actor.workspacePermissions.includes('client.manage'),
+      grantOf(company, 'company_director_client_access'),
+      grantOf(company, 'company_document_registrar'),
+      grantOf(company, 'company_document_content_reader'),
+      documentFamilyCaptureKey(company, 'received-audit-source'),
+      documentFamilyCaptureKey(company, 'mission-deliverable'),
+      documentFamilyCaptureKey(company, 'received-contract'),
+    ]),
+  );
   const [view, setView] = useState<View>({ status: 'loading' });
   const [chosen, setChosen] = useState<string>();
   const [confirming, setConfirming] = useState<string>();
@@ -158,7 +191,7 @@ export function ClarityAgentProposals({
     draftId: string;
     format: ExportFormat;
   }>();
-  const [wordRefusals, setWordRefusals] = useState<ReadonlySet<string>>(
+  const [exportRefusals, setExportRefusals] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
   // Decisions the server confirmed, per draft field: an open form closes on them.
@@ -199,9 +232,9 @@ export function ClarityAgentProposals({
       if (result.status === 'ok') {
         setView({ status: 'ready', value: caseDrafts(result.value) });
         // A refusal triggers an automatic read. Only an explicit reload
-        // lets the new list advertise Word again for eligible drafts.
+        // lets the new list advertise the refused format again.
         if (reason === 'reload') {
-          setWordRefusals(new Set());
+          setExportRefusals(new Set());
           setExportFailed((current) =>
             current === exportFailed ? undefined : current,
           );
@@ -377,35 +410,45 @@ export function ClarityAgentProposals({
   }
 
   /** The draft as the non-official review export, in the interface language. */
-  async function exportDraft(draftId: string, format: ExportFormat) {
-    const signal = (format === 'docx' ? wordDownloads : downloads).begin();
+  async function exportDraft(draft: Draft, format: ExportFormat) {
+    const { draftId, revision } = draft;
+    const signal = { pdf: downloads, docx: wordDownloads, zip: packDownloads }[
+      format
+    ].begin();
     if (!signal) return;
     setExportFailed(undefined);
     const { contentType, query } = EXPORT_FORMAT[format];
+    const expected = format === 'zip' ? `&expectedRevision=${revision}` : '';
     try {
       const result = await transport.download(
         signal,
-        `/audit-assistance/drafts/${encodeURIComponent(draftId)}/export?language=${EXPORT_LANGUAGE[locale]}${query}`,
+        `/audit-assistance/drafts/${encodeURIComponent(draftId)}/export?language=${EXPORT_LANGUAGE[locale]}${query}${expected}`,
+        format === 'zip' ? { maximumBytes: MAXIMUM_PACK_BYTES } : undefined,
       );
       if (signal.aborted) return;
       if (
         result.status !== 'ok' ||
         result.value.type.split(';')[0] !== contentType ||
         // An empty body is no export, whatever its type says.
-        result.value.size === 0
+        result.value.size === 0 ||
+        (format === 'zip' && !(await hasZipEnvelope(result.value)))
       ) {
+        if (signal.aborted) return;
         const unavailable =
-          format === 'docx' &&
+          format !== 'pdf' &&
           (result.status === 'forbidden' ||
             result.status === 'notFound' ||
             result.status === 'unauthorized');
         setExportFailed({ draftId, format });
         if (unavailable) {
-          setWordRefusals((current) => new Set(current).add(draftId));
+          setExportRefusals((current) =>
+            new Set(current).add(`${format}:${draftId}`),
+          );
           void load();
         }
         return;
       }
+      if (signal.aborted) return;
       const url = URL.createObjectURL(result.value);
       const link = document.createElement('a');
       link.href = url;
@@ -529,9 +572,13 @@ export function ClarityAgentProposals({
               }
               wordExportAvailable={
                 selected.wordReviewExportAvailable &&
-                !wordRefusals.has(selected.draftId)
+                !exportRefusals.has(`docx:${selected.draftId}`)
               }
-              onExport={(format) => void exportDraft(selected.draftId, format)}
+              packAvailable={
+                selected.reviewPackAvailable &&
+                !exportRefusals.has(`zip:${selected.draftId}`)
+              }
+              onExport={(format) => void exportDraft(selected, format)}
               onDecide={(fieldKey, decision) =>
                 decide(selected, fieldKey, decision)
               }
@@ -579,6 +626,7 @@ function DraftDetail({
   originalFailed,
   exportFailed,
   wordExportAvailable,
+  packAvailable,
   onExport,
   onDecide,
   onApply,
@@ -594,6 +642,7 @@ function DraftDetail({
   originalFailed: boolean;
   exportFailed: ExportFormat | undefined;
   wordExportAvailable: boolean;
+  packAvailable: boolean;
   onExport: (format: ExportFormat) => void;
   onDecide: (fieldKey: string, decision: FieldDecision) => void;
   onApply: () => void;
@@ -637,7 +686,7 @@ function DraftDetail({
   const appliedNotice = useRef<HTMLParagraphElement>(null);
   const downloadOutcome = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
-    if (exportFailed === 'docx' && focusFellToPage())
+    if (exportFailed && exportFailed !== 'pdf' && focusFellToPage())
       downloadOutcome.current?.focus();
   }, [exportFailed]);
   // The confirmation closes while the write disables Apply, and the reload
@@ -716,15 +765,26 @@ function DraftDetail({
               {t('exportWordDraft')}
             </ClarityButton>
           )}
+          {packAvailable && (
+            <ClarityButton
+              size="small"
+              variant="secondary"
+              disabled={disabled}
+              onClick={() => onExport('zip')}
+            >
+              <FileArchive aria-hidden="true" />
+              {t('exportPack')}
+            </ClarityButton>
+          )}
         </div>
       </header>
       {exportFailed && (
         <p
-          ref={exportFailed === 'docx' ? downloadOutcome : undefined}
-          tabIndex={exportFailed === 'docx' ? -1 : undefined}
+          ref={exportFailed !== 'pdf' ? downloadOutcome : undefined}
+          tabIndex={exportFailed !== 'pdf' ? -1 : undefined}
           role="alert"
         >
-          {t(exportFailed === 'docx' ? 'exportWordFailed' : 'exportFailed')}
+          {t(EXPORT_FORMAT[exportFailed].failure)}
         </p>
       )}
       {stale && (

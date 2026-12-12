@@ -11080,7 +11080,7 @@ paths:
       tags:
         - Agent Audit Assistance
       summary: A draft as a non-official review export
-      description: Human channel for the ordinary web actor; a request presenting the audit agent audience is refused with 403 before any read. Same authority and Company scope as the Case's drafts (Case Certification read and the native authority of the draft's family). A deterministic PDF in the asked language, marked on every page "Non-official draft for review — not a certification body document", with the family, model version, Case order reference, draft identifier, submission time and native step, and for each field its label, proposed value or "to complete", current value, validation outcome and codes, and each citation with piece title, place, exact quote, provenance, origin and approval. No signature block, certificate number or certification body layout. Optional DOCX with AUDIT_REVIEW_WORD_ENABLED=true supports only an in-review Certification Application v2; human-accepted supported fields with exact preserved PDF citations are separated from missing, omitted and unproven fields. Records no event.
+      description: Human channel for the ordinary web actor; a request presenting the audit agent audience is refused with 403 before any read. Same authority and Company scope as the Case's drafts (Case Certification read and the native authority of the draft's family). A deterministic PDF in the asked language, marked on every page "Non-official draft for review — not a certification body document", with the family, model version, Case order reference, draft identifier, submission time and native step, and for each field its label, proposed value or "to complete", current value, validation outcome and codes, and each citation with piece title, place, exact quote, provenance, origin and approval. No signature block, certificate number or certification body layout. Optional DOCX with AUDIT_REVIEW_WORD_ENABLED=true supports only an in-review Certification Application v2; human-accepted supported fields with exact preserved PDF citations are separated from missing, omitted and unproven fields. ZIP uses the same switch and requires the displayed draft revision. Only a current in-review Certification Application v2 is eligible. A read-only snapshot supplies review.pdf, review.docx, a localized index.txt, manifest.json with SHA-256 digests and up to four exact preserved PDFs supporting human-accepted values. No supporting evidence produces a review pack with open items and no originals. Any failed required proof refuses the whole pack. Records no event.
       parameters:
         - in: path
           name: draftId
@@ -11096,12 +11096,17 @@ paths:
         - in: query
           name: format
           required: false
-          description: Omit for PDF; docx is a default-off pilot.
-          schema: { type: string, enum: [docx] }
+          description: Omit for PDF. DOCX and ZIP are disabled by default.
+          schema: { type: string, enum: [docx, zip] }
+        - in: query
+          name: expectedRevision
+          description: The draft revision shown to the reviewer. Required for ZIP and refused for other formats.
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 2147483647 }
         - $ref: '#/components/parameters/RequiredCompanyContextId'
       responses:
         '200':
-          description: The review export, private no-store, as a PDF or pilot DOCX attachment.
+          description: The review export, private no-store, as a PDF, DOCX or ZIP attachment.
           headers:
             Cache-Control:
               schema:
@@ -11110,6 +11115,10 @@ paths:
               schema:
                 type: string
           content:
+            application/zip:
+              schema:
+                type: string
+                format: binary
             application/pdf:
               schema:
                 type: string
@@ -11119,13 +11128,15 @@ paths:
                 type: string
                 format: binary
         '400':
-          description: '`invalid_export`: invalid language or unsupported format or filter.'
+          description: '`invalid_export`: invalid language, draft revision, format or filter.'
         '401':
           description: No verified identity.
         '403':
           description: An audit agent audience credential was presented.
         '404':
-          description: Draft missing, of another Company, without the current authority or not eligible for the requested pilot format; one identical refusal.
+          description: Draft missing, of another Company, without the current authority or ineligible for the pilot format. Stale input and unavailable required originals give the same refusal.
+        '413':
+          description: More than four originals, more than 20 MiB of originals or a ZIP exceeding 21 MiB.
         '422':
           description: The draft's text or layout cannot be rendered with the bundled fonts.
         '503':
@@ -25380,6 +25391,9 @@ components:
               wordReviewExportAvailable:
                 const: true
                 description: Optional hint for the authorized in-review draft when the Word pilot is enabled. The download checks this and the actor's current authority again.
+              reviewPackAvailable:
+                const: true
+                description: Optional hint for a Certification Application v2 in review. Download checks the draft revision, live authority and all required evidence again.
               fields:
                 type: array
                 items:

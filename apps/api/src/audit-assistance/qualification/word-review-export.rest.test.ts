@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { PDFDocument } from 'pdf-lib';
 import { strFromU8, unzipSync } from 'fflate';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
@@ -27,6 +28,26 @@ const sourceGrant = '/company-received-audit-source-access-assignments';
 const programmeGrant = '/company-certification-programme-manager-assignments';
 const quote = 'Total headcount: 131 employees';
 const nameQuote = 'Legal name: Lactis Demo SRL';
+
+/** Four PDFs at the extractor's 5 MiB limit reach the 20 MiB pack limit. */
+async function fiveMiBPdf() {
+  const size = 5 * 1024 * 1024;
+  const pdf = await PDFDocument.load(await fictionalPdf([[quote]]));
+  const stream = pdf.context.register(pdf.context.stream(new Uint8Array()));
+  pdf.getPage(0).node.addContentStream(stream);
+  let length = 0;
+  let bytes = await pdf.save({ useObjectStreams: false });
+  for (let attempt = 0; attempt < 3 && bytes.byteLength !== size; attempt++) {
+    length += size - bytes.byteLength;
+    pdf.context.assign(
+      stream,
+      pdf.context.stream(new Uint8Array(length).fill(32)),
+    );
+    bytes = await pdf.save({ useObjectStreams: false });
+  }
+  expect(bytes.byteLength).toBe(size);
+  return new Uint8Array(bytes);
+}
 
 async function readWord(response: Response) {
   expect(response.status).toBe(200);
@@ -72,6 +93,12 @@ describe.skipIf(!databaseUrl)(
 
     const exportOf = (draftId: string, subject?: string) =>
       world.human(`/drafts/${draftId}/export?format=docx`, { subject });
+
+    const packOf = (draftId: string, revision: number, subject?: string) =>
+      world.human(
+        `/drafts/${draftId}/export?format=zip&expectedRevision=${revision}`,
+        { subject },
+      );
 
     async function selectedDraft() {
       const caseId = await world.fixture.caseWithApplication();
@@ -147,6 +174,10 @@ describe.skipIf(!databaseUrl)(
         bytes: await fictionalPdf([[foreignTitle]]),
       });
       vi.stubEnv('AUDIT_REVIEW_WORD_ENABLED', '');
+      await expectHiddenPack(draftId, 1);
+      expect(await world.draftView(caseId, draftId)).not.toHaveProperty(
+        'reviewPackAvailable',
+      );
       expect((await exportOf(draftId)).status).toBe(404);
       expect(await world.draftView(caseId, draftId)).not.toHaveProperty(
         'wordReviewExportAvailable',
@@ -252,6 +283,14 @@ describe.skipIf(!databaseUrl)(
         `/drafts/${randomUUID()}/export?format=docx`,
         { company: otherCompany },
       );
+      const foreignPack = await world.human(
+        `/drafts/${draftId}/export?format=zip&expectedRevision=2`,
+        { company: otherCompany },
+      );
+      expect(foreignPack.status).toBe(404);
+      expect(await foreignPack.text()).toBe(
+        await (await packOf(randomUUID(), 2)).text(),
+      );
       expect(foreign.status).toBe(404);
       expect(await foreign.text()).toBe(await missing.text());
       expect(
@@ -306,6 +345,10 @@ describe.skipIf(!databaseUrl)(
         facts: applicationFacts({ totalHeadcount: 135, effectiveFte: 135 }),
       });
       expect(await world.caseRevision(caseId)).toBe(before + 1);
+      await expectHiddenPack(draftId, 2);
+      expect(await world.draftView(caseId, draftId)).not.toHaveProperty(
+        'reviewPackAvailable',
+      );
       const result = (await readWord(await exportOf(draftId))).paragraphs;
       expect(result).toContain(
         'Total headcount: Current evidence needs verification',
@@ -351,6 +394,7 @@ describe.skipIf(!databaseUrl)(
         }
       }
       await flipFixtureByte();
+      await expectHiddenPack(draftId, 2, reviewer);
       const damaged = (await readWord(await exportOf(draftId, reviewer)))
         .paragraphs;
       expect(damaged).toContain(
@@ -362,6 +406,7 @@ describe.skipIf(!databaseUrl)(
         (await readWord(await exportOf(draftId, reviewer))).paragraphs,
       ).toContain(quote);
 
+      expect((await packOf(draftId, 2, reviewer)).status).toBe(200);
       const membership = world.fixture.membership(reviewer);
       for (const grant of [sourceGrant, programmeGrant]) {
         const revoked = await world.fixture.call(
@@ -373,6 +418,7 @@ describe.skipIf(!databaseUrl)(
           },
         );
         expect(revoked.status).toBe(200);
+        await expectHiddenPack(draftId, 2, reviewer);
         const result = await exportOf(draftId, reviewer);
         if (grant === sourceGrant) {
           expect((await readWord(result)).paragraphs.join('\n')).not.toContain(
@@ -442,6 +488,251 @@ describe.skipIf(!databaseUrl)(
       );
       expect(result.join('\n')).not.toContain(quote);
       expect(result.join('\n')).not.toContain(title);
+      const response = await packOf(draftId, 2);
+      expect(response.status).toBe(200);
+      const files = unzipSync(new Uint8Array(await response.arrayBuffer()));
+      expect(Object.keys(files).sort()).toEqual([
+        'index.txt',
+        'manifest.json',
+        'review.docx',
+        'review.pdf',
+      ]);
+      expect(new TextDecoder().decode(files['index.txt'])).toContain(
+        'Total headcount · Current evidence needs verification',
+      );
     });
+
+    it('packs the exact PDF and Word reviews and one preserved PDF for two accepted fields', async () => {
+      vi.stubEnv('AUDIT_REVIEW_WORD_ENABLED', 'true');
+      const { caseId, draftId, original } = await selectedDraft();
+      await accept(draftId);
+      await json(
+        await world.human(`/drafts/${draftId}/reviews`, {
+          method: 'POST',
+          body: {
+            expectedRevision: 2,
+            fieldKey: 'declaredLegalName',
+            decision: 'accept',
+            scope: 'case_exception',
+          },
+        }),
+        201,
+      );
+      const before = await world.draftView(caseId, draftId);
+      const response = await packOf(draftId, 3);
+      expect(response.status).toBe(200);
+      expect(response.headers.get('content-type')).toBe('application/zip');
+      expect(response.headers.get('cache-control')).toBe('private, no-store');
+      expect(response.headers.get('x-content-type-options')).toBe('nosniff');
+      expect(response.headers.get('content-disposition')).toBe(
+        `attachment; filename="agent-proposal-${draftId.slice(0, 8)}.zip"`,
+      );
+      const files = unzipSync(new Uint8Array(await response.arrayBuffer()));
+      expect(Object.keys(files).sort()).toEqual([
+        'index.txt',
+        'manifest.json',
+        'review.docx',
+        'review.pdf',
+        'source-01.pdf',
+      ]);
+      const reviewPdf = await world.human(`/drafts/${draftId}/export`);
+      expect(
+        Buffer.from(files['review.pdf'] ?? []).equals(
+          new Uint8Array(await reviewPdf.arrayBuffer()),
+        ),
+      ).toBe(true);
+      expect(files['review.docx']).toEqual(
+        (await readWord(await exportOf(draftId))).bytes,
+      );
+      expect(files['source-01.pdf']).toEqual(original);
+      const sha256 = createHash('sha256').update(original).digest('hex');
+      const field = rows(before.fields).find(
+        (row) => row.key === 'totalHeadcount',
+      );
+      const { documentId, versionId, representationId } = record(
+        rows(field?.citations)[0]?.original,
+      );
+      const manifest: unknown = JSON.parse(
+        new TextDecoder().decode(files['manifest.json']),
+      );
+      expect(manifest).toMatchObject({
+        draftId,
+        draftRevision: 3,
+        caseId,
+        caseRevision: before.caseRevision,
+        modelVersion: 'prisma-iso22000-2018-application/v2',
+        originals: [
+          {
+            path: 'source-01.pdf',
+            documentId,
+            versionId,
+            representationId,
+            sha256,
+            byteSize: original.byteLength,
+          },
+        ],
+      });
+      const index = new TextDecoder().decode(files['index.txt']);
+      for (const expected of [
+        draftId,
+        REVIEW_EXPORT_LABELS.en.notice,
+        'Total headcount',
+        'Legal name',
+        'source-01.pdf',
+        'page:1',
+        sha256,
+        'Full-time equivalent',
+        'Information or evidence is missing',
+      ])
+        expect(index).toContain(expected);
+      expect(before.reviewPackAvailable).toBe(true);
+      expect(await world.draftView(caseId, draftId)).toEqual(before);
+    });
+
+    async function expectHiddenPack(
+      draftId: string,
+      revision: number,
+      subject?: string,
+    ) {
+      const result = await packOf(draftId, revision, subject);
+      const missing = await packOf(randomUUID(), revision, subject);
+      expect(result.status).toBe(404);
+      expect(result.headers.get('content-disposition')).toBeNull();
+      expect(await result.text()).toBe(await missing.text());
+    }
+
+    it('indexes open items without originals until review and refuses a superseded revision or injected selection', async () => {
+      vi.stubEnv('AUDIT_REVIEW_WORD_ENABLED', 'true');
+      const { draftId } = await selectedDraft();
+      const path = `/drafts/${draftId}/export?format=zip`;
+      const response = await world.human(
+        `${path}&expectedRevision=1&language=fr`,
+      );
+      expect(response.status).toBe(200);
+      const files = unzipSync(new Uint8Array(await response.arrayBuffer()));
+      expect(Object.keys(files).sort()).toEqual([
+        'index.txt',
+        'manifest.json',
+        'review.docx',
+        'review.pdf',
+      ]);
+      const index = new TextDecoder().decode(files['index.txt']);
+      expect(index).toContain(REVIEW_EXPORT_LABELS.fr.notice);
+      expect(index).toContain('En attente de revue humaine');
+      expect(index).toContain('Information ou preuve manquante');
+      expect(index).not.toContain('source-');
+      await accept(draftId);
+      await expectHiddenPack(draftId, 1);
+      await expectHiddenPack(draftId, 2, CERTIFICATION_READER);
+      for (const suffix of [
+        '',
+        '&expectedRevision=0',
+        '&expectedRevision=2&expectedRevision=1',
+        '&expectedRevision=2&language=de',
+        `&expectedRevision=2&documentId=${randomUUID()}`,
+      ])
+        expect((await world.human(path + suffix)).status).toBe(400);
+    });
+
+    it('refuses an unregistered draft model and evidence later declared generated', async () => {
+      vi.stubEnv('AUDIT_REVIEW_WORD_ENABLED', 'true');
+      const { caseId, draftId, pieceId } = await selectedDraft();
+      await accept(draftId);
+      await json(
+        await world.human(`/cases/${caseId}/pieces/${pieceId}/provenance`, {
+          method: 'POST',
+          body: { kind: 'declared_generated' },
+        }),
+        201,
+      );
+      await expectHiddenPack(draftId, 2);
+      // A past model cannot be submitted through the current public form.
+      const id = randomUUID();
+      await world.fixture.databasePool.query(
+        `INSERT INTO audit_form_drafts
+           (id,workspace_id,company_id,project_id,case_id,selection_id,family,
+            model_version,case_revision,reading_snapshot_hash,rule_set_fingerprint,
+            actor_membership_id,idempotency_key,fingerprint,status,created_at)
+         SELECT $1,workspace_id,company_id,project_id,case_id,selection_id,family,
+            'unregistered/v1',case_revision,reading_snapshot_hash,rule_set_fingerprint,
+            actor_membership_id,$2,fingerprint,status,created_at
+         FROM audit_form_drafts WHERE id=$3`,
+        [id, randomUUID(), draftId],
+      );
+      expect(await world.draftView(caseId, id)).not.toHaveProperty(
+        'reviewPackAvailable',
+      );
+      await expectHiddenPack(id, 1);
+    });
+
+    it.each([4, 5])(
+      'checks the four-original limit with %i distinct PDFs of identical content',
+      async (count) => {
+        vi.stubEnv('AUDIT_REVIEW_WORD_ENABLED', 'true');
+        const caseId = await world.fixture.caseWithApplication();
+        const bytes =
+          count === 4 ? await fiveMiBPdf() : await fictionalPdf([[quote]]);
+        for (let i = 0; i < count; i++)
+          await world.attachPdf({
+            caseId,
+            title: `Fictional preserved PDF ${i}`,
+            role: 'other',
+            bytes,
+          });
+        const selectionId = await world.select(caseId);
+        await world.readAll(selectionId);
+        const citations = rows((await world.pieces(selectionId)).pieces)
+          .filter((piece) =>
+            text(piece.documentTitle).startsWith('Fictional preserved PDF'),
+          )
+          .map((piece) => ({
+            pieceId: text(piece.pieceId),
+            locator: 'page:1',
+            quote,
+          }));
+        expect(citations).toHaveLength(count);
+        const { draftId, fields } = await world.drafted(
+          await world.submit({
+            selectionId,
+            family,
+            fields: [
+              {
+                key: 'totalHeadcount',
+                status: 'proposed',
+                value: '131',
+                citations,
+              },
+            ],
+          }),
+        );
+        expect(fields.totalHeadcount).toMatchObject({ outcome: 'accepted' });
+        await accept(draftId);
+        const response = await packOf(draftId, 2);
+        if (count === 5) {
+          expect(response.status).toBe(413);
+          expect(response.headers.get('content-disposition')).toBeNull();
+          expect(await response.text()).not.toContain(
+            'Fictional preserved PDF',
+          );
+          return;
+        }
+        expect(response.status).toBe(200);
+        const archive = new Uint8Array(await response.arrayBuffer());
+        expect(archive.byteLength).toBeLessThanOrEqual(21 * 1024 * 1024);
+        const files = unzipSync(archive);
+        const manifest = record(
+          JSON.parse(new TextDecoder().decode(files['manifest.json'])),
+        );
+        const originals = rows(manifest.originals);
+        expect(originals).toHaveLength(4);
+        expect(
+          new Set(originals.map((entry) => entry.representationId)).size,
+        ).toBe(4);
+        for (const original of originals)
+          expect(
+            Buffer.from(files[text(original.path)] ?? []).equals(bytes),
+          ).toBe(true);
+      },
+    );
   },
 );

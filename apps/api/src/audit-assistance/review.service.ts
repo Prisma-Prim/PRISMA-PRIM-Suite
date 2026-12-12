@@ -5,6 +5,7 @@ import {
   Injectable,
   InternalServerErrorException,
   NotFoundException,
+  PayloadTooLargeException,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { and, asc, desc, eq, inArray } from 'drizzle-orm';
@@ -75,6 +76,7 @@ import { conflict, idempotencyKey, pathId, refused } from './review-http.js';
 import { AuditRuleSuggestions } from './rule-suggestions.js';
 import {
   AuditPieceProvenance,
+  pieceStanding,
   type StandingPiece,
 } from './review-provenance.service.js';
 import { AuditAssistanceReceipts } from './review-receipts.js';
@@ -87,6 +89,12 @@ import {
   wordReviewAvailable,
   wordReviewEnabled,
 } from './review-word-export.js';
+import {
+  MAXIMUM_ORIGINAL_BYTES,
+  renderReviewPack,
+  reviewPackAvailable,
+  reviewPackRequest,
+} from './review-pack.js';
 import { AuditRuleSet } from './rule-set.js';
 
 const DRAFT_LIST_LIMIT = 50;
@@ -96,7 +104,7 @@ const WORD_PDF_PROOF_LIMIT = 4;
 type ReviewExport = {
   bytes: Uint8Array;
   fileName: string;
-  contentType: 'application/pdf' | typeof REVIEW_WORD_MIME;
+  contentType: 'application/pdf' | 'application/zip' | typeof REVIEW_WORD_MIME;
 };
 const RULE_CODE = /^rule_(violation|flag):([0-9a-f-]{36})\/v(\d{1,9})$/u;
 /** The most characters of a passage shown on each side of a quote. */
@@ -162,6 +170,13 @@ export function passageWindow(
 export type DraftRow = typeof auditFormDrafts.$inferSelect;
 export type DraftFieldRow = typeof auditFormDraftFields.$inferSelect;
 export type ReviewRow = typeof auditDraftFieldReviews.$inferSelect;
+
+interface DraftLookup {
+  companyId: string;
+  draftId: string;
+  lock: boolean;
+  lockDraft: boolean;
+}
 
 /** One draft of the actor's Company under the live authority its family needs. */
 export interface AuthorizedDraft {
@@ -290,19 +305,28 @@ export class AuditDraftReviews {
     return hidden(() => this.scope.requireReader(actor, lock));
   }
 
+  async draftWithinTransaction(
+    actor: ActorContext,
+    input: DraftLookup,
+  ): Promise<AuthorizedDraft> {
+    const { draft, scope } = await this.draftScopeWithinTransaction(
+      actor,
+      input,
+    );
+    const model = knownFormModel(draft.family, draft.modelVersion);
+    // A draft is stored only under a registered model.
+    if (model === null) throw new InternalServerErrorException();
+    return { companyId: input.companyId, draft, model, scope };
+  }
+
   /**
    * The draft, its live Case scope and the family's native authority, read in
    * the caller's transaction. `lockDraft` serializes commands on the draft.
    */
-  async draftWithinTransaction(
+  private async draftScopeWithinTransaction(
     actor: ActorContext,
-    input: {
-      companyId: string;
-      draftId: string;
-      lock: boolean;
-      lockDraft: boolean;
-    },
-  ): Promise<AuthorizedDraft> {
+    input: DraftLookup,
+  ) {
     const query = this.database.connection
       .select()
       .from(auditFormDrafts)
@@ -326,10 +350,7 @@ export class AuditDraftReviews {
       dossierWrite: false,
     });
     if (scope.companyId !== input.companyId) throw new NotFoundException();
-    const model = knownFormModel(draft.family, draft.modelVersion);
-    // A draft is stored only under a registered model.
-    if (model === null) throw new InternalServerErrorException();
-    return { companyId: input.companyId, draft, model, scope };
+    return { draft, scope };
   }
 
   async fieldsWithinTransaction(
@@ -406,12 +427,19 @@ export class AuditDraftReviews {
     actor: ActorContext,
     scope: CaseScope,
     drafts: readonly DraftRow[],
+    prepared?: {
+      fields: DraftFieldRow[];
+      reviews: ReviewRow[];
+      pieces: readonly DossierPiece[];
+    },
   ): Promise<DraftView[]> {
     const caseId = scope.caseRow.id;
-    const { fields, reviews } = await this.fieldsWithinTransaction(actor, {
-      companyId: scope.companyId,
-      draftIds: drafts.map((draft) => draft.id),
-    });
+    const { fields, reviews } =
+      prepared ??
+      (await this.fieldsWithinTransaction(actor, {
+        companyId: scope.companyId,
+        draftIds: drafts.map((draft) => draft.id),
+      }));
     const steps = await this.database.connection
       .select()
       .from(certificationStepVersions)
@@ -423,9 +451,18 @@ export class AuditDraftReviews {
         ),
       )
       .orderBy(asc(certificationStepVersions.caseRevision));
-    const visible = drafts.length
-      ? await this.provenance.visibleWithinTransaction(actor, scope, false)
-      : new Map<string, StandingPiece>();
+    // The pack already has the actor's current pieces. Its PDF uses the
+    // citation metadata alone, so no unrelated page text needs loading.
+    const visible = prepared
+      ? new Map(
+          prepared.pieces.map((piece) => [
+            piece.pieceId,
+            { piece, standing: pieceStanding(piece) },
+          ]),
+        )
+      : drafts.length
+        ? await this.provenance.visibleWithinTransaction(actor, scope, false)
+        : new Map<string, StandingPiece>();
     const rules = await this.namedRulesWithinTransaction(
       actor,
       scope.companyId,
@@ -461,10 +498,21 @@ export class AuditDraftReviews {
     query: unknown,
   ): Promise<ReviewExport> {
     const draftId = pathId(draftIdValue);
+    const pack = reviewPackRequest(query);
+    if (pack) {
+      if (!wordReviewEnabled()) throw new NotFoundException();
+      return this.exportReviewedDraft(actor, draftId, {
+        format: 'zip',
+        ...pack,
+      });
+    }
     const wordLanguage = wordExportLanguage(query);
     if (wordLanguage !== null) {
       if (!wordReviewEnabled()) throw new NotFoundException();
-      return this.exportWord(actor, draftId, wordLanguage);
+      return this.exportReviewedDraft(actor, draftId, {
+        format: 'docx',
+        language: wordLanguage,
+      });
     }
     const language = reviewExportLanguage(query);
     const { view, orderReference } = await this.database.transaction(
@@ -492,24 +540,33 @@ export class AuditDraftReviews {
     };
   }
 
-  private async exportWord(
+  private async exportReviewedDraft(
     actor: ActorContext,
     draftId: string,
-    language: RegisterLanguage,
+    request:
+      | { format: 'docx'; language: RegisterLanguage }
+      | { format: 'zip'; language: RegisterLanguage; expectedRevision: number },
   ): Promise<ReviewExport> {
+    const { language } = request;
     const snapshot = await this.database.transaction(
       async () => {
         const companyId = await this.companyWithinTransaction(actor, false);
-        const { draft, model, scope } = await this.draftWithinTransaction(
-          actor,
-          {
-            companyId,
-            draftId,
-            lock: false,
-            lockDraft: false,
-          },
-        );
-        if (!wordReviewAvailable(draft.status, model))
+        const { draft, scope } = await this.draftScopeWithinTransaction(actor, {
+          companyId,
+          draftId,
+          lock: false,
+          lockDraft: false,
+        });
+        const model = knownFormModel(draft.family, draft.modelVersion);
+        if (!model && request.format === 'docx')
+          throw new InternalServerErrorException();
+        if (!model || !wordReviewAvailable(draft.status, model))
+          throw new NotFoundException();
+        if (
+          request.format === 'zip' &&
+          (!reviewPackAvailable(draft.status, model) ||
+            draft.revision !== request.expectedRevision)
+        )
           throw new NotFoundException();
         const { fields, reviews } = await this.fieldsWithinTransaction(actor, {
           companyId,
@@ -529,6 +586,8 @@ export class AuditDraftReviews {
           draft.caseRevision === scope.caseRow.revision &&
           draft.readingSnapshotHash === dossier.readingSnapshotHash &&
           draft.ruleSetFingerprint === rules.fingerprint;
+        if (request.format === 'zip' && !basisMatches)
+          throw new NotFoundException();
         const latest = latestReviews(reviews);
         const candidates = basisMatches
           ? wordPdfCandidates({
@@ -540,16 +599,20 @@ export class AuditDraftReviews {
               ),
               maxPieces: WORD_PDF_PROOF_LIMIT,
             })
-          : new Set<string>();
-        const scoped = candidates.size
+          : null;
+        if (request.format === 'zip' && candidates?.overLimit)
+          throw new PayloadTooLargeException();
+        const scoped = candidates?.pieceIds.size
           ? await this.dossierPieces.withReadingsWithinTransaction(
               actor,
               scope,
               dossier,
-              candidates,
+              candidates.pieceIds,
               { passages: true },
             )
           : dossier;
+        const originals = new Map<string, Uint8Array>();
+        let originalBytes = 0;
         const proved = new Map<string, boolean>();
         const output = await reviewWordFields({
           model,
@@ -561,24 +624,78 @@ export class AuditDraftReviews {
             const known = proved.get(piece.pieceId);
             if (known !== undefined) return known;
             if (proved.size >= WORD_PDF_PROOF_LIMIT) return false;
-            const matches = await this.currentReviewPdf(actor, scope, piece);
-            proved.set(piece.pieceId, matches);
-            return matches;
+            const bytes = await this.currentReviewPdf(actor, scope, piece);
+            if (
+              request.format === 'zip' &&
+              bytes &&
+              piece.source.kind === 'pdf'
+            ) {
+              originalBytes += bytes.byteLength;
+              if (originalBytes > MAXIMUM_ORIGINAL_BYTES)
+                throw new PayloadTooLargeException();
+              originals.set(piece.source.representationId, bytes);
+            }
+            proved.set(piece.pieceId, bytes !== null);
+            return bytes !== null;
           },
         });
-        return {
+        const word = {
           fields: output,
+          model,
           language,
           orderReference: scope.caseRow.orderReference,
           draftId,
           draftRevision: draft.revision,
           caseRevision: draft.caseRevision,
         };
+        if (request.format === 'docx') return { word, pack: null };
+        // Standalone Word can leave failed proofs pending. A ZIP must be whole.
+        if (
+          output.some(
+            (field) =>
+              field.kind === 'pending' &&
+              candidates?.requiredKeys.has(field.key),
+          )
+        )
+          throw new NotFoundException();
+        const [view] = await this.viewsWithinTransaction(
+          actor,
+          scope,
+          [draft],
+          {
+            fields,
+            reviews,
+            pieces: scoped.pieces,
+          },
+        );
+        if (!view) throw new InternalServerErrorException();
+        return {
+          word,
+          pack: { caseId: scope.caseRow.id, draft: view, originals },
+        };
       },
       { isolationLevel: 'repeatable read', accessMode: 'read only' },
     );
+    const word = renderReviewWord(snapshot.word);
+    if (snapshot.pack) {
+      const pdf = await renderRegisterPdf(
+        reviewExport(snapshot.pack.draft, snapshot.word),
+        AGENT_REVIEW_EXPORT_PDF,
+      );
+      return {
+        bytes: renderReviewPack({
+          ...snapshot.pack,
+          language,
+          fields: snapshot.word.fields,
+          word,
+          pdf,
+        }),
+        fileName: `agent-proposal-${draftId.slice(0, 8)}.zip`,
+        contentType: 'application/zip',
+      };
+    }
     return {
-      bytes: renderReviewWord(snapshot),
+      bytes: word,
       fileName: `agent-proposal-${draftId.slice(0, 8)}.docx`,
       contentType: REVIEW_WORD_MIME,
     };
@@ -589,13 +706,13 @@ export class AuditDraftReviews {
     actor: ActorContext,
     scope: CaseScope,
     piece: DossierPiece,
-  ): Promise<boolean> {
+  ): Promise<Uint8Array | null> {
     const { source } = piece;
     if (
       source.kind !== 'pdf' ||
       (source.caseId !== null && source.caseId !== scope.caseRow.id)
     )
-      return false;
+      return null;
     try {
       const live = await this.sources.direct(actor, {
         projectId: scope.project.id,
@@ -606,14 +723,14 @@ export class AuditDraftReviews {
         attachmentId: source.attachmentId,
         write: false,
       });
-      return live.pdf?.sha256 === source.sha256;
+      return live.pdf?.sha256 === source.sha256 ? live.pdf.bytes : null;
     } catch (error) {
       if (
         error instanceof NotFoundException ||
         error instanceof ForbiddenException ||
         error instanceof ServiceUnavailableException
       )
-        return false;
+        return null;
       throw error;
     }
   }
@@ -840,7 +957,7 @@ function draftView(input: {
   reviews: readonly ReviewRow[];
   nativeValues: Record<string, string | null>;
   nativeStep: NativeStepView;
-  visible: ReadonlyMap<string, StandingPiece>;
+  visible: ReadonlyMap<string, Pick<StandingPiece, 'piece' | 'standing'>>;
   rules: ReadonlyMap<string, typeof auditImprovementRules.$inferSelect>;
   person: (membershipId: string) => Person;
 }): DraftView {
@@ -873,6 +990,10 @@ function draftView(input: {
     nativeStep: input.nativeStep,
     ...(wordReviewAvailable(draft.status, model)
       ? { wordReviewExportAvailable: true }
+      : {}),
+    ...(reviewPackAvailable(draft.status, model) &&
+    draft.caseRevision === input.currentCaseRevision
+      ? { reviewPackAvailable: true }
       : {}),
     fields: inModelOrder(model, input.fields).map((row) =>
       fieldView({
@@ -953,7 +1074,7 @@ function fieldView(input: {
   field: FormField | null;
   currentValue: string | null;
   reviews: readonly ReviewRow[];
-  visible: ReadonlyMap<string, StandingPiece>;
+  visible: ReadonlyMap<string, Pick<StandingPiece, 'piece' | 'standing'>>;
   rules: ReadonlyMap<string, typeof auditImprovementRules.$inferSelect>;
   person: (membershipId: string) => Person;
 }): DraftFieldView {
