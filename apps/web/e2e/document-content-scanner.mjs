@@ -3,7 +3,7 @@ import { setTimeout, clearTimeout } from 'node:timers';
 import { createServer } from 'node:net';
 
 /** The native Document PDF bound the API enforces before scanning (ADR 0008). */
-const MAXIMUM_DOCUMENT_PDF_BYTES = 10 * 1024 * 1024;
+const MAXIMUM_DOCUMENT_PDF_BYTES = 25 * 1024 * 1024;
 
 /** Synthetic external provider for browser acceptance, never production malware proof. */
 export async function startDocumentAcceptanceScanner() {
@@ -13,39 +13,45 @@ export async function startDocumentAcceptanceScanner() {
     socket.on('close', () => sockets.delete(socket));
     socket.on('error', () => socket.destroy());
     socket.setTimeout(10_000, () => socket.destroy());
-    let input = Buffer.alloc(0);
+    // The API sends a command, one length-prefixed body and a zero terminator.
+    const header = Buffer.alloc(14);
+    let received = 0;
+    let body;
     socket.on('data', (chunk) => {
-      input = Buffer.concat([input, chunk]);
-      if (input.length > MAXIMUM_DOCUMENT_PDF_BYTES + 4096) {
-        socket.destroy();
-        return;
-      }
-      if (input.equals(Buffer.from('zVERSION\0'))) {
-        socket.end('ClamAV 0.0/DEMO deterministic boundary\0');
-        return;
-      }
-      if (input.length < 10) return;
-      if (!input.subarray(0, 10).equals(Buffer.from('zINSTREAM\0'))) {
-        socket.destroy();
-        return;
-      }
-      let offset = 10;
-      while (offset + 4 <= input.length) {
-        const size = input.readUInt32BE(offset);
-        if (size === 0) {
-          // A valid synthetic PDF with this explicit marker exercises scanner unavailability.
-          if (input.includes(Buffer.from('UNAV questionnaire A')))
-            socket.destroy();
-          else socket.end('stream: OK\0');
+      if (!body) {
+        const copied = chunk.copy(header, received);
+        received += copied;
+        if (header.subarray(0, received).equals(Buffer.from('zVERSION\0'))) {
+          socket.end('ClamAV 0.0/DEMO deterministic boundary\0');
           return;
         }
-        if (size > MAXIMUM_DOCUMENT_PDF_BYTES) {
+        if (received < header.length) return;
+        const size = header.readUInt32BE(10);
+        if (
+          !header.subarray(0, 10).equals(Buffer.from('zINSTREAM\0')) ||
+          size === 0 ||
+          size > MAXIMUM_DOCUMENT_PDF_BYTES
+        ) {
           socket.destroy();
           return;
         }
-        if (offset + 4 + size > input.length) return;
-        offset += 4 + size;
+        body = Buffer.alloc(size + 4);
+        received = 0;
+        chunk = chunk.subarray(copied);
       }
+      if (chunk.length > body.length - received) {
+        socket.destroy();
+        return;
+      }
+      received += chunk.copy(body, received);
+      if (received < body.length) return;
+      // A valid synthetic PDF with this explicit marker exercises scanner unavailability.
+      if (
+        body.readUInt32BE(received - 4) !== 0 ||
+        body.includes(Buffer.from('UNAV questionnaire A'))
+      )
+        socket.destroy();
+      else socket.end('stream: OK\0');
     });
   });
   await new Promise((resolve, reject) => {

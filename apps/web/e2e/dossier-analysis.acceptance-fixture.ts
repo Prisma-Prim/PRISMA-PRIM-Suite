@@ -153,9 +153,9 @@ export async function prepareDossier(
 
 /**
  * Adds to the dossier's Project a second official Document whose preserved
- * PDF holds one byte more than the 5 MiB of one dossier analysis source.
+ * PDF is exactly at the 25 MiB limit for originals and analysis sources.
  */
-export async function preserveOversizePdf(
+export async function preserveLargePdf(
   request: APIRequestContext,
   dossier: { companyId: string; clientId: string; projectId: string },
   suffix: string,
@@ -166,9 +166,9 @@ export async function preserveOversizePdf(
     headers: { ...headers, 'idempotency-key': randomUUID() },
     data: {
       clientId: dossier.clientId,
-      title: `Oversize Agreement ${suffix}`,
+      title: `Large Agreement ${suffix}`,
       purpose: 'Synthetic test evidence',
-      url: 'https://example.test/fictional-oversize',
+      url: 'https://example.test/fictional-large',
     },
   });
   expect(registered.status(), await registered.text()).toBe(201);
@@ -178,16 +178,17 @@ export async function preserveOversizePdf(
   const pdf = await PDFDocument.create();
   pdf.addPage().drawText('Fictional signed agreement');
   const valid = Buffer.from(await pdf.save({ useObjectStreams: false }));
-  const end = Buffer.from('\n%%EOF');
-  // Blank padding before a final end marker keeps the PDF readable.
+  // Keep the cross-reference offsets intact and the final pointer near EOF.
+  const boundary = valid.lastIndexOf('startxref');
+  expect(boundary).toBeGreaterThan(0);
   const bytes = Buffer.concat([
-    valid,
-    Buffer.alloc(5 * 1024 * 1024 + 1 - valid.length - end.length, 0x20),
-    end,
+    valid.subarray(0, boundary),
+    Buffer.alloc(25 * 1024 * 1024 - valid.length, 0x20),
+    valid.subarray(boundary),
   ]);
   const versionPath = `${documentPath}/${documentId}/versions/${versionId}`;
   const upload = await request.post(
-    `${versionPath}/content?expectedRevision=1&fileName=oversize-agreement.pdf`,
+    `${versionPath}/content?expectedRevision=1&fileName=large-agreement.pdf`,
     {
       headers: {
         ...headers,

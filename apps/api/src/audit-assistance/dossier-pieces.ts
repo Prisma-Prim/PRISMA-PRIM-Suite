@@ -18,6 +18,7 @@ import {
 import { certificationCaseDocuments } from '../database/schema/certification.js';
 import { documentPdfs } from '../database/schema/document-pdfs.js';
 import { dossierAnalysisSources } from '../database/schema/dossier-analysis.js';
+import { DOCUMENT_TEXT_MAX_SOURCE_BYTES } from '../document-text-extraction/index.js';
 import { DocumentFamilyAccess } from '../documents/document-family-access.js';
 import type { DocumentType } from '../documents/document-family-policy.js';
 import { DOSSIER_ANALYSIS_PIPELINE_VERSION } from '../dossier-analysis-engine/index.js';
@@ -73,7 +74,7 @@ export interface StoredPassage {
 export interface StoredReading {
   id: string;
   parserVersion: string;
-  /** 1, or 2 once a transient failure was read again. */
+  /** 1, or 2 once a failed reading was retried. */
   attempts: number;
   state: ReadingState;
   unitsTotal: number;
@@ -93,12 +94,14 @@ export type PieceSource =
       kind: 'pdf';
       representationId: string;
       fileName: string;
+      size: number;
       sha256: string;
     })
   | (Origin & {
       kind: 'docx';
       docxSourceId: string;
       fileName: string;
+      size: number;
       sha256: string;
       language: 'ro' | 'ru' | 'fr' | 'en';
     })
@@ -129,8 +132,8 @@ export interface DossierPiece {
 }
 
 /**
- * A piece is read at most twice in all: its first reading, and once more after
- * a transient failure. A second failure stays, so reading never loops.
+ * A piece is read once, with one retry for a transient failure or a PDF
+ * admitted by a higher extraction limit. A second failure stays.
  */
 export const MAX_READING_ATTEMPTS = 2;
 
@@ -144,16 +147,25 @@ const TRANSIENT_FAILURES: ReadonlySet<string> = new Set([
   'parser_error',
 ]);
 
+// The parser identity stayed the same when the PDF input limit increased.
+const FORMER_PDF_READING_LIMIT = 5 * 1024 * 1024;
+
 function attemptsLeft(
   source: PieceSource,
   reading: StoredReading | null,
 ): number {
   if (source.kind === 'none') return 0;
   if (reading === null) return MAX_READING_ATTEMPTS;
+  if (reading.state !== 'failed') return 0;
   const reason = reading.issues[0]?.code;
-  return reading.state === 'failed' &&
-    reason !== undefined &&
-    TRANSIENT_FAILURES.has(reason)
+  if (reason === undefined) return 0;
+  const newlyAdmittedPdf =
+    reason === 'source_size_limit' &&
+    reading.issues.length === 1 &&
+    source.kind === 'pdf' &&
+    source.size > FORMER_PDF_READING_LIMIT &&
+    source.size <= DOCUMENT_TEXT_MAX_SOURCE_BYTES.pdf;
+  return TRANSIENT_FAILURES.has(reason) || newlyAdmittedPdf
     ? Math.max(0, MAX_READING_ATTEMPTS - reading.attempts)
     : 0;
 }
@@ -161,7 +173,7 @@ function attemptsLeft(
 export interface DossierView {
   pieces: DossierPiece[];
   counts: Record<PieceState, number>;
-  /** Pieces a later step still reads: pending, or a transient failure with an attempt left. */
+  /** Pending pieces and failed readings still eligible for one retry. */
   toRead: number;
   provenanceCounts: Record<PieceProvenance, number>;
   /** Every citable piece is declared an original (and there is at least one). */
@@ -661,10 +673,14 @@ export class AuditDossierPieces {
     const representationIds = [
       ...new Set(items.flatMap((item) => item.representationId ?? [])),
     ];
-    const checksums = new Map(
+    const pdfMetadata = new Map(
       (representationIds.length
         ? await this.database.connection
-            .select({ id: documentPdfs.id, sha256: documentPdfs.sha256 })
+            .select({
+              id: documentPdfs.id,
+              sha256: documentPdfs.sha256,
+              size: documentPdfs.size,
+            })
             .from(documentPdfs)
             .where(
               and(
@@ -674,7 +690,7 @@ export class AuditDossierPieces {
               ),
             )
         : []
-      ).map((row) => [row.id, row.sha256]),
+      ).map((row) => [row.id, row]),
     );
     const docxSources = await this.database.connection
       .select({
@@ -684,6 +700,7 @@ export class AuditDossierPieces {
         caseId: dossierAnalysisSources.caseId,
         attachmentId: dossierAnalysisSources.attachmentId,
         fileName: dossierAnalysisSources.fileName,
+        size: dossierAnalysisSources.size,
         language: dossierAnalysisSources.language,
         sha256: dossierAnalysisSources.sha256,
       })
@@ -731,14 +748,15 @@ export class AuditDossierPieces {
       versions.set(key, version);
       const origin = { caseId: item.caseId, attachmentId: item.attachmentId };
       if (item.kind === 'pdf' && item.representationId && item.fileName) {
-        const sha256 = checksums.get(item.representationId);
-        if (sha256 && !version.sources.has(item.representationId))
+        const pdf = pdfMetadata.get(item.representationId);
+        if (pdf?.sha256 && !version.sources.has(item.representationId))
           version.sources.set(item.representationId, {
             ...origin,
             kind: 'pdf',
             representationId: item.representationId,
             fileName: item.fileName,
-            sha256,
+            size: pdf.size,
+            sha256: pdf.sha256,
           });
       }
       if (item.kind === 'docx')
@@ -755,6 +773,7 @@ export class AuditDossierPieces {
               kind: 'docx',
               docxSourceId: source.id,
               fileName: source.fileName,
+              size: source.size,
               sha256: source.sha256,
               language: source.language,
             });

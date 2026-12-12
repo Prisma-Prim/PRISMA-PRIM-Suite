@@ -1291,7 +1291,7 @@ describe('A preserved PDF above the analysis source bound', () => {
   const general = 'Action could not be completed. Refresh and try again.';
   const english = { selector: 'Document and version', add: 'Add PDF' };
   const refusedInEnglish =
-    'This PDF is larger than 5 MiB, the largest size the analysis accepts for one source. It stays preserved, but it was not added to the analysis. Choose a smaller copy of this PDF, or another document.';
+    'This PDF is larger than 25 MiB, the largest size the analysis accepts for one source. It stays preserved, but it was not added to the analysis. Choose a smaller copy of this PDF, or another document.';
   const editor = {
     ...props.actor,
     activeCompany: {
@@ -1385,17 +1385,17 @@ describe('A preserved PDF above the analysis source bound', () => {
     [
       'ro',
       { selector: 'Document și versiune', add: 'Adăugați PDF' },
-      'Acest PDF depășește 5 MiB, dimensiunea maximă acceptată de analiză pentru o sursă. Rămâne păstrat, dar nu a fost adăugat la analiză. Alegeți o copie mai mică a acestui PDF sau un alt document.',
+      'Acest PDF depășește 25 MiB, dimensiunea maximă acceptată de analiză pentru o sursă. Rămâne păstrat, dar nu a fost adăugat la analiză. Alegeți o copie mai mică a acestui PDF sau un alt document.',
     ],
     [
       'ru',
       { selector: 'Документ и версия', add: 'Добавить PDF' },
-      'Этот PDF больше 5 МиБ, максимального размера одного источника анализа. Он остаётся сохранённым, но в анализ не добавлен. Выберите копию этого PDF меньшего размера или другой документ.',
+      'Этот PDF больше 25 МиБ, максимального размера одного источника анализа. Он остаётся сохранённым, но в анализ не добавлен. Выберите копию этого PDF меньшего размера или другой документ.',
     ],
     [
       'fr',
       { selector: 'Document et version', add: 'Ajouter PDF' },
-      'Ce PDF dépasse 5 Mio, la taille maximale acceptée par l’analyse pour une source. Il reste conservé, mais il n’a pas été ajouté à l’analyse. Choisissez une copie plus légère de ce PDF, ou un autre document.',
+      'Ce PDF dépasse 25 Mio, la taille maximale acceptée par l’analyse pour une source. Il reste conservé, mais il n’a pas été ajouté à l’analyse. Choisissez une copie plus légère de ce PDF, ou un autre document.',
     ],
     ['en', english, refusedInEnglish],
   ] as const)(
@@ -1409,6 +1409,47 @@ describe('A preserved PDF above the analysis source bound', () => {
       expect(refusal.textContent).toBe(text);
     },
   );
+
+  it('explains the 100 MiB combined limit without offering a blind retry', async () => {
+    serveSelections([
+      () =>
+        Response.json(
+          { code: 'dossier_analysis_total_too_large' },
+          { status: 409 },
+        ),
+    ]);
+    const sources = await openSources('en', english);
+    sources.choose(light);
+    sources.add();
+    expect(
+      await within(sources.controls).findByRole('alert'),
+    ).toHaveTextContent(
+      'Adding this file would exceed 100 MiB. Remove a selected source or choose a smaller file.',
+    );
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+    sources.choose(oversize);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('rejects a DOCX larger than 5 MiB before sending it', async () => {
+    serveSelections([]);
+    const sources = await openSources('en', english);
+    sources.choose(light);
+    fireEvent.change(screen.getByLabelText('Choose file'), {
+      target: {
+        files: [new File([new Uint8Array(5 * 1024 * 1024 + 1)], 'large.docx')],
+      },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Upload DOCX' }));
+    expect(
+      await within(sources.controls).findByRole('alert'),
+    ).toHaveTextContent('Choose a DOCX file up to 5 MiB.');
+    expect(
+      vi
+        .mocked(fetch)
+        .mock.calls.some(([path]) => String(path).includes('/sources/docx?')),
+    ).toBe(false);
+  });
 
   it('offers no retry of the refused selection, leaves the sources unchanged and clears the refusal for the next attempt or another document', async () => {
     let answerSecondAttempt: (response: Response) => void = () => undefined;

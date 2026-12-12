@@ -4,6 +4,7 @@ import type { BrowserIdentity } from '../access-composition';
 import { holds } from '../access/company-grants';
 import {
   createAuthenticatedApiClient,
+  conflictCode,
   type ApiRequest,
   type ApiResult,
 } from '../api/authenticated-api-client';
@@ -27,8 +28,9 @@ import {
   useAnalysisIssue,
   useAnalysisInteractionCopy,
   useAnalysisHistoryCopy,
-  useAnalysisPdfTooLarge,
+  useAnalysisSourceLimits,
 } from './analysis-copy';
+import { MAX_SOURCE_BYTES } from './source-limits';
 import './analysis.css';
 import { DossierHarnessPanel } from './DossierHarnessPanel';
 import { dossierAnalysisAuthority } from './analysis-access';
@@ -59,6 +61,8 @@ export interface DossierAnalysisProps {
   presentation?: 'clarity';
   onWriteHold?: (held: boolean) => void;
 }
+const MAX_CONTEXT_JSON_BYTES = 10 * 1024 ** 2;
+
 type Inventory = ReturnType<typeof inventory>;
 type Detail = ReturnType<typeof detail>;
 type Search = ReturnType<typeof search>;
@@ -81,13 +85,15 @@ class RequestFailure extends Error {
     super(result.status);
   }
 }
-/** The server refused a preserved PDF above the bound of one analysis source. */
-function statesPdfTooLarge(error: unknown): boolean {
-  return (
-    error instanceof RequestFailure &&
+function refusedSourceLimit(error: unknown) {
+  if (!(error instanceof RequestFailure)) return;
+  if (
     error.result.status === 'error' &&
     error.result.code === 'dossier_analysis_pdf_too_large'
-  );
+  )
+    return 'pdf';
+  if (conflictCode(error.result) === 'dossier_analysis_total_too_large')
+    return 'total';
 }
 function record(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value))
@@ -185,7 +191,7 @@ function AnalysisOwner(
   const issue = useAnalysisIssue();
   const interaction = useAnalysisInteractionCopy();
   const historyCopy = useAnalysisHistoryCopy();
-  const pdfTooLargeCopy = useAnalysisPdfTooLarge();
+  const sourceLimits = useAnalysisSourceLimits();
   const historyCursors = useRef(new Set<string>());
   const historyGeneration = useRef(0);
   const recovery = useAccessRecovery({
@@ -213,7 +219,7 @@ function AnalysisOwner(
     [file, setFile] = useState<File | null>(null);
   const [pending, setPending] = useState<readonly Command[]>([]),
     [busy, setBusy] = useState(false),
-    [pdfTooLarge, setPdfTooLarge] = useState(false);
+    [sourceLimit, setSourceLimit] = useState<keyof typeof sourceLimits>();
   const held = busy || intakeBusy;
   useLayoutEffect(() => {
     if (!held || !onWriteHold) return;
@@ -266,7 +272,7 @@ function AnalysisOwner(
     setOpeningRun(false);
     setPending([]);
     setBusy(false);
-    setPdfTooLarge(false);
+    setSourceLimit(undefined);
     setIntakeBusy(false);
     setDenied(true);
     if (clarity) {
@@ -441,7 +447,7 @@ function AnalysisOwner(
     setPending(commands);
     setBusy(true);
     setMessage('');
-    setPdfTooLarge(false);
+    setSourceLimit(undefined);
     let saved = false;
     try {
       for (const [index, command] of commands.entries()) {
@@ -457,10 +463,11 @@ function AnalysisOwner(
       setMessage(clarity ? t('saved') : c[49]);
     } catch (error) {
       if (!live()) return;
-      if (statesPdfTooLarge(error)) {
-        // The same command can never succeed, so nothing stays to retry.
+      const limit = refusedSourceLimit(error);
+      if (limit) {
+        // The user must change the file or selection before trying again.
         setPending([]);
-        setPdfTooLarge(true);
+        setSourceLimit(limit);
       } else if (
         error instanceof Error &&
         ['validation', 'conflict'].includes(error.message)
@@ -573,7 +580,7 @@ function AnalysisOwner(
         companyContextId: props.companyId,
         signal: op.signal,
         cache: 'no-store',
-        maximumBytes: original?.sizeBytes ?? 10 * 1024 * 1024,
+        maximumBytes: original?.sizeBytes ?? MAX_CONTEXT_JSON_BYTES,
       });
       if (op.signal.aborted) return;
       if (
@@ -836,7 +843,7 @@ function AnalysisOwner(
               value={choice ? String(docs.indexOf(choice)) : ''}
               disabled={held || pending.length > 0}
               onValueChange={(value) => {
-                setPdfTooLarge(false);
+                setSourceLimit(undefined);
                 setChoice(value === '' ? null : (docs[Number(value)] ?? null));
               }}
               placeholder={c[45]}
@@ -877,19 +884,26 @@ function AnalysisOwner(
           >
             {c[41]}
           </button>
-          {pdfTooLarge && <p role="alert">{pdfTooLargeCopy}</p>}
+          {sourceLimit === 'pdf' && <p role="alert">{sourceLimits.pdf}</p>}
           <label>
             {c[60]}
             <input
               type="file"
               accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-              onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+              onChange={(e) => {
+                setSourceLimit(undefined);
+                setFile(e.target.files?.[0] ?? null);
+              }}
             />
           </label>
           <button
             disabled={!choice || !file}
             onClick={() => {
               if (!choice || !file) return;
+              if (file.size > MAX_SOURCE_BYTES.docx) {
+                setSourceLimit('docx');
+                return;
+              }
               const params = new URLSearchParams({
                 documentId: choice.documentId,
                 documentVersionId: choice.documentVersionId,
@@ -907,6 +921,9 @@ function AnalysisOwner(
           >
             {c[42]}
           </button>
+          {sourceLimit && sourceLimit !== 'pdf' && (
+            <p role="alert">{sourceLimits[sourceLimit]}</p>
+          )}
         </fieldset>
       )}
     </section>
