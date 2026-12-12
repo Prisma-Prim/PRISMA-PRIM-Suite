@@ -3,6 +3,7 @@ import {
   type CommercialPdfTarget,
 } from '../commercial-pdf/commercial-pdf-response';
 import type { BrowserIdentity } from '../access-composition';
+import { PROJECT_ZIP_MEBIBYTES } from '../project/project-pdf-bundle-limits';
 import { selectedWorkspaceId } from '../access/workspace-selection';
 
 export type ApiResult<T> =
@@ -230,17 +231,24 @@ export async function createAuthenticatedApiClient(
         response.headers.get('content-type') !== 'application/zip'
       )
         return { status: 'error' };
+      const maximumBytes = PROJECT_ZIP_MEBIBYTES * 1024 ** 2;
       const declaredLength = response.headers.get('content-length');
       if (
         declaredLength !== null &&
         (!/^[0-9]+$/u.test(declaredLength) ||
-          Number(declaredLength) > 21 * 1024 * 1024)
-      )
+          Number(declaredLength) > maximumBytes)
+      ) {
+        await response.body?.cancel();
         return { status: 'error' };
-      const blob = await response.blob();
+      }
+      const blob = await boundedDownload(
+        response,
+        maximumBytes,
+        request.signal,
+      );
       if (
+        !blob ||
         blob.size < 4 ||
-        blob.size > 21 * 1024 * 1024 ||
         (declaredLength !== null && Number(declaredLength) !== blob.size)
       )
         return { status: 'error' };

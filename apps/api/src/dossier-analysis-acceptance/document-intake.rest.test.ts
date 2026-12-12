@@ -10,6 +10,7 @@ import {
   record,
   text,
 } from '../certification/certification.test-support.js';
+import { pdfAtSize } from '../document-text-extraction/pdf-size.test-support.js';
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
 describe.skipIf(!databaseUrl)(
@@ -1080,6 +1081,78 @@ describe.skipIf(!databaseUrl)(
       expect(
         await (await fixture.call(CERTIFICATION_OWNER, '/documents')).json(),
       ).toEqual(before);
+    });
+
+    it('admits exactly 100 MiB of PDF metadata and refuses one more byte, oversized files or a 26th item', async () => {
+      const mib = 1024 * 1024;
+      const pdfs = Array.from({ length: 4 }, (_, index) => ({
+        ...file(Buffer.from(`Fictional PDF ${index}`), `ceiling-${index}.pdf`),
+        size: 25 * mib,
+      }));
+      const extra = file(Buffer.of(1), 'extra.docx');
+      const expectedClientId = await projectClient();
+      const admission = (items: unknown[]) =>
+        fixture.call(
+          CERTIFICATION_OWNER,
+          `/projects/${fixture.projectId}/dossier-analysis/intake-batches`,
+          {
+            method: 'POST',
+            body: { format: 'DOCUMENT_INTAKE/1', expectedClientId, items },
+          },
+        );
+      const tooManyBytes = await admission([...pdfs, extra]);
+      expect(tooManyBytes.status).toBe(400);
+      expect(await tooManyBytes.json()).toMatchObject({
+        message: 'The batch exceeds 100 MiB.',
+      });
+      for (const [items, message] of [
+        [[{ ...pdfs[0], size: 25 * mib + 1 }], 'The PDF exceeds 25 MiB.'],
+        [[{ ...extra, size: 5 * mib + 1 }], 'The DOCX exceeds 5 MiB.'],
+        [
+          Array.from({ length: 26 }, () => extra),
+          'Choose a bounded intake batch.',
+        ],
+      ] as const) {
+        const rejected = await admission([...items]);
+        expect(rejected.status).toBe(400);
+        expect(await rejected.json()).toMatchObject({ message });
+      }
+      const batch = await createdBatch(pdfs);
+      expect(records(batch.items).map((item) => item.file)).toEqual(pdfs);
+      expect(await reopened(batch)).toEqual(batch);
+    });
+
+    it('preserves and selects a PDF above 5 MiB through intake while keeping the DOCX byte limit', async () => {
+      const pdf = await PDFDocument.create();
+      pdf.addPage().drawText('Fictional intake PDF beyond 5 MiB');
+      const bytes = pdfAtSize(
+        await pdf.save({ useObjectStreams: false }),
+        5 * 1024 * 1024 + 1,
+      );
+      let batch = await createdBatch([
+        file(bytes, 'large-intake.pdf'),
+        file(literalDocx('Fictional intake Word original'), 'bounded.docx'),
+      ]);
+      batch = await action(batch, 'start');
+      batch = await step(await step(batch, 0), 0);
+      batch = await uploaded(batch, 0, bytes);
+      batch = await step(await step(batch, 0), 0);
+      const progress = record(records(batch.items)[0]?.progress);
+      expect(progress.stage).toBe('complete');
+      const response = await fixture.call(
+        CERTIFICATION_OWNER,
+        `/projects/${fixture.projectId}/dossier-analysis/sources/${text(progress.sourceId)}/original`,
+      );
+      expect(response.status).toBe(200);
+      expect(Buffer.from(await response.arrayBuffer()).equals(bytes)).toBe(
+        true,
+      );
+      batch = await step(await step(batch, 1), 1);
+      expect((await raw(batch, 1, bytes)).status).toBe(413);
+      expect(records((await reopened(batch)).items)[1]).toMatchObject({
+        progress: { stage: 'linked' },
+        lastAttempt: { outcome: 'failed', code: 'size_limit' },
+      });
     });
 
     it('enforces the original native Project/Client scope and bounded manifest at the migrated database boundary', async () => {

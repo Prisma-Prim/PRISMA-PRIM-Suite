@@ -80,7 +80,7 @@ test('PDF metadata exposes details only in the explicitly granted state and reje
     { state: 'absent' },
     { state: 'stored', access: 'denied' },
     { ...pdf, state: 'stored', access: 'granted' },
-    { ...pdf, state: 'stored', access: 'granted', size: 10485760 },
+    { ...pdf, state: 'stored', access: 'granted', size: 26214400 },
   ])
     assert.equal(validate(value), true, ajv.errorsText(validate.errors));
   for (const value of [
@@ -91,7 +91,7 @@ test('PDF metadata exposes details only in the explicitly granted state and reje
       access: 'granted',
       scan: { ...pdf.scan, outcome: 'unknown' },
     },
-    { ...pdf, state: 'stored', access: 'granted', size: 10485761 },
+    { ...pdf, state: 'stored', access: 'granted', size: 26214401 },
     { state: 'stored', access: 'granted' },
   ])
     assert.equal(validate(value), false);
@@ -273,4 +273,24 @@ test('the actor contract admits explicit captured-v1 Document content grants and
     }),
     false,
   );
+});
+
+test('intake metadata permits 25 MiB PDFs and keeps DOCX at 5 MiB', () => {
+  const valid = validator('DossierIntakeOriginal');
+  for (const [kind, size] of [
+    ['pdf', 26214400],
+    ['docx', 5242880],
+  ]) {
+    const original = {
+      kind,
+      fileName: 'fictional.' + kind,
+      title: 'Fictional dossier',
+      purpose: 'Review the original',
+      language: 'ro',
+      sha256: 'b'.repeat(64),
+      size,
+    };
+    assert.equal(valid(original), true, JSON.stringify(valid.errors));
+    assert.equal(valid({ ...original, size: size + 1 }), false);
+  }
 });

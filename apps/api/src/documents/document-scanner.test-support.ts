@@ -12,40 +12,57 @@ export async function openDocumentScannerFixture() {
   const scanner = createServer((socket) => {
     scannerSockets.add(socket);
     socket.on('close', () => scannerSockets.delete(socket));
-    let input = Buffer.alloc(0);
+    // Retain only incomplete headers. Rebuilding the whole 25 MiB input
+    // on every TCP packet would copy several GiB for one upload.
+    let header = Buffer.alloc(0);
+    let commandRead = false;
+    let remaining = 0;
     let completed = false;
     socket.on('data', (chunk) => {
       if (completed) return;
-      input = Buffer.concat([input, chunk]);
-      if (input.equals(Buffer.from('zVERSION\0'))) {
-        completed = true;
-        socket.end('ClamAV 1.4.3\0');
-        return;
-      }
-      if (!input.subarray(0, 10).equals(Buffer.from('zINSTREAM\0'))) return;
-      let offset = 10;
-      while (offset + 4 <= input.length) {
-        const size = input.readUInt32BE(offset);
-        if (size === 0) {
+      let input = chunk;
+      if (!commandRead) {
+        header = Buffer.concat([header, chunk]);
+        if (header.equals(Buffer.from('zVERSION\0'))) {
           completed = true;
-          scanCount += 1;
-          const complete = () => {
-            if (scanMode === 'unavailable') socket.destroy();
-            else
-              socket.end(
-                scanMode === 'unsafe'
-                  ? 'stream: DEMO.Test FOUND\0'
-                  : scanMode === 'malformed'
-                    ? 'uncertain\0'
-                    : 'stream: OK\0',
-              );
-          };
-          if (holdScan) holdScan(complete);
-          else complete();
+          socket.end('ClamAV 1.4.3\0');
           return;
         }
-        if (offset + 4 + size > input.length) return;
-        offset += 4 + size;
+        if (!header.subarray(0, 10).equals(Buffer.from('zINSTREAM\0'))) return;
+        commandRead = true;
+        input = header.subarray(10);
+        header = Buffer.alloc(0);
+      }
+      while (input.length) {
+        if (remaining > 0) {
+          const consumed = Math.min(input.length, remaining);
+          remaining -= consumed;
+          input = input.subarray(consumed);
+          continue;
+        }
+        const take = Math.min(4 - header.length, input.length);
+        header = Buffer.concat([header, input.subarray(0, take)]);
+        if (header.length < 4) return;
+        remaining = header.readUInt32BE();
+        header = Buffer.alloc(0);
+        input = input.subarray(take);
+        if (remaining > 0) continue;
+        completed = true;
+        scanCount += 1;
+        const complete = () => {
+          if (scanMode === 'unavailable') socket.destroy();
+          else
+            socket.end(
+              scanMode === 'unsafe'
+                ? 'stream: DEMO.Test FOUND\0'
+                : scanMode === 'malformed'
+                  ? 'uncertain\0'
+                  : 'stream: OK\0',
+            );
+        };
+        if (holdScan) holdScan(complete);
+        else complete();
+        return;
       }
     });
   });
