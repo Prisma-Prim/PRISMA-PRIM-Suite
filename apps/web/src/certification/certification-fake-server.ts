@@ -4,6 +4,7 @@ import {
   parseDraftApproval,
 } from './certification-release';
 import type { ActorContext } from '../access-types';
+import type { DossierChecklist } from './certification-response';
 import type { CompanyGrant } from '../access/company-grants';
 import {
   CONFIRMED_DURATION_FIELDS,
@@ -477,6 +478,7 @@ type StoredCase = {
   findings: StoredFinding[];
   certificate: StoredCertificate | null;
   certificateRevisions: Record<string, unknown>[];
+  dossierChecklist?: DossierChecklist;
   /** The consistency section's Discrepancies, seeded or recorded. */
   consistency: {
     open: Record<string, unknown>[];
@@ -3382,6 +3384,7 @@ export class FakeCertificationServer {
       ),
       recommendation: latest('recommendation'),
       dossierReview: latest('dossier_review'),
+      dossierChecklist: stored.dossierChecklist,
       decision: latest('decision'),
       certificateData: latest('certificate_data'),
       certificate: stored.certificate,

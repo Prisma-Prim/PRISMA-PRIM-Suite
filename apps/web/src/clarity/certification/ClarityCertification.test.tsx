@@ -8,6 +8,7 @@ import {
 import { renderInInterface } from '../../test/app-interface';
 import { selectOption, selectOptionByLabel } from '../../test/select-option';
 import type { ActorContext } from '../../access-types';
+import { DOSSIER_ITEMS } from '../../certification/certification-decision';
 import { CertificationWorkspace } from '../../certification/CertificationWorkspace';
 import {
   FakeCertificationServer,
@@ -234,6 +235,93 @@ describe('Certification Case page in Clarity', () => {
         './clarity-certification.copy.ts': clarityCertificationCopy,
       }),
     ).toEqual(['clarity-certification.copy.ts#clarityCertificationMessages']);
+  });
+
+  it('separates missing Case records from pending human checks for a reader preparing an audit', async () => {
+    const { server, actor } = serve({ manager: false });
+    const caseId = server.seed({
+      orderReference: 'CERT-PREP',
+      application: true,
+    });
+    const stored = server.cases.get(caseId);
+    if (!stored) throw new Error('Expected the seeded Case.');
+    stored.dossierChecklist = {
+      reviewVersion: null,
+      items: DOSSIER_ITEMS.map((item) => ({
+        item,
+        recordState: item === 'application' ? 'recorded' : 'not_recorded',
+        recordedAnswer: null,
+      })),
+    };
+    server.install();
+    renderClarity(actor);
+    await openCase('CERT-PREP');
+    chooseStep('Dossier review');
+    const preparation = within(region('Audit preparation · CERT-PREP'));
+    expect(preparation.getByText('No Case record')).toBeVisible();
+    expect(
+      preparation.getByText(
+        'Do participant lists apply, and where can we check them?',
+      ),
+    ).toBeVisible();
+    fireEvent.click(preparation.getByText('Recorded, awaiting human review'));
+    expect(
+      preparation.getByText(
+        'Which source confirms the effective full-time equivalents separately from headcount and shifts?',
+      ),
+    ).toBeVisible();
+    expect(preparation.queryByText('Marked missing in the review')).toBeNull();
+    expect(preparation.queryByRole('button')).toBeNull();
+    expect(server.mutations()).toEqual([]);
+  });
+
+  it('retires preparation questions when a Case reload omits the checklist or access is lost', async () => {
+    const { server, actor } = serve({ manager: false });
+    const caseId = server.seed({ orderReference: 'CERT-RELOAD' });
+    const stored = server.cases.get(caseId);
+    if (!stored) throw new Error('Expected the seeded Case.');
+    stored.dossierChecklist = {
+      reviewVersion: null,
+      items: DOSSIER_ITEMS.map((item) => ({
+        item,
+        recordState: 'not_recorded',
+        recordedAnswer: null,
+      })),
+    };
+    server.install();
+    renderClarity(actor);
+    await openCase('CERT-RELOAD');
+    chooseStep('Dossier review');
+    const name = 'Audit preparation · CERT-RELOAD';
+    expect(region(name)).toBeVisible();
+
+    const reload = () =>
+      fireEvent.click(screen.getByRole('button', { name: 'Reload Case' }));
+    const checklist = stored.dossierChecklist;
+    delete stored.dossierChecklist;
+    reload();
+    expect(
+      await screen.findByText(
+        'This step opens once the earlier steps are recorded.',
+      ),
+    ).toBeVisible();
+    expect(screen.queryByRole('region', { name })).toBeNull();
+
+    stored.dossierChecklist = checklist;
+    reload();
+    expect(await screen.findByRole('region', { name })).toBeVisible();
+    server.interceptions.push({
+      match: (request) => request.path === `/api/certification-cases/${caseId}`,
+      respond: () => new Response(null, { status: 403 }),
+    });
+    reload();
+    expect(
+      await screen.findByText(
+        'Certification access is unavailable. Your current authority is being checked.',
+      ),
+    ).toBeVisible();
+    expect(screen.queryByRole('region', { name })).toBeNull();
+    expect(screen.queryByText(/Do participant lists apply/)).toBeNull();
   });
 
   it('lists, refreshes and opens the Cases, then shows the ordered steps with their status (EX-201, EX-235)', async () => {
