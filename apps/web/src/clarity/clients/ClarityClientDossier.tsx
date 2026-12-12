@@ -72,12 +72,9 @@ const viewParts: Readonly<Record<DossierView, readonly DossierPart[]>> = {
 };
 
 /**
- * One Client's dossier page (#1536): its identity, legal entities and
- * status, then its views. The dossier owner is the current interface's, so
- * the read, the correction draft, its version and retry key are the same;
- * a union outcome rereads it under the new revision and remounts the parts
- * read from it. The union panel keeps its place and state as long as this
- * Client stays selected, like the current interface's.
+ * A union outcome rereads the dossier under the new revision and remounts
+ * the views read from it. The union panel keeps its state as long as this
+ * Client stays selected.
  */
 export function ClarityClientDossier({
   clientId,
@@ -88,7 +85,17 @@ export function ClarityClientDossier({
   opening,
 }: Readonly<{
   clientId: string;
-  owner: ClientWorkspaceOwner;
+  owner: Pick<
+    ClientWorkspaceOwner,
+    'captureRecovery' | 'reloadClients' | 'union'
+  > & {
+    access: Pick<
+      ClientWorkspaceOwner['access'],
+      'canUpdateClients' | 'canResolveDuplicateClients'
+    >;
+    dossier: Pick<ClientWorkspaceOwner['dossier'], 'close' | 'receiveHeading'>;
+    duplicateReview: Pick<ClientWorkspaceOwner['duplicateReview'], 'request'>;
+  };
   props: ClientWorkspaceProps;
   companyContextId: string;
   /** False while the member is back in the directory; the page stays mounted. */
@@ -200,8 +207,7 @@ export function ClarityClientDossier({
     setView(next);
     document.getElementById(tabId(next))?.focus();
   };
-  // The union panel stays reachable beside a dossier that cannot be read,
-  // as the current interface keeps it beside any dossier state.
+  // The union panel stays reachable when the dossier cannot be read.
   const mergesShown = record
     ? shows('merges')
     : state.status !== 'idle' && state.status !== 'loading';

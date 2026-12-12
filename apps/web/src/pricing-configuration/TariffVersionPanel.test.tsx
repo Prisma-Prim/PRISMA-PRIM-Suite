@@ -1,3 +1,4 @@
+import { ClarityPricing } from '../clarity/settings-config/ClarityPricing';
 import { withoutCompanyGrants } from '../access/company-grants.test-fixture';
 import { changeValue } from '../test/select-option';
 import { render } from '../test/render-with-interface-locale';
@@ -1194,6 +1195,67 @@ describe('TariffVersionPanel', () => {
       expect(screen.queryByLabelText(label)).not.toBeInTheDocument();
   });
 
+  it.each([401, 403])(
+    'recovers a %i only for the current Offering when a previous response body arrives late in Clarity',
+    async (status) => {
+      let finish: () => void = () => undefined;
+      const late = new Response(
+        new ReadableStream({
+          start(controller) {
+            finish = () => controller.close();
+          },
+        }),
+        { status },
+      );
+      const rejectSession = vi.fn(async () => undefined);
+      const revalidated = vi.fn();
+      stubApi({
+        'GET /api/pricing-configuration/rule-scope': () =>
+          Response.json({
+            current: null,
+            headVersionNumber: null,
+            provisional: true,
+          }),
+        'GET /api/pricing-configuration/rule-versions': () => page([]),
+        'GET /api/access/current-actor': () => Response.json(actor),
+        [OFFERINGS]: offerings(),
+        [SCOPE]: (call) => (call === 1 ? late : new Response(null, { status })),
+        [scopeKey(OFFERING_B)]: () => scope(null, null, OFFERING_B),
+        [listKey(OFFERING_B)]: () => page([]),
+      });
+      render(
+        <ClarityPricing
+          actor={actor}
+          identity={{ ...deterministicBrowserIdentity(), rejectSession }}
+          onActorRevalidated={revalidated}
+          onCompanyContextRejected={vi.fn()}
+        />,
+      );
+      await chooseOffering(OFFERING_A);
+      await waitFor(() => expect(late.bodyUsed).toBe(true));
+      await chooseOffering(OFFERING_B);
+      const empty = await screen.findByText(
+        /no Tariff Version of this offering is current/u,
+      );
+      await act(async () => finish());
+      expect(empty).toBeInTheDocument();
+      expect(rejectSession).not.toHaveBeenCalled();
+      expect(revalidated).not.toHaveBeenCalled();
+
+      await chooseOffering(OFFERING_A);
+      if (status === 401) {
+        await waitFor(() => expect(rejectSession).toHaveBeenCalledTimes(1));
+        expect(revalidated).not.toHaveBeenCalled();
+      } else {
+        expect(await screen.findByRole('alert')).toHaveTextContent(
+          'You do not have permission to access Tariff Versions.',
+        );
+        expect(revalidated).toHaveBeenCalledWith(actor);
+        expect(rejectSession).not.toHaveBeenCalled();
+      }
+    },
+  );
+
   it('shows one denied state and clears the screen when access is refused', async () => {
     stubApi({
       [OFFERINGS]: offerings(),
@@ -1351,17 +1413,35 @@ describe('TariffVersionPanel', () => {
     );
   });
 
-  it('refuses a reply that names another offering as a failed read', async () => {
-    stubApi({
-      [OFFERINGS]: offerings(),
-      [SCOPE]: () => scope(null, 1, OFFERING_B),
-      [LIST]: () => page([tariffVersion(1)]),
-    });
-    renderPanel();
-    await chooseOffering();
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Tariff Versions could not be loaded. Please try again.',
-    );
-    expect(screen.queryByText(/^Head: version/u)).not.toBeInTheDocument();
-  });
+  it.each(['scope', 'current version', 'first page', 'next page'])(
+    'refuses a reply that names another offering in the %s',
+    async (source) => {
+      const current = source === 'current version';
+      const versions = chain({ count: 26, firstScheduled: current ? 2 : 1 });
+      const foreign =
+        source === 'first page' ? 26 : source === 'next page' ? 1 : undefined;
+      stubApi({
+        [OFFERINGS]: offerings(),
+        [SCOPE]: () =>
+          scope(
+            current ? { ...v1, offeringId: OFFERING_B } : null,
+            26,
+            source === 'scope' ? OFFERING_B : OFFERING_A,
+          ),
+        [LIST]: history(
+          versions.map((version) =>
+            version.versionNumber === foreign
+              ? { ...version, offeringId: OFFERING_B }
+              : version,
+          ),
+        ),
+      });
+      renderPanel();
+      await chooseOffering();
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'Tariff Versions could not be loaded. Please try again.',
+      );
+      expect(screen.queryByText(/^Head: version/u)).not.toBeInTheDocument();
+    },
+  );
 });

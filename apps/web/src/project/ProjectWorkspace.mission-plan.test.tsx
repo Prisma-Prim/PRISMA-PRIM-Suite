@@ -8,7 +8,7 @@ import {
   cataloguePage,
   source,
 } from '../mission-plan/mission-plan.fixture';
-import { ProjectWorkspace } from './ProjectWorkspace';
+import { ClarityMissions } from '../clarity/missions/ClarityMissions';
 afterEach(() => vi.unstubAllGlobals());
 it.each([200, 500])(
   'keeps the immutable mission-plan retry through a pending directory reload and its%s result',
@@ -44,12 +44,19 @@ it.each([200, 500])(
       }),
     );
     render(
-      <ProjectWorkspace
+      <ClarityMissions
         actor={actor}
         identity={deterministicBrowserIdentity()}
       />,
     );
-    await screen.findByLabelText('Project title');
+    function openPlan() {
+      fireEvent.click(screen.getByRole('button', { name: 'New Project' }));
+      fireEvent.click(
+        screen.getByRole('button', { name: 'From a Mission Plan' }),
+      );
+    }
+    await screen.findByText('No Projects for this Company yet.');
+    openPlan();
     fireEvent.click(
       await screen.findByRole('button', {
         name: 'Open Version: Synthetic reusable plan',
@@ -73,9 +80,11 @@ it.each([200, 500])(
       }),
     );
     await screen.findByText('Outcome uncertain. Retry the identical command.');
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     hold = true;
     fireEvent.click(screen.getByRole('button', { name: 'Reload Projects' }));
     await waitFor(() => expect(release).toBeDefined());
+    openPlan();
     expect(screen.getByLabelText('New Project title')).toHaveValue(
       'Protected Project intent',
     );

@@ -755,6 +755,44 @@ describe.skipIf(!databaseUrl)(
       expect(await directory()).toEqual([]);
     });
 
+    it('fills the Activity page after excluding 50 newer Projects of an archived Client', async () => {
+      async function createdIds() {
+        return objects((await read('/activity-log')).events)
+          .filter((event) => event.action === 'project.created')
+          .map((event) => object(event.target).projectId);
+      }
+      const other = string(
+        (await command('/clients', { displayName: 'Second synthetic Client' }))
+          .id,
+      );
+      // Seed a full page in one statement. The behaviour under test is the
+      // Activity read, independent of the cost of 50 creation commands.
+      await harness.pool.query(
+        `WITH newer AS (
+           INSERT INTO projects (
+             workspace_id, company_id, client_account_id, title,
+             created_by_internal_user_id, created_by_workspace_membership_id, idempotency_key
+           )
+           SELECT $1, $2, $3, 'Newer Project ' || n, $4, $5, gen_random_uuid()::text
+           FROM generate_series(1, 50) AS n
+           RETURNING id
+         )
+         INSERT INTO project_creation_events (
+           workspace_id, company_id, project_id, actor_internal_user_id, actor_workspace_membership_id
+         )
+         SELECT $1, $2, id, $4, $5 FROM newer`,
+        [workspaceId, companyId, other, ownerInternalUserId, ownerMembershipId],
+      );
+      const full = await createdIds();
+      expect(full).toHaveLength(50);
+      expect(full).not.toContain(projectId);
+      await harness.pool.query(
+        "UPDATE client_accounts SET status='archived' WHERE id=$1",
+        [other],
+      );
+      expect(await createdIds()).toEqual([projectId]);
+    });
+
     it('hides Project Activity when its original Client becomes unreadable', async () => {
       await set(0, ownerMembershipId);
       await command('/company-project-approver-assignments', {

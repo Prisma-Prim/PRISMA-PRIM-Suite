@@ -1,7 +1,6 @@
 import { expect, it } from 'vitest';
 import { assertMessageCoverage } from '../localization/messages';
 import { companyAssignmentMessages } from './company-assignment-localization.copy';
-import { companyContextAccessCopy } from './company-context-access.copy';
 
 it('provides every required Company assignment display key in all four languages', () => {
   expect(() =>
@@ -16,7 +15,7 @@ it('declares both follow-up administration keys and provides their English base 
   expect(companyAssignmentMessages.keys).toContain(
     'opportunityFollowUpCoordinatorPrerequisites',
   );
-  expect(companyContextAccessCopy).toMatchObject({
+  expect(companyAssignmentMessages.translations.en).toMatchObject({
     opportunityFollowUpCoordinatorBundle:
       'Company Opportunity Follow-up Coordinator',
     opportunityFollowUpCoordinatorPrerequisites:

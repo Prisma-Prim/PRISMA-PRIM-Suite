@@ -1,3 +1,10 @@
+import {
+  openRegistration,
+  beginRegistration,
+  closePanel,
+  backToProjects,
+} from './project-screen.test-fixture';
+import { projectDetailSection } from '../test/project-interface';
 import { withoutCompanyGrants } from '../access/company-grants.test-fixture';
 import { afterEach, expect, it, vi } from 'vitest';
 import {
@@ -15,7 +22,7 @@ import {
 } from '../access-composition';
 import type { ActorContext } from '../access-types';
 import { ClarityLocaleSelect } from '../clarity/entry/ClarityLocaleSelect';
-import { ProjectWorkspace } from './ProjectWorkspace';
+import { ClarityMissions } from '../clarity/missions/ClarityMissions';
 import { preparatoryLifecycle } from './project-lifecycle.test-fixtures';
 import { templateFixture } from './project-template.test-fixtures';
 
@@ -370,10 +377,18 @@ function control(id: string) {
   return found;
 }
 function choose(view: 'all' | 'mine_open') {
-  changeValue(control('project-directory-view'), view);
+  fireEvent.click(
+    screen.getByRole('button', {
+      name: view === 'all' ? 'All Projects' : 'My open Projects',
+    }),
+  );
+}
+function selectedView() {
+  // The chosen view remains selected while a mission covers the list.
+  return screen.getByRole('button', { pressed: true, hidden: true });
 }
 function rows() {
-  return within(screen.getByRole('list', { name: 'Projects' }));
+  return within(screen.getByRole('table', { name: 'Projects' }));
 }
 async function ready() {
   expect(
@@ -385,12 +400,12 @@ async function ready() {
 function element(
   identity: BrowserIdentity,
   givenActor = actor,
-  extra: Partial<Parameters<typeof ProjectWorkspace>[0]> = {},
+  extra: Partial<Parameters<typeof ClarityMissions>[0]> = {},
 ) {
   return (
     <>
       <ClarityLocaleSelect />
-      <ProjectWorkspace actor={givenActor} identity={identity} {...extra} />
+      <ClarityMissions actor={givenActor} identity={identity} {...extra} />
     </>
   );
 }
@@ -419,7 +434,7 @@ it('retains real Task, Document and registration drafts through a pending and un
     },
   };
   const identity = deterministicBrowserIdentity();
-  render(element(identity, rich));
+  const view = render(element(identity, rich));
   await ready();
   fireEvent.click(
     rows().getByRole('button', {
@@ -439,23 +454,33 @@ it('retains real Task, Document and registration drafts through a pending and un
     name: 'Search eligible working Documents',
   });
   changeValue(documentSearch, 'Keep Document {filter}');
+  view.rerender(
+    element(identity, rich, {
+      navigation: { kind: 'directory', requestId: 1 },
+    }),
+  );
+  beginRegistration();
   const projectTitle = screen.getByRole('textbox', { name: 'Project title' });
   changeValue(projectTitle, 'Keep registration draft');
+  closePanel();
   transport.hold(minePath);
   choose('mine_open');
   await transport.pending(minePath);
   expect(
-    rows().queryByRole('button', {
+    screen.queryByRole('button', {
       name: `${mine.title} Client: ${mine.clientDisplayName}`,
     }),
   ).toBeNull();
-  expect(screen.getByRole('article', { name: mine.title })).toBe(detail);
+  expect(detail).toBeInTheDocument();
   expect(taskTitle).toBeInTheDocument();
   expect(taskTitle).toHaveValue('Keep Task {draft} — Демо');
   expect(documentSearch).toBeInTheDocument();
   expect(documentSearch).toHaveValue('Keep Document {filter}');
-  expect(projectTitle).toBeInTheDocument();
-  expect(projectTitle).toHaveValue('Keep registration draft');
+  beginRegistration();
+  expect(screen.getByRole('textbox', { name: 'Project title' })).toHaveValue(
+    'Keep registration draft',
+  );
+  closePanel();
   await transport.release(minePath, new Response(null, { status: 503 }));
   expect(
     await screen.findByText('This view could not be loaded. Please try again.'),
@@ -472,7 +497,13 @@ it('retains real Task, Document and registration drafts through a pending and un
     ).toBeInTheDocument(),
   );
   expect(taskTitle).toBeInTheDocument();
-  expect(projectTitle).toHaveValue('Keep registration draft');
+  beginRegistration();
+  expect(screen.getByRole('textbox', { name: 'Project title' })).toHaveValue(
+    'Keep registration draft',
+  );
+  closePanel();
+  fireEvent.click(screen.getByRole('button', { name: /^Return to / }));
+  expect(screen.getByRole('article', { name: mine.title })).toBe(detail);
   expect(
     transport.requests.filter((request) => request.path.endsWith('/tasks')),
   ).toHaveLength(1);
@@ -506,7 +537,7 @@ it('retires an older Mine reply before it can reject the session or replace a ne
   expect(pending.signal?.aborted).toBe(true);
   await transport.release(minePath, new Response(null, { status: 401 }));
   expect(rejectSession).not.toHaveBeenCalled();
-  expect(control('project-directory-view')).toHaveTextContent('All Projects');
+  expect(selectedView()).toHaveTextContent('All Projects');
   expect(
     rows().getByRole('button', {
       name: `${mine.title} Client: ${mine.clientDisplayName}`,
@@ -525,7 +556,7 @@ it('retires an older Mine reply before it can reject the session or replace a ne
       }),
     ).toBeInTheDocument(),
   );
-  expect(control('project-directory-view')).toHaveTextContent('All Projects');
+  expect(selectedView()).toHaveTextContent('All Projects');
   expect(screen.getByLabelText('Include closed Projects')).not.toBeChecked();
 });
 
@@ -571,6 +602,7 @@ it.each(['manual', 'template'] as const)(
     });
     render(element(identity, givenActor));
     await ready();
+    beginRegistration(mode === 'manual' ? 'preparatory' : 'template');
     const draft = screen.getByRole('textbox', { name: 'Project title' });
     changeValue(draft, `  ${registered.title}  `);
     changeValue(
@@ -585,7 +617,9 @@ it.each(['manual', 'template'] as const)(
     fireEvent.click(
       screen.getByRole('button', {
         name:
-          mode === 'manual' ? 'Create Project' : 'Create Project from template',
+          mode === 'manual'
+            ? 'Create preparatory Project'
+            : 'Create Project from template',
       }),
     );
     await waitFor(() => expect(writes).toHaveLength(1));
@@ -625,7 +659,7 @@ it.each(['manual', 'template'] as const)(
     ] as const;
     for (const [locale, caption] of locales) {
       changeValue(control('interface-locale'), locale);
-      expect(control('project-directory-view')).toHaveTextContent(caption);
+      expect(selectedView()).toHaveTextContent(caption);
       expect(draft).toBeInTheDocument();
       expect(draft).toHaveValue(`  ${registered.title}  `);
       expect(transport.requests).toHaveLength(before);
@@ -634,7 +668,9 @@ it.each(['manual', 'template'] as const)(
     fireEvent.click(
       screen.getByRole('button', {
         name:
-          mode === 'manual' ? 'Create Project' : 'Create Project from template',
+          mode === 'manual'
+            ? 'Create preparatory Project'
+            : 'Create Project from template',
       }),
     );
     await screen.findByRole('heading', { name: registered.title });
@@ -647,6 +683,10 @@ it.each(['manual', 'template'] as const)(
         transport.requests.filter((request) => request.path === minePath),
       ).toHaveLength(2),
     );
+    expect(
+      screen.getByRole('heading', { name: registered.title }),
+    ).toBeVisible();
+    backToProjects();
     await waitFor(() =>
       expect(
         rows().getByRole('button', {
@@ -655,13 +695,10 @@ it.each(['manual', 'template'] as const)(
       ).toBeInTheDocument(),
     );
     expect(
-      rows().queryByRole('button', {
+      screen.queryByRole('button', {
         name: `${registered.title} Client: ${registered.clientDisplayName}`,
       }),
     ).toBeNull();
-    expect(
-      screen.getByRole('heading', { name: registered.title }),
-    ).toBeInTheDocument();
   },
 );
 
@@ -673,7 +710,7 @@ it('opens an independent readable Project outside Mine without expanding or repl
   choose('mine_open');
   await waitFor(() =>
     expect(
-      rows().queryByRole('button', {
+      screen.queryByRole('button', {
         name: `${colleague.title} Client: ${colleague.clientDisplayName}`,
       }),
     ).toBeNull(),
@@ -686,11 +723,10 @@ it('opens an independent readable Project outside Mine without expanding or repl
   expect(
     await screen.findByRole('heading', { name: colleague.title }),
   ).toBeInTheDocument();
-  expect(control('project-directory-view')).toHaveTextContent(
-    'My open Projects',
-  );
+  backToProjects();
+  expect(selectedView()).toHaveTextContent('My open Projects');
   expect(
-    rows().queryByRole('button', {
+    screen.queryByRole('button', {
       name: `${colleague.title} Client: ${colleague.clientDisplayName}`,
     }),
   ).toBeNull();
@@ -720,9 +756,7 @@ it('retains All closed inclusion across local view changes and restores All open
   ).toBeInTheDocument();
   choose('mine_open');
   await waitFor(() =>
-    expect(control('project-directory-view')).toHaveTextContent(
-      'My open Projects',
-    ),
+    expect(selectedView()).toHaveTextContent('My open Projects'),
   );
   view.rerender(
     element(identity, actor, {
@@ -739,9 +773,9 @@ it('retains All closed inclusion across local view changes and restores All open
   expect(
     await screen.findByLabelText('Include closed Projects'),
   ).not.toBeChecked();
-  expect(control('project-directory-view')).toHaveTextContent('All Projects');
+  expect(selectedView()).toHaveTextContent('All Projects');
   expect(
-    rows().queryByRole('button', {
+    screen.queryByRole('button', {
       name: `${colleague.title} Client: ${colleague.clientDisplayName}`,
     }),
   ).toBeNull();
@@ -775,11 +809,11 @@ it.each([
         'This view could not be loaded. Please try again.',
       ),
     ).toBeInTheDocument();
-    expect(rows().queryByRole('button')).toBeNull();
+    expect(screen.queryByText('Projects', { selector: 'caption' })).toBeNull();
     expect(
       screen.queryByText('No open Projects currently list you as responsible.'),
     ).toBeNull();
-    expect(control('project-directory-view')).not.toBeDisabled();
+    expect(selectedView()).not.toBeDisabled();
   },
 );
 
@@ -828,6 +862,7 @@ it.each(['Company', 'Membership', 'Internal User', 'session'] as const)(
     const identity = deterministicBrowserIdentity();
     const view = render(element(identity));
     await ready();
+    beginRegistration();
     changeValue(
       screen.getByRole('textbox', { name: 'Project title' }),
       'Old scoped draft',
@@ -858,15 +893,16 @@ it.each(['Company', 'Membership', 'Internal User', 'session'] as const)(
         replacement,
       ),
     );
+    await openRegistration();
     await waitFor(() =>
       expect(
         screen.getByRole('textbox', { name: 'Project title' }),
       ).toHaveValue(''),
     );
-    expect(control('project-directory-view')).toHaveTextContent('All Projects');
+    expect(selectedView()).toHaveTextContent('All Projects');
     expect(pending.signal?.aborted).toBe(true);
     await transport.release(minePath, new Response(null, { status: 403 }));
-    expect(rows().queryByRole('button')).toBeNull();
+    expect(screen.queryByText('Projects', { selector: 'caption' })).toBeNull();
     expect(
       screen.queryByText(
         'Project access and Client read access are required for this Company.',
@@ -880,6 +916,7 @@ it('retires the old Mine rows and draft before late success after current Projec
   const identity = deterministicBrowserIdentity();
   const view = render(element(identity));
   await ready();
+  beginRegistration();
   changeValue(
     screen.getByRole('textbox', { name: 'Project title' }),
     'Scoped work',
@@ -904,7 +941,7 @@ it('retires the old Mine rows and draft before late success after current Projec
   expect(screen.queryByRole('textbox', { name: 'Project title' })).toBeNull();
   expect(pending.signal?.aborted).toBe(true);
   await transport.release(minePath);
-  expect(screen.queryByRole('list', { name: 'Projects' })).toBeNull();
+  expect(screen.queryByRole('table', { name: 'Projects' })).toBeNull();
 });
 
 it('retires an obsolete dossier restriction while re-reading Mine under the new Client identity', async () => {
@@ -918,7 +955,7 @@ it('retires an obsolete dossier restriction while re-reading Mine under the new 
     kind: 'directory',
     requestId: 1,
     client: oldFilter,
-  } satisfies NonNullable<Parameters<typeof ProjectWorkspace>[0]['navigation']>;
+  } satisfies NonNullable<Parameters<typeof ClarityMissions>[0]['navigation']>;
   const view = render(element(identity, actor, { navigation: oldNavigation }));
   await ready();
   choose('mine_open');
@@ -938,12 +975,10 @@ it('retires an obsolete dossier restriction while re-reading Mine under the new 
     }),
   );
   await transport.pending(minePath);
-  expect(rows().queryByRole('button')).toBeNull();
+  expect(screen.queryByText('Projects', { selector: 'caption' })).toBeNull();
   await transport.release(minePath);
   await ready();
-  expect(control('project-directory-view')).toHaveTextContent(
-    'My open Projects',
-  );
+  expect(selectedView()).toHaveTextContent('My open Projects');
   transport.setAll([{ ...mine, clientDossierId: 'canonical-client' }]);
   choose('all');
   await ready();
@@ -975,6 +1010,7 @@ it('keeps a pending registration intact while Mine changes and defers an indepen
   const view = render(element(identity));
   await ready();
   transport.onWrite(() => Response.json(registered));
+  beginRegistration();
   changeValue(
     screen.getByRole('textbox', { name: 'Project title' }),
     registered.title,
@@ -984,13 +1020,13 @@ it('keeps a pending registration intact while Mine changes and defers an indepen
     mine.clientAccountId,
   );
   transport.hold('POST /api/projects');
-  fireEvent.click(screen.getByRole('button', { name: 'Create Project' }));
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Create preparatory Project' }),
+  );
   const pending = await transport.pending('/api/projects');
   choose('mine_open');
   await waitFor(() =>
-    expect(control('project-directory-view')).toHaveTextContent(
-      'My open Projects',
-    ),
+    expect(selectedView()).toHaveTextContent('My open Projects'),
   );
   view.rerender(
     element(identity, actor, {
@@ -1007,9 +1043,8 @@ it('keeps a pending registration intact while Mine changes and defers an indepen
   expect(
     await screen.findByRole('heading', { name: colleague.title }),
   ).toBeInTheDocument();
-  expect(control('project-directory-view')).toHaveTextContent(
-    'My open Projects',
-  );
+  backToProjects();
+  expect(selectedView()).toHaveTextContent('My open Projects');
   await waitFor(() =>
     expect(
       rows().getByRole('button', {
@@ -1018,7 +1053,7 @@ it('keeps a pending registration intact while Mine changes and defers an indepen
     ).toBeInTheDocument(),
   );
   expect(
-    rows().queryByRole('button', {
+    screen.queryByRole('button', {
       name: `${registered.title} Client: ${registered.clientDisplayName}`,
     }),
   ).toBeNull();
@@ -1086,6 +1121,7 @@ it('refreshes current Mine membership after the real responsible editor clears t
     await screen.findByRole('region', { name: 'Tasks' }),
   ).findByRole('textbox', { name: 'Task title' });
   changeValue(taskDraft, 'Independent Task work');
+  fireEvent.click(screen.getByRole('button', { name: 'Owner' }));
   fireEvent.click(
     await within(
       screen.getByRole('region', { name: 'Responsible member' }),
@@ -1175,6 +1211,7 @@ it.each(['clear', 'reassign'] as const)(
     });
     const eligiblePath = `/api/projects/${mine.id}/eligible-responsible-members`;
     transport.hold(eligiblePath);
+    fireEvent.click(screen.getByRole('button', { name: 'Owner' }));
     fireEvent.click(
       within(
         screen.getByRole('region', { name: 'Responsible member' }),
@@ -1210,7 +1247,7 @@ it.each(['clear', 'reassign'] as const)(
         'No open Projects currently list you as responsible.',
       ),
     ).toBeInTheDocument();
-    expect(rows().queryByRole('button')).toBeNull();
+    expect(screen.queryByText('Projects', { selector: 'caption' })).toBeNull();
     expect(screen.getByRole('article', { name: mine.title })).toBe(opened);
     expect(taskTitle).toBeInTheDocument();
     expect(taskTitle).toHaveValue('Independent Task {draft}');
@@ -1273,6 +1310,7 @@ it('refreshes Mine after an existing real lifecycle confirmation without discard
     }),
   );
   const detail = await screen.findByRole('article', { name: mine.title });
+  fireEvent.click(screen.getByRole('button', { name: 'Lifecycle' }));
   fireEvent.click(
     await screen.findByRole('button', { name: 'Cancel Project' }),
   );
@@ -1311,7 +1349,7 @@ it('opens an exact readable Task in a Project outside Mine without requiring dir
   choose('mine_open');
   await waitFor(() =>
     expect(
-      rows().queryByRole('button', {
+      screen.queryByRole('button', {
         name: `${colleague.title} Client: ${colleague.clientDisplayName}`,
       }),
     ).toBeNull(),
@@ -1329,11 +1367,10 @@ it('opens an exact readable Task in a Project outside Mine without requiring dir
   expect(
     await screen.findByRole('heading', { name: outsideTask.title }),
   ).toBeInTheDocument();
-  expect(control('project-directory-view')).toHaveTextContent(
-    'My open Projects',
-  );
+  backToProjects();
+  expect(selectedView()).toHaveTextContent('My open Projects');
   expect(
-    rows().queryByRole('button', {
+    screen.queryByRole('button', {
       name: `${colleague.title} Client: ${colleague.clientDisplayName}`,
     }),
   ).toBeNull();
@@ -1359,11 +1396,9 @@ it('retires an unfinished initial All read before a newer Mine result becomes au
   );
   expect(pending.signal?.aborted).toBe(true);
   await transport.release('/api/projects', Response.json([colleague]));
-  expect(control('project-directory-view')).toHaveTextContent(
-    'My open Projects',
-  );
+  expect(selectedView()).toHaveTextContent('My open Projects');
   expect(
-    rows().queryByRole('button', {
+    screen.queryByRole('button', {
       name: `${colleague.title} Client: ${colleague.clientDisplayName}`,
     }),
   ).toBeNull();
@@ -1392,7 +1427,7 @@ it('withholds an older same-view Mine refresh while a newer refresh remains pend
   );
   expect(pending.signal?.aborted).toBe(true);
   await transport.release(minePath, Response.json([colleague]));
-  expect(rows().queryByRole('button')).toBeNull();
+  expect(screen.queryByText('Projects', { selector: 'caption' })).toBeNull();
   await transport.release(minePath);
   expect(
     await screen.findByRole('button', {
@@ -1400,7 +1435,7 @@ it('withholds an older same-view Mine refresh while a newer refresh remains pend
     }),
   ).toBeInTheDocument();
   expect(
-    rows().queryByRole('button', {
+    screen.queryByRole('button', {
       name: `${colleague.title} Client: ${colleague.clientDisplayName}`,
     }),
   ).toBeNull();
@@ -1476,6 +1511,11 @@ function prepareConfirmedChange(input: {
 }
 async function submitConfirmedChange(change: ConfirmedChange) {
   if (change === 'Lifecycle') {
+    projectDetailSection(
+      'clarity',
+      screen.getByRole('article', { name: mine.title }),
+      'Lifecycle',
+    );
     fireEvent.click(
       await screen.findByRole('button', { name: 'Cancel Project' }),
     );
@@ -1486,11 +1526,12 @@ async function submitConfirmedChange(change: ConfirmedChange) {
     fireEvent.click(screen.getByRole('button', { name: 'Cancel Project' }));
     return;
   }
-  fireEvent.click(
-    await within(
-      screen.getByRole('region', { name: 'Responsible member' }),
-    ).findByRole('button', { name: 'Change' }),
+  const owner = projectDetailSection(
+    'clarity',
+    screen.getByRole('article', { name: mine.title }),
+    'Responsible member',
   );
+  fireEvent.click(await within(owner).findByRole('button', { name: 'Change' }));
   fireEvent.click(
     await screen.findByRole('button', { name: 'Clear responsible member' }),
   );
@@ -1504,11 +1545,16 @@ async function openCurrentMine() {
     }),
   );
   fireEvent.click(row);
-  await screen.findByRole('article', { name: mine.title });
+  const detail = await screen.findByRole('article', { name: mine.title });
   await within(
-    screen.getByRole('region', { name: 'Responsible member' }),
+    projectDetailSection('clarity', detail, 'Responsible member'),
   ).findByRole('button', { name: 'Change' });
-  await screen.findByRole('button', { name: 'Cancel Project' });
+  closePanel();
+  await within(projectDetailSection('clarity', detail, 'Lifecycle')).findByRole(
+    'button',
+    { name: 'Cancel Project' },
+  );
+  closePanel();
 }
 
 it.each(
@@ -1577,14 +1623,12 @@ it.each(
           },
         ),
       );
-      await screen.findByRole('textbox', { name: 'Project title' });
+      await screen.findByRole('button', { name: 'New Project' });
       choose('mine_open');
       await screen.findByText(
         'No open Projects currently list you as responsible.',
       );
-      expect(control('project-directory-view')).toHaveTextContent(
-        'My open Projects',
-      );
+      expect(selectedView()).toHaveTextContent('My open Projects');
     }
     if (held === 'detail') expect(pendingDetail?.signal?.aborted).toBe(true);
     const beforeLateContinuation = transport.requests.length;
@@ -1609,11 +1653,11 @@ it.each(
       ).toEqual([]);
     expect(rejectSession).not.toHaveBeenCalled();
     if (retirement !== 'unmount') {
-      expect(control('project-directory-view')).toHaveTextContent(
-        'My open Projects',
-      );
-      expect(rows().queryByRole('button')).toBeNull();
-    } else expect(screen.queryByRole('list', { name: 'Projects' })).toBeNull();
+      expect(selectedView()).toHaveTextContent('My open Projects');
+      expect(
+        screen.queryByText('Projects', { selector: 'caption' }),
+      ).toBeNull();
+    } else expect(screen.queryByRole('table', { name: 'Projects' })).toBeNull();
   },
 );
 
@@ -1643,9 +1687,7 @@ it.each(['Lifecycle', 'Responsible'] as const)(
       ),
     ).toBeInTheDocument();
     expect(screen.getByRole('article', { name: mine.title })).toBe(opened);
-    expect(control('project-directory-view')).toHaveTextContent(
-      'My open Projects',
-    );
+    expect(selectedView()).toHaveTextContent('My open Projects');
     if (change === 'Responsible')
       await transport.release(
         `/api/projects/${mine.id}/responsible`,
@@ -1679,6 +1721,7 @@ it('still refreshes current Mine when a newer same-scope Task detail reload supe
   prepareConfirmedChange({ change: 'Lifecycle', transport });
   await submitConfirmedChange('Lifecycle');
   const original = await transport.pending(detailPath);
+  closePanel();
   fireEvent.click(reloadTasks);
   await waitFor(() =>
     expect(
@@ -1698,9 +1741,7 @@ it('still refreshes current Mine when a newer same-scope Task detail reload supe
       'No open Projects currently list you as responsible.',
     ),
   ).toBeInTheDocument();
-  expect(control('project-directory-view')).toHaveTextContent(
-    'My open Projects',
-  );
+  expect(selectedView()).toHaveTextContent('My open Projects');
 });
 
 it.each(['success', 'unavailable'] as const)(
@@ -1739,11 +1780,9 @@ it.each(['success', 'unavailable'] as const)(
         'No open Projects currently list you as responsible.',
       ),
     ).toBeInTheDocument();
-    expect(rows().queryByRole('button')).toBeNull();
+    expect(screen.queryByText('Projects', { selector: 'caption' })).toBeNull();
     expect(screen.getByRole('article', { name: mine.title })).toBe(opened);
-    expect(control('project-directory-view')).toHaveTextContent(
-      'My open Projects',
-    );
+    expect(selectedView()).toHaveTextContent('My open Projects');
     expect(
       transport.requests.filter((request) => request.path === minePath),
     ).toHaveLength(3);
@@ -1752,15 +1791,30 @@ it.each(['success', 'unavailable'] as const)(
 
 it('does not revive a retired confirmed-change reply after same-view Mine recovery', async () => {
   const transport = server();
-  render(element(deterministicBrowserIdentity(), changingActor));
-  await openCurrentMine();
+  const identity = deterministicBrowserIdentity();
+  const view = render(element(identity, changingActor));
+  await ready();
+  choose('mine_open');
+  await screen.findByRole('button', {
+    name: `${mine.title} Client: ${mine.clientDisplayName}`,
+  });
+  // Navigate directly during a pending directory reload. The refusal itself
+  // must retire the detail, without a prior Back action closing the Project.
+  transport.hold(minePath);
+  fireEvent.click(screen.getByRole('button', { name: 'Reload this view' }));
+  await transport.pending(minePath);
+  view.rerender(
+    element(identity, changingActor, {
+      navigation: { kind: 'project', projectId: mine.id, requestId: 1 },
+    }),
+  );
+  await screen.findByRole('article', { name: mine.title });
   const detailPath = `/api/projects/${mine.id}`;
   transport.hold(detailPath);
   prepareConfirmedChange({ change: 'Lifecycle', transport });
   await submitConfirmedChange('Lifecycle');
   const retiredDetail = await transport.pending(detailPath);
-  transport.hold(minePath);
-  fireEvent.click(screen.getByRole('button', { name: 'Reload this view' }));
+  expect(retiredDetail.signal?.aborted).toBe(false);
   await transport.release(minePath, new Response(null, { status: 403 }));
   await screen.findByRole('alert');
   expect(retiredDetail.signal?.aborted).toBe(true);
@@ -1775,12 +1829,13 @@ it('does not revive a retired confirmed-change reply after same-view Mine recove
   const opened = await screen.findByRole('article', { name: colleague.title });
   transport.hold(minePath);
   await transport.release(detailPath, new Response(null, { status: 503 }));
+  expect(screen.getByRole('article', { name: colleague.title })).toBe(opened);
+  backToProjects();
   expect(
     rows().getByRole('button', {
       name: `${colleague.title} Client: ${colleague.clientDisplayName}`,
     }),
-  ).toBeInTheDocument();
-  expect(screen.getByRole('article', { name: colleague.title })).toBe(opened);
+  ).toBeVisible();
   expect(
     transport.requests.filter((request) => request.path === minePath),
   ).toHaveLength(3);
@@ -1828,7 +1883,7 @@ it.each(['Company', 'session', 'unmount'] as const)(
             : changingActor,
         ),
       );
-      await screen.findByRole('textbox', { name: 'Project title' });
+      await screen.findByRole('button', { name: 'New Project' });
       choose('mine_open');
       await screen.findByText(
         'No open Projects currently list you as responsible.',
@@ -1839,7 +1894,7 @@ it.each(['Company', 'session', 'unmount'] as const)(
     await transport.release(detailPath, new Response(null, { status: 503 }));
     expect(transport.requests).toHaveLength(requestsBeforeLateReply);
     if (retirement === 'unmount')
-      expect(screen.queryByRole('list', { name: 'Projects' })).toBeNull();
+      expect(screen.queryByRole('table', { name: 'Projects' })).toBeNull();
     else
       expect(
         screen.getByText('No open Projects currently list you as responsible.'),

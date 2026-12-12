@@ -138,6 +138,16 @@ function TaskResultOwner({
   });
   const [correcting, setCorrecting] = useState(false);
   const [history, setHistory] = useState<TaskResultPage>();
+  const historyHeading = useRef<HTMLHeadingElement>(null);
+  const transferHistoryFocus = useRef(false);
+  useLayoutEffect(() => {
+    if (!history || !transferHistoryFocus.current) return;
+    transferHistoryFocus.current = false;
+    // The trigger disappears. Keep Escape and Tab inside the panel unless
+    // the reader has already chosen another control while waiting.
+    if (active && document.activeElement === document.body)
+      historyHeading.current?.focus({ preventScroll: true });
+  }, [active, history]);
   const [historyStatus, setHistoryStatus] = useState<
     'idle' | 'pending' | 'failed'
   >('idle');
@@ -642,14 +652,24 @@ function TaskResultOwner({
             <button
               type="button"
               disabled={historyStatus === 'pending'}
-              onClick={() => void loadHistory()}
+              onClick={(event) => {
+                transferHistoryFocus.current =
+                  document.activeElement === event.currentTarget;
+                void loadHistory();
+              }}
             >
               {copy.t('history')}
             </button>
           )}
           {history && (
             <>
-              <h6>{copy.t('history')}</h6>
+              {/* With no downloads, the heading ends the dialog's Tab order. */}
+              <h6
+                ref={historyHeading}
+                tabIndex={history.declarations.length === 0 ? 0 : -1}
+              >
+                {copy.t('history')}
+              </h6>
               <ol>
                 {history.declarations.map((item) => (
                   <li key={item.id}>{renderDeclaration(item)}</li>

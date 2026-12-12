@@ -15,10 +15,6 @@ const keys = [
   'receivedAuditSourceAccessBundle',
   'receivedAuditSourceAccessPrerequisites',
 
-  'eyebrow',
-  'title',
-  'description',
-  'bundleLabel',
   'documentProjectOrganizerBundle',
   'documentRegistrarBundle',
   'documentApproverBundle',
@@ -52,18 +48,13 @@ const keys = [
   'directorClientBundle',
   'workspaceMemberLabel',
   'companyLabel',
-  'selectMember',
-  'selectCompany',
   'referenceLabel',
   'grant',
   'revoke',
   'granted',
   'revoked',
-  'currentStateLabel',
-  'currentStateGranted',
   'currentStateGrantedVersion',
   'capturedVersionExplanation',
-  'currentStateNotGranted',
   'loading',
   'empty',
   'retry',
@@ -111,11 +102,6 @@ export const companyAssignmentMessages = defineMessages(keys, {
     contractEarlyPreparationPrerequisites:
       'Permite schițe de Contract înainte de acceptarea Ofertei. Contextul Companiei, pregătirea Contractului și citirea Clientului Companiei, Ofertei și Oportunității rămân necesare separat. Nu acordă aprobare sau semnare.',
 
-    eyebrow: 'Acces',
-    title: 'Acces la companie',
-    description:
-      'Alege un membru activ al spațiului de lucru, o companie activă și un pachet de acces aprobat. Starea afișată este întotdeauna reîncărcată de pe server.',
-    bundleLabel: 'Pachet de acces',
     documentProjectOrganizerBundle:
       'Organizator de documente pentru proiectele companiei',
     documentRegistrarBundle:
@@ -162,19 +148,14 @@ export const companyAssignmentMessages = defineMessages(keys, {
     directorClientBundle: 'Accesul directorului companiei la clienți',
     workspaceMemberLabel: 'Membru al spațiului de lucru',
     companyLabel: 'Companie',
-    selectMember: 'Selectează un membru',
-    selectCompany: 'Selectează o companie',
     referenceLabel: 'Referință',
     grant: 'Acordă acces',
     revoke: 'Revocă acces',
     granted: 'Acces acordat. Starea serverului a fost actualizată.',
     revoked: 'Acces revocat. Starea serverului a fost actualizată.',
-    currentStateLabel: 'Starea curentă a serverului',
-    currentStateGranted: 'Acordat',
     currentStateGrantedVersion: 'Acordat — versiunea capturată {version}',
     capturedVersionExplanation:
       'Versiunea este capturată la acordarea accesului. O versiune ulterioară se aplică numai după revocarea și acordarea din nou a acestui acces.',
-    currentStateNotGranted: 'Neacordat',
     loading: 'Se încarcă administrarea accesului…',
     empty:
       'Nu există niciun membru activ sau nicio companie activă disponibilă pentru administrarea accesului.',
@@ -216,11 +197,6 @@ export const companyAssignmentMessages = defineMessages(keys, {
     contractEarlyPreparationPrerequisites:
       'Разрешает черновики договора до принятия предложения. Контекст компании, подготовка договора и чтение клиента компании, предложения и возможности требуются отдельно. Не даёт права одобрения или подписи.',
 
-    eyebrow: 'Доступ',
-    title: 'Доступ к компании',
-    description:
-      'Выберите действующего участника рабочего пространства, действующую компанию и один утверждённый набор прав доступа. Отображаемое состояние всегда загружается с сервера заново.',
-    bundleLabel: 'Набор прав доступа',
     documentProjectOrganizerBundle: 'Организатор документов проектов компании',
     documentRegistrarBundle: 'Регистратор документов компании',
     documentApproverBundle: 'Согласующий документы компании',
@@ -263,20 +239,15 @@ export const companyAssignmentMessages = defineMessages(keys, {
     directorClientBundle: 'Доступ директора компании к клиентам',
     workspaceMemberLabel: 'Участник рабочего пространства',
     companyLabel: 'Компания',
-    selectMember: 'Выберите участника',
-    selectCompany: 'Выберите компанию',
     referenceLabel: 'Идентификатор',
     grant: 'Предоставить доступ',
     revoke: 'Отозвать доступ',
     granted: 'Доступ предоставлен. Состояние сервера обновлено.',
     revoked: 'Доступ отозван. Состояние сервера обновлено.',
-    currentStateLabel: 'Текущее состояние сервера',
-    currentStateGranted: 'Предоставлен',
     currentStateGrantedVersion:
       'Предоставлен — зафиксированная версия {version}',
     capturedVersionExplanation:
       'Версия фиксируется при предоставлении доступа. Более поздняя версия применяется только после отзыва и повторного предоставления этого доступа.',
-    currentStateNotGranted: 'Не предоставлен',
     loading: 'Загрузка управления доступом…',
     empty: 'Нет действующего участника или компании для управления доступом.',
     retry: 'Повторно загрузить состояние доступа',
@@ -318,11 +289,6 @@ export const companyAssignmentMessages = defineMessages(keys, {
     contractEarlyPreparationPrerequisites:
       'Autorise les brouillons avant acceptation de l’offre. Le contexte société, la préparation du contrat et la lecture du client de la société, de l’offre et de l’opportunité restent requis séparément. N’accorde aucun droit d’approbation ou de signature.',
 
-    eyebrow: 'Accès',
-    title: 'Accès à la société',
-    description:
-      'Choisissez un membre actif de l’espace de travail, une société active et un ensemble de droits approuvé. L’état affiché est toujours rechargé depuis le serveur.',
-    bundleLabel: 'Ensemble de droits',
     documentProjectOrganizerBundle:
       'Organisateur des documents des projets de la société',
     documentRegistrarBundle:
@@ -368,19 +334,14 @@ export const companyAssignmentMessages = defineMessages(keys, {
     directorClientBundle: 'Accès du directeur de la société aux clients',
     workspaceMemberLabel: 'Membre de l’espace de travail',
     companyLabel: 'Société',
-    selectMember: 'Sélectionner un membre',
-    selectCompany: 'Sélectionner une société',
     referenceLabel: 'Référence',
     grant: 'Accorder l’accès',
     revoke: 'Révoquer l’accès',
     granted: 'Accès accordé. État du serveur actualisé.',
     revoked: 'Accès révoqué. État du serveur actualisé.',
-    currentStateLabel: 'État actuel du serveur',
-    currentStateGranted: 'Accordé',
     currentStateGrantedVersion: 'Accordé — version capturée {version}',
     capturedVersionExplanation:
       'La version est capturée lors de l’octroi de l’accès. Une version ultérieure ne s’applique qu’après la révocation et un nouvel octroi de cet accès.',
-    currentStateNotGranted: 'Non accordé',
     loading: 'Chargement de l’administration des accès…',
     empty:
       'Aucun membre actif ou aucune société active n’est disponible pour administrer les accès.',
@@ -419,11 +380,6 @@ export const companyAssignmentMessages = defineMessages(keys, {
     contractEarlyPreparationPrerequisites:
       'Allows Contract drafts before Offer acceptance. Company context, Contract preparation, Company Client read and Offer/Opportunity read remain separately required. Grants no approval or signature rights.',
 
-    eyebrow: 'Access',
-    title: 'Company access',
-    description:
-      'Choose an active Workspace member, an active Company and one approved access bundle. The displayed state is always reloaded from the server.',
-    bundleLabel: 'Access bundle',
     documentProjectOrganizerBundle: 'Company Document Project Organizer',
     documentRegistrarBundle: 'Company Document Registrar',
     documentApproverBundle: 'Company Document Approver',
@@ -466,19 +422,14 @@ export const companyAssignmentMessages = defineMessages(keys, {
     directorClientBundle: 'Company Director Client Access',
     workspaceMemberLabel: 'Workspace member',
     companyLabel: 'Company',
-    selectMember: 'Select a member',
-    selectCompany: 'Select a Company',
     referenceLabel: 'Reference',
     grant: 'Grant access',
     revoke: 'Revoke access',
     granted: 'Access granted. Server state refreshed.',
     revoked: 'Access revoked. Server state refreshed.',
-    currentStateLabel: 'Current server state',
-    currentStateGranted: 'Granted',
     currentStateGrantedVersion: 'Granted — captured version {version}',
     capturedVersionExplanation:
       'The version is captured when access is granted. A later version applies only after this access is revoked and granted again.',
-    currentStateNotGranted: 'Not granted',
     loading: 'Loading access administration…',
     empty:
       'No active member or Company is available for access administration.',

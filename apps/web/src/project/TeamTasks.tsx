@@ -1,7 +1,4 @@
-import {
-  useActorObservation,
-  useRequestLifetime,
-} from '../api/use-actor-requests';
+import { useActorObservation } from '../api/use-actor-requests';
 import { useScopedOperation } from '../api/use-scoped-operation';
 import { SectionVisibility } from '../production-shell/section-visibility';
 import { useContext, useLayoutEffect, useRef, useState } from 'react';
@@ -19,11 +16,6 @@ import {
   teamTasksPath,
   type TeamTaskFilters,
 } from './team-tasks-response';
-import { useTeamTasksCopy } from './team-tasks.copy';
-import { TeamTaskCriteria } from './TeamTaskCriteria';
-import { TeamTaskRows } from './TeamTaskRows';
-import { useProjectTaskCopy } from './task.copy';
-import './task-discovery.css';
 import './team-tasks.css';
 export type TeamTasksProps = {
   actor: ActorContext;
@@ -61,13 +53,6 @@ export function teamTaskAuthority(actor: ActorContext) {
     holds(c, 'company_director_client_access', 'client.read'),
   ]);
 }
-export function TeamTasks(props: TeamTasksProps) {
-  const owner = useRequestLifetime(
-    props.identity,
-    teamTaskAuthority(props.actor),
-  );
-  return <TeamTasksOwner key={owner} {...props} />;
-}
 export type TeamTasksLoad =
   | { kind: 'idle' | 'loading' | 'denied' | 'error' | 'malformed' }
   | { kind: 'ready'; page: ReturnType<typeof readTeamTasks> };
@@ -75,7 +60,7 @@ export type TeamTasksLoad =
  * The Company's Team Tasks under the applied criteria, one page of 25 at a
  * time: read on each entry into the visible section and on demand, with
  * access recovery. Opening a Task carries this section's navigation
- * lifetime. Both interfaces present it.
+ * lifetime.
  */
 export function useTeamTasks(props: TeamTasksProps) {
   const [load, setLoad] = useState<TeamTasksLoad>({ kind: 'idle' }),
@@ -176,100 +161,4 @@ export function useTeamTasks(props: TeamTasksProps) {
       current.current.onOpenTask?.({ ...target, sourceSignal });
   }
   return { load, applied, busy, read, openTask };
-}
-function TeamTasksOwner(props: TeamTasksProps) {
-  const copy = useTeamTasksCopy(),
-    native = useProjectTaskCopy();
-  const { load, applied, busy, read, openTask } = useTeamTasks(props);
-  const f = applied.filters;
-  return (
-    <section
-      id="team-tasks"
-      tabIndex={-1}
-      className="task-discovery team-tasks"
-      aria-label={copy('title')}
-    >
-      <header className="task-discovery-heading">
-        <div>
-          <h2>{copy('title')}</h2>
-          <p className="task-discovery-company">
-            {props.actor.activeCompany?.displayName}
-          </p>
-        </div>
-        <button type="button" disabled={busy} onClick={() => read(f, 0)}>
-          {copy('refresh')}
-        </button>
-      </header>
-      <p className="task-discovery-note">{copy('note')}</p>
-      <TeamTaskCriteria
-        pending={busy}
-        onApply={(filters) => read(filters, 0)}
-      />
-      <div className="team-task-applied" aria-label={copy('applied')}>
-        <strong>{copy('applied')}: </strong>
-        {f.state === 'open' || f.state === 'all'
-          ? copy(f.state)
-          : native.states[f.state]}{' '}
-        · {copy(f.responsibility)}
-        {f.assigneeName !== null && <> · {f.assigneeName}</>}
-        {f.dueFrom !== null && (
-          <>
-            {' '}
-            · {copy('dueFrom')}: {f.dueFrom}
-          </>
-        )}
-        {f.dueThrough !== null && (
-          <>
-            {' '}
-            · {copy('dueThrough')}: {f.dueThrough}
-          </>
-        )}
-      </div>
-      {load.kind === 'ready' ? (
-        load.page.tasks.length ? (
-          <TeamTaskRows
-            tasks={load.page.tasks}
-            onOpen={(task) =>
-              openTask({ projectId: task.projectId, taskId: task.id })
-            }
-          />
-        ) : (
-          <p className="task-discovery-state" role="status">
-            {copy(applied.offset === 0 ? 'empty' : 'outOfRange')}
-          </p>
-        )
-      ) : (
-        load.kind !== 'idle' && (
-          <div className="task-discovery-state">
-            <p role={busy ? 'status' : 'alert'}>{copy(load.kind)}</p>
-            {(load.kind === 'error' || load.kind === 'malformed') && (
-              <button type="button" onClick={() => read(f, applied.offset)}>
-                {copy('retry')}
-              </button>
-            )}
-          </div>
-        )
-      )}
-      <div className="task-discovery-pagination">
-        <button
-          type="button"
-          disabled={busy || applied.offset === 0}
-          onClick={() => read(f, Math.max(0, applied.offset - 25))}
-        >
-          {copy('previous')}
-        </button>
-        <button
-          type="button"
-          disabled={
-            load.kind !== 'ready' ||
-            !load.page.hasNextPage ||
-            applied.offset > Number.MAX_SAFE_INTEGER - 25
-          }
-          onClick={() => read(f, applied.offset + 25)}
-        >
-          {copy('next')}
-        </button>
-      </div>
-    </section>
-  );
 }

@@ -145,6 +145,211 @@ export type ClientCorrectionHistoryRead =
   | { kind: 'page'; page: ClientCorrectionHistoryPage }
   | { kind: 'invalid-cursor' };
 
+type CompanyRoleAssignmentAction =
+  | 'company_mission_plan_configuration_assignment.granted'
+  | 'company_mission_plan_configuration_assignment.revoked'
+  | 'company_mission_plan_user_assignment.granted'
+  | 'company_mission_plan_user_assignment.revoked'
+  | 'company_internal_task_manager_assignment.granted'
+  | 'company_internal_task_manager_assignment.revoked'
+  | 'company_task_manager_assignment.granted'
+  | 'company_task_manager_assignment.revoked'
+  | 'company_document_project_organizer_assignment.granted'
+  | 'company_document_project_organizer_assignment.revoked'
+  | 'company_document_registrar_assignment.granted'
+  | 'company_document_registrar_assignment.revoked'
+  | 'company_document_approver_assignment.granted'
+  | 'company_document_approver_assignment.revoked'
+  | 'company_document_content_reader_assignment.granted'
+  | 'company_mission_deliverable_access_assignment.granted'
+  | 'company_contract_signature_declarer_assignment.granted'
+  | 'company_contract_signature_declarer_assignment.revoked'
+  | 'company_received_contract_access_assignment.granted'
+  | 'company_received_addendum_access_assignment.granted'
+  | 'company_certification_reader_assignment.granted'
+  | 'company_certification_reader_assignment.revoked'
+  | 'company_certification_programme_manager_assignment.granted'
+  | 'company_certification_programme_manager_assignment.revoked'
+  | 'company_certification_approver_assignment.granted'
+  | 'company_certification_approver_assignment.revoked'
+  | 'company_certification_auditor_assignment.granted'
+  | 'company_certification_auditor_assignment.revoked'
+  | 'company_working_evidence_case_reader_assignment.granted'
+  | 'company_working_evidence_case_reader_assignment.revoked'
+  | 'company_working_evidence_case_recorder_assignment.granted'
+  | 'company_working_evidence_case_recorder_assignment.revoked'
+  | 'company_received_audit_source_access_assignment.granted'
+  | 'company_received_audit_source_access_assignment.revoked'
+  | 'company_task_result_recorder_assignment.granted'
+  | 'company_mission_result_reviewer_assignment.granted'
+  | 'company_project_next_action_coordinator_assignment.granted'
+  | 'company_mission_applicability_coordinator_assignment.granted'
+  | 'company_mission_applicability_approver_assignment.granted'
+  | 'company_document_content_reader_assignment.revoked'
+  | 'company_mission_deliverable_access_assignment.revoked'
+  | 'company_received_contract_access_assignment.revoked'
+  | 'company_received_addendum_access_assignment.revoked'
+  | 'company_task_result_recorder_assignment.revoked'
+  | 'company_mission_result_reviewer_assignment.revoked'
+  | 'company_project_next_action_coordinator_assignment.revoked'
+  | 'company_mission_applicability_coordinator_assignment.revoked'
+  | 'company_mission_applicability_approver_assignment.revoked'
+  | 'company_document_content_uploader_assignment.granted'
+  | 'company_document_content_uploader_assignment.revoked'
+  | 'company_project_assignment.granted'
+  | 'company_project_assignment.revoked'
+  | typeof COMPANY_CONTEXT_ASSIGNMENT_GRANTED_ACTION
+  | typeof COMPANY_CONTEXT_ASSIGNMENT_REVOKED_ACTION
+  | typeof COMPANY_DIRECTOR_CLIENT_ASSIGNMENT_GRANTED_ACTION
+  | typeof COMPANY_DIRECTOR_CLIENT_ASSIGNMENT_REVOKED_ACTION
+  | 'company_commercial_intake_assignment.granted'
+  | 'company_commercial_intake_assignment.revoked'
+  | 'company_service_catalogue_assignment.granted'
+  | 'company_service_catalogue_assignment.revoked'
+  | 'company_pricing_configuration_assignment.granted'
+  | 'company_pricing_configuration_assignment.revoked'
+  | 'company_pricing_user_assignment.granted'
+  | 'company_pricing_user_assignment.revoked'
+  | 'company_offer_model_editor_assignment.granted'
+  | 'company_contract_model_editor_assignment.granted'
+  | 'company_offer_model_approver_assignment.granted'
+  | 'company_contract_model_approver_assignment.granted'
+  | 'company_offer_preparer_assignment.granted'
+  | 'company_contract_preparer_assignment.granted'
+  | 'company_contract_early_preparation_assignment.granted'
+  | 'company_contract_approver_assignment.granted'
+  | 'company_offer_approver_assignment.granted'
+  | 'company_offer_model_editor_assignment.revoked'
+  | 'company_contract_model_editor_assignment.revoked'
+  | 'company_offer_model_approver_assignment.revoked'
+  | 'company_contract_model_approver_assignment.revoked'
+  | 'company_offer_preparer_assignment.revoked'
+  | 'company_contract_preparer_assignment.revoked'
+  | 'company_contract_early_preparation_assignment.revoked'
+  | 'company_contract_approver_assignment.revoked'
+  | 'company_offer_approver_assignment.revoked'
+  | 'company_pricing_adjustment_assignment.granted'
+  | 'company_pricing_adjustment_assignment.revoked'
+  | 'company_commercial_activity_reader_assignment.granted'
+  | 'company_commercial_activity_reader_assignment.revoked'
+  | 'company_opportunity_manager_assignment.granted'
+  | 'company_opportunity_manager_assignment.revoked'
+  | 'company_ideas_reader_assignment.granted'
+  | 'company_ideas_reader_assignment.revoked'
+  | 'company_ideas_recorder_assignment.granted'
+  | 'company_ideas_recorder_assignment.revoked'
+  | 'company_ideas_reviewer_assignment.granted'
+  | 'company_ideas_reviewer_assignment.revoked'
+  | 'company_profitability_contributor_assignment.granted'
+  | 'company_profitability_contributor_assignment.revoked'
+  | 'company_profitability_director_assignment.granted'
+  | 'company_opportunity_follow_up_coordinator_assignment.granted'
+  | 'company_opportunity_follow_up_coordinator_assignment.revoked'
+  | 'company_payment_reader_assignment.granted'
+  | 'company_payment_reader_assignment.revoked'
+  | 'company_payment_recorder_assignment.granted'
+  | 'company_payment_recorder_assignment.revoked'
+  | 'company_payment_confirmer_assignment.granted'
+  | 'company_payment_confirmer_assignment.revoked'
+  | 'company_payment_reverser_assignment.granted'
+  | 'company_payment_reverser_assignment.revoked'
+  | 'company_payment_evidence_access_assignment.granted'
+  | 'company_payment_evidence_access_assignment.revoked'
+  | 'company_invoice_reader_assignment.granted'
+  | 'company_invoice_reader_assignment.revoked'
+  | 'company_invoice_recorder_assignment.granted'
+  | 'company_invoice_recorder_assignment.revoked'
+  | 'company_external_invoice_access_assignment.granted'
+  | 'company_external_invoice_access_assignment.revoked'
+  | 'company_knowledge_source_administrator_assignment.granted'
+  | 'company_knowledge_evidence_reader_assignment.granted'
+  | 'company_knowledge_source_administrator_assignment.revoked'
+  | 'company_knowledge_evidence_reader_assignment.revoked'
+  | 'company_operational_risk_reader_assignment.granted'
+  | 'company_operational_risk_recorder_assignment.granted'
+  | 'company_profitability_director_assignment.revoked'
+  | 'company_operational_risk_reader_assignment.revoked'
+  | 'company_operational_risk_recorder_assignment.revoked'
+  | 'company_project_approver_assignment.granted'
+  | 'company_project_approver_assignment.revoked'
+  | 'company_sales_stage_configuration_assignment.granted'
+  | 'company_sales_stage_configuration_assignment.revoked'
+  | 'company_project_template_user_assignment.granted'
+  | 'company_project_template_user_assignment.revoked'
+  | 'company_project_stage_advancer_assignment.granted'
+  | 'company_project_template_configuration_assignment.granted'
+  | 'company_project_template_configuration_assignment.revoked'
+  | 'company_project_stage_advancer_assignment.revoked';
+
+type CompanyRoleAssignmentBundleLabel =
+  | 'Company Opportunity Follow-up Coordinator'
+  | 'Company Certification Reader'
+  | 'Company Certification Programme Manager'
+  | 'Company Certification Approver'
+  | 'Company Certification Auditor'
+  | 'Company Working Evidence Case Reader'
+  | 'Company Working Evidence Case Recorder'
+  | 'Company Received Audit Source Access'
+  | typeof COMPANY_INTERNAL_TASK_MANAGER_BUNDLE_LABEL
+  | typeof COMPANY_TASK_MANAGER_BUNDLE_LABEL
+  | typeof COMPANY_DOCUMENT_PROJECT_ORGANIZER_BUNDLE_LABEL
+  | typeof COMPANY_DOCUMENT_REGISTRAR_BUNDLE_LABEL
+  | typeof COMPANY_DOCUMENT_APPROVER_BUNDLE_LABEL
+  | typeof COMPANY_DOCUMENT_CONTENT_READER_BUNDLE_LABEL
+  | typeof COMPANY_MISSION_DELIVERABLE_ACCESS_BUNDLE_LABEL
+  | typeof COMPANY_RECEIVED_CONTRACT_ACCESS_BUNDLE_LABEL
+  | typeof COMPANY_RECEIVED_ADDENDUM_ACCESS_BUNDLE_LABEL
+  | typeof COMPANY_TASK_RESULT_RECORDER_BUNDLE_LABEL
+  | typeof COMPANY_MISSION_RESULT_REVIEWER_BUNDLE_LABEL
+  | typeof COMPANY_PROJECT_NEXT_ACTION_COORDINATOR_BUNDLE_LABEL
+  | typeof COMPANY_MISSION_APPLICABILITY_COORDINATOR_BUNDLE_LABEL
+  | typeof COMPANY_MISSION_APPLICABILITY_APPROVER_BUNDLE_LABEL
+  | typeof COMPANY_DOCUMENT_CONTENT_UPLOADER_BUNDLE_LABEL
+  | typeof COMPANY_PROJECT_ACCESS_BUNDLE_LABEL
+  | typeof COMPANY_CONTEXT_ACCESS_BUNDLE_LABEL
+  | typeof COMPANY_DIRECTOR_CLIENT_ACCESS_BUNDLE_LABEL
+  | typeof COMPANY_COMMERCIAL_INTAKE_BUNDLE_LABEL
+  | typeof COMPANY_SERVICE_CATALOGUE_BUNDLE_LABEL
+  | typeof COMPANY_PRICING_CONFIGURATION_BUNDLE_LABEL
+  | typeof COMPANY_PRICING_USER_BUNDLE_LABEL
+  | typeof COMPANY_OFFER_PREPARER_BUNDLE_LABEL
+  | typeof COMPANY_CONTRACT_PREPARER_BUNDLE_LABEL
+  | typeof COMPANY_CONTRACT_MODEL_EDITOR_BUNDLE_LABEL
+  | 'Company Mission Plan Configuration'
+  | 'Company Mission Plan User'
+  | 'Company Contract Signature Declarer'
+  | typeof COMPANY_CONTRACT_MODEL_APPROVER_BUNDLE_LABEL
+  | typeof COMPANY_OFFER_MODEL_EDITOR_BUNDLE_LABEL
+  | typeof COMPANY_OFFER_MODEL_APPROVER_BUNDLE_LABEL
+  | typeof COMPANY_CONTRACT_EARLY_PREPARATION_BUNDLE_LABEL
+  | typeof COMPANY_CONTRACT_APPROVER_BUNDLE_LABEL
+  | typeof COMPANY_OFFER_APPROVER_BUNDLE_LABEL
+  | typeof COMPANY_PRICING_ADJUSTMENT_BUNDLE_LABEL
+  | typeof COMPANY_COMMERCIAL_ACTIVITY_READER_BUNDLE_LABEL
+  | typeof COMPANY_OPPORTUNITY_MANAGER_BUNDLE_LABEL
+  | typeof COMPANY_IDEAS_READER_BUNDLE_LABEL
+  | typeof COMPANY_IDEAS_RECORDER_BUNDLE_LABEL
+  | typeof COMPANY_IDEAS_REVIEWER_BUNDLE_LABEL
+  | typeof COMPANY_PROFITABILITY_CONTRIBUTOR_BUNDLE_LABEL
+  | typeof COMPANY_PROFITABILITY_DIRECTOR_BUNDLE_LABEL
+  | typeof COMPANY_PAYMENT_READER_BUNDLE_LABEL
+  | typeof COMPANY_PAYMENT_RECORDER_BUNDLE_LABEL
+  | typeof COMPANY_PAYMENT_CONFIRMER_BUNDLE_LABEL
+  | typeof COMPANY_PAYMENT_REVERSER_BUNDLE_LABEL
+  | typeof COMPANY_PAYMENT_EVIDENCE_ACCESS_BUNDLE_LABEL
+  | typeof COMPANY_INVOICE_READER_BUNDLE_LABEL
+  | typeof COMPANY_INVOICE_RECORDER_BUNDLE_LABEL
+  | typeof COMPANY_EXTERNAL_INVOICE_ACCESS_BUNDLE_LABEL
+  | typeof COMPANY_KNOWLEDGE_SOURCE_ADMINISTRATOR_BUNDLE_LABEL
+  | typeof COMPANY_KNOWLEDGE_EVIDENCE_READER_BUNDLE_LABEL
+  | typeof COMPANY_OPERATIONAL_RISK_READER_BUNDLE_LABEL
+  | typeof COMPANY_OPERATIONAL_RISK_RECORDER_BUNDLE_LABEL
+  | typeof COMPANY_PROJECT_APPROVER_BUNDLE_LABEL
+  | typeof COMPANY_SALES_STAGE_CONFIGURATION_BUNDLE_LABEL
+  | typeof COMPANY_PROJECT_TEMPLATE_USER_BUNDLE_LABEL
+  | typeof COMPANY_PROJECT_TEMPLATE_CONFIGURATION_BUNDLE_LABEL
+  | typeof COMPANY_PROJECT_STAGE_ADVANCER_BUNDLE_LABEL;
+
 export type CanonicalActivityEvent =
   | {
       actor: ActorContext;
@@ -191,149 +396,7 @@ export type CanonicalActivityEvent =
     }
   | {
       actor: ActorContext;
-      action:
-        | 'company_mission_plan_configuration_assignment.granted'
-        | 'company_mission_plan_configuration_assignment.revoked'
-        | 'company_mission_plan_user_assignment.granted'
-        | 'company_mission_plan_user_assignment.revoked'
-        | 'company_internal_task_manager_assignment.granted'
-        | 'company_internal_task_manager_assignment.revoked'
-        | 'company_task_manager_assignment.granted'
-        | 'company_task_manager_assignment.revoked'
-        | 'company_document_project_organizer_assignment.granted'
-        | 'company_document_project_organizer_assignment.revoked'
-        | 'company_document_registrar_assignment.granted'
-        | 'company_document_registrar_assignment.revoked'
-        | 'company_document_approver_assignment.granted'
-        | 'company_document_approver_assignment.revoked'
-        | 'company_document_content_reader_assignment.granted'
-        | 'company_mission_deliverable_access_assignment.granted'
-        | 'company_contract_signature_declarer_assignment.granted'
-        | 'company_contract_signature_declarer_assignment.revoked'
-        | 'company_received_contract_access_assignment.granted'
-        | 'company_received_addendum_access_assignment.granted'
-        | 'company_certification_reader_assignment.granted'
-        | 'company_certification_reader_assignment.revoked'
-        | 'company_certification_programme_manager_assignment.granted'
-        | 'company_certification_programme_manager_assignment.revoked'
-        | 'company_certification_approver_assignment.granted'
-        | 'company_certification_approver_assignment.revoked'
-        | 'company_certification_auditor_assignment.granted'
-        | 'company_certification_auditor_assignment.revoked'
-        | 'company_certification_reader_assignment.granted'
-        | 'company_certification_reader_assignment.revoked'
-        | 'company_certification_programme_manager_assignment.granted'
-        | 'company_certification_programme_manager_assignment.revoked'
-        | 'company_certification_approver_assignment.granted'
-        | 'company_certification_approver_assignment.revoked'
-        | 'company_certification_auditor_assignment.granted'
-        | 'company_certification_auditor_assignment.revoked'
-        | 'company_working_evidence_case_reader_assignment.granted'
-        | 'company_working_evidence_case_reader_assignment.revoked'
-        | 'company_working_evidence_case_recorder_assignment.granted'
-        | 'company_working_evidence_case_recorder_assignment.revoked'
-        | 'company_received_audit_source_access_assignment.granted'
-        | 'company_received_audit_source_access_assignment.revoked'
-        | 'company_task_result_recorder_assignment.granted'
-        | 'company_mission_result_reviewer_assignment.granted'
-        | 'company_project_next_action_coordinator_assignment.granted'
-        | 'company_mission_applicability_coordinator_assignment.granted'
-        | 'company_mission_applicability_approver_assignment.granted'
-        | 'company_document_content_reader_assignment.revoked'
-        | 'company_mission_deliverable_access_assignment.revoked'
-        | 'company_received_contract_access_assignment.revoked'
-        | 'company_received_addendum_access_assignment.revoked'
-        | 'company_task_result_recorder_assignment.revoked'
-        | 'company_mission_result_reviewer_assignment.revoked'
-        | 'company_project_next_action_coordinator_assignment.revoked'
-        | 'company_mission_applicability_coordinator_assignment.revoked'
-        | 'company_mission_applicability_approver_assignment.revoked'
-        | 'company_document_content_uploader_assignment.granted'
-        | 'company_document_content_uploader_assignment.revoked'
-        | 'company_project_assignment.granted'
-        | 'company_project_assignment.revoked'
-        | typeof COMPANY_CONTEXT_ASSIGNMENT_GRANTED_ACTION
-        | typeof COMPANY_CONTEXT_ASSIGNMENT_REVOKED_ACTION
-        | typeof COMPANY_DIRECTOR_CLIENT_ASSIGNMENT_GRANTED_ACTION
-        | typeof COMPANY_DIRECTOR_CLIENT_ASSIGNMENT_REVOKED_ACTION
-        | 'company_commercial_intake_assignment.granted'
-        | 'company_commercial_intake_assignment.revoked'
-        | 'company_service_catalogue_assignment.granted'
-        | 'company_service_catalogue_assignment.revoked'
-        | 'company_pricing_configuration_assignment.granted'
-        | 'company_pricing_configuration_assignment.revoked'
-        | 'company_pricing_user_assignment.granted'
-        | 'company_pricing_user_assignment.revoked'
-        | 'company_offer_model_editor_assignment.granted'
-        | 'company_contract_model_editor_assignment.granted'
-        | 'company_offer_model_approver_assignment.granted'
-        | 'company_contract_model_approver_assignment.granted'
-        | 'company_offer_preparer_assignment.granted'
-        | 'company_contract_preparer_assignment.granted'
-        | 'company_contract_early_preparation_assignment.granted'
-        | 'company_contract_approver_assignment.granted'
-        | 'company_offer_approver_assignment.granted'
-        | 'company_offer_model_editor_assignment.revoked'
-        | 'company_contract_model_editor_assignment.revoked'
-        | 'company_offer_model_approver_assignment.revoked'
-        | 'company_contract_model_approver_assignment.revoked'
-        | 'company_offer_preparer_assignment.revoked'
-        | 'company_contract_preparer_assignment.revoked'
-        | 'company_contract_early_preparation_assignment.revoked'
-        | 'company_contract_approver_assignment.revoked'
-        | 'company_offer_approver_assignment.revoked'
-        | 'company_pricing_adjustment_assignment.granted'
-        | 'company_pricing_adjustment_assignment.revoked'
-        | 'company_commercial_activity_reader_assignment.granted'
-        | 'company_commercial_activity_reader_assignment.revoked'
-        | 'company_opportunity_manager_assignment.granted'
-        | 'company_opportunity_manager_assignment.revoked'
-        | 'company_ideas_reader_assignment.granted'
-        | 'company_ideas_reader_assignment.revoked'
-        | 'company_ideas_recorder_assignment.granted'
-        | 'company_ideas_recorder_assignment.revoked'
-        | 'company_ideas_reviewer_assignment.granted'
-        | 'company_ideas_reviewer_assignment.revoked'
-        | 'company_profitability_contributor_assignment.granted'
-        | 'company_profitability_contributor_assignment.revoked'
-        | 'company_profitability_director_assignment.granted'
-        | 'company_opportunity_follow_up_coordinator_assignment.granted'
-        | 'company_opportunity_follow_up_coordinator_assignment.revoked'
-        | 'company_payment_reader_assignment.granted'
-        | 'company_payment_reader_assignment.revoked'
-        | 'company_payment_recorder_assignment.granted'
-        | 'company_payment_recorder_assignment.revoked'
-        | 'company_payment_confirmer_assignment.granted'
-        | 'company_payment_confirmer_assignment.revoked'
-        | 'company_payment_reverser_assignment.granted'
-        | 'company_payment_reverser_assignment.revoked'
-        | 'company_payment_evidence_access_assignment.granted'
-        | 'company_payment_evidence_access_assignment.revoked'
-        | 'company_invoice_reader_assignment.granted'
-        | 'company_invoice_reader_assignment.revoked'
-        | 'company_invoice_recorder_assignment.granted'
-        | 'company_invoice_recorder_assignment.revoked'
-        | 'company_external_invoice_access_assignment.granted'
-        | 'company_external_invoice_access_assignment.revoked'
-        | 'company_knowledge_source_administrator_assignment.granted'
-        | 'company_knowledge_evidence_reader_assignment.granted'
-        | 'company_knowledge_source_administrator_assignment.revoked'
-        | 'company_knowledge_evidence_reader_assignment.revoked'
-        | 'company_operational_risk_reader_assignment.granted'
-        | 'company_operational_risk_recorder_assignment.granted'
-        | 'company_profitability_director_assignment.revoked'
-        | 'company_operational_risk_reader_assignment.revoked'
-        | 'company_operational_risk_recorder_assignment.revoked'
-        | 'company_project_approver_assignment.granted'
-        | 'company_project_approver_assignment.revoked'
-        | 'company_sales_stage_configuration_assignment.granted'
-        | 'company_sales_stage_configuration_assignment.revoked'
-        | 'company_project_template_user_assignment.granted'
-        | 'company_project_template_user_assignment.revoked'
-        | 'company_project_stage_advancer_assignment.granted'
-        | 'company_project_template_configuration_assignment.granted'
-        | 'company_project_template_configuration_assignment.revoked'
-        | 'company_project_stage_advancer_assignment.revoked';
+      action: CompanyRoleAssignmentAction;
       target: {
         type: 'company_role_assignment';
         assignmentId: string;
@@ -342,74 +405,7 @@ export type CanonicalActivityEvent =
         internalUserId: string;
       };
       metadata: {
-        bundle:
-          | 'Company Opportunity Follow-up Coordinator'
-          | 'Company Certification Reader'
-          | 'Company Certification Programme Manager'
-          | 'Company Certification Approver'
-          | 'Company Certification Auditor'
-          | 'Company Working Evidence Case Reader'
-          | 'Company Working Evidence Case Recorder'
-          | 'Company Received Audit Source Access'
-          | typeof COMPANY_INTERNAL_TASK_MANAGER_BUNDLE_LABEL
-          | typeof COMPANY_TASK_MANAGER_BUNDLE_LABEL
-          | typeof COMPANY_DOCUMENT_PROJECT_ORGANIZER_BUNDLE_LABEL
-          | typeof COMPANY_DOCUMENT_REGISTRAR_BUNDLE_LABEL
-          | typeof COMPANY_DOCUMENT_APPROVER_BUNDLE_LABEL
-          | typeof COMPANY_DOCUMENT_CONTENT_READER_BUNDLE_LABEL
-          | typeof COMPANY_MISSION_DELIVERABLE_ACCESS_BUNDLE_LABEL
-          | typeof COMPANY_RECEIVED_CONTRACT_ACCESS_BUNDLE_LABEL
-          | typeof COMPANY_RECEIVED_ADDENDUM_ACCESS_BUNDLE_LABEL
-          | typeof COMPANY_TASK_RESULT_RECORDER_BUNDLE_LABEL
-          | typeof COMPANY_MISSION_RESULT_REVIEWER_BUNDLE_LABEL
-          | typeof COMPANY_PROJECT_NEXT_ACTION_COORDINATOR_BUNDLE_LABEL
-          | typeof COMPANY_MISSION_APPLICABILITY_COORDINATOR_BUNDLE_LABEL
-          | typeof COMPANY_MISSION_APPLICABILITY_APPROVER_BUNDLE_LABEL
-          | typeof COMPANY_DOCUMENT_CONTENT_UPLOADER_BUNDLE_LABEL
-          | typeof COMPANY_PROJECT_ACCESS_BUNDLE_LABEL
-          | typeof COMPANY_CONTEXT_ACCESS_BUNDLE_LABEL
-          | typeof COMPANY_DIRECTOR_CLIENT_ACCESS_BUNDLE_LABEL
-          | typeof COMPANY_COMMERCIAL_INTAKE_BUNDLE_LABEL
-          | typeof COMPANY_SERVICE_CATALOGUE_BUNDLE_LABEL
-          | typeof COMPANY_PRICING_CONFIGURATION_BUNDLE_LABEL
-          | typeof COMPANY_PRICING_USER_BUNDLE_LABEL
-          | typeof COMPANY_OFFER_PREPARER_BUNDLE_LABEL
-          | typeof COMPANY_CONTRACT_PREPARER_BUNDLE_LABEL
-          | typeof COMPANY_CONTRACT_MODEL_EDITOR_BUNDLE_LABEL
-          | 'Company Mission Plan Configuration'
-          | 'Company Mission Plan User'
-          | 'Company Contract Signature Declarer'
-          | typeof COMPANY_CONTRACT_MODEL_APPROVER_BUNDLE_LABEL
-          | typeof COMPANY_OFFER_MODEL_EDITOR_BUNDLE_LABEL
-          | typeof COMPANY_OFFER_MODEL_APPROVER_BUNDLE_LABEL
-          | typeof COMPANY_CONTRACT_EARLY_PREPARATION_BUNDLE_LABEL
-          | typeof COMPANY_CONTRACT_APPROVER_BUNDLE_LABEL
-          | typeof COMPANY_OFFER_APPROVER_BUNDLE_LABEL
-          | typeof COMPANY_PRICING_ADJUSTMENT_BUNDLE_LABEL
-          | typeof COMPANY_COMMERCIAL_ACTIVITY_READER_BUNDLE_LABEL
-          | typeof COMPANY_OPPORTUNITY_MANAGER_BUNDLE_LABEL
-          | typeof COMPANY_IDEAS_READER_BUNDLE_LABEL
-          | typeof COMPANY_IDEAS_RECORDER_BUNDLE_LABEL
-          | typeof COMPANY_IDEAS_REVIEWER_BUNDLE_LABEL
-          | typeof COMPANY_PROFITABILITY_CONTRIBUTOR_BUNDLE_LABEL
-          | typeof COMPANY_PROFITABILITY_DIRECTOR_BUNDLE_LABEL
-          | typeof COMPANY_PAYMENT_READER_BUNDLE_LABEL
-          | typeof COMPANY_PAYMENT_RECORDER_BUNDLE_LABEL
-          | typeof COMPANY_PAYMENT_CONFIRMER_BUNDLE_LABEL
-          | typeof COMPANY_PAYMENT_REVERSER_BUNDLE_LABEL
-          | typeof COMPANY_PAYMENT_EVIDENCE_ACCESS_BUNDLE_LABEL
-          | typeof COMPANY_INVOICE_READER_BUNDLE_LABEL
-          | typeof COMPANY_INVOICE_RECORDER_BUNDLE_LABEL
-          | typeof COMPANY_EXTERNAL_INVOICE_ACCESS_BUNDLE_LABEL
-          | typeof COMPANY_KNOWLEDGE_SOURCE_ADMINISTRATOR_BUNDLE_LABEL
-          | typeof COMPANY_KNOWLEDGE_EVIDENCE_READER_BUNDLE_LABEL
-          | typeof COMPANY_OPERATIONAL_RISK_READER_BUNDLE_LABEL
-          | typeof COMPANY_OPERATIONAL_RISK_RECORDER_BUNDLE_LABEL
-          | typeof COMPANY_PROJECT_APPROVER_BUNDLE_LABEL
-          | typeof COMPANY_SALES_STAGE_CONFIGURATION_BUNDLE_LABEL
-          | typeof COMPANY_PROJECT_TEMPLATE_USER_BUNDLE_LABEL
-          | typeof COMPANY_PROJECT_TEMPLATE_CONFIGURATION_BUNDLE_LABEL
-          | typeof COMPANY_PROJECT_STAGE_ADVANCER_BUNDLE_LABEL;
+        bundle: CompanyRoleAssignmentBundleLabel;
       };
       transitionId: string;
     }
@@ -481,140 +477,7 @@ export interface OrdinaryActivityLogEvent {
     | 'workspace_sessions.revoked'
     | 'workspace_sessions.revocation_retry_required'
     | typeof COMPANY_REGISTERED_ACTION
-    | 'company_mission_plan_configuration_assignment.granted'
-    | 'company_mission_plan_configuration_assignment.revoked'
-    | 'company_mission_plan_user_assignment.granted'
-    | 'company_mission_plan_user_assignment.revoked'
-    | 'company_internal_task_manager_assignment.granted'
-    | 'company_internal_task_manager_assignment.revoked'
-    | 'company_task_manager_assignment.granted'
-    | 'company_task_manager_assignment.revoked'
-    | 'company_document_project_organizer_assignment.granted'
-    | 'company_document_project_organizer_assignment.revoked'
-    | 'company_document_registrar_assignment.granted'
-    | 'company_document_registrar_assignment.revoked'
-    | 'company_document_approver_assignment.granted'
-    | 'company_document_approver_assignment.revoked'
-    | 'company_document_content_reader_assignment.granted'
-    | 'company_mission_deliverable_access_assignment.granted'
-    | 'company_contract_signature_declarer_assignment.granted'
-    | 'company_contract_signature_declarer_assignment.revoked'
-    | 'company_received_contract_access_assignment.granted'
-    | 'company_received_addendum_access_assignment.granted'
-    | 'company_certification_reader_assignment.granted'
-    | 'company_certification_reader_assignment.revoked'
-    | 'company_certification_programme_manager_assignment.granted'
-    | 'company_certification_programme_manager_assignment.revoked'
-    | 'company_certification_approver_assignment.granted'
-    | 'company_certification_approver_assignment.revoked'
-    | 'company_certification_auditor_assignment.granted'
-    | 'company_certification_auditor_assignment.revoked'
-    | 'company_working_evidence_case_reader_assignment.granted'
-    | 'company_working_evidence_case_reader_assignment.revoked'
-    | 'company_working_evidence_case_recorder_assignment.granted'
-    | 'company_working_evidence_case_recorder_assignment.revoked'
-    | 'company_received_audit_source_access_assignment.granted'
-    | 'company_received_audit_source_access_assignment.revoked'
-    | 'company_task_result_recorder_assignment.granted'
-    | 'company_mission_result_reviewer_assignment.granted'
-    | 'company_project_next_action_coordinator_assignment.granted'
-    | 'company_mission_applicability_coordinator_assignment.granted'
-    | 'company_mission_applicability_approver_assignment.granted'
-    | 'company_document_content_reader_assignment.revoked'
-    | 'company_mission_deliverable_access_assignment.revoked'
-    | 'company_received_contract_access_assignment.revoked'
-    | 'company_received_addendum_access_assignment.revoked'
-    | 'company_task_result_recorder_assignment.revoked'
-    | 'company_mission_result_reviewer_assignment.revoked'
-    | 'company_project_next_action_coordinator_assignment.revoked'
-    | 'company_mission_applicability_coordinator_assignment.revoked'
-    | 'company_mission_applicability_approver_assignment.revoked'
-    | 'company_document_content_uploader_assignment.granted'
-    | 'company_document_content_uploader_assignment.revoked'
-    | 'company_project_assignment.granted'
-    | 'company_project_assignment.revoked'
-    | typeof COMPANY_CONTEXT_ASSIGNMENT_GRANTED_ACTION
-    | typeof COMPANY_CONTEXT_ASSIGNMENT_REVOKED_ACTION
-    | typeof COMPANY_DIRECTOR_CLIENT_ASSIGNMENT_GRANTED_ACTION
-    | typeof COMPANY_DIRECTOR_CLIENT_ASSIGNMENT_REVOKED_ACTION
-    | 'company_commercial_intake_assignment.granted'
-    | 'company_commercial_intake_assignment.revoked'
-    | 'company_service_catalogue_assignment.granted'
-    | 'company_service_catalogue_assignment.revoked'
-    | 'company_pricing_configuration_assignment.granted'
-    | 'company_pricing_configuration_assignment.revoked'
-    | 'company_pricing_user_assignment.granted'
-    | 'company_pricing_user_assignment.revoked'
-    | 'company_offer_model_editor_assignment.granted'
-    | 'company_contract_model_editor_assignment.granted'
-    | 'company_offer_model_approver_assignment.granted'
-    | 'company_contract_model_approver_assignment.granted'
-    | 'company_offer_preparer_assignment.granted'
-    | 'company_contract_preparer_assignment.granted'
-    | 'company_contract_early_preparation_assignment.granted'
-    | 'company_contract_approver_assignment.granted'
-    | 'company_offer_approver_assignment.granted'
-    | 'company_offer_model_editor_assignment.revoked'
-    | 'company_contract_model_editor_assignment.revoked'
-    | 'company_offer_model_approver_assignment.revoked'
-    | 'company_contract_model_approver_assignment.revoked'
-    | 'company_offer_preparer_assignment.revoked'
-    | 'company_contract_preparer_assignment.revoked'
-    | 'company_contract_early_preparation_assignment.revoked'
-    | 'company_contract_approver_assignment.revoked'
-    | 'company_offer_approver_assignment.revoked'
-    | 'company_pricing_adjustment_assignment.granted'
-    | 'company_pricing_adjustment_assignment.revoked'
-    | 'company_commercial_activity_reader_assignment.granted'
-    | 'company_commercial_activity_reader_assignment.revoked'
-    | 'company_opportunity_manager_assignment.granted'
-    | 'company_opportunity_manager_assignment.revoked'
-    | 'company_ideas_reader_assignment.granted'
-    | 'company_ideas_reader_assignment.revoked'
-    | 'company_ideas_recorder_assignment.granted'
-    | 'company_ideas_recorder_assignment.revoked'
-    | 'company_ideas_reviewer_assignment.granted'
-    | 'company_ideas_reviewer_assignment.revoked'
-    | 'company_profitability_contributor_assignment.granted'
-    | 'company_profitability_contributor_assignment.revoked'
-    | 'company_profitability_director_assignment.granted'
-    | 'company_opportunity_follow_up_coordinator_assignment.granted'
-    | 'company_opportunity_follow_up_coordinator_assignment.revoked'
-    | 'company_payment_reader_assignment.granted'
-    | 'company_payment_reader_assignment.revoked'
-    | 'company_payment_recorder_assignment.granted'
-    | 'company_payment_recorder_assignment.revoked'
-    | 'company_payment_confirmer_assignment.granted'
-    | 'company_payment_confirmer_assignment.revoked'
-    | 'company_payment_reverser_assignment.granted'
-    | 'company_payment_reverser_assignment.revoked'
-    | 'company_payment_evidence_access_assignment.granted'
-    | 'company_payment_evidence_access_assignment.revoked'
-    | 'company_invoice_reader_assignment.granted'
-    | 'company_invoice_reader_assignment.revoked'
-    | 'company_invoice_recorder_assignment.granted'
-    | 'company_invoice_recorder_assignment.revoked'
-    | 'company_external_invoice_access_assignment.granted'
-    | 'company_external_invoice_access_assignment.revoked'
-    | 'company_knowledge_source_administrator_assignment.granted'
-    | 'company_knowledge_evidence_reader_assignment.granted'
-    | 'company_knowledge_source_administrator_assignment.revoked'
-    | 'company_knowledge_evidence_reader_assignment.revoked'
-    | 'company_operational_risk_reader_assignment.granted'
-    | 'company_operational_risk_recorder_assignment.granted'
-    | 'company_profitability_director_assignment.revoked'
-    | 'company_operational_risk_reader_assignment.revoked'
-    | 'company_operational_risk_recorder_assignment.revoked'
-    | 'company_project_approver_assignment.granted'
-    | 'company_project_approver_assignment.revoked'
-    | 'company_sales_stage_configuration_assignment.granted'
-    | 'company_sales_stage_configuration_assignment.revoked'
-    | 'company_project_template_user_assignment.granted'
-    | 'company_project_template_user_assignment.revoked'
-    | 'company_project_stage_advancer_assignment.granted'
-    | 'company_project_template_configuration_assignment.granted'
-    | 'company_project_template_configuration_assignment.revoked'
-    | 'company_project_stage_advancer_assignment.revoked'
+    | CompanyRoleAssignmentAction
     | typeof CLIENT_CREATED_ACTION
     | typeof CLIENT_COMPANY_RELATIONSHIP_ESTABLISHED_ACTION
     | typeof CLIENT_CORRECTED_ACTION
@@ -670,74 +533,7 @@ export interface OrdinaryActivityLogEvent {
   metadata:
     | { identityProvider: string }
     | {
-        bundle:
-          | 'Company Opportunity Follow-up Coordinator'
-          | 'Company Certification Reader'
-          | 'Company Certification Programme Manager'
-          | 'Company Certification Approver'
-          | 'Company Certification Auditor'
-          | 'Company Working Evidence Case Reader'
-          | 'Company Working Evidence Case Recorder'
-          | 'Company Received Audit Source Access'
-          | typeof COMPANY_INTERNAL_TASK_MANAGER_BUNDLE_LABEL
-          | typeof COMPANY_TASK_MANAGER_BUNDLE_LABEL
-          | typeof COMPANY_DOCUMENT_PROJECT_ORGANIZER_BUNDLE_LABEL
-          | typeof COMPANY_DOCUMENT_REGISTRAR_BUNDLE_LABEL
-          | typeof COMPANY_DOCUMENT_APPROVER_BUNDLE_LABEL
-          | typeof COMPANY_DOCUMENT_CONTENT_READER_BUNDLE_LABEL
-          | typeof COMPANY_MISSION_DELIVERABLE_ACCESS_BUNDLE_LABEL
-          | typeof COMPANY_RECEIVED_CONTRACT_ACCESS_BUNDLE_LABEL
-          | typeof COMPANY_RECEIVED_ADDENDUM_ACCESS_BUNDLE_LABEL
-          | typeof COMPANY_TASK_RESULT_RECORDER_BUNDLE_LABEL
-          | typeof COMPANY_MISSION_RESULT_REVIEWER_BUNDLE_LABEL
-          | typeof COMPANY_PROJECT_NEXT_ACTION_COORDINATOR_BUNDLE_LABEL
-          | typeof COMPANY_MISSION_APPLICABILITY_COORDINATOR_BUNDLE_LABEL
-          | typeof COMPANY_MISSION_APPLICABILITY_APPROVER_BUNDLE_LABEL
-          | typeof COMPANY_DOCUMENT_CONTENT_UPLOADER_BUNDLE_LABEL
-          | typeof COMPANY_PROJECT_ACCESS_BUNDLE_LABEL
-          | typeof COMPANY_CONTEXT_ACCESS_BUNDLE_LABEL
-          | typeof COMPANY_DIRECTOR_CLIENT_ACCESS_BUNDLE_LABEL
-          | typeof COMPANY_COMMERCIAL_INTAKE_BUNDLE_LABEL
-          | typeof COMPANY_SERVICE_CATALOGUE_BUNDLE_LABEL
-          | typeof COMPANY_PRICING_CONFIGURATION_BUNDLE_LABEL
-          | typeof COMPANY_PRICING_USER_BUNDLE_LABEL
-          | typeof COMPANY_OFFER_PREPARER_BUNDLE_LABEL
-          | typeof COMPANY_CONTRACT_PREPARER_BUNDLE_LABEL
-          | typeof COMPANY_CONTRACT_MODEL_EDITOR_BUNDLE_LABEL
-          | 'Company Mission Plan Configuration'
-          | 'Company Mission Plan User'
-          | 'Company Contract Signature Declarer'
-          | typeof COMPANY_CONTRACT_MODEL_APPROVER_BUNDLE_LABEL
-          | typeof COMPANY_OFFER_MODEL_EDITOR_BUNDLE_LABEL
-          | typeof COMPANY_OFFER_MODEL_APPROVER_BUNDLE_LABEL
-          | typeof COMPANY_CONTRACT_EARLY_PREPARATION_BUNDLE_LABEL
-          | typeof COMPANY_CONTRACT_APPROVER_BUNDLE_LABEL
-          | typeof COMPANY_OFFER_APPROVER_BUNDLE_LABEL
-          | typeof COMPANY_PRICING_ADJUSTMENT_BUNDLE_LABEL
-          | typeof COMPANY_COMMERCIAL_ACTIVITY_READER_BUNDLE_LABEL
-          | typeof COMPANY_OPPORTUNITY_MANAGER_BUNDLE_LABEL
-          | typeof COMPANY_IDEAS_READER_BUNDLE_LABEL
-          | typeof COMPANY_IDEAS_RECORDER_BUNDLE_LABEL
-          | typeof COMPANY_IDEAS_REVIEWER_BUNDLE_LABEL
-          | typeof COMPANY_PROFITABILITY_CONTRIBUTOR_BUNDLE_LABEL
-          | typeof COMPANY_PROFITABILITY_DIRECTOR_BUNDLE_LABEL
-          | typeof COMPANY_PAYMENT_READER_BUNDLE_LABEL
-          | typeof COMPANY_PAYMENT_RECORDER_BUNDLE_LABEL
-          | typeof COMPANY_PAYMENT_CONFIRMER_BUNDLE_LABEL
-          | typeof COMPANY_PAYMENT_REVERSER_BUNDLE_LABEL
-          | typeof COMPANY_PAYMENT_EVIDENCE_ACCESS_BUNDLE_LABEL
-          | typeof COMPANY_INVOICE_READER_BUNDLE_LABEL
-          | typeof COMPANY_INVOICE_RECORDER_BUNDLE_LABEL
-          | typeof COMPANY_EXTERNAL_INVOICE_ACCESS_BUNDLE_LABEL
-          | typeof COMPANY_KNOWLEDGE_SOURCE_ADMINISTRATOR_BUNDLE_LABEL
-          | typeof COMPANY_KNOWLEDGE_EVIDENCE_READER_BUNDLE_LABEL
-          | typeof COMPANY_OPERATIONAL_RISK_READER_BUNDLE_LABEL
-          | typeof COMPANY_OPERATIONAL_RISK_RECORDER_BUNDLE_LABEL
-          | typeof COMPANY_PROJECT_APPROVER_BUNDLE_LABEL
-          | typeof COMPANY_SALES_STAGE_CONFIGURATION_BUNDLE_LABEL
-          | typeof COMPANY_PROJECT_TEMPLATE_USER_BUNDLE_LABEL
-          | typeof COMPANY_PROJECT_TEMPLATE_CONFIGURATION_BUNDLE_LABEL
-          | typeof COMPANY_PROJECT_STAGE_ADVANCER_BUNDLE_LABEL;
+        bundle: CompanyRoleAssignmentBundleLabel;
       }
     | { changes: ClientCorrectionChanges }
     | { legalEntityId: string; values: ClientLegalEntityValues }

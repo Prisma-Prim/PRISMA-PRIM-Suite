@@ -31,15 +31,3 @@ export function companyPermissionsOf(
     return permissions;
   });
 }
-
-/** The assignment/version captures that existing command protocols consume. */
-export function companyGrantCapturesOf(
-  company: unknown,
-  bundles: readonly string[],
-) {
-  return companyGrantsOf(company, bundles)?.map((grant) => ({
-    bundle: grant.bundle,
-    assignmentId: grant.assignmentId,
-    permissionSetVersion: grant.permissionSetVersion,
-  }));
-}

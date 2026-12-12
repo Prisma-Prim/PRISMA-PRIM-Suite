@@ -12,7 +12,7 @@ import {
   interfaceLocaleStorageKey,
   useInterfaceLocale,
 } from '../localization/interface-locale';
-import { ClientDossierPanel } from './ClientDossierPanel';
+import { TestClientDossier } from './client-dossier.test-fixture';
 
 const savedDossier = {
   id: 'client-localized-dossier',
@@ -64,7 +64,7 @@ function renderDossier() {
   render(
     <InterfaceLocaleProvider>
       <LocaleSwitch />
-      <ClientDossierPanel
+      <TestClientDossier
         clientAccountId={savedDossier.id}
         companyContextId="company-localized-dossier"
         canUpdate
@@ -135,6 +135,7 @@ it('translates shared Contact read descriptions after a locale switch without ch
   } = renderDossier();
   await screen.findByRole('heading', { name: savedDossier.displayName });
   await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(2));
+  fireEvent.click(screen.getByRole('tab', { name: 'Contacts' }));
   const contacts = screen.getByRole('region', { name: 'Contacts' });
   expect(contacts).toHaveTextContent('Decision roles: Technical, Financial');
   expect(contacts).toHaveTextContent(

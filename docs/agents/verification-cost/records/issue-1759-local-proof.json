@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "runId": "issue-1759-local-proof",
+  "date": "2026-12-12",
+  "runType": "pull-request-proof",
+  "issue": 1759,
+  "pullRequest": "not reported",
+  "harness": "codex-cloud",
+  "figuresSource": "self-reported",
+  "time": {
+    "start": "2026-12-12T15:43:05.966Z",
+    "end": "2026-12-12T15:51:53.932Z",
+    "durationSeconds": 528
+  },
+  "tokens": {
+    "input": "not reported",
+    "output": "not reported",
+    "cacheCreation": "not reported",
+    "cacheRead": "not reported"
+  },
+  "models": [
+    {
+      "model": "GPT-6",
+      "tokens": {
+        "input": "not reported",
+        "output": "not reported",
+        "cacheCreation": "not reported",
+        "cacheRead": "not reported"
+      },
+      "estimatedPriceUsd": "not reported"
+    }
+  ],
+  "price": {
+    "estimatedUsd": "not reported",
+    "priceTable": "2026-11-11"
+  },
+  "outcome": {
+    "result": "pass",
+    "findings": {
+      "P0": 0,
+      "P1": 0,
+      "P2": 2,
+      "P3": 0
+    },
+    "notes": "Clarity browser proof window. Ten desktop and narrow checks passed but inspecting final screenshots caught two fixture errors. Reproduced the missing Client dossier and wrong Company task list, corrected the fixtures and verified the destinations. Six affected checks passed again on both widths. Counts overlap."
+  }
+}
