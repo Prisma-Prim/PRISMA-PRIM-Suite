@@ -374,6 +374,7 @@
 .clarity-frame .clarity-side-panel-head > div {
   flex: 1;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .clarity-frame .clarity-side-panel-head h2 {
