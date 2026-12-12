@@ -14,6 +14,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
+import { verifyInstalledOcr } from './ocr-smoke.mjs';
 
 const root = resolve(process.argv[2]);
 const { launchDesktop } = await import(
@@ -101,6 +102,7 @@ let contentPath;
 let documentBytes;
 const sourceFile = join(temporary, 'original-work-file.pdf');
 try {
+  await verifyInstalledOcr(root, temporary);
   await inApp(profile, async (request, headers, actor) => {
     ownerId = actor.internalUserId;
     assert.ok(ownerId);

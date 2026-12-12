@@ -6,6 +6,7 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { assembleOcr } from './ocr-package.mjs';
 import { runtimeSources, scannerSource, verifyArchive } from './runtime.mjs';
 
 const execute = promisify(execFile);
@@ -323,6 +324,7 @@ await assembleScanner(
   runtimeSources(process.platform, process.arch).scanner,
 );
 await assembleRuntime(scratch, payload);
+await assembleOcr(scratch, payload, download, run);
 const filename = windows
   ? 'PRISMA-Windows-x64.exe'
   : `PRISMA-macOS-${process.arch}.dmg`;
