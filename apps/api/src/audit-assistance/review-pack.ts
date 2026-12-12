@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { strToU8, zipSync } from 'fflate';
 import { REGISTER_LABELS } from '../certification/certification-register.labels.js';
+import type { PieceProvenance } from './dossier-pieces.js';
 import type { FormModelVersion } from './form-models.js';
 import type { DraftView } from './review-contract.js';
 import { reviewExportLanguage } from './review-export.js';
@@ -96,6 +97,7 @@ export function renderReviewPack(input: {
       versionId: string;
       representationId: string;
       title: string;
+      provenance: PieceProvenance;
       path: string;
       byteSize: number;
       sha256: string;
@@ -127,6 +129,7 @@ export function renderReviewPack(input: {
           versionId,
           representationId,
           title,
+          provenance: citation.provenance,
           ...fileInfo(path, bytes),
         };
         originals.set(representationId, original);
@@ -134,6 +137,7 @@ export function renderReviewPack(input: {
       if (
         original.documentId !== documentId ||
         original.versionId !== versionId ||
+        original.provenance !== citation.provenance ||
         original.sha256 !== citation.sha256
       )
         throw new NotFoundException();
@@ -176,7 +180,7 @@ export function renderReviewPack(input: {
       labels.evidence,
       ...(originals.size
         ? manifest.originals.flatMap((original) => [
-            `${original.path} · ${JSON.stringify(original.title)}`,
+            `${original.path} · ${JSON.stringify(original.title)} · ${labels.provenance[original.provenance]}`,
             `SHA-256 ${original.sha256}`,
             `${copy.document} ${original.documentId}`,
             `${copy.version} ${original.versionId}`,

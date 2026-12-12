@@ -954,6 +954,48 @@ describe.skipIf(!databaseUrl)(
         expect((await world.human(path + suffix)).status).toBe(400);
     });
 
+    it('identifies a newly declared technical copy in the ZIP manifest and localized index without declaration details', async () => {
+      vi.stubEnv('AUDIT_REVIEW_WORD_ENABLED', 'true');
+      const { caseId, draftId, pieceId, original } = await selectedDraft();
+      await accept(draftId);
+      const note = 'Private technical conversion details';
+      const originalSha256 = 'a'.repeat(64);
+      await json(
+        await world.human(`/cases/${caseId}/pieces/${pieceId}/provenance`, {
+          method: 'POST',
+          body: { kind: 'declared_technical_copy', note, originalSha256 },
+        }),
+        201,
+      );
+      for (const language of ['en', 'fr', 'ro', 'ru'] as const) {
+        const response = await world.human(
+          `/drafts/${draftId}/export?format=zip&expectedRevision=2&language=${language}`,
+        );
+        expect(response.status).toBe(200);
+        const files = unzipSync(new Uint8Array(await response.arrayBuffer()));
+        expect(files['source-01.pdf']).toEqual(original);
+        const manifest = new TextDecoder().decode(files['manifest.json']);
+        const index = new TextDecoder().decode(files['index.txt']);
+        const parsed: unknown = JSON.parse(manifest);
+        expect(parsed).toMatchObject({
+          originals: [
+            {
+              path: 'source-01.pdf',
+              provenance: 'declared_technical_copy',
+              sha256: createHash('sha256').update(original).digest('hex'),
+            },
+          ],
+        });
+        expect(index).toContain(
+          REVIEW_EXPORT_LABELS[language].provenance.declared_technical_copy,
+        );
+        for (const content of [index, manifest]) {
+          expect(content).not.toContain(note);
+          expect(content).not.toContain(originalSha256);
+        }
+      }
+    });
+
     it('refuses an unregistered draft model and evidence later declared generated', async () => {
       vi.stubEnv('AUDIT_REVIEW_WORD_ENABLED', 'true');
       const { caseId, draftId, pieceId } = await selectedDraft();
