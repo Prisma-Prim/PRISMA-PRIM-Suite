@@ -1,6 +1,6 @@
 import { execFile, fork } from 'node:child_process';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { readFile, rm, writeFile } from 'node:fs/promises';
+import { readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { homedir, userInfo } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -92,7 +92,9 @@ async function openRunningApplication(statusFile, open) {
   try {
     running = JSON.parse(await readFile(statusFile, 'utf8'));
   } catch (error) {
-    if (error.code === 'ENOENT') return false;
+    // Older launchers could leave a partial write. Leave the file untouched
+    // until PostgreSQL has granted this launch exclusive use of the profile.
+    if (error.code === 'ENOENT' || error instanceof SyntaxError) return false;
     throw error;
   }
   if (
@@ -120,6 +122,21 @@ async function openRunningApplication(statusFile, open) {
     throw new Error('PRISMA could not reopen the running application.');
   await open(running.origin, key);
   return true;
+}
+
+async function publishStatus(statusFile, status) {
+  const pending = `${statusFile}.${randomUUID()}.tmp`;
+  try {
+    await writeFile(pending, JSON.stringify(status), {
+      flag: 'wx',
+      mode: 0o600,
+      flush: true,
+    });
+    await rename(pending, statusFile);
+  } catch (error) {
+    if (error.code !== 'EEXIST') await rm(pending, { force: true });
+    throw error;
+  }
 }
 
 export async function launchDesktop({ root, profile, open = openBrowser }) {
@@ -206,9 +223,7 @@ export async function launchDesktop({ root, profile, open = openBrowser }) {
       if (stopSignal.signal.aborted) return;
       if (!localOrigin(origin))
         throw new Error('PRISMA could not start the local server.');
-      await writeFile(statusFile, JSON.stringify({ origin, controlKey }), {
-        mode: 0o600,
-      });
+      await publishStatus(statusFile, { origin, controlKey });
       ownsStatus = true;
       await handoff(origin, launchKey);
       const exitCode = await Promise.race([exited, requestedStop]);
