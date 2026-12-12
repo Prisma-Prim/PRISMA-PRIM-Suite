@@ -149,6 +149,7 @@ export function ClarityAgentProposals({
   const owner = `${transport.scope}:${caseId}`;
   const reads = useScopedOperation(`${owner}:read`);
   const downloads = useScopedOperation(`${owner}:download`);
+  const wordDownloads = useScopedOperation(`${owner}:word-download`);
   const [view, setView] = useState<View>({ status: 'loading' });
   const [chosen, setChosen] = useState<string>();
   const [confirming, setConfirming] = useState<string>();
@@ -156,8 +157,10 @@ export function ClarityAgentProposals({
   const [exportFailed, setExportFailed] = useState<{
     draftId: string;
     format: ExportFormat;
-    unavailable: boolean;
   }>();
+  const [wordRefusals, setWordRefusals] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
   // Decisions the server confirmed, per draft field: an open form closes on them.
   const [saved, setSaved] = useState<ReadonlyMap<string, number>>(new Map());
   const { feedback, send, reset } = useAgentReviewCommand<Command, Settled>({
@@ -181,7 +184,7 @@ export function ClarityAgentProposals({
     },
   });
 
-  async function load() {
+  async function load(reason: 'automatic' | 'reload' = 'automatic') {
     const signal = reads.begin();
     if (!signal) return;
     setView((current) =>
@@ -193,9 +196,17 @@ export function ClarityAgentProposals({
         `/audit-assistance/cases/${encodeURIComponent(caseId)}/drafts`,
       );
       if (signal.aborted) return;
-      if (result.status === 'ok')
+      if (result.status === 'ok') {
         setView({ status: 'ready', value: caseDrafts(result.value) });
-      else
+        // A refusal triggers an automatic read. Only an explicit reload
+        // lets the new list advertise Word again for eligible drafts.
+        if (reason === 'reload') {
+          setWordRefusals(new Set());
+          setExportFailed((current) =>
+            current === exportFailed ? undefined : current,
+          );
+        }
+      } else
         setView({
           status:
             result.status === 'forbidden' ||
@@ -367,7 +378,7 @@ export function ClarityAgentProposals({
 
   /** The draft as the non-official review export, in the interface language. */
   async function exportDraft(draftId: string, format: ExportFormat) {
-    const signal = downloads.begin();
+    const signal = (format === 'docx' ? wordDownloads : downloads).begin();
     if (!signal) return;
     setExportFailed(undefined);
     const { contentType, query } = EXPORT_FORMAT[format];
@@ -388,8 +399,11 @@ export function ClarityAgentProposals({
           (result.status === 'forbidden' ||
             result.status === 'notFound' ||
             result.status === 'unauthorized');
-        setExportFailed({ draftId, format, unavailable });
-        if (unavailable) void load();
+        setExportFailed({ draftId, format });
+        if (unavailable) {
+          setWordRefusals((current) => new Set(current).add(draftId));
+          void load();
+        }
         return;
       }
       const url = URL.createObjectURL(result.value);
@@ -400,8 +414,7 @@ export function ClarityAgentProposals({
       link.click();
       URL.revokeObjectURL(url);
     } catch {
-      if (!signal.aborted)
-        setExportFailed({ draftId, format, unavailable: false });
+      if (!signal.aborted) setExportFailed({ draftId, format });
     }
   }
 
@@ -413,7 +426,7 @@ export function ClarityAgentProposals({
         title={t(view.status === 'denied' ? 'denied' : 'loadFailed')}
         action={
           view.status === 'error' ? (
-            <ClarityButton size="small" onClick={() => void load()}>
+            <ClarityButton size="small" onClick={() => void load('reload')}>
               {t('retry')}
             </ClarityButton>
           ) : undefined
@@ -447,7 +460,7 @@ export function ClarityAgentProposals({
           size="small"
           variant="quiet"
           disabled={busy || sending}
-          onClick={() => void load()}
+          onClick={() => void load('reload')}
         >
           <RefreshCw aria-hidden="true" />
           {t('reload')}
@@ -516,10 +529,7 @@ export function ClarityAgentProposals({
               }
               wordExportAvailable={
                 selected.wordReviewExportAvailable &&
-                !(
-                  exportFailed?.draftId === selected.draftId &&
-                  exportFailed.unavailable
-                )
+                !wordRefusals.has(selected.draftId)
               }
               onExport={(format) => void exportDraft(selected.draftId, format)}
               onDecide={(fieldKey, decision) =>

@@ -1043,13 +1043,13 @@ describe('Agent proposals: what the reviewer typed and what the server refused',
 
 describe('Agent proposals: the review export download', () => {
   /** Serves the drafts, and the export as `exported` answers it. */
-  function stubExport(exported: () => Response, entry = draft()) {
+  function stubExport(exported: (url: URL) => Response, entry = draft()) {
     const fetch = stubServer([entry]);
     const drafts = fetch.getMockImplementation();
     fetch.mockImplementation(async (input, init) => {
       const url = new URL(input.toString(), window.location.origin);
       if (url.pathname.endsWith(`/audit-assistance/drafts/${DRAFT_ID}/export`))
-        return exported();
+        return exported(url);
       return drafts ? drafts(input, init) : new Response(null, { status: 404 });
     });
     return fetch;
@@ -1127,6 +1127,86 @@ describe('Agent proposals: the review export download', () => {
     expect(
       screen.getByRole('button', { name: 'Export for review (non-official)' }),
     ).toBeTruthy();
+  });
+
+  it('keeps both downloads when the reviewer requests Word and PDF together', async () => {
+    stubExport(
+      (url) =>
+        new Response('fictional export', {
+          headers: {
+            'content-type':
+              url.searchParams.get('format') === 'docx'
+                ? docxMime
+                : 'application/pdf',
+          },
+        }),
+      draft({ wordReviewExportAvailable: true }),
+    );
+    const saved = savedFiles();
+    renderProposals();
+    const word = await screen.findByRole('button', wordButton);
+    const pdf = screen.getByRole('button', {
+      name: 'Export for review (non-official)',
+    });
+    fireEvent.click(word);
+    fireEvent.click(pdf);
+    const prefix = `agent-proposal-${DRAFT_ID.slice(0, 8)}`;
+    await waitFor(() =>
+      expect([...saved].sort()).toEqual([`${prefix}.docx`, `${prefix}.pdf`]),
+    );
+  });
+
+  it('lets the reviewer retry a refused Word export after reloading an eligible draft', async () => {
+    let available = false;
+    const entry = { ...draft(), wordReviewExportAvailable: true };
+    stubExport(
+      () =>
+        available
+          ? new Response('fictional export', {
+              headers: { 'content-type': docxMime },
+            })
+          : new Response(null, { status: 404 }),
+      entry,
+    );
+    const saved = savedFiles();
+    renderProposals();
+    fireEvent.click(await screen.findByRole('button', wordButton));
+    await screen.findByText('The Word draft could not be downloaded.');
+    expect(screen.queryByRole('button', wordButton)).toBeNull();
+    entry.wordReviewExportAvailable = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Reload proposals' }));
+    await waitFor(() =>
+      expect(
+        screen.queryByText('The Word draft could not be downloaded.'),
+      ).toBeNull(),
+    );
+    expect(screen.queryByRole('button', wordButton)).toBeNull();
+    expect(saved).toEqual([]);
+    entry.wordReviewExportAvailable = true;
+    available = true;
+    fireEvent.click(screen.getByRole('button', { name: 'Reload proposals' }));
+    fireEvent.click(await screen.findByRole('button', wordButton));
+    await waitFor(() =>
+      expect(saved).toEqual([`agent-proposal-${DRAFT_ID.slice(0, 8)}.docx`]),
+    );
+  });
+
+  it('keeps a refused Word action hidden when the next PDF request fails', async () => {
+    stubExport(
+      (url) =>
+        new Response(null, {
+          status: url.searchParams.get('format') === 'docx' ? 404 : 500,
+        }),
+      draft({ wordReviewExportAvailable: true }),
+    );
+    const saved = savedFiles();
+    renderProposals();
+    fireEvent.click(await screen.findByRole('button', wordButton));
+    await screen.findByText('The Word draft could not be downloaded.');
+    await exportDraft();
+    await screen.findByText('The review export could not be downloaded.');
+    expect(screen.queryByRole('button', wordButton)).toBeNull();
+    expect(saved).toEqual([]);
   });
 
   it('does not save a file after a once-eligible Word request is refused', async () => {
