@@ -230,7 +230,7 @@ def visual_review(directory, record, extra):
     from io import BytesIO
     from PIL import Image, ImageChops
     from metrics import critical_metrics
-    from sol_stress import outcome
+    from sol_stress import FIELDS, outcome
     validate(record, extra)
     flags = {}
     for key, digest in record['sha256'].items():
@@ -248,15 +248,19 @@ def visual_review(directory, record, extra):
     for effort, readings in [('medium', record['responses']), ('ultra', extra['solUltra'])]:
         errors = score(readings)['errors']
         catches = [e for e in errors if e['page'] in flags]
-        agreement = [(p['id'], outcome(truth, value))
-                     for p in cases() for truth, value in zip(p['truth'], readings[p['id']])
+        agreement = [(p['id'], field, value, outcome(truth, value))
+                     for p in cases() for field, truth, value in zip(FIELDS, p['truth'], readings[p['id']])
                      if value and critical_metrics([value], extra['portableBest'][p['id']])['matched']]
-        result[effort] = dict(pagesWithErrorsFlagged=len({e['page'] for e in catches}),
+        combined = [dict(case=k, field=field, outcome=category)
+                    for k, field, value, category in agreement
+                    if k in flags and not critical_metrics([value], extra['easyFp32'][k])['matched']]
+        result[effort] = dict(imageAlertAndEasyMismatch=combined,
+                              pagesWithErrorsFlagged=len({e['page'] for e in catches}),
                               wrongFlagged=sum(e['type'] == 'wrong' for e in catches),
                               omissionsFlagged=sum(e['type'] == 'omitted' for e in catches),
                               literalMatches=len(agreement),
-                              wrongMatches=[k for k, v in agreement if v != 'matched'],
-                              flaggedMatches=sum(k in flags for k, v in agreement))
+                              wrongMatches=[k for k, _, _, v in agreement if v != 'matched'],
+                              flaggedMatches=sum(k in flags for k, *_ in agreement))
     return result
 
 
