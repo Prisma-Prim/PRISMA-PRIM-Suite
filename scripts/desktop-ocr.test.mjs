@@ -111,3 +111,65 @@ test('the size gate accepts A4 at 300 dpi and refuses larger rasters above 9 MP'
     rejected(root, [input, 'ro'], reason);
   }
 });
+
+test('automatic OCR requires a connected account, exact Sol ID and image authorization for this page', async (t) => {
+  const { pathToFileURL } = await import('node:url');
+  const root = await fakeInstall(t);
+  const { readOcrPage } = await import(pathToFileURL(join(root, 'read.mjs')));
+  const id = 'gpt-6.2-sol';
+  const enabled = { state: 'connected', models: [{ id: 'other' }, { id }] };
+  let calls = 0;
+  let state = enabled;
+  let response = 'example';
+  const plan = {
+    async status({ sourceSha256 }) {
+      return { imageGrant: { model: id, sourceSha256 }, ...state };
+    },
+    async readImage({ model, png, sourceSha256, language }) {
+      calls++;
+      assert.equal(model, id);
+      assert.equal(language, 'ro');
+      assert.deepEqual(png, await readFile(sample));
+      if (response === 'quota') throw new Error('quota');
+      return { model, sourceSha256, suggestion: response };
+    },
+  };
+  const page = await readOcrPage(sample, 'ro', plan);
+  assert.equal(page.model, id);
+  assert.equal(page.suggestion, 'example');
+  assert.equal(page.status, 'unverified');
+  assert.equal(page.localCheck.reason, 'model_missing');
+  for (const [status, reason] of [
+    [{ state: 'disconnected' }, 'disconnected'],
+    [{ state: 'configuration_required' }, 'disconnected'],
+    [
+      { ...enabled, models: [{ id: 'gpt-6.2-sol-mini', label: id }] },
+      'sol_unavailable',
+    ],
+    [{ ...enabled, imageGrant: null }, 'image_not_authorized'],
+    [
+      { ...enabled, imageGrant: { model: id, sourceSha256: 'changed' } },
+      'image_not_authorized',
+    ],
+  ]) {
+    state = status;
+    const local = await readOcrPage(sample, 'ro', plan);
+    assert.equal(local.fallback, reason);
+    assert.equal(local.reason, 'model_missing');
+    assert.equal(local.status, 'unavailable');
+  }
+  assert.equal(calls, 1);
+  state = enabled;
+  response = 'quota';
+  const interruption = await readOcrPage(sample, 'ro', plan);
+  assert.equal(interruption.fallback, 'sol_interrupted');
+  assert.equal(calls, 2);
+  response = '  ';
+  assert.equal((await readOcrPage(sample, 'ro', plan)).fallback, 'sol_invalid');
+  assert.equal(calls, 3);
+  assert.equal(
+    (await readOcrPage(sample, 'xx', plan)).reason,
+    'invalid_request',
+  );
+  assert.equal(calls, 3);
+});

@@ -89,18 +89,94 @@ async function transcribe(core, bytes, lang, data) {
   }
 }
 
-async function recognize([path, language, variant = 'best', ...extra]) {
+const sol = 'gpt-6.2-sol';
+
+// Only the trusted application can provide a page-scoped connection. The CLI
+// cannot supply credentials, a remote address or an authorization flag.
+async function assisted(connection, bytes, language, localCheck) {
+  const fallback = (reason) => ({ ...localCheck, fallback: reason });
+  const sourceSha256 = sha256(bytes);
+  let status;
+  try {
+    status = await connection?.status({ sourceSha256, language });
+  } catch {
+    return fallback('connection_unavailable');
+  }
+  if (status?.state !== 'connected') return fallback('disconnected');
+  if (
+    !Array.isArray(status.models) ||
+    !status.models.some((entry) => entry?.id === sol)
+  )
+    return fallback('sol_unavailable');
+  if (
+    status.imageGrant?.model !== sol ||
+    status.imageGrant.sourceSha256 !== sourceSha256 ||
+    typeof connection.readImage !== 'function'
+  )
+    return fallback('image_not_authorized');
+  let reply;
+  try {
+    // The adapter must enforce authorization again at dispatch and bound the
+    // request. Never resend an interrupted image or substitute another model.
+    reply = await connection.readImage({
+      model: sol,
+      sourceSha256,
+      language,
+      png: bytes,
+    });
+  } catch {
+    return fallback('sol_interrupted');
+  }
+  if (
+    reply?.model !== sol ||
+    reply.sourceSha256 !== sourceSha256 ||
+    typeof reply.suggestion !== 'string' ||
+    reply.suggestion.length > 16000 ||
+    !/[\p{L}\p{N}]/u.test(reply.suggestion)
+  )
+    return fallback('sol_invalid');
+  const agreement =
+    localCheck.status !== 'unverified'
+      ? 'unavailable'
+      : normalize(reply.suggestion) === normalize(localCheck.suggestion)
+        ? 'match'
+        : 'different';
+  return {
+    status: 'unverified',
+    model: sol,
+    language,
+    sourceSha256,
+    suggestion: reply.suggestion,
+    localCheck,
+    agreement,
+  };
+}
+
+const normalize = (text) => text.normalize('NFC').replace(/\s+/gu, ' ').trim();
+
+export async function readOcrPage(path, language, connection) {
+  return readPage([path, language], connection);
+}
+
+async function readPage([path, language, variant, ...extra], connection) {
   if (
     !path ||
     extra.length ||
     !['ro', 'ru'].includes(language) ||
-    !['fast', 'best', 'compare'].includes(variant)
+    (variant !== undefined && !['fast', 'best', 'compare'].includes(variant))
   )
     return unavailable('invalid_request');
-  // One snapshot serves both readings, even if a network share changes during recognition.
+  // One snapshot serves every reading, even if a network share changes.
   const bytes = await read(path, 8 * 1024 * 1024).catch(() => null);
   if (!bytes || !isPage(bytes)) return unavailable('invalid_image');
+  const localCheck = await run([bytes, language, variant ?? 'best']).catch(() =>
+    unavailable('engine_unavailable'),
+  );
+  if (variant !== undefined || !connection) return localCheck;
+  return assisted(connection, bytes, language, localCheck);
+}
 
+async function recognize([bytes, language, variant]) {
   const lang = language === 'ro' ? 'ron' : 'rus';
   const manifest = JSON.parse(await read(local('models.json'), 16384));
   const models = new Map();
@@ -133,7 +209,6 @@ async function recognize([path, language, variant = 'best', ...extra]) {
   };
   if (variant !== 'compare')
     return { ...metadata, suggestion: suggestions[variant] };
-  const normalize = (text) => text.normalize('NFC').replace(/\s+/gu, ' ');
   const agreement =
     normalize(suggestions.fast) === normalize(suggestions.best)
       ? 'match'
@@ -166,7 +241,7 @@ if (!isMainThread) {
     await recognize(workerData).catch(() => unavailable('engine_unavailable')),
   );
 } else if (import.meta.main) {
-  const result = await run(process.argv.slice(2)).catch(() =>
+  const result = await readPage(process.argv.slice(2)).catch(() =>
     unavailable('engine_unavailable'),
   );
   process.stdout.write(JSON.stringify(result) + '\n');

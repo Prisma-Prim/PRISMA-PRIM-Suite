@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 // The native workflow executes this script with the installed Node binary.
 function readPage(directory, path, language, variant, expectedCode = 0) {
@@ -74,6 +74,45 @@ export async function verifyInstalledOcr(root, temporary) {
     });
     assert.equal(pair.agreement, language === 'ro' ? 'different' : 'match');
   }
+  // The trusted application supplies an authorized reader. This fixture uses
+  // a fictional connection and never makes a model request.
+  const { readOcrPage } = await import(
+    pathToFileURL(join(directory, 'read.mjs'))
+  );
+  const scan = fileURLToPath(
+    new URL('../fixtures/desktop-ocr/ro-clean.png', import.meta.url),
+  );
+  const model = 'gpt-6.2-sol';
+  let connected = true;
+  let calls = 0;
+  const connection = {
+    async status({ sourceSha256 }) {
+      return {
+        state: connected ? 'connected' : 'disconnected',
+        models: [{ id: model }],
+        imageGrant: { sourceSha256, model },
+      };
+    },
+    async readImage({ sourceSha256, model: requested }) {
+      calls++;
+      return {
+        sourceSha256,
+        model: requested,
+        suggestion: 'Fictional Sol transcription',
+      };
+    },
+  };
+  const assisted = await readOcrPage(scan, 'ro', connection);
+  assert.equal(assisted.status, 'unverified');
+  assert.equal(assisted.model, model);
+  assert.equal(assisted.suggestion, 'Fictional Sol transcription');
+  assert.equal(assisted.agreement, 'different');
+  assert.equal(assisted.localCheck.variant, 'best');
+  assert.equal(assisted.localCheck.sourceSha256, assisted.sourceSha256);
+  connected = false;
+  const local = await readOcrPage(scan, 'ro', connection);
+  assert.deepEqual(local, { ...assisted.localCheck, fallback: 'disconnected' });
+  assert.equal(calls, 1);
   // Exercise missing and damaged files on a disposable copy, leaving signed assets intact.
   const damaged = join(temporary, 'incomplete OCR');
   await mkdir(join(damaged, 'best'), { recursive: true });

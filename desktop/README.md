@@ -17,6 +17,10 @@ The first import needs current ClamAV signatures, which PRISMA downloads in the 
 
 Each package includes a CPU reader and both Romanian and Russian language packs. The installer places everything under `desktop/ocr` alongside the bundled runtime. No separate OCR software, Python, model account or first-use model download is needed. The ClamAV check for imported documents remains independent. This release installs the reader for local use and testing. It adds no scan action to Clarity and sends nothing to Sol 6.2. Using the assistant with a live account requires a separate integration.
 
+The installed `readOcrPage` entry accepts a trusted in-process connection. For each page it checks the current connection state and exact model ID `gpt-6.2-sol`. With a valid image grant for the same SHA-256, Sol 6.2 supplies the primary suggestion and Tesseract Best supplies a separate local check. Both readings remain visible even on disagreement. Without that connection the reader defaults to local Best. An unavailable model, absent grant, rejected reply or interrupted request leaves the local result and a fallback reason. The reader never retries a submission, switches to a different hosted model or approves a value. A failed local read stays unavailable.
+
+The installed smoke test uses a fictional connection. A future server adapter must bind the status and image grant to the authorized operator, project and page, check the grant again at dispatch, bound request time and confirm the responding model. The current text connection alone grants no image access. The command line below is always offline.
+
 For technical verification, provide one local, single-page PNG. On Windows x64, use PowerShell with the installed runtime.
 
 ```powershell
