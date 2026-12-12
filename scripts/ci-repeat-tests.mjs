@@ -61,12 +61,23 @@ export function repeatInvocations({
       },
     ];
   if (family === 'acceptance')
-    return Array.from({ length: repeats }, () => ({
+    // Only the first invocation builds. runRepeats cannot reach a preview
+    // unless that full run passed in this same checkout and process.
+    return Array.from({ length: repeats }, (_, index) => ({
       command: 'pnpm',
       args: [
         '--filter',
         '@prisma-prim/web',
-        'test:browser:acceptance',
+        ...(index === 0
+          ? ['test:browser:acceptance']
+          : [
+              'exec',
+              'playwright',
+              'test',
+              '--config',
+              'playwright.repeat-acceptance.config.mjs',
+            ]),
+        `--output=test-results/acceptance-repeat-${index + 1}`,
         `--project=${project}`,
         ...relative,
       ],
@@ -85,6 +96,22 @@ export function repeatInvocations({
       ...relative,
     ],
   }));
+}
+
+/** Keep the standard Playwright setup, replacing only the completed builds. */
+export function repeatAcceptanceConfig(config) {
+  const preview = 'pnpm preview --host 127.0.0.1 --port 4173';
+  const command = `pnpm --filter @prisma-prim/api build && pnpm build --mode local-demo && ${preview}`;
+  if (
+    config.webServer?.command !== command ||
+    config.webServer.reuseExistingServer !== false ||
+    config.globalSetup !== './e2e/operational-foundation.global-setup.mjs'
+  )
+    throw new Error('Unexpected acceptance startup contract.');
+  return {
+    ...config,
+    webServer: { ...config.webServer, command: preview },
+  };
 }
 
 /** Runs the repetitions in order and stops at the first one that is not green. */
