@@ -57,6 +57,9 @@
         margin: 0.6rem 0 1.4rem;
         overflow-wrap: anywhere;
       }
+      .meta:empty {
+        display: none;
+      }
       .meta strong {
         margin-right: 1rem;
         text-transform: uppercase;
@@ -162,6 +165,7 @@
       <h1>$title</h1>
       <span class="badge">$state</span>
     </header>
+    <p class="meta" data-model="$model" data-trial-case="$trialCase">$replay</p>
     <p class="meta">
       <strong>$pageLabel $page · $language</strong> SHA-256
       <code>$sourceSha256</code>
@@ -213,8 +217,13 @@ $suggestion</textarea>
           suggestion,
           reviewText: editor.value,
         };
+        const { model, trialCase } =
+          document.querySelector('[data-model]').dataset;
+        if (trialCase) Object.assign(record, { model, trialCase });
         const file = document.createElement('a');
-        file.download = 'ocr-$language-$page-unverified.json';
+        file.download = trialCase
+          ? 'ocr-' + model + '-' + trialCase + '-unverified.json'
+          : 'ocr-$language-$page-unverified.json';
         file.href =
           'data:application/json;charset=utf-8,' +
           encodeURIComponent(JSON.stringify(record, null, 2));

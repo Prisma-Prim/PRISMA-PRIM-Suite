@@ -1,6 +1,24 @@
 # Comparing three vision models with local OCR on 100 fictional pages
 
-**Result on prepared examples, 12 December 2026, #1769.** Sol was the most accurate candidate for a second reading. Keep the original in view and have a person resolve differences. The [offline companion](review.md) uses local Tesseract fast. It has no model connection. The preprocessing variants below are experiments.
+**Result on prepared examples, 12 December 2026, #1769.** Sol 6.2 is the default assisted OCR reader for this pilot. It recovered 399 of 400 literal values here. Keep the original in view and have a person resolve differences. The [offline companion](review.md) uses local Tesseract fast. It has no model connection. The preprocessing variants below are experiments.
+
+## Review a recorded reading
+
+The pilot replays a recorded fictional reading offline. Opening it makes no provider request, sends nothing to PRISMA and requires no account. A future live connection would need separate authorization, image support and confirmation that the selected account can use Sol. The ordinary local scan command continues to use Tesseract.
+
+Use the [pinned Pillow version](../../../tools/ocr-benchmark/requirements.txt) and run from the repository root.
+
+```sh
+tool=tools/ocr-benchmark/vision_trial.py
+work=$(mktemp -d)
+python3 "$tool" generate "$work/pages" > "$work/hashes.json"
+python3 "$tool" review "$work/pages" --case p013 --ui fr --output "$work/sol.html"
+printf '%s\n' "$work/sol.html"
+```
+
+Open the HTML file and compare the scan with Sol’s suggestion. The first letter in “Ștejar Nord” lost its diacritic. Correct it and download the review. The JSON preserves the recorded text, your edit and the `unverified` status. The `model` field identifies the reader and `trialCase` identifies the fixture. Each PNG has page number 1.
+
+Select a case from `p001` to `p100`. The default is `gpt-6.2-sol`. To inspect an alternative explicitly, add `--reader gpt-6.1-terra` or `--reader gpt-6-luna` and choose a new output file. A mismatched page SHA-256 or missing reading stops the replay without substituting a different model or a reference answer.
 
 ## What was measured
 

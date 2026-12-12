@@ -194,8 +194,37 @@ def unique(items):
     return result
 
 
-ENGINES = ('gpt-6-luna', 'gpt-6.2-sol', 'gpt-6.1-terra',
+DEFAULT_ASSISTED_READER = 'gpt-6.2-sol'
+ASSISTED_READERS = ('gpt-6-luna', DEFAULT_ASSISTED_READER, 'gpt-6.1-terra')
+REPLAY_RECORD = HERE.parents[1] / 'docs/qualification/local-ocr/vision-trial.json'
+ENGINES = (*ASSISTED_READERS,
            *(f'{weight}-{mode}' for weight in ('fast', 'best') for mode in ('raw', 'turned', 'prepared')))
+
+
+def replay(trial, case, pixels, model=DEFAULT_ASSISTED_READER):
+    """Match the exact recorded page. Never substitute labels or another reader."""
+    page = next((p for p in cases() if p['id'] == case), None)
+    if not page or model not in ASSISTED_READERS or trial.get('schema') != 'fictional-vision-trial/v1':
+        raise ValueError('unknown_trial')
+    digest = hashlib.sha256(pixels).hexdigest()
+    if trial['sha256'].get(case) != digest:
+        raise ValueError('fixture_mismatch')
+    text = trial['transcriptions'].get(model, {}).get(case)
+    if not isinstance(text, str) or not text.strip() or len(text) > 4000:
+        raise ValueError('missing_transcription')
+    return dict(sourceSha256=digest, page=1, language=page['lang'], trialCase=case, model=model), text
+
+
+def review_recorded(options):
+    from benchmark import MAX_FILE_BYTES, read_bounded
+    from review import review_html, write_review
+    if options.case not in {p['id'] for p in cases()} or options.output.suffix.lower() != '.html':
+        raise ValueError('invalid_case_or_output')
+    pixels = read_bounded(options.path / (options.case + '.png'), MAX_FILE_BYTES)
+    trial = json.loads(read_bounded(REPLAY_RECORD, 1024 * 1024), object_pairs_hook=unique)
+    identity, text = replay(trial, options.case, pixels, options.reader)
+    write_review(options.output, review_html(identity, pixels, text, options.ui))
+    return dict(identity, status='review_ready')
 
 
 def summarize(trial):
@@ -210,12 +239,26 @@ def summarize(trial):
 if __name__ == '__main__':
     import argparse
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=('generate', 'fast', 'best', 'score', 'summarize'))
+    parser.add_argument('action', choices=('generate', 'fast', 'best', 'score', 'summarize', 'review'))
     parser.add_argument('path', type=Path, help='Image directory, single transcription for score or trial JSON for summarize')
     parser.add_argument('--models', type=Path)
+    parser.add_argument('--case', help='Fictional page ID for review, e.g. p013')
+    parser.add_argument('--reader', choices=ASSISTED_READERS, default=DEFAULT_ASSISTED_READER,
+                        help='Recorded assisted OCR reader (default: %(default)s)')
+    parser.add_argument('--ui', choices=('en', 'fr', 'ro', 'ru'), default='en')
+    parser.add_argument('--output', type=Path, help='New local HTML review file')
     args = parser.parse_args()
     if args.action == 'generate':
         result = generate(args.path)
+    elif args.action == 'review':
+        if not args.case or not args.output:
+            parser.error('review requires --case and --output')
+        try:
+            result = review_recorded(args)
+        except FileExistsError:
+            parser.error('output_exists')
+        except (ValueError, KeyError, TypeError, AttributeError, OSError):
+            parser.error('Recorded review unavailable. Check the original fixture, reader and output path.')
     elif args.action == 'summarize':
         result = summarize(json.loads(args.path.read_text(), object_pairs_hook=unique))
     elif args.action == 'score':

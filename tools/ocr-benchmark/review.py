@@ -134,7 +134,13 @@ def recognize(binary, image, model, size):
 def review_html(identity, pixels, suggestion, ui):
     copy = json.loads((HERE / 'review-copy.json').read_text(encoding='utf-8'))[ui]
     template = Template((HERE / 'review.html').read_text(encoding='utf-8'))
-    return template.substitute(**identity, **copy, ui=ui, nonce=secrets.token_urlsafe(),
+    # The replay case and model come from the trial's fixed allowlists.
+    model = identity.get('model', '')
+    case = identity.get('trialCase', '')
+    replay = f"{copy['recorded']} · {model} · {case}" if case else ''
+    metadata = {'model': '', 'trialCase': '', **identity}
+    return template.substitute(**metadata, **copy, ui=ui, nonce=secrets.token_urlsafe(),
+                               replay=replay,
                                pixels=base64.b64encode(pixels).decode('ascii'),
                                suggestion=html.escape(suggestion))
 
@@ -170,12 +176,16 @@ def review(options, temporary):
     if suggestion is None:
         return 1, dict(identity, status=status)
     page = review_html(identity, pixels, suggestion, options.ui)
+    write_review(options.output, page)
+    return 0, dict(identity, status=status)
+
+
+def write_review(output, page):
     # Expose only complete output. Link cannot replace an earlier review.
-    with tempfile.NamedTemporaryFile(dir=options.output.parent) as staged:
+    with tempfile.NamedTemporaryFile(dir=output.parent) as staged:
         staged.write(page.encode('utf-8'))
         staged.flush()
-        os.link(staged.name, options.output)
-    return 0, dict(identity, status=status)
+        os.link(staged.name, output)
 
 
 def main():

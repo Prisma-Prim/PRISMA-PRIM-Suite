@@ -16,12 +16,11 @@ const { PDFDocument } = createRequire(join(root, 'apps/api/package.json'))(
 );
 const tool = fileURLToPath(new URL('.', import.meta.url));
 const models = env.OCR_MODELS;
-if (!models)
-  throw Error(
-    'Set OCR_MODELS to the absolute path of the pinned fast weights.',
-  );
-
 function prepare(source, language, number, output) {
+  if (!models)
+    throw Error(
+      'Set OCR_MODELS to the absolute path of the pinned fast weights.',
+    );
   return spawnSync(
     'python3',
     [
@@ -178,4 +177,90 @@ test('corrupt and oversized PNGs are refused before recognition', async ({
     expect(JSON.parse(result.stdout).status).toBe('invalid_image');
     expect(existsSync(output)).toBe(false);
   }
+});
+
+test('replay the recorded Sol suggestion offline and keep the original mistake', async ({
+  page,
+  context,
+}, info) => {
+  const fixtures = info.outputPath('fictional');
+  const output = info.outputPath('review.html');
+  const runner = join(tool, 'vision_trial.py');
+  execFileSync('python3', ['-B', runner, 'generate', fixtures]);
+  const command = [
+    '-B',
+    runner,
+    'review',
+    fixtures,
+    '--case',
+    'p013',
+    '--ui',
+    'fr',
+    '--output',
+    output,
+  ];
+  const result = spawnSync('python3', command, { encoding: 'utf8' });
+  expect(result.status, result.stderr).toBe(0);
+  const identity = {
+    page: 1,
+    language: 'ro',
+    model: 'gpt-6.2-sol',
+    trialCase: 'p013',
+    sourceSha256: createHash('sha256')
+      .update(readFileSync(join(fixtures, 'p013.png')))
+      .digest('hex'),
+  };
+  expect(JSON.parse(result.stdout)).toEqual({
+    status: 'review_ready',
+    ...identity,
+  });
+  const requests = [];
+  page.on('request', (req) => {
+    if (/^https?:/.test(req.url())) requests.push(req.url());
+  });
+  await context.setOffline(true);
+  await page.goto(pathToFileURL(output).href);
+  await expect(
+    page.getByText(/Essai fictif enregistré .*gpt-6.2-sol.*p013/),
+  ).toBeVisible();
+  const field = page.getByRole('textbox');
+  const suggestion = await field.inputValue();
+  expect(suggestion).toContain('Stejar Nord');
+  for (const [name, width, height] of [
+    ['desktop', 1440, 900],
+    ['narrow', 390, 844],
+  ]) {
+    await page.setViewportSize({ width, height });
+    expect(
+      await page.locator('html').evaluate((node) => node.scrollWidth),
+    ).toBeLessThanOrEqual(width);
+    await page.screenshot({
+      path: info.outputPath(name + '.png'),
+      fullPage: true,
+    });
+  }
+  const reviewText = suggestion.replace('Stejar Nord', 'Ștejar Nord');
+  await field.fill(reviewText);
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: /Télécharger/ }).click();
+  const exported = info.outputPath('unverified.json');
+  await (await download).saveAs(exported);
+  expect(JSON.parse(readFileSync(exported, 'utf8'))).toEqual({
+    schema: 'local-ocr-review/v1',
+    status: 'unverified',
+    ...identity,
+    suggestion,
+    reviewText,
+  });
+  expect(requests).toEqual([]);
+  const original = readFileSync(output);
+  expect(spawnSync('python3', command).status).toBe(2);
+  expect(readFileSync(output).equals(original)).toBe(true);
+  writeFileSync(
+    join(fixtures, 'p013.png'),
+    readFileSync(join(fixtures, 'p014.png')),
+  );
+  const wrong = info.outputPath('wrong.html');
+  expect(spawnSync('python3', [...command.slice(0, -1), wrong]).status).toBe(2);
+  expect(existsSync(wrong)).toBe(false);
 });
