@@ -155,10 +155,10 @@ async function assisted(connection, bytes, language, localCheck) {
 const normalize = (text) => text.normalize('NFC').replace(/\s+/gu, ' ').trim();
 
 export async function readOcrPage(path, language, connection) {
-  return readPage([path, language], connection);
+  return readPage([path, language], { connection });
 }
 
-async function readPage([path, language, variant, ...extra], connection) {
+async function readPage([path, language, variant, ...extra], automatic) {
   if (
     !path ||
     extra.length ||
@@ -172,8 +172,8 @@ async function readPage([path, language, variant, ...extra], connection) {
   const localCheck = await run([bytes, language, variant ?? 'best']).catch(() =>
     unavailable('engine_unavailable'),
   );
-  if (variant !== undefined || !connection) return localCheck;
-  return assisted(connection, bytes, language, localCheck);
+  if (!automatic) return localCheck;
+  return assisted(automatic.connection, bytes, language, localCheck);
 }
 
 async function recognize([bytes, language, variant]) {

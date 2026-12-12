@@ -79,6 +79,15 @@ export async function verifyInstalledOcr(root, temporary) {
   const { readOcrPage } = await import(
     pathToFileURL(join(directory, 'read.mjs'))
   );
+  const a4 = fileURLToPath(
+    new URL('../fixtures/desktop-ocr/ro-a4.png', import.meta.url),
+  );
+  const offline = await readOcrPage(a4, 'ro');
+  assert.equal(offline.fallback, 'disconnected');
+  assert.equal(offline.status, 'unverified');
+  assert.equal(offline.variant, 'best');
+  assert.ok(offline.suggestion.includes('0012345678901'));
+  assert.ok(offline.suggestion.includes('18.11.2026'));
   const scan = fileURLToPath(
     new URL('../fixtures/desktop-ocr/ro-clean.png', import.meta.url),
   );

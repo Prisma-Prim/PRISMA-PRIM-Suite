@@ -116,6 +116,12 @@ test('automatic OCR requires a connected account, exact Sol ID and image authori
   const { pathToFileURL } = await import('node:url');
   const root = await fakeInstall(t);
   const { readOcrPage } = await import(pathToFileURL(join(root, 'read.mjs')));
+  const noAccount = await readOcrPage(sample, 'ro');
+  assert.deepEqual(noAccount, {
+    status: 'unavailable',
+    reason: 'model_missing',
+    fallback: 'disconnected',
+  });
   const id = 'gpt-6.2-sol';
   const enabled = { state: 'connected', models: [{ id: 'other' }, { id }] };
   let calls = 0;
