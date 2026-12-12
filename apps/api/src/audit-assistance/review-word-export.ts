@@ -11,7 +11,6 @@ import type { DraftView } from './review-contract.js';
 import { reviewExportLanguage } from './review-export.js';
 import { REVIEW_EXPORT_LABELS } from './review-export.labels.js';
 
-export const REVIEW_WORD_MODEL = 'prisma-iso22000-2018-application/v2';
 export const REVIEW_WORD_MIME =
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
@@ -26,11 +25,7 @@ export function wordReviewAvailable(
   model: FormModelVersion | null,
 ): boolean {
   return (
-    wordReviewEnabled() &&
-    status === 'in_review' &&
-    model?.family === 'certification-application' &&
-    model.modelVersion === REVIEW_WORD_MODEL &&
-    model.status === 'current'
+    wordReviewEnabled() && status === 'in_review' && model?.status === 'current'
   );
 }
 
@@ -61,7 +56,7 @@ interface ExactPdfCitation {
 }
 
 type PendingReason =
-  'omitted' | 'missing' | 'unreviewed' | 'changed' | 'unproven';
+  'human' | 'omitted' | 'missing' | 'unreviewed' | 'changed' | 'unproven';
 export type WordField =
   | {
       kind: 'supported';
@@ -131,7 +126,8 @@ export function wordPdfCandidates(input: {
   let overLimit = false;
   const cited = new Set<string>();
   const byKey = new Map(input.fields.map((field) => [field.fieldKey, field]));
-  for (const { key } of input.model.fields) {
+  for (const { key, evidence } of input.model.fields) {
+    if (evidence === 'human') continue;
     const field = byKey.get(key);
     const review = input.latest.get(key);
     if (
@@ -185,12 +181,14 @@ export async function reviewWordFields(input: {
 }): Promise<WordField[]> {
   const rows = new Map(input.fields.map((field) => [field.fieldKey, field]));
   const output: WordField[] = [];
-  for (const { key } of input.model.fields) {
+  for (const { key, evidence: policy } of input.model.fields) {
     const field = rows.get(key);
     const latest = input.latest.get(key);
     const pending = (reason: PendingReason) =>
       output.push({ kind: 'pending', key, reason });
-    if (!field) {
+    if (policy === 'human') {
+      pending('human');
+    } else if (!field) {
       pending('omitted');
     } else if (
       latest?.decision === 'correct' ||
@@ -248,6 +246,7 @@ export const WORD_REVIEW_LABELS: Record<
     representation: 'Representation',
     pending: 'Open items — not findings',
     reasons: {
+      human: 'To be completed by a person',
       omitted: 'Not covered by this draft',
       missing: 'Information or evidence is missing',
       unreviewed: 'Awaiting human review',
@@ -262,6 +261,7 @@ export const WORD_REVIEW_LABELS: Record<
     representation: 'Représentation',
     pending: 'Points en attente — pas des constats',
     reasons: {
+      human: 'À compléter par une personne',
       omitted: 'Non traité dans ce brouillon',
       missing: 'Information ou preuve manquante',
       unreviewed: 'En attente de revue humaine',
@@ -277,6 +277,7 @@ export const WORD_REVIEW_LABELS: Record<
     representation: 'Reprezentare',
     pending: 'Puncte deschise — nu sunt constatări',
     reasons: {
+      human: 'De completat de către o persoană',
       omitted: 'Netratat în acest proiect de document',
       missing: 'Lipsesc informații sau dovezi',
       unreviewed: 'În așteptarea revizuirii umane',
@@ -291,6 +292,7 @@ export const WORD_REVIEW_LABELS: Record<
     representation: 'Представление',
     pending: 'Открытые вопросы — не заключения',
     reasons: {
+      human: 'Заполняется человеком',
       omitted: 'Не рассмотрено в этом черновике',
       missing: 'Нет информации или подтверждения',
       unreviewed: 'Ожидает проверки человеком',
@@ -325,6 +327,7 @@ const PACKAGE_REL_NS =
 
 /** A plain editable review document, without signing, links or certification body layout. */
 export function renderReviewWord(input: {
+  model: Pick<FormModelVersion, 'family' | 'modelVersion'>;
   fields: readonly WordField[];
   language: RegisterLanguage;
   orderReference: string;
@@ -337,11 +340,9 @@ export function renderReviewWord(input: {
   const fieldLabel = (key: string) => labels.field[key] ?? key;
   const body = [
     paragraph(labels.notice, true),
-    paragraph(
-      `${labels.title}: ${labels.family['certification-application']}`,
-      true,
-    ),
+    paragraph(`${labels.title}: ${labels.family[input.model.family]}`, true),
     paragraph(labels.scope),
+    paragraph(`${labels.modelVersion}: ${input.model.modelVersion}`),
     paragraph(`${labels.draftId}: ${input.draftId} · v${input.draftRevision}`),
     paragraph(
       `${input.orderReference} · ${labels.boundRevision}: ${input.caseRevision}`,
@@ -356,7 +357,7 @@ export function renderReviewWord(input: {
         paragraph(`${citation.title} · ${citation.locator}`),
         paragraph(citation.quote),
         paragraph(
-          `Document ${citation.documentId} · Version ${citation.versionId} · Representation ${citation.representationId}`,
+          `${copy.document} ${citation.documentId} · ${copy.version} ${citation.versionId} · ${copy.representation} ${citation.representationId}`,
         ),
         paragraph(`SHA-256 ${citation.sha256}`),
       );

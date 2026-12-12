@@ -558,8 +558,6 @@ export class AuditDraftReviews {
           lockDraft: false,
         });
         const model = knownFormModel(draft.family, draft.modelVersion);
-        if (!model && request.format === 'docx')
-          throw new InternalServerErrorException();
         if (!model || !wordReviewAvailable(draft.status, model))
           throw new NotFoundException();
         if (

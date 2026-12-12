@@ -2,8 +2,10 @@ import { createHash, randomUUID } from 'node:crypto';
 import { PDFDocument } from 'pdf-lib';
 import { strFromU8, unzipSync } from 'fflate';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { certificateReleaseCommands } from '../../certification/certification-release.test-support.js';
 import {
   applicationFacts,
+  CERTIFICATION_AUDITOR,
   CERTIFICATION_READER,
 } from '../../certification/certification.test-support.js';
 import { extractDocumentText } from '../../document-text-extraction/index.js';
@@ -18,6 +20,7 @@ import {
   text,
   type CoverageWorld,
 } from '../audit-agent-coverage.test-support.js';
+import { AUDIT_FORM_FAMILIES, type AuditFormFamily } from '../form-models.js';
 import { REVIEW_EXPORT_LABELS } from '../review-export.labels.js';
 import { REVIEW_WORD_MIME } from '../review-word-export.js';
 
@@ -61,7 +64,7 @@ async function readWord(response: Response) {
 }
 
 describe.skipIf(!databaseUrl)(
-  'Authorized Word review export for one frozen application model',
+  'Authorized Word review export for current certification drafts',
   { timeout: 120_000 },
   () => {
     let world: CoverageWorld;
@@ -147,13 +150,14 @@ describe.skipIf(!databaseUrl)(
       draftId: string,
       fieldKey = 'totalHeadcount',
       subject?: string,
+      expectedRevision = 1,
     ) {
       return json(
         await world.human(`/drafts/${draftId}/reviews`, {
           subject,
           method: 'POST',
           body: {
-            expectedRevision: 1,
+            expectedRevision,
             fieldKey,
             decision: 'accept',
             scope: 'case_exception',
@@ -162,6 +166,322 @@ describe.skipIf(!databaseUrl)(
         201,
       );
     }
+
+    it('identifies the agreement and its cited signature date without choosing the signed attachment', async () => {
+      vi.stubEnv('AUDIT_REVIEW_WORD_ENABLED', 'true');
+      const caseId = await world.fixture.agreedCase();
+      const title = 'Fictional agreement';
+      const signed = 'Signed on 2026-09-12 by the parties.';
+      await world.attachPdf({
+        caseId,
+        role: 'agreement',
+        title,
+        bytes: await fictionalPdf([[signed]]),
+      });
+      const selectionId = await world.select(caseId);
+      await world.readAll(selectionId);
+      const pieceId = text(
+        rows((await world.pieces(selectionId)).pieces).find(
+          (piece) => piece.documentTitle === title,
+        )?.pieceId,
+      );
+      const { draftId } = await world.drafted(
+        await world.submit({
+          selectionId,
+          family: 'certification-agreement',
+          fields: [
+            {
+              key: 'signedOn',
+              status: 'proposed',
+              value: '2026-09-12',
+              citations: [{ pieceId, locator: 'page:1', quote: signed }],
+            },
+          ],
+        }),
+      );
+      await accept(draftId, 'signedOn');
+      expect(await world.draftView(caseId, draftId)).toHaveProperty(
+        'wordReviewExportAvailable',
+        true,
+      );
+      const { paragraphs } = await readWord(await exportOf(draftId));
+      expect(paragraphs).toContain(
+        'Agent proposal for review: Certification agreement',
+      );
+      expect(paragraphs).toContain(
+        'Model version: prisma-iso22000-2018-agreement/v1',
+      );
+      expect(paragraphs).toContain(`Draft identifier: ${draftId} · v2`);
+      expect(paragraphs).toContain('Signed on: 2026-09-12');
+      expect(paragraphs).toContain(signed);
+      expect(paragraphs).toContain(
+        'Signed agreement: To be completed by a person',
+      );
+      expect(paragraphs.join('\n')).not.toContain('2026-09-15');
+
+      await json(
+        await world.human(`/drafts/${draftId}/apply`, {
+          method: 'POST',
+          body: { expectedRevision: 2 },
+        }),
+        201,
+      );
+      expect(await world.draftView(caseId, draftId)).not.toHaveProperty(
+        'wordReviewExportAvailable',
+      );
+      expect((await exportOf(draftId)).status).toBe(404);
+      expect(
+        (await world.human(`/drafts/${draftId}/export`)).headers.get(
+          'content-type',
+        ),
+      ).toBe('application/pdf');
+    });
+
+    it('exports all seven current families with their exact fields and evidence under each reviewer’s authority', async () => {
+      vi.stubEnv('AUDIT_REVIEW_WORD_ENABLED', 'true');
+      const auditor = CERTIFICATION_AUDITOR;
+      for (const grant of [
+        '/company-document-registrar-assignments',
+        '/company-document-content-reader-assignments',
+        sourceGrant,
+      ])
+        await world.fixture.grant(auditor, grant);
+      const caseId = await certificateReleaseCommands(
+        () => world.fixture,
+      ).reported();
+      const examples = {
+        'certification-application': ['totalHeadcount', '131', quote],
+        'certification-agreement': [
+          'signedOn',
+          '2026-09-12',
+          'Agreement signed on 2026-09-12.',
+        ],
+        'stage-1-plan': [
+          'endDate',
+          '2026-10-02',
+          'Stage 1 ends on 2026-10-02.',
+        ],
+        'stage-2-plan': [
+          'endDate',
+          '2026-10-21',
+          'Stage 2 ends on 2026-10-21.',
+        ],
+        'stage-1-report': [
+          'reportDate',
+          '2026-10-03',
+          'Stage 1 report issued on 2026-10-03.',
+        ],
+        'stage-2-report': [
+          'reportDate',
+          '2026-10-22',
+          'Stage 2 report issued on 2026-10-22.',
+        ],
+        'certificate-data': [
+          'agreedOn',
+          '2026-10-23',
+          'Certificate data agreed on 2026-10-23.',
+        ],
+      } as const satisfies Record<
+        AuditFormFamily,
+        readonly [string, string, string]
+      >;
+      const title = 'Fictional dossier chronology';
+      const original = await fictionalPdf([
+        Object.values(examples).map(([, , line]) => line),
+      ]);
+      await world.attachPdf({
+        caseId,
+        role: 'evidence',
+        title,
+        bytes: original,
+      });
+      const managerSelection = await world.select(caseId);
+      await world.readAll(managerSelection);
+      const auditorSelection = await world.select(caseId, { subject: auditor });
+      const pieceId = text(
+        rows((await world.pieces(managerSelection)).pieces).find(
+          (piece) => piece.documentTitle === title,
+        )?.pieceId,
+      );
+      const before = await world.caseRevision(caseId);
+      const labels = REVIEW_EXPORT_LABELS.en;
+      for (const form of AUDIT_FORM_FAMILIES) {
+        const report = form === 'stage-1-report' || form === 'stage-2-report';
+        const subject = report ? auditor : CERTIFICATION_OWNER;
+        const selectionId = report ? auditorSelection : managerSelection;
+        const [key, value, line] = examples[form];
+        const model = await world.formModel(selectionId, form, { subject });
+        const { draftId } = await world.drafted(
+          await world.submit({
+            subject,
+            selectionId,
+            family: form,
+            fields: [
+              {
+                key,
+                value,
+                status: 'proposed',
+                citations: [{ pieceId, locator: 'page:1', quote: line }],
+              },
+            ],
+          }),
+        );
+        await accept(draftId, key, subject);
+        const view = await world.draftView(caseId, draftId, { subject });
+        expect(view).toHaveProperty('wordReviewExportAvailable', true);
+        if (form !== 'certification-application') {
+          expect(view).not.toHaveProperty('reviewPackAvailable');
+          expect((await packOf(draftId, 2, subject)).status).toBe(404);
+        }
+        const { paragraphs } = await readWord(await exportOf(draftId, subject));
+        expect(paragraphs).toContain(
+          `Agent proposal for review: ${labels.family[form]}`,
+        );
+        expect(paragraphs).toContain(
+          `Model version: ${text(model.modelVersion)}`,
+        );
+        expect(paragraphs).toContain(`Draft identifier: ${draftId} · v2`);
+        const pending = paragraphs.indexOf('Open items — not findings');
+        expect(pending).toBeGreaterThan(0);
+        expect(paragraphs.slice(0, pending)).toContain(
+          `${labels.field[key]}: ${value}`,
+        );
+        expect(paragraphs.slice(0, pending)).toContain(line);
+        expect(paragraphs).toContain(
+          `SHA-256 ${createHash('sha256').update(original).digest('hex')}`,
+        );
+        // The text reader returns the repeating header after the body.
+        expect(paragraphs.at(-1)).toBe(labels.notice);
+        expect(paragraphs.slice(pending + 1, -1)).toEqual(
+          rows(model.fields)
+            .filter((entry) => entry.key !== key)
+            .map(
+              (entry) =>
+                `${labels.field[text(entry.key)]}: ${entry.evidence === 'human' ? 'To be completed by a person' : 'Not covered by this draft'}`,
+            ),
+        );
+        expect(
+          (await exportOf(draftId, report ? CERTIFICATION_OWNER : auditor))
+            .status,
+        ).toBe(404);
+      }
+      expect(await world.caseRevision(caseId)).toBe(before);
+    });
+
+    it('supports four distinct preserved PDFs and withholds an entire Stage plan value needing a fifth', async () => {
+      vi.stubEnv('AUDIT_REVIEW_WORD_ENABLED', 'true');
+      const caseId = await world.fixture.approvedTeamCase();
+      const end = 'End date is 2026-10-02.';
+      const remote = 'The plan includes 0.25 remote days.';
+      const titles = ['A', 'B', 'C', 'D', 'E'].map(
+        (suffix) => `Fictional plan ${suffix}`,
+      );
+      for (const title of titles) {
+        await world.attachPdf({
+          caseId,
+          role: 'evidence',
+          title,
+          bytes: await fictionalPdf([[title, end, remote]]),
+        });
+      }
+      const selectionId = await world.select(caseId);
+      await world.readAll(selectionId);
+      const pieces = rows((await world.pieces(selectionId)).pieces);
+      const cite = (title: string, line: string) => ({
+        pieceId: text(
+          pieces.find((piece) => piece.documentTitle === title)?.pieceId,
+        ),
+        locator: 'page:1',
+        quote: line,
+      });
+      const { draftId } = await world.drafted(
+        await world.submit({
+          selectionId,
+          family: 'stage-1-plan',
+          fields: [
+            {
+              key: 'endDate',
+              status: 'proposed',
+              value: '2026-10-02',
+              citations: titles.slice(0, 4).map((title) => cite(title, end)),
+            },
+            {
+              key: 'remoteDays',
+              status: 'proposed',
+              value: '0.25',
+              citations: [
+                cite('Fictional plan A', remote),
+                cite('Fictional plan E', remote),
+              ],
+            },
+            {
+              key: 'objectives',
+              status: 'proposed',
+              value: 'Invented judgement',
+            },
+          ],
+        }),
+      );
+      await accept(draftId, 'endDate');
+      await accept(draftId, 'remoteDays', CERTIFICATION_OWNER, 2);
+      const { paragraphs } = await readWord(await exportOf(draftId));
+      expect(paragraphs).toContain('End date: 2026-10-02');
+      expect(paragraphs.filter((line) => line === end)).toHaveLength(4);
+      expect(paragraphs).toContain(
+        'Remote auditor-days: Current evidence needs verification',
+      );
+      expect(paragraphs).toContain('Objectives: To be completed by a person');
+      for (const absent of [
+        remote,
+        '0.25',
+        'Fictional plan E',
+        'Invented judgement',
+      ])
+        expect(paragraphs.join('\n')).not.toContain(absent);
+      for (const [locale, caption] of [
+        ['fr', 'Représentation'],
+        ['ro', 'Reprezentare'],
+        ['ru', 'Представление'],
+      ] as const) {
+        const translated = await readWord(
+          await world.human(
+            `/drafts/${draftId}/export?format=docx&language=${locale}`,
+          ),
+        );
+        expect(translated.paragraphs.join('\n')).toContain(` · ${caption} `);
+      }
+    });
+
+    it('does not advertise or download Word for superseded or unregistered models', async () => {
+      vi.stubEnv('AUDIT_REVIEW_WORD_ENABLED', 'true');
+      const { caseId, draftId } = await selectedDraft();
+      const absent = await exportOf(randomUUID());
+      const denial = await absent.text();
+      // Only current models can be submitted. Seed past versions in this isolated database.
+      for (const version of [
+        'prisma-iso22000-2018-application/v1',
+        'unregistered/v1',
+      ]) {
+        const id = randomUUID();
+        await world.fixture.databasePool.query(
+          `INSERT INTO audit_form_drafts
+             (id,workspace_id,company_id,project_id,case_id,selection_id,family,
+              model_version,case_revision,reading_snapshot_hash,rule_set_fingerprint,
+              actor_membership_id,idempotency_key,fingerprint,status,created_at)
+           SELECT $1,workspace_id,company_id,project_id,case_id,selection_id,family,
+              $2,case_revision,reading_snapshot_hash,rule_set_fingerprint,
+              actor_membership_id,$3,fingerprint,status,created_at
+           FROM audit_form_drafts WHERE id=$4`,
+          [id, version, randomUUID(), draftId],
+        );
+        expect(await world.draftView(caseId, id)).not.toHaveProperty(
+          'wordReviewExportAvailable',
+        );
+        const refused = await exportOf(id);
+        expect(refused.status, version).toBe(404);
+        expect(await refused.text()).toBe(denial);
+      }
+    });
 
     it('is off by default, keeps PDF, and gives Word only human-reviewed exact current evidence', async () => {
       const { caseId, draftId, original } = await selectedDraft();
