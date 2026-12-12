@@ -1,5 +1,9 @@
 import { strToU8, zipSync } from 'fflate';
 import type { RegisterLanguage } from '../certification/certification-register.labels.js';
+import type {
+  auditDraftFieldReviews,
+  auditFormDraftFields,
+} from '../database/schema/audit-assistance.js';
 import type { DossierPiece } from './dossier-pieces.js';
 import {
   parseStoredDraftCitations,
@@ -52,6 +56,7 @@ export function wordExportLanguage(query: unknown): RegisterLanguage | null {
 
 interface ExactPdfCitation {
   title: string;
+  provenance: DossierPiece['provenance'];
   documentId: string;
   versionId: string;
   representationId: string;
@@ -71,13 +76,11 @@ type WordField =
     }
   | { kind: 'pending'; key: string; reason: PendingReason };
 
-type RawField = {
-  fieldKey: string;
-  status: string;
-  outcome: string;
-  citations: unknown;
-  value: string | null;
-};
+type RawField = Pick<
+  typeof auditFormDraftFields.$inferSelect,
+  'fieldKey' | 'status' | 'outcome' | 'citations' | 'value'
+>;
+type FieldReview = Pick<typeof auditDraftFieldReviews.$inferSelect, 'decision'>;
 
 function isXmlCharacter(character: string): boolean {
   const point = character.codePointAt(0);
@@ -110,6 +113,7 @@ function exactPdfCitation(
     return null;
   return {
     title: piece.documentTitle,
+    provenance: piece.provenance,
     documentId: piece.documentId,
     versionId: piece.versionId,
     representationId: piece.source.representationId,
@@ -123,7 +127,7 @@ function exactPdfCitation(
 export function wordPdfCandidates(input: {
   model: FormModelVersion;
   fields: readonly RawField[];
-  latest: ReadonlyMap<string, { decision: string }>;
+  latest: ReadonlyMap<string, FieldReview>;
   pieces: ReadonlyMap<string, DossierPiece>;
   maxPieces: number;
 }): ReadonlySet<string> {
@@ -166,7 +170,7 @@ export function wordPdfCandidates(input: {
 export async function reviewWordFields(input: {
   model: FormModelVersion;
   fields: readonly RawField[];
-  latest: ReadonlyMap<string, { decision: string }>;
+  latest: ReadonlyMap<string, FieldReview>;
   basisMatches: boolean;
   pieces: ReadonlyMap<string, DossierPiece>;
   verifyPreservedPdf: (piece: DossierPiece) => Promise<boolean>;
@@ -327,6 +331,7 @@ export function renderReviewWord(input: {
     for (const citation of field.citations) {
       body.push(
         paragraph(`${citation.title} · ${citation.locator}`),
+        paragraph(labels.provenance[citation.provenance]),
         paragraph(citation.quote),
         paragraph(
           `Document ${citation.documentId} · Version ${citation.versionId} · Representation ${citation.representationId}`,

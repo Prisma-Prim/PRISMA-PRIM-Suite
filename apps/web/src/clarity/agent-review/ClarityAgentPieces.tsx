@@ -31,6 +31,7 @@ import {
 } from './agent-review-response';
 import { PieceStandingBadges } from './AgentProposalField';
 import {
+  reviewDownloadScope,
   useAgentReviewTransport,
   type AgentReviewAccess,
 } from './use-agent-review-transport';
@@ -211,7 +212,11 @@ export function ClarityAgentPieces({
         )}
       </div>
       {import.meta.env.VITE_AUDIT_CASE_AUDIO_ENABLED === 'true' && (
-        <ClarityCaseAudio key={owner} caseId={caseId} transport={transport} />
+        <ClarityCaseAudio
+          key={reviewDownloadScope(owner, access.actor, 'audio')}
+          caseId={caseId}
+          transport={transport}
+        />
       )}
       {value.pieces.length === 0 ? (
         <ClarityEmptyState title={t('piecesEmpty')} />

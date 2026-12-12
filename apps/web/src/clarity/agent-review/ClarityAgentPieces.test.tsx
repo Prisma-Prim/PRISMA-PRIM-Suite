@@ -1,7 +1,11 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createHash } from 'node:crypto';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { deterministicBrowserIdentity } from '../../access-composition';
 import type { ActorContext } from '../../access-types';
+import { companyGrants } from '../../access/company-grants.test-fixture';
+import { deferred } from '../../production-shell/production-shell-context.test-fixtures';
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -140,6 +144,99 @@ function renderPieces() {
 }
 
 afterEach(() => vi.unstubAllGlobals());
+
+it('discards late audio playback when only received audit source access changes', async () => {
+  vi.stubEnv('VITE_AUDIT_CASE_AUDIO_ENABLED', 'true');
+  const play = vi
+    .spyOn(HTMLMediaElement.prototype, 'play')
+    .mockResolvedValue(undefined);
+  onTestFinished(() => {
+    vi.unstubAllEnvs();
+    play.mockRestore();
+  });
+  const wave = Buffer.from(
+    '524946462c00000057415645666d74201000000001000100401f0000401f00000100080064617461080000000102030405060708',
+    'hex',
+  );
+  const source = {
+    caseId: CASE_ID,
+    documentId: COPY_PIECE,
+    versionId: UPLOADED_PIECE,
+    sha256: createHash('sha256').update(wave).digest('hex'),
+  };
+  const pending = deferred<Response>();
+  const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const path = new URL(input.toString(), window.location.origin).pathname;
+    if (path.endsWith('/pieces')) return Response.json(pieces(false));
+    if (path.endsWith('/audio/playback') && init?.method === 'POST')
+      return pending.promise;
+    if (path.endsWith('/audio'))
+      return Response.json({
+        current: { ...source, durationMs: 1, revision: 1 },
+        inspections: [
+          {
+            ...source,
+            scope: 'pcm_bytes_only',
+            clipId: SCAN_PIECE,
+            clipStartMs: 0,
+            clipDurationMs: 1,
+            startMs: 0,
+            endMs: 1,
+            original: { startMs: 0, endMs: 1 },
+            frames: 8,
+            pcmSha256: createHash('sha256')
+              .update(wave.subarray(44))
+              .digest('hex'),
+          },
+        ],
+        truncated: false,
+      });
+    return new Response(null, { status: 404 });
+  });
+  vi.stubGlobal('fetch', fetch);
+  const identity = deterministicBrowserIdentity();
+  const company = actor.activeCompany;
+  if (!company) throw new Error('Expected the fictional Company');
+  const reader = {
+    ...actor,
+    activeCompany: {
+      ...company,
+      grants: companyGrants({
+        bundle: 'company_received_audit_source_access',
+        version: 'v1',
+        assignmentId: '00000000-0000-4000-8000-00000000d706',
+      }),
+    },
+  };
+  const panel = (current: ActorContext) => (
+    <ClarityAgentPieces
+      access={{ actor: current, identity }}
+      caseId={CASE_ID}
+    />
+  );
+  const view = render(panel(reader));
+  fireEvent.click(await screen.findByRole('button', { name: /^Listen /u }));
+  const signal = () =>
+    fetch.mock.calls.find(([input]) =>
+      input.toString().endsWith('/playback'),
+    )?.[1]?.signal;
+  await waitFor(() => expect(signal()?.aborted).toBe(false));
+  view.rerender(panel(actor));
+  view.rerender(panel(reader));
+  await act(async () => {
+    pending.resolve(
+      new Response(new Uint8Array(wave), {
+        headers: { 'content-type': 'audio/wav' },
+      }),
+    );
+    await pending.promise;
+  });
+  expect(signal()?.aborted).toBe(true);
+  expect(play).not.toHaveBeenCalled();
+  expect(
+    await screen.findByRole('button', { name: /^Listen /u }),
+  ).toBeVisible();
+});
 
 describe('Dossier pieces provenance', () => {
   it('states each piece’s provenance, origin and approval with its attributed history', async () => {
