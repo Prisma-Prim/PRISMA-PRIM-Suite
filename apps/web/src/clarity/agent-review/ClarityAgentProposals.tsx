@@ -5,8 +5,6 @@ import {
   conflictFailures,
   type ApiResult,
 } from '../../api/authenticated-api-client';
-import { grantOf } from '../../access/company-grants';
-import { documentFamilyCaptureKey } from '../../documents/document-family-access';
 import { useScopedOperation } from '../../api/use-scoped-operation';
 import {
   useInterfaceLocale,
@@ -48,6 +46,7 @@ import {
   type CommandFeedback,
 } from './use-agent-review-command';
 import {
+  reviewDownloadScope,
   useAgentReviewTransport,
   type AgentReviewAccess,
 } from './use-agent-review-transport';
@@ -166,23 +165,10 @@ export function ClarityAgentProposals({
   const transport = useAgentReviewTransport(access);
   const owner = `${transport.scope}:${caseId}`;
   const reads = useScopedOperation(`${owner}:read`);
-  const downloads = useScopedOperation(`${owner}:download`);
-  const wordDownloads = useScopedOperation(`${owner}:word-download`);
-  // Source grants may change independently of the certification grants.
-  const company = access.actor.activeCompany;
-  const packDownloads = useScopedOperation(
-    JSON.stringify([
-      owner,
-      'pack-download',
-      access.actor.workspacePermissions.includes('client.manage'),
-      grantOf(company, 'company_director_client_access'),
-      grantOf(company, 'company_document_registrar'),
-      grantOf(company, 'company_document_content_reader'),
-      documentFamilyCaptureKey(company, 'received-audit-source'),
-      documentFamilyCaptureKey(company, 'mission-deliverable'),
-      documentFamilyCaptureKey(company, 'received-contract'),
-    ]),
-  );
+  const downloadScope = reviewDownloadScope(owner, access.actor, 'dossier');
+  const downloads = useScopedOperation(`${downloadScope}:download`);
+  const wordDownloads = useScopedOperation(`${downloadScope}:word-download`);
+  const packDownloads = useScopedOperation(`${downloadScope}:pack-download`);
   const [view, setView] = useState<View>({ status: 'loading' });
   const [chosen, setChosen] = useState<string>();
   const [confirming, setConfirming] = useState<string>();

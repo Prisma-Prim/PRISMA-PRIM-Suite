@@ -1,9 +1,10 @@
 import { strToU8, zipSync } from 'fflate';
-import { companyGrants } from '../../access/company-grants.test-fixture';
 import { render as renderInLocale } from '@testing-library/react';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { deterministicBrowserIdentity } from '../../access-composition';
 import type { ActorContext } from '../../access-types';
+import { companyGrants } from '../../access/company-grants.test-fixture';
+import { deferred } from '../../production-shell/production-shell-context.test-fixtures';
 import {
   InterfaceLocaleProvider,
   interfaceLocaleStorageKey,
@@ -1287,6 +1288,63 @@ describe('Agent proposals: the review export download', () => {
       expect([...saved].sort()).toEqual([`${prefix}.docx`, `${prefix}.pdf`]),
     );
   });
+
+  it.each([
+    ['Word', wordButton.name, docxMime],
+    ['PDF', 'Export for review (non-official)', 'application/pdf'],
+  ])(
+    'discards a late %s export when only Document content access changes',
+    async (_, name, mime) => {
+      const pending = deferred<Response>();
+      const fetch = stubExport(
+        () => pending.promise,
+        draft({ wordReviewExportAvailable: true }),
+      );
+      const saved = savedFiles();
+      const identity = deterministicBrowserIdentity();
+      const company = actor.activeCompany;
+      if (!company) throw new Error('Expected the fictional Company');
+      const reader = {
+        ...actor,
+        activeCompany: {
+          ...company,
+          grants: companyGrants({
+            bundle: 'company_document_content_reader',
+            version: 'v1',
+            assignmentId: '00000000-0000-4000-8000-00000000d601',
+          }),
+        },
+      };
+      const proposals = (current: ActorContext) => (
+        <ClarityAgentProposals
+          access={{ actor: current, identity }}
+          caseId={CASE_ID}
+          busy={false}
+          onApplied={vi.fn()}
+          onOpenNativeForm={vi.fn()}
+        />
+      );
+      const view = render(proposals(reader));
+      fireEvent.click(await screen.findByRole('button', { name }));
+      const signal = () =>
+        fetch.mock.calls.find(([input]) =>
+          input.toString().includes('/export?'),
+        )?.[1]?.signal;
+      await waitFor(() => expect(signal()?.aborted).toBe(false));
+      view.rerender(proposals(actor));
+      view.rerender(proposals(reader));
+      await act(async () => {
+        pending.resolve(
+          new Response('fictional export', {
+            headers: { 'content-type': mime },
+          }),
+        );
+        await pending.promise;
+      });
+      expect(saved).toEqual([]);
+      expect(signal()?.aborted).toBe(true);
+    },
+  );
 
   it('lets the reviewer retry a refused Word export after reloading an eligible draft', async () => {
     let available = false;
