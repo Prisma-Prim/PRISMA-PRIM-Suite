@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "runId": "codex-cloud-1712-task-view-focus-review",
+  "date": "2026-12-06",
+  "runType": "pull-request-proof",
+  "issue": 1703,
+  "pullRequest": 1712,
+  "harness": "codex-cloud",
+  "figuresSource": "self-reported",
+  "time": {
+    "start": "not reported",
+    "end": "not reported",
+    "durationSeconds": "not reported"
+  },
+  "tokens": {
+    "input": "not reported",
+    "output": "not reported",
+    "cacheCreation": "not reported",
+    "cacheRead": "not reported"
+  },
+  "models": [],
+  "price": {
+    "estimatedUsd": "not reported",
+    "priceTable": "2026-11-11"
+  },
+  "outcome": {
+    "result": "pass",
+    "findings": {
+      "P0": 0,
+      "P1": 0,
+      "P2": 1,
+      "P3": 0
+    },
+    "notes": "Reproduced the clipped keyboard ring at 390 px and rejected an outline-only clipping mutation. After wrapping Tasks views, the French and Russian cases pass. All six Mission filters retain the expected Clarity outline after removing both competing rules. Strict types for both browser specs, 16 browser tests, eight acceptance cases, and the shared Select checks passed on the integrated base."
+  }
+}

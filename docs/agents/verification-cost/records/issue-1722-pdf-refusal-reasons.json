@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "runId": "issue-1722-pdf-refusal-reasons",
+  "date": "2026-12-05",
+  "runType": "pull-request-proof",
+  "issue": 1722,
+  "pullRequest": 1723,
+  "harness": "claude-code-local",
+  "figuresSource": "claude-code-transcript",
+  "time": {
+    "start": "2026-12-05T12:17:31.076Z",
+    "end": "2026-12-05T12:57:35.427Z",
+    "durationSeconds": 2404
+  },
+  "tokens": {
+    "input": 174,
+    "output": 130143,
+    "cacheCreation": 432993,
+    "cacheRead": 19458768
+  },
+  "models": [
+    {
+      "model": "claude-fable-5-2",
+      "tokens": {
+        "input": 174,
+        "output": 130143,
+        "cacheCreation": 432993,
+        "cacheRead": 19458768
+      },
+      "estimatedPriceUsd": 16.026754
+    }
+  ],
+  "price": {
+    "estimatedUsd": 16.026754,
+    "priceTable": "2026-11-11"
+  },
+  "outcome": {
+    "result": "pass",
+    "findings": {
+      "P0": 0,
+      "P1": 0,
+      "P2": 0,
+      "P3": 0
+    },
+    "notes": ""
+  }
+}

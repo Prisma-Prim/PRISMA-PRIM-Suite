@@ -93,6 +93,44 @@ async function expectDownload(
   expect(await readFile(path)).toEqual(expected);
 }
 
+function questionnairePdf(): Promise<Buffer> {
+  return readFile(
+    fileURLToPath(
+      new URL(
+        '../../api/test-support/fixtures/questionnaire-demo.pdf',
+        import.meta.url,
+      ),
+    ),
+  );
+}
+/** A draft questionnaire of a new Client, registered through the public API. */
+async function registerQuestionnaire(
+  page: Page,
+  identity: Record<string, string>,
+  title: string,
+): Promise<{ documentId: string; versionId: string }> {
+  const client = await page.request.post(`${origin}/api/clients`, {
+    headers: identity,
+    data: { displayName: `${title} Client` },
+  });
+  expect(client.status()).toBe(201);
+  const registered = await page.request.post(`${origin}/api/documents`, {
+    headers: { ...identity, 'idempotency-key': randomUUID() },
+    data: {
+      clientId: text(record(await client.json()).id),
+      title,
+      purpose: 'Synthetic PDF preservation acceptance',
+      url: 'https://example.test/synthetic-questionnaire',
+    },
+  });
+  expect(registered.status()).toBe(201);
+  const document = record(await registered.json());
+  return {
+    documentId: text(document.id),
+    versionId: text(record(document.version).id),
+  };
+}
+
 for (const browserInterface of documentInterfaces) {
   test.describe(browserInterface, () => {
     test('preserves and corrects a questionnaire draft PDF, reopens both uploads and enforces live content rights', async ({
@@ -105,14 +143,7 @@ for (const browserInterface of documentInterfaces) {
         'ACCEPTANCE_PRIMARY_MEMBERSHIP_ID',
       );
       const title = `Preserved PDF DEMO ${browserInterface} ${narrow ? 'narrow' : 'desktop'}`;
-      const bytesA = await readFile(
-        fileURLToPath(
-          new URL(
-            '../../api/test-support/fixtures/questionnaire-demo.pdf',
-            import.meta.url,
-          ),
-        ),
-      );
+      const bytesA = await questionnairePdf();
       const bytesB = Buffer.from(
         bytesA
           .toString('utf8')
@@ -125,24 +156,11 @@ for (const browserInterface of documentInterfaces) {
         'x-company-context-id': companyId,
         'idempotency-key': randomUUID(),
       };
-      const client = await page.request.post(`${origin}/api/clients`, {
-        headers: identity,
-        data: { displayName: `${title} Client` },
-      });
-      expect(client.status()).toBe(201);
-      const registered = await page.request.post(`${origin}/api/documents`, {
-        headers: { ...identity, 'idempotency-key': randomUUID() },
-        data: {
-          clientId: text(record(await client.json()).id),
-          title,
-          purpose: 'Synthetic PDF preservation acceptance',
-          url: 'https://example.test/synthetic-questionnaire',
-        },
-      });
-      expect(registered.status()).toBe(201);
-      const registeredDocument = record(await registered.json());
-      const documentId = text(registeredDocument.id);
-      const versionId = text(record(registeredDocument.version).id);
+      const { documentId, versionId } = await registerQuestionnaire(
+        page,
+        identity,
+        title,
+      );
       const granted = new Set<'reader' | 'uploader'>();
       try {
         let documents = await openDocument(page, title);
@@ -327,6 +345,147 @@ for (const browserInterface of documentInterfaces) {
           { headers: identity },
         );
         expect(refused.status()).toBe(403);
+      } finally {
+        for (const role of granted)
+          await assign({
+            request: page.request,
+            role,
+            companyId,
+            membershipId,
+            active: false,
+          });
+      }
+    });
+
+    test('names why each refused PDF is refused and what to correct, stores none of them, then preserves a corrected file', async ({
+      page,
+    }, testInfo) => {
+      test.setTimeout(120_000);
+      const narrow = testInfo.project.name.endsWith('narrow');
+      const companyId = requiredEnvironment('ACCEPTANCE_PRIMARY_COMPANY_ID');
+      const membershipId = requiredEnvironment(
+        'ACCEPTANCE_PRIMARY_MEMBERSHIP_ID',
+      );
+      const title = `Refused PDF DEMO ${browserInterface} ${narrow ? 'narrow' : 'desktop'}`;
+      const valid = await questionnairePdf();
+      const withTrailerEntry = (entry: string) =>
+        Buffer.from(
+          valid
+            .toString('latin1')
+            .replace('/Root 1 0 R', `/Root 1 0 R ${entry}`),
+          'latin1',
+        );
+      await registerQuestionnaire(
+        page,
+        {
+          ...ada,
+          'x-company-context-id': companyId,
+          'idempotency-key': randomUUID(),
+        },
+        title,
+      );
+      const granted = new Set<'reader' | 'uploader'>();
+      try {
+        for (const role of ['reader', 'uploader'] as const) {
+          await assign({
+            request: page.request,
+            role,
+            companyId,
+            membershipId,
+            active: true,
+          });
+          granted.add(role);
+        }
+        const documents = await openDocument(page, title);
+        const file = documents.getByLabel('Choose the PDF file');
+        const preserve = documents.getByRole('button', {
+          name: 'Preserve PDF',
+          exact: true,
+        });
+        const refusal = documents.getByRole('alert');
+        const pdf = 'application/pdf';
+        // The first four never leave the browser; the server names the others.
+        const refused: Array<
+          [name: string, mimeType: string, buffer: Buffer, text: string]
+        > = [
+          [
+            'notes.txt',
+            'text/plain',
+            Buffer.from('DEMO notes'),
+            'This file is not a PDF. Choose a PDF file, or export the document as PDF first.',
+          ],
+          [
+            'empty.pdf',
+            pdf,
+            Buffer.alloc(0),
+            'This file is empty. Choose the complete PDF.',
+          ],
+          [
+            'large.pdf',
+            pdf,
+            Buffer.alloc(10 * 1024 * 1024 + 1),
+            'This file is larger than 10 MiB, the largest size accepted. Choose a smaller PDF.',
+          ],
+          [
+            'questionnaire.txt',
+            pdf,
+            valid,
+            'The file name must end in .pdf, for example report.pdf. Rename the file, then choose it again.',
+          ],
+          [
+            'renamed-notes.pdf',
+            pdf,
+            Buffer.from('DEMO notes saved under a PDF name'),
+            'This file does not start like a PDF. It may be another kind of file renamed to .pdf. Export the document as PDF again, then choose the new file.',
+          ],
+          [
+            'cut-off.pdf',
+            pdf,
+            valid.subarray(0, valid.indexOf('%%EOF')),
+            'This file does not end like a complete PDF. It may have been cut off while it was downloaded or copied. Get the complete file again, then choose it.',
+          ],
+          [
+            'damaged.pdf',
+            pdf,
+            Buffer.from('%PDF-1.4\n%%EOF\n'),
+            'The content of this PDF cannot be read. The file may be damaged. Export the document as PDF again, then choose the new file.',
+          ],
+          [
+            'protected.pdf',
+            pdf,
+            withTrailerEntry('/Encrypt << /Filter /Standard >>'),
+            'This PDF is protected by a password or by encryption. Save a copy without protection, then choose that copy.',
+          ],
+        ];
+        for (const [name, mimeType, buffer, text] of refused) {
+          await file.setInputFiles({ name, mimeType, buffer });
+          await preserve.click();
+          await expect(refusal, name).toHaveText(text);
+          await expect(
+            documents.getByText('This Version has no preserved PDF yet.'),
+            name,
+          ).toBeVisible();
+        }
+        await refusal.scrollIntoViewIfNeeded();
+        const dimensions = await page.evaluate(() => ({
+          viewport: innerWidth,
+          document: document.documentElement.scrollWidth,
+        }));
+        expect(dimensions.document).toBeLessThanOrEqual(dimensions.viewport);
+        await page.screenshot({
+          path: testInfo.outputPath('refused-questionnaire-pdf.png'),
+        });
+        // No refusal advanced the Document: the corrected file still fits it.
+        await file.setInputFiles({
+          name: 'questionnaire-a.pdf',
+          mimeType: pdf,
+          buffer: valid,
+        });
+        await preserve.click();
+        await expect(
+          documents.getByText('questionnaire-a.pdf', { exact: true }),
+        ).toBeVisible();
+        await expect(refusal).toHaveCount(0);
       } finally {
         for (const role of granted)
           await assign({

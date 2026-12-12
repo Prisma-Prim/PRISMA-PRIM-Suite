@@ -6,16 +6,22 @@ import { chooseReuse } from './ci-proof-reuse.mjs';
 const sha = 'a'.repeat(40);
 const tree = 'b'.repeat(40);
 const head = 'c'.repeat(40);
+const treePath = (hash) => `git/trees/${hash}?recursive=1`;
+const ledgerRecord = 'docs/agents/verification-cost/records/pull-request.json';
 const now = Date.parse('2026-10-17T10:00:00Z');
 const names = [
   'checks',
   'scope',
   'postgres_image',
-  'api (1/3)',
-  'api (2/3)',
-  'api (3/3)',
+  'api (1/6)',
+  'api (2/6)',
+  'api (3/6)',
+  'api (4/6)',
+  'api (5/6)',
+  'api (6/6)',
   'api (serial)',
-  'web_unit',
+  'web_unit (1)',
+  'web_unit (2)',
   'browser (1)',
   'browser (2)',
   'browser (3)',
@@ -23,6 +29,8 @@ const names = [
   'acceptance (2)',
   'acceptance (3)',
   'acceptance (4)',
+  'acceptance (5)',
+  'acceptance (6)',
   'build',
   'packaging',
   'quality',
@@ -94,31 +102,30 @@ function fixture() {
       tree: { sha: tree },
       parents: [{ sha: 'd'.repeat(40) }, { sha: head }],
     },
-    [`git/trees/${tree}`]: {
+    [treePath(tree)]: {
       tree: [
-        { path: '.github', mode: '040000', type: 'tree', sha: '1'.repeat(40) },
+        {
+          path: '.github/workflows/ci.yml',
+          mode: '100644',
+          type: 'blob',
+          sha: '1'.repeat(40),
+        },
         { path: 'apps', mode: '040000', type: 'tree', sha: '2'.repeat(40) },
+        {
+          path: 'apps/api/input.txt',
+          mode: '100644',
+          type: 'blob',
+          sha: '3'.repeat(40),
+        },
+        {
+          path: 'apps/web/package.json',
+          mode: '100644',
+          type: 'blob',
+          sha: '5'.repeat(40),
+        },
       ],
       truncated: false,
     },
-    [`git/trees/${'2'.repeat(40)}`]: {
-      tree: [
-        { path: 'api', mode: '040000', type: 'tree', sha: '3'.repeat(40) },
-        { path: 'web', mode: '040000', type: 'tree', sha: '4'.repeat(40) },
-      ],
-      truncated: false,
-    },
-  };
-  data[`git/trees/${'4'.repeat(40)}`] = {
-    tree: [
-      {
-        path: 'package.json',
-        mode: '100644',
-        type: 'blob',
-        sha: '5'.repeat(40),
-      },
-    ],
-    truncated: false,
   };
   return {
     data,
@@ -134,8 +141,8 @@ const current = {
   environment: 'ubuntu24/20261010/node24',
   tree,
   inputs: [
-    '040000 tree ' + '1'.repeat(40) + ' .github',
-    '040000 tree ' + '3'.repeat(40) + ' apps/api',
+    '100644 blob ' + '1'.repeat(40) + ' .github/workflows/ci.yml',
+    '100644 blob ' + '3'.repeat(40) + ' apps/api/input.txt',
     '100644 blob ' + '5'.repeat(40) + ' apps/web/package.json',
   ],
 };
@@ -169,6 +176,36 @@ test('a PR reuses API for identical non-web inputs but still runs frontend suite
     }),
     { all: false, api: true, source: 12, testedSha: sha },
   );
+});
+
+test('only regular cost records are ignored in API proof comparisons', async () => {
+  for (const [path, mode, canReuse] of [
+    [ledgerRecord, '100644', true],
+    [ledgerRecord, '120000', false],
+    [ledgerRecord, '100755', false],
+    [
+      'docs/agents/verification-cost/records/nested/record.json',
+      '100644',
+      false,
+    ],
+    ['docs/agents/verification-cost/price-tables/prices.json', '100644', false],
+    ['docs/product/first-tenant-substitution-register.csv', '100644', false],
+  ]) {
+    const f = fixture();
+    f.data[treePath(tree)].tree.push({
+      path,
+      mode,
+      type: 'blob',
+      sha: '6'.repeat(40),
+    });
+    const decision = await chooseReuse({
+      ...options,
+      event: 'pull_request',
+      api: f.api,
+    });
+    assert.equal(decision.api, canReuse, `${mode} ${path}`);
+    assert.equal(decision.all, false);
+  }
 });
 
 const executedJob = (name, id) => ({
@@ -283,6 +320,17 @@ for (const [label, alter] of [
       f.run.created_at = '2026-10-18T09:00:00Z';
     },
   ],
+  ...['api (6/6)', 'web_unit (2)', 'acceptance (6)'].map((name) => [
+    `missing ${name}`,
+    (f) => {
+      f.jobs.splice(
+        f.jobs.findIndex((job) => job.name === name),
+        1,
+      );
+      f.data['actions/runs/12/jobs?filter=latest&per_page=100'].total_count =
+        f.jobs.length;
+    },
+  ]),
   [
     'missing Windows job',
     (f) => {
@@ -305,13 +353,14 @@ for (const [label, alter] of [
   [
     'failed browser',
     (f) => {
-      f.jobs[8].conclusion = 'failure';
+      f.jobs.find((job) => job.name === 'browser (1)').conclusion = 'failure';
     },
   ],
   [
     'cancelled acceptance',
     (f) => {
-      f.jobs[12].conclusion = 'cancelled';
+      f.jobs.find((job) => job.name === 'acceptance (6)').conclusion =
+        'cancelled';
     },
   ],
   [
@@ -394,7 +443,7 @@ for (const input of [
 }
 test('an incomplete tree prevents API reuse', async () => {
   const f = fixture();
-  f.data[`git/trees/${tree}`].truncated = true;
+  f.data[treePath(tree)].truncated = true;
   assert.deepEqual(
     await chooseReuse({ ...options, event: 'pull_request', api: f.api }),
     noReuse,
@@ -450,9 +499,6 @@ test('the CLI compares real Git inputs and emits its verified decision', async (
     git('commit', '-qm', 'Synthetic base');
     const tested = git('rev-parse', 'HEAD');
     const testedTree = git('rev-parse', 'HEAD^{tree}');
-    const appsTree = git('rev-parse', 'HEAD:apps');
-    const apiBlob = git('rev-parse', 'HEAD:apps/api');
-    const webBlob = git('rev-parse', 'HEAD:apps/web');
     const f = fixture();
     f.run.event = 'push';
     f.run.head_branch = 'main';
@@ -465,31 +511,26 @@ test('the CLI compares real Git inputs and emits its verified decision', async (
       sha: tested,
       tree: { sha: testedTree },
     };
-    f.data[`git/trees/${testedTree}`] = {
-      truncated: false,
-      tree: [{ path: 'apps', mode: '040000', type: 'tree', sha: appsTree }],
-    };
-    f.data[`git/trees/${appsTree}`] = {
+    f.data[treePath(testedTree)] = {
       truncated: false,
       tree: [
-        { path: 'api', mode: '040000', type: 'tree', sha: apiBlob },
-        { path: 'web', mode: '040000', type: 'tree', sha: webBlob },
-      ],
-    };
-    f.data[`git/trees/${webBlob}`] = {
-      truncated: false,
-      tree: [
-        {
-          path: 'package.json',
-          mode: '100644',
-          type: 'blob',
-          sha: git('rev-parse', 'HEAD:apps/web/package.json'),
-        },
-      ],
+        'apps/api/input.txt',
+        'apps/web/package.json',
+        'apps/web/input.txt',
+      ].map((path) => ({
+        path,
+        mode: '100644',
+        type: 'blob',
+        sha: git('rev-parse', `HEAD:${path}`),
+      })),
     };
     writeFileSync(join(dir, 'apps/web/input.txt'), 'after');
-    git('add', 'apps/web/input.txt');
-    git('commit', '-qm', 'Synthetic frontend change');
+    mkdirSync(join(dir, 'docs/agents/verification-cost/records'), {
+      recursive: true,
+    });
+    writeFileSync(join(dir, ledgerRecord), '{}');
+    git('add', 'apps/web/input.txt', ledgerRecord);
+    git('commit', '-qm', 'Synthetic frontend change and cost record');
     const bin = join(dir, 'bin');
     mkdirSync(bin);
     writeFileSync(
@@ -598,7 +639,7 @@ function apiReuseFixture() {
   apiRun.head_sha = 'f'.repeat(40);
   const apiJobs = structuredClone(f.jobs);
   // Actual GitHub response: the job condition skips the entire matrix before
-  // expansion, so a single unassigned parent replaces all four API children.
+  // expansion, so a single unassigned parent replaces all API children.
   f.data['actions/runs/12/jobs?filter=latest&per_page=100'] = {
     total_count:
       f.jobs.filter((job) => !job.name.startsWith('api (')).length + 1,
@@ -713,7 +754,7 @@ for (const [label, alter] of [
         r.jobs.findIndex((j) => j.name === 'browser (1)'),
         1,
       );
-      r.total_count = 12;
+      r.total_count = r.jobs.length;
     },
   ],
   [
@@ -731,7 +772,7 @@ for (const [label, alter] of [
         runner_name: 'hosted',
         steps: [{ conclusion: 'success' }],
       });
-      r.total_count = 14;
+      r.total_count = r.jobs.length;
     },
   ],
 ]) {
@@ -746,16 +787,34 @@ test('composed proof rejects a direct API source with different backend inputs',
   const f = apiReuseFixture();
   const otherTree = '9'.repeat(40);
   f.data[`git/commits/${f.apiSha}`].tree.sha = otherTree;
-  f.data[`git/trees/${otherTree}`] = structuredClone(
-    f.data[`git/trees/${tree}`],
-  );
-  f.data[`git/trees/${otherTree}`].tree.push({
+  f.data[treePath(otherTree)] = structuredClone(f.data[treePath(tree)]);
+  f.data[treePath(otherTree)].tree.push({
     path: 'README.md',
     mode: '100644',
     type: 'blob',
     sha: '8'.repeat(40),
   });
   assert.deepEqual(await chooseReuse({ ...options, api: f.api }), noReuse);
+});
+
+test('composed proof accepts a direct API source with only a different cost record', async () => {
+  const f = apiReuseFixture();
+  const otherTree = '9'.repeat(40);
+  f.data[`git/commits/${f.apiSha}`].tree.sha = otherTree;
+  f.data[treePath(otherTree)] = structuredClone(f.data[treePath(tree)]);
+  f.data[treePath(otherTree)].tree.push({
+    path: ledgerRecord,
+    mode: '100644',
+    type: 'blob',
+    sha: '8'.repeat(40),
+  });
+  assert.deepEqual(await chooseReuse({ ...options, api: f.api }), {
+    all: true,
+    api: true,
+    source: 12,
+    testedSha: sha,
+    apiSource: 11,
+  });
 });
 
 test('changed or unknown observed runner/toolchain always executes the suites', async () => {

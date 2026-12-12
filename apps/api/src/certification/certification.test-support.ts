@@ -1,6 +1,8 @@
+import type { ServerClock } from '../clock/server-clock.js';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import type { ReadingRuntime } from '../audit-assistance/reading-runtime.js';
 import { openDocumentScannerFixture } from '../documents/document-scanner.test-support.js';
 import {
   createIsolatedPostgresTestDatabase,
@@ -78,6 +80,9 @@ export async function openCertificationFixture(input: {
   workspaceId: string;
   additionalSubjects?: readonly string[];
   synchronizeIdentityProfile?: boolean;
+  /** Deterministic time and extraction for the agent reading step only. */
+  readingRuntime?: ReadingRuntime;
+  serverClock?: ServerClock;
 }) {
   let database: IsolatedPostgresTestDatabase | undefined;
   let scanner:
@@ -522,7 +527,10 @@ export async function openCertificationFixture(input: {
     harness = await createPostgresRestTestHarness({
       databaseUrl: database.targetUrl,
       synchronizeIdentityProfile: input.synchronizeIdentityProfile,
-      serverClock: { now: () => new Date('2026-11-07T08:00:00.000Z') },
+      readingRuntime: input.readingRuntime,
+      serverClock: input.serverClock ?? {
+        now: () => new Date('2026-11-07T08:00:00.000Z'),
+      },
       environment: {
         NODE_ENV: 'test',
         ACCESS_IDENTITY_MODE: 'test',

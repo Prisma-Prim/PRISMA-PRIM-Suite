@@ -2,15 +2,64 @@ import assert from 'node:assert/strict';
 import { fork } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { test } from 'node:test';
-import { writeBrowserHandoff } from './desktop/launch.mjs';
+import { launchDesktop, writeBrowserHandoff } from './desktop/launch.mjs';
+import { prepareDesktopDatabase } from './desktop/postgres.mjs';
 
 const database = process.env.PRISMA_DESKTOP_TEST_DATABASE_URL;
+
+test('a truncated launcher file lets startup retry without replacing state before database ownership is established', async (t) => {
+  const profile = await mkdtemp(join(tmpdir(), 'PRISMA retry '));
+  t.after(() => rm(profile, { recursive: true, force: true }));
+  const { dataDirectory } = await prepareDesktopDatabase(profile);
+  await mkdir(dataDirectory, { mode: 0o700 });
+  const file = join(profile, 'running.json');
+  for (const fragment of ['', '{"origin":']) {
+    await writeFile(file, fragment, { mode: 0o600 });
+    // The existing database guard must still run before any process starts.
+    await assert.rejects(
+      launchDesktop({ root: profile, profile, open: assert.fail }),
+      /identity of the existing PRISMA installation is missing/,
+    );
+    assert.equal(await readFile(file, 'utf8'), fragment);
+  }
+});
+
+test('a second launch reopens the existing application and leaves its status intact', async (t) => {
+  const profile = await mkdtemp(join(tmpdir(), 'PRISMA reopen '));
+  t.after(() => rm(profile, { recursive: true, force: true }));
+  const controlKey = randomBytes(32).toString('hex');
+  const key = randomBytes(32).toString('hex');
+  const server = createServer((request, response) => {
+    if (
+      request.method !== 'POST' ||
+      request.url !== '/api/desktop-session/launcher' ||
+      request.headers.authorization !== `Bearer ${controlKey}`
+    )
+      return response.writeHead(401).end();
+    response.end(JSON.stringify({ key }));
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => server.close());
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const status = JSON.stringify({ origin, controlKey });
+  const file = join(profile, 'running.json');
+  await writeFile(file, status, { mode: 0o600 });
+  const open = t.mock.fn();
+  await launchDesktop({ root: profile, profile, open });
+  assert.equal(open.mock.callCount(), 1);
+  const [handoff] = open.mock.calls[0].arguments;
+  assert.equal(handoff.origin, origin);
+  assert.ok((await readFile(handoff.file, 'utf8')).includes(key));
+  assert.equal(await readFile(file, 'utf8'), status);
+});
 
 test(
   'the compiled desktop API admits the local owner only after a private one-time browser handoff',

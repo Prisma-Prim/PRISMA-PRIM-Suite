@@ -36,9 +36,10 @@ import {
 } from './access-sequence-source.fixture';
 import { prepareProjectTaskSource } from './project-task-sequence-source.fixture';
 import {
-  installProjectTaskReadHolds,
-  projectTaskReadProof,
-} from './project-task-read-holds.fixture';
+  armNativeTokenOnClick,
+  installNativeReadHolds,
+  nativeReadProof,
+} from './native-read-holds.fixture';
 
 type Variant = 'a' | 'b';
 type Values = {
@@ -299,12 +300,14 @@ export const clarityProjectTaskSequenceAdapter: BrowserSequenceAdapter<
       await instructions().fill(text);
       mode = { kind: 'draft', text };
     }
-    await installProjectTaskReadHolds(page);
+    await installNativeReadHolds(page);
     await openClarity(page, '/#overview');
     await company('a');
     await openTask();
     await setLocale(preferredLocale);
-    await projectTaskReadProof(page, 'target', taskPath);
+    if (!/^\/api\/tasks\/[a-f0-9-]{36}$/u.test(taskPath))
+      throw new Error('Invalid native Task observation target');
+    await nativeReadProof(page, 'target', taskPath);
     await draft(initial);
 
     async function save(fault: 'none' | 'lost-receipt' | 'failed-read') {
@@ -652,15 +655,15 @@ export const clarityProjectTaskSequenceAdapter: BrowserSequenceAdapter<
         await finished;
       };
       if (stage === 'http') await page.route(pattern, hold);
-      else await projectTaskReadProof(page, 'arm', stage);
+      else if (stage === 'parser') await nativeReadProof(page, 'arm', stage);
       try {
         await showProject();
-        await tasks
-          .getByRole('button', {
-            name: taskWord('reloadDetail'),
-            exact: true,
-          })
-          .click();
+        const reload = tasks.getByRole('button', {
+          name: taskWord('reloadDetail'),
+          exact: true,
+        });
+        if (stage === 'token') await armNativeTokenOnClick(reload);
+        await reload.click();
         if (stage === 'http')
           await expect
             .poll(() => typeof releaseReply, {
@@ -670,7 +673,7 @@ export const clarityProjectTaskSequenceAdapter: BrowserSequenceAdapter<
             .toBe('function');
         else
           await expect
-            .poll(() => projectTaskReadProof(page, 'read'), {
+            .poll(() => nativeReadProof(page, 'read'), {
               timeout: IDLE_DEADLINE_MILLISECONDS,
               intervals: [100],
             })
@@ -754,7 +757,7 @@ export const clarityProjectTaskSequenceAdapter: BrowserSequenceAdapter<
         if (stage === 'http') {
           releaseReply?.();
           await finished;
-        } else await projectTaskReadProof(page, 'release');
+        } else await nativeReadProof(page, 'release');
         // Hidden Projects retain their own authorized Task state. A foreground
         // Project switch isolates that completion rather than revoking its grant.
         if (replacement === 'project') await finishTaskReadPhase(beforeReads);
@@ -805,7 +808,7 @@ export const clarityProjectTaskSequenceAdapter: BrowserSequenceAdapter<
           releaseReply?.();
           await finished;
           await removeRoute(page, pattern, hold);
-        } else await projectTaskReadProof(page, 'release');
+        } else await nativeReadProof(page, 'release');
       }
       if (replacement === 'access') {
         // Consume the old continuation and assert isolation before any Company
@@ -973,7 +976,7 @@ export const clarityProjectTaskSequenceAdapter: BrowserSequenceAdapter<
       },
       async dispose() {
         taskReads.dispose();
-        await projectTaskReadProof(page, 'restore');
+        await nativeReadProof(page, 'restore');
         page.off('request', observe);
         await removeRoute(page, '**/api/**', failedRead);
         await removeRoute(page, '**/api/**', identify);

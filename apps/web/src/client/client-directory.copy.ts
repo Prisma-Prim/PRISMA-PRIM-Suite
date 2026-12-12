@@ -6,13 +6,8 @@ import {
 import { useInterfaceLocale } from '../localization/interface-locale';
 
 const keys = [
-  'eyebrow',
-  'title',
   'newClient',
   'directoryCompany',
-  'directoryClient',
-  'directoryRelationship',
-  'directoryActions',
   'oneResultShown',
   'resultsShown',
   'workspaceSearchHint',
@@ -41,13 +36,8 @@ const keys = [
 
 export const clientDirectoryMessages = defineMessages(keys, {
   ro: {
-    eyebrow: 'Client comun',
-    title: 'Clienți',
     newClient: 'Client nou',
     directoryCompany: 'Clienți în {company}',
-    directoryClient: 'Client',
-    directoryRelationship: 'Relația cu Compania activă',
-    directoryActions: 'Acțiuni',
     oneResultShown: '{count} Client afișat',
     resultsShown: '{count} Clienți afișați',
     workspaceSearchHint:
@@ -77,13 +67,8 @@ export const clientDirectoryMessages = defineMessages(keys, {
     empty: 'Nu există încă Clienți pentru {company}.',
   },
   ru: {
-    eyebrow: 'Общий Клиент',
-    title: 'Клиенты',
     newClient: 'Новый Клиент',
     directoryCompany: 'Клиенты в {company}',
-    directoryClient: 'Клиент',
-    directoryRelationship: 'Связь с активной Компанией',
-    directoryActions: 'Действия',
     oneResultShown: 'Показан {count} Клиент',
     resultsShown: 'Показано Клиентов: {count}',
     workspaceSearchHint:
@@ -111,13 +96,8 @@ export const clientDirectoryMessages = defineMessages(keys, {
     empty: 'Пока нет Клиентов для {company}.',
   },
   fr: {
-    eyebrow: 'Client partagé',
-    title: 'Clients',
     newClient: 'Nouveau Client',
     directoryCompany: 'Clients de {company}',
-    directoryClient: 'Client',
-    directoryRelationship: 'Relation avec l’Entreprise active',
-    directoryActions: 'Actions',
     oneResultShown: '{count} Client affiché',
     resultsShown: '{count} Clients affichés',
     workspaceSearchHint:
@@ -149,13 +129,8 @@ export const clientDirectoryMessages = defineMessages(keys, {
     empty: 'Aucun Client pour {company} pour le moment.',
   },
   en: {
-    eyebrow: 'Shared Client',
-    title: 'Clients',
     newClient: 'New Client',
     directoryCompany: 'Clients in {company}',
-    directoryClient: 'Client',
-    directoryRelationship: 'Active Company relationship',
-    directoryActions: 'Actions',
     oneResultShown: '{count} Client shown',
     resultsShown: '{count} Clients shown',
     workspaceSearchHint:
@@ -189,14 +164,9 @@ export function useClientDirectoryCopy() {
   const message = useMessages(clientDirectoryMessages);
   const { formatNumber } = useInterfaceLocale();
   return {
-    eyebrow: message('eyebrow'),
-    title: message('title'),
     newClient: message('newClient'),
     directoryCompany: (company: string) =>
       formatMessage(message('directoryCompany'), { company }),
-    directoryClient: message('directoryClient'),
-    directoryRelationship: message('directoryRelationship'),
-    directoryActions: message('directoryActions'),
     resultsShown: (count: number) =>
       formatMessage(message(count === 1 ? 'oneResultShown' : 'resultsShown'), {
         count: formatNumber(count),

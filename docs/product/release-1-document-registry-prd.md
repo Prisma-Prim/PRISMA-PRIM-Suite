@@ -482,7 +482,7 @@ its Versions, independently of its existing unverified external references.
 An authorized uploader adds or replaces the current PDF only while the Version
 is draft. Every upload appends a new immutable Representation; no previous bytes
 are overwritten or removed. The newest explicitly successful upload is the
-current draft PDF. Each PDF is bounded to 5 MiB.
+current draft PDF. Each PDF is bounded to 10 MiB.
 
 Dan explicitly confirmed draft correction on 2026-10-16 in
 [#633](https://github.com/Prisma-Prim/PRISMA-PRIM-Suite/issues/633#issuecomment-6219349016):
@@ -660,7 +660,7 @@ or nullable-field combination may mislabel it as an external reference.
 
 ### Stored content and formal Versions
 
-Reuse section 22's 5 MiB PDF limit, actual-stream validation, quarantine,
+Reuse section 22's 10 MiB PDF limit, actual-stream validation, quarantine,
 fail-closed configured scan, structural parsing, immutable bytes/provenance,
 private adapter, content metadata minimization, upload history and exact attachment
 downloads. A mission upload is an ordinary stored-content Version command, never
@@ -869,7 +869,7 @@ Concurrent changes follow native snapshot semantics; a later request observes
 them. UI authority retirement separately suppresses already-held responses.
 
 Authorize and validate the complete selection before releasing any bytes. Each
-PDF retains its native 5 MiB maximum, structure/clean-scan provenance and immutable
+PDF retains its native 10 MiB maximum, structure/clean-scan provenance and immutable
 storage. The selected PDF byte sum is at most 20 MiB; the complete ZIP is at most
 21 MiB. Bounds are reversible processing limits, not a commercial entitlement.
 Use stored/uncompressed entries, no recursive traversal, remote fetch, new scan,
@@ -982,7 +982,7 @@ Add immutable `received-audit-source`, fixed `company-confidential`, for deliber
 
 Extend native registration with a closed branch containing exactly `type: "received-audit-source"`, `clientId`, `title` and `purpose`, using the existing actor/Workspace idempotency-key protocol and native trimmed title1–200/purpose1–2000 validation. Purpose describes the declared source/use literally; no professional verification is inferred. It accepts no URL, Project, parent relation, arbitrary source path, supplied hash or approval field. Registration creates a Document and empty Version1 draft, establishes original Client/Company/actor/time on the server, and commits native receipt, registration event and Client-use fence atomically. Changed key reuse conflicts; exact replay rechecks current native authority before new-use checks. Existing families' payloads/fingerprints remain unchanged.
 
-Reuse §§19–22's native title/purpose correction, concurrency, immutable upload history, exact content downloads, clean configured scan/structural parse, 5 MiB PDF bound, stored-content authorization, Version limit and `draft → official → superseded` mechanics. This family has no external Representation, reference addition/removal or URL correction; a reference-free draft is truthful. Designation requires the existing metadata/reference/Approver boundary and a preserved clean PDF, with database protection against empty designation. It does **not** acquire a new Content Reader prerequisite or approve the received Plan/model/Report. A successor is empty, copies no bytes or external references, and preserves all old PDFs. Source reclassification, original Client correction, discard/deletion/archive/purge, conversion and other formats remain excluded.
+Reuse §§19–22's native title/purpose correction, concurrency, immutable upload history, exact content downloads, clean configured scan/structural parse, 10 MiB PDF bound, stored-content authorization, Version limit and `draft → official → superseded` mechanics. This family has no external Representation, reference addition/removal or URL correction; a reference-free draft is truthful. Designation requires the existing metadata/reference/Approver boundary and a preserved clean PDF, with database protection against empty designation. It does **not** acquire a new Content Reader prerequisite or approve the received Plan/model/Report. A successor is empty, copies no bytes or external references, and preserves all old PDFs. Source reclassification, original Client correction, discard/deletion/archive/purge, conversion and other formats remain excluded.
 
 The independent opt-in family gate is owned by [Authorization §8](tenant-company-client-authorization-prd.md#8-initial-permission-families). Every native family operation adds that live gate to its ordinary permissions, including read/history and replay, and rechecks after scanning before upload commit. Register needs active original Client/relationship; historical read and exact receipt replay preserve the original, including a readable superseded Client. Source preparation neither requires nor grants Case access. Only questionnaires and mission deliverables retain their existing native Project-association eligibility: this family is not added to Organizer selection or Project bundle eligibility. The Case owns its explicit Project relationship.
 

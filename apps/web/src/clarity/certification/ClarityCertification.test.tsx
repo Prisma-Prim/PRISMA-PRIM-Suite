@@ -1303,3 +1303,214 @@ describe('Certification Case page in Clarity', () => {
     expect(container).toBeEmptyDOMElement();
   });
 });
+
+describe('First record of a form from a reviewed agent proposal (A9, B9)', () => {
+  const DRAFT = '15390000-0000-4000-8000-000000000001';
+  const PIECE = '15390000-0000-4000-8000-000000000002';
+  const REVIEW = '15390000-0000-4000-8000-000000000003';
+  const REVIEWER = {
+    membershipId: '15390000-0000-4000-8000-000000000004',
+    displayName: 'Ion Fictiv',
+  };
+  const HASH = 'c'.repeat(64);
+  const PASSAGE = 'Applicant: Lactis Agent SRL, registered in mun. Bălți.';
+
+  function citation() {
+    return {
+      pieceId: PIECE,
+      documentTitle: 'Fictional signed questionnaire',
+      category: 'case:questionnaire',
+      sha256: HASH,
+      provenance: 'as_uploaded',
+      origin: 'received',
+      approval: 'official',
+      locator: 'page:1',
+      quote: 'Lactis Agent SRL',
+      passage: {
+        text: PASSAGE,
+        sha256: HASH,
+        start: 0,
+        end: PASSAGE.length,
+        truncated: false,
+      },
+      original: null,
+    };
+  }
+
+  /** One proposal of the application, whose form has no record yet. */
+  function drafts(caseId: string) {
+    return {
+      caseId,
+      currentCaseRevision: 1,
+      drafts: [
+        {
+          draftId: DRAFT,
+          family: 'certification-application',
+          modelVersion: 'prisma-iso22000-2018-application/v2',
+          status: 'in_review',
+          revision: 3,
+          createdAt: '2026-11-07T08:00:00.000Z',
+          declaredClient: 'fictional-client',
+          declaredModel: 'fictional-model',
+          ruleSetFingerprint: HASH,
+          caseRevision: 1,
+          currentCaseRevision: 1,
+          applied: null,
+          nativeStep: {
+            state: 'not_recorded',
+            validationAct: 'application_review_accepted',
+          },
+          fields: [],
+        },
+      ],
+    };
+  }
+
+  function reviewed(input: {
+    key: string;
+    property: string;
+    value: string;
+    nativeValue: unknown;
+    decision: 'accept' | 'correct';
+    proposedValue: string | null;
+    citations?: unknown[];
+  }) {
+    return {
+      key: input.key,
+      target: { record: 'ApplicationFacts', property: input.property },
+      value: input.value,
+      nativeValue: input.nativeValue,
+      decision: input.decision,
+      proposedValue: input.proposedValue,
+      reviewId: REVIEW,
+      reviewedBy: REVIEWER,
+      reviewedAt: '2026-11-07T09:00:00.000Z',
+      citations: input.citations ?? [],
+    };
+  }
+
+  function prefill(caseId: string) {
+    return {
+      format: 'AGENT_DRAFT_PREFILL/1',
+      draftId: DRAFT,
+      caseId,
+      family: 'certification-application',
+      status: 'in_review',
+      draftRevision: 3,
+      caseRevision: 1,
+      currentCaseRevision: 1,
+      nativeRecorded: false,
+      fields: [
+        reviewed({
+          key: 'declaredLegalName',
+          property: 'declaredLegalName',
+          value: 'Lactis Agent SRL',
+          nativeValue: 'Lactis Agent SRL',
+          decision: 'accept',
+          proposedValue: 'Lactis Agent SRL',
+          citations: [citation()],
+        }),
+        reviewed({
+          key: 'totalHeadcount',
+          property: 'totalHeadcount',
+          value: '42',
+          nativeValue: 42,
+          decision: 'correct',
+          proposedValue: '40',
+        }),
+        reviewed({
+          key: 'consultantName',
+          property: 'consultant',
+          value: 'Fictional Consulting',
+          nativeValue: { used: true, name: 'Fictional Consulting' },
+          decision: 'accept',
+          proposedValue: 'Fictional Consulting',
+        }),
+      ],
+    };
+  }
+
+  function serveAgent(server: FakeCertificationServer, caseId: string) {
+    for (let read = 0; read < 4; read++) {
+      server.interceptions.push({
+        match: (request) =>
+          request.method === 'GET' &&
+          request.path === `/api/audit-assistance/cases/${caseId}/drafts`,
+        respond: () => Response.json(drafts(caseId)),
+      });
+      server.interceptions.push({
+        match: (request) =>
+          request.method === 'GET' &&
+          request.path === `/api/audit-assistance/drafts/${DRAFT}/prefill`,
+        respond: () => Response.json(prefill(caseId)),
+      });
+    }
+  }
+
+  it('keeps the reviewed values and their evidence beside the native form, and fills it from them without recording', async () => {
+    const { server, actor } = serve({ manager: true, documents: true });
+    const caseId = server.seed({ orderReference: 'CERT-AGENT' });
+    serveAgent(server, caseId);
+    server.install();
+    renderClarity(actor);
+    await openCase('CERT-AGENT');
+    chooseRegister('Agent proposals');
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: 'Open the native form: Certification application',
+      }),
+    );
+    const form = await screen.findByRole('form', {
+      name: 'Record the application',
+    });
+    const panel = within(
+      await screen.findByRole('complementary', {
+        name: 'Reviewed values of the agent proposal',
+      }),
+    );
+    expect(
+      await panel.findByText('Lactis Agent SRL', { selector: 'p' }),
+    ).toBeTruthy();
+    expect(
+      panel.getByText('Lactis Agent SRL', { selector: 'mark' }),
+    ).toBeTruthy();
+    // The legal name and the consultant were accepted, the headcount corrected.
+    expect(panel.getAllByText(/^Accepted by Ion Fictiv on /u)).toHaveLength(2);
+    expect(
+      panel.getByText(
+        /^Corrected by Ion Fictiv on .+\. The agent had proposed: 40$/u,
+      ),
+    ).toBeTruthy();
+    // Read-only: the panel offers no field to type in.
+    expect(panel.queryByRole('textbox')).toBeNull();
+    fireEvent.click(
+      panel.getByRole('button', { name: 'Fill the form with these values' }),
+    );
+    expect(
+      await panel.findByText(
+        'The reviewed values are in the form. Check them, fill in the fields only a person fills in, then save the form.',
+      ),
+    ).toBeTruthy();
+    expect(within(form).getByLabelText('Declared legal name')).toHaveValue(
+      'Lactis Agent SRL',
+    );
+    expect(within(form).getByLabelText('Total headcount')).toHaveValue('42');
+    expect(
+      within(
+        within(form).getByRole('group', {
+          name: 'Did the client use a consultant?',
+        }),
+      ).getByRole('radio', { name: 'Yes' }),
+    ).toBeChecked();
+    expect(within(form).getByLabelText('Consultant name')).toHaveValue(
+      'Fictional Consulting',
+    );
+    // The panel stays beside the form while the person completes it.
+    expect(
+      screen.getByRole('complementary', {
+        name: 'Reviewed values of the agent proposal',
+      }),
+    ).toBeTruthy();
+    expect(server.mutations()).toEqual([]);
+  });
+});

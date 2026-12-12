@@ -1,0 +1,2 @@
+ts	phase	decision	why	evidence	result
+2026-12-10T18:48:56.323895+00:00	contract	Add an optional submissionKey lookup on the existing read-only draft review tool, scoped to the author and the authorized Case. Compare the immutable model, Case and reading snapshot against the current authorized view.	A fresh selection can recover a lost submission without replaying a write from an expired selection.	#1749; apps/api/src/audit-assistance/form-drafts.service.ts	Reuse stored draft identity and existing access checks; no migration.

@@ -1,6 +1,6 @@
 import { webcrypto } from 'node:crypto';
-import { within } from '@testing-library/react';
-import { afterEach, expect, it, vi } from 'vitest';
+import { render as renderInStoredLocale, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   fireEvent,
   render,
@@ -12,6 +12,11 @@ import type { BrowserIdentity } from '../access-composition';
 import { DossierAnalysisWorkspace } from './DossierAnalysisWorkspace';
 import { selectOption } from '../test/select-option';
 import { appInterfaces, renderInInterface } from '../test/app-interface';
+import {
+  InterfaceLocaleProvider,
+  interfaceLocaleStorageKey,
+  type InterfaceLocale,
+} from '../localization/interface-locale';
 
 const identity = {
   loaded: true,
@@ -1279,4 +1284,204 @@ it('ignores a late history page after the Project changes', async () => {
   finish(Response.json({ runs: [old], runsNextCursor: null }));
   await new Promise((resolve) => setTimeout(resolve, 0));
   expect(screen.queryByText(/2024-01-01/)).not.toBeInTheDocument();
+});
+
+describe('A preserved PDF above the analysis source bound', () => {
+  const tooLarge = 'dossier_analysis_pdf_too_large';
+  const general = 'Action could not be completed. Refresh and try again.';
+  const english = { selector: 'Document and version', add: 'Add PDF' };
+  const refusedInEnglish =
+    'This PDF is larger than 5 MiB, the largest size the analysis accepts for one source. It stays preserved, but it was not added to the analysis. Choose a smaller copy of this PDF, or another document.';
+  const editor = {
+    ...props.actor,
+    activeCompany: {
+      ...props.actor.activeCompany,
+      grants: withCompanyGrants(props.actor.activeCompany.grants, {
+        bundle: 'company_document_content_uploader',
+        version: 'v1',
+        assignmentId: 'uploader-grant',
+      }),
+    },
+  };
+  const preservedPdf = (digit: 1 | 2, title: string) => ({
+    documentId: `20000000-0000-4000-8000-00000000000${digit}`,
+    documentTitle: title,
+    documentType: 'project-source',
+    documentVersionId: `30000000-0000-4000-8000-00000000000${digit}`,
+    versionNumber: 1,
+    versionStatus: 'official',
+    representationId: `50000000-0000-4000-8000-00000000000${digit}`,
+    fileName: `fictional-${digit}.pdf`,
+    kind: 'pdf',
+    caseId: null,
+    attachmentId: null,
+  });
+  const oversize = preservedPdf(1, 'Fictional agreement');
+  const light = preservedPdf(2, 'Fictional summary');
+  const refusedAs = (stated: Record<string, string>) => () =>
+    Response.json(
+      { statusCode: 413, message: 'Payload Too Large', ...stated },
+      { status: 413 },
+    );
+
+  /** Lists both preserved PDFs and answers each selection in turn. */
+  function serveSelections(answers: Array<() => Response | Promise<Response>>) {
+    const selections: unknown[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const path = String(input);
+        if (path.endsWith('/inventory'))
+          return Response.json({ items: [oversize, light] });
+        if (path.endsWith('/sources') && init?.method === 'POST') {
+          const answer = answers[selections.length];
+          selections.push(JSON.parse(String(init.body)));
+          if (!answer) throw new Error('Unexpected source selection');
+          return answer();
+        }
+        return Response.json({
+          format: 'DOSSIER_ANALYSIS/1',
+          sources: [],
+          runs: [],
+          runsNextCursor: null,
+        });
+      }),
+    );
+    return selections;
+  }
+
+  /** Opens the sources of the Clarity screen in one interface language. */
+  async function openSources(
+    locale: InterfaceLocale,
+    labels: { selector: string; add: string },
+  ) {
+    localStorage.setItem(interfaceLocaleStorageKey, locale);
+    renderInStoredLocale(
+      <InterfaceLocaleProvider>
+        <DossierAnalysisWorkspace
+          {...props}
+          actor={editor}
+          presentation={'clarity'}
+        />
+      </InterfaceLocaleProvider>,
+    );
+    const selector = await screen.findByLabelText(labels.selector);
+    fireEvent.click(selector);
+    await screen.findByRole('option', { name: /Fictional agreement/ });
+    fireEvent.click(selector);
+    const controls = screen.getByRole('group', { name: labels.selector });
+    return {
+      controls,
+      choose: (document: typeof oversize) =>
+        selectOption(selector, document === oversize ? '0' : '1'),
+      add: () =>
+        fireEvent.click(
+          within(controls).getByRole('button', { name: labels.add }),
+        ),
+    };
+  }
+
+  it.each([
+    [
+      'ro',
+      { selector: 'Document și versiune', add: 'Adăugați PDF' },
+      'Acest PDF depășește 5 MiB, dimensiunea maximă acceptată de analiză pentru o sursă. Rămâne păstrat, dar nu a fost adăugat la analiză. Alegeți o copie mai mică a acestui PDF sau un alt document.',
+    ],
+    [
+      'ru',
+      { selector: 'Документ и версия', add: 'Добавить PDF' },
+      'Этот PDF больше 5 МиБ, максимального размера одного источника анализа. Он остаётся сохранённым, но в анализ не добавлен. Выберите копию этого PDF меньшего размера или другой документ.',
+    ],
+    [
+      'fr',
+      { selector: 'Document et version', add: 'Ajouter PDF' },
+      'Ce PDF dépasse 5 Mio, la taille maximale acceptée par l’analyse pour une source. Il reste conservé, mais il n’a pas été ajouté à l’analyse. Choisissez une copie plus légère de ce PDF, ou un autre document.',
+    ],
+    ['en', english, refusedInEnglish],
+  ] as const)(
+    'states under the Add PDF control, in the %s interface language, the bound it exceeds, that it stays preserved and what to choose instead',
+    async (locale, labels, text) => {
+      serveSelections([refusedAs({ code: tooLarge })]);
+      const sources = await openSources(locale, labels);
+      sources.choose(oversize);
+      sources.add();
+      const refusal = await within(sources.controls).findByRole('alert');
+      expect(refusal.textContent).toBe(text);
+    },
+  );
+
+  it('offers no retry of the refused selection, leaves the sources unchanged and clears the refusal for the next attempt or another document', async () => {
+    let answerSecondAttempt: (response: Response) => void = () => undefined;
+    const secondAttempt = new Promise<Response>((resolve) => {
+      answerSecondAttempt = resolve;
+    });
+    const selections = serveSelections([
+      refusedAs({ code: tooLarge }),
+      () => secondAttempt,
+      () =>
+        Response.json(
+          { id: '10000000-0000-4000-8000-000000000002' },
+          { status: 201 },
+        ),
+    ]);
+    const sources = await openSources('en', english);
+    sources.choose(oversize);
+    sources.add();
+    expect(
+      (await within(sources.controls).findByRole('alert')).textContent,
+    ).toBe(refusedInEnglish);
+    expect(
+      screen.queryByRole('button', { name: 'Retry' }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText(general)).not.toBeInTheDocument();
+    expect(screen.getByText('No analysis sources yet.')).toBeVisible();
+    expect(selections).toEqual([
+      {
+        documentId: oversize.documentId,
+        documentVersionId: oversize.documentVersionId,
+        representationId: oversize.representationId,
+        language: 'ro',
+      },
+    ]);
+
+    sources.add();
+    await vi.waitFor(() => expect(selections).toHaveLength(2));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    answerSecondAttempt(refusedAs({ code: tooLarge })());
+    expect(
+      (await within(sources.controls).findByRole('alert')).textContent,
+    ).toBe(refusedInEnglish);
+
+    sources.choose(light);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(selections).toHaveLength(2);
+    sources.add();
+    expect(await screen.findByText('Change recorded.')).toBeVisible();
+    expect(selections[2]).toMatchObject({
+      documentId: light.documentId,
+      representationId: light.representationId,
+    });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['states no code', {}],
+    ['states a code this screen does not know', { code: 'another_cause' }],
+  ])(
+    'keeps the general text and its retry when a refused selection %s',
+    async (_case, stated) => {
+      const selections = serveSelections([
+        refusedAs(stated),
+        refusedAs(stated),
+      ]);
+      const sources = await openSources('en', english);
+      sources.choose(oversize);
+      sources.add();
+      expect(await screen.findByText(general)).toBeVisible();
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+      await vi.waitFor(() => expect(selections).toHaveLength(2));
+      expect(selections[1]).toEqual(selections[0]);
+    },
+  );
 });

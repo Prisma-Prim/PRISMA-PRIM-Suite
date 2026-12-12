@@ -80,6 +80,7 @@ test('PDF metadata exposes details only in the explicitly granted state and reje
     { state: 'absent' },
     { state: 'stored', access: 'denied' },
     { ...pdf, state: 'stored', access: 'granted' },
+    { ...pdf, state: 'stored', access: 'granted', size: 10485760 },
   ])
     assert.equal(validate(value), true, ajv.errorsText(validate.errors));
   for (const value of [
@@ -90,7 +91,7 @@ test('PDF metadata exposes details only in the explicitly granted state and reje
       access: 'granted',
       scan: { ...pdf.scan, outcome: 'unknown' },
     },
-    { ...pdf, state: 'stored', access: 'granted', size: 5242881 },
+    { ...pdf, state: 'stored', access: 'granted', size: 10485761 },
     { state: 'stored', access: 'granted' },
   ])
     assert.equal(validate(value), false);
@@ -200,7 +201,7 @@ test('PDF upload Response Objects preserve complete public refusal descriptions 
     }
   }
   const descriptions = {
-    400: 'Invalid PDF, unsafe filename, idempotent command or failed malware scan.',
+    400: 'Invalid PDF, unsafe filename, idempotent command or failed malware scan. A document_pdf_invalid body names its cause in reason, one of upload_request_malformed, media_type_not_pdf, file_name_not_pdf, file_name_too_long, file_name_unsafe, transfer_incomplete, file_empty, pdf_header_missing, pdf_end_missing, pdf_encrypted or pdf_unreadable.',
     409: 'Stale revision, conflicting replay or non-draft Version.',
     503: 'Scanner is unconfigured, unavailable or did not prove clean content.',
   };

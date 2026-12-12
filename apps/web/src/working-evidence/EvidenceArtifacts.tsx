@@ -1,3 +1,4 @@
+import { MAXIMUM_DOCUMENT_PDF_BYTES } from '../documents/document-pdf-bound';
 import { useLayoutEffect, useState } from 'react';
 import type { ActorContext } from '../access-types';
 import type { BrowserIdentity } from '../access-composition';
@@ -106,7 +107,7 @@ export function EvidenceArtifacts(
                   `${root}/evidence/${item.evidenceId}`,
                   'working-evidence-original.pdf',
                   'application/pdf',
-                  5 * 1024 * 1024,
+                  MAXIMUM_DOCUMENT_PDF_BYTES,
                   item,
                 )
               }

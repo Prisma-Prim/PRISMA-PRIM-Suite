@@ -1,10 +1,14 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import {
+  openMemberRights,
+  rightSwitch,
+  changeRight,
+} from './team-rights.test-fixture';
+import { render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { deterministicBrowserIdentity } from '../access-composition';
 import type { ActorContext } from '../access-types';
 import { InterfaceLocaleProvider } from '../localization/interface-locale';
-import { selectOption } from '../test/select-option';
-import { CompanyContextAccess } from './CompanyContextAccess';
+import { ClarityTeamAccess } from '../clarity/settings/ClarityTeamAccess';
 import { companyAccessAdministrationResponse } from './company-access-administration-response';
 
 const memberId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -75,27 +79,22 @@ describe('Company Certification Auditor administration', () => {
     window.localStorage.setItem('prisma-prim.interface-locale', 'en');
     render(
       <InterfaceLocaleProvider>
-        <CompanyContextAccess
+        <ClarityTeamAccess
           actor={owner}
           identity={deterministicBrowserIdentity()}
         />
       </InterfaceLocaleProvider>,
     );
-    await screen.findByLabelText('Workspace member');
-    selectOption(screen.getByLabelText('Workspace member'), memberId);
-    selectOption(screen.getByLabelText('Company', { exact: true }), companyId);
-    selectOption(
-      screen.getByLabelText('Access bundle'),
-      'certification-auditor',
-    );
+    await openMemberRights('Synthetic member', 'Synthetic Company');
+    const right = rightSwitch('certification-auditor');
     expect(
       screen.getByText(
         'A Certification Auditor acts only while also holding Company Certification Reader in the same Company. Only the auditor linked to the leader of the approved audit team records the Stage reports.',
       ),
     ).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: 'Grant access' }));
+    changeRight(right, 'grant');
     await screen.findByText('Access granted. Server state refreshed.');
-    fireEvent.click(screen.getByRole('button', { name: 'Revoke access' }));
+    changeRight(right, 'revoke');
     await screen.findByText('Access revoked. Server state refreshed.');
     expect(commands).toEqual([
       {

@@ -1,3 +1,4 @@
+import { MAXIMUM_DOCUMENT_PDF_BYTES } from '../documents/document-pdf-bound';
 import {
   isInvoiceActor,
   revisionPage,
@@ -152,7 +153,7 @@ function formal(value: unknown): value is 'official' | 'superseded' {
 function bytes(value: Record<string, unknown>) {
   return (
     positive(value.byteLength) &&
-    value.byteLength <= 5 * 1024 * 1024 &&
+    value.byteLength <= MAXIMUM_DOCUMENT_PDF_BYTES &&
     typeof value.sha256 === 'string' &&
     /^[0-9a-f]{64}$/u.test(value.sha256) &&
     typeof value.fileName === 'string' &&

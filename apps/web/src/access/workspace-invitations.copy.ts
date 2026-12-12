@@ -1,7 +1,6 @@
 import { defineMessages, useMessages } from '../localization/messages';
 
 const english = {
-  title: 'Workspace invitations',
   description:
     'Invite a person to this Workspace. An invitation does not grant membership, Company access or business permissions.',
   email: 'Recipient email',
@@ -16,7 +15,6 @@ const english = {
   error:
     'The request could not be confirmed. Retry the same request to check its result.',
   forbidden: 'You no longer have permission to manage invitations.',
-  refresh: 'Check invitation status',
   reload: 'Reload invitations',
   more: 'Next page',
   first: 'First page',
@@ -52,7 +50,6 @@ const english = {
 } as const;
 
 const keys = [
-  'title',
   'description',
   'email',
   'expiry',
@@ -65,7 +62,6 @@ const keys = [
   'empty',
   'error',
   'forbidden',
-  'refresh',
   'reload',
   'more',
   'first',
@@ -91,7 +87,6 @@ const keys = [
 
 export const workspaceInvitationsMessages = defineMessages(keys, {
   ro: {
-    title: 'Invitații în spațiul de lucru',
     description:
       'Invitați o persoană în acest spațiu de lucru. O invitație nu acordă apartenență, acces la Companie sau permisiuni de afaceri.',
     email: 'E-mailul destinatarului',
@@ -106,7 +101,6 @@ export const workspaceInvitationsMessages = defineMessages(keys, {
     error:
       'Solicitarea nu a putut fi confirmată. Reîncercați exact aceeași solicitare pentru a-i verifica rezultatul.',
     forbidden: 'Nu mai aveți permisiunea de a gestiona invitațiile.',
-    refresh: 'Verificați starea invitației',
     reload: 'Reîncărcați invitațiile',
     more: 'Pagina următoare',
     first: 'Prima pagină',
@@ -137,7 +131,6 @@ export const workspaceInvitationsMessages = defineMessages(keys, {
     activityRevoked: 'a revocat o invitație în spațiul de lucru',
   },
   ru: {
-    title: 'Приглашения в рабочее пространство',
     description:
       'Пригласите человека в это рабочее пространство. Приглашение не предоставляет членство, доступ к Компании или рабочие разрешения.',
     email: 'Электронная почта получателя',
@@ -152,7 +145,6 @@ export const workspaceInvitationsMessages = defineMessages(keys, {
     error:
       'Не удалось подтвердить запрос. Повторите тот же запрос, чтобы проверить его результат.',
     forbidden: 'У вас больше нет разрешения управлять приглашениями.',
-    refresh: 'Проверить состояние приглашения',
     reload: 'Загрузить приглашения заново',
     more: 'Следующая страница',
     first: 'Первая страница',
@@ -183,7 +175,6 @@ export const workspaceInvitationsMessages = defineMessages(keys, {
     activityRevoked: 'отозвал приглашение в рабочее пространство',
   },
   fr: {
-    title: 'Invitations à l’espace de travail',
     description:
       'Invitez une personne dans cet espace de travail. Une invitation n’accorde ni appartenance, ni accès à une Entreprise, ni autorisation métier.',
     email: 'E-mail du destinataire',
@@ -198,7 +189,6 @@ export const workspaceInvitationsMessages = defineMessages(keys, {
     error:
       'La demande n’a pas pu être confirmée. Relancez exactement la même demande pour vérifier son résultat.',
     forbidden: 'Vous n’avez plus l’autorisation de gérer les invitations.',
-    refresh: 'Vérifier l’état de l’invitation',
     reload: 'Recharger les invitations',
     more: 'Page suivante',
     first: 'Première page',
@@ -230,7 +220,6 @@ export const workspaceInvitationsMessages = defineMessages(keys, {
     activityRevoked: 'a révoqué une invitation à l’espace de travail',
   },
   en: {
-    title: english.title,
     description: english.description,
     email: english.email,
     expiry: english.expiry,
@@ -243,7 +232,6 @@ export const workspaceInvitationsMessages = defineMessages(keys, {
     empty: english.empty,
     error: english.error,
     forbidden: english.forbidden,
-    refresh: english.refresh,
     reload: english.reload,
     more: english.more,
     first: english.first,
@@ -273,7 +261,6 @@ export const workspaceInvitationsMessages = defineMessages(keys, {
 export function useWorkspaceInvitationsCopy() {
   const message = useMessages(workspaceInvitationsMessages);
   return {
-    title: message('title'),
     description: message('description'),
     email: message('email'),
     expiry: message('expiry'),
@@ -286,7 +273,6 @@ export function useWorkspaceInvitationsCopy() {
     empty: message('empty'),
     error: message('error'),
     forbidden: message('forbidden'),
-    refresh: message('refresh'),
     reload: message('reload'),
     more: message('more'),
     first: message('first'),

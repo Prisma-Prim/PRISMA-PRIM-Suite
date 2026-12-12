@@ -1,3 +1,4 @@
+import { MAXIMUM_DOCUMENT_PDF_BYTES } from '../documents/document-pdf-bound';
 import {
   parseCertificateRelease,
   parseCertificateDraft,
@@ -169,7 +170,7 @@ export const CERTIFICATION_LIMITS = {
   factorPercent: 100,
   attachmentNote: 1000,
   sourceTitle: 200,
-  pdfBytes: 5 * 1024 * 1024,
+  pdfBytes: MAXIMUM_DOCUMENT_PDF_BYTES,
   /** The server's bound on the generated dossier register PDF. */
   registerPdfBytes: 16 * 1024 * 1024,
 } as const;

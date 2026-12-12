@@ -81,11 +81,6 @@ export type ClientCorrectionState =
       field?: 'displayName';
     };
 
-export type ClientCorrectionValidation = Extract<
-  ClientCorrectionState,
-  { status: 'validation' }
->;
-
 /** What one dossier owner needs from the directory that selected it. */
 export type ClientDossierOwnerProps = {
   clientAccountId: string | undefined;
@@ -107,7 +102,7 @@ export type ClientDossierOwnerProps = {
 };
 
 /**
- * One Client dossier shared by both interfaces: its read, the correction
+ * One Client dossier: its read, the correction
  * draft with the version it observed and its retry key, and the version a
  * confirmed legal-entity change reported. The server decides every
  * correction; this owner only keeps what the member typed and saw.

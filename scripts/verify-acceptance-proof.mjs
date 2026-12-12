@@ -3,6 +3,7 @@ import { appendFile, readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { testFamilies } from './ci-changed-tests.mjs';
 import { nodeTestResultsSchema } from './node-test-results-reporter.mjs';
 
 // Blocks a pull request whose "## Acceptance proof" section does not tie
@@ -139,8 +140,125 @@ function* playwrightTests(suite, titles) {
     yield* playwrightTests(child, [...titles, child.title]);
 }
 
-const playwrightStatus = { expected: 'passed', skipped: 'skipped' };
-const vitestStatus = { passed: 'passed', failed: 'failed' };
+function playwrightStatus(test) {
+  // An expected failure also has status "expected". Only the final
+  // execution can establish a pass. A --list report has no executions.
+  const outcome = test.results?.at(-1)?.status;
+  if (test.status === 'expected' && outcome === 'passed') return 'passed';
+  if (test.status === 'skipped' && outcome === 'skipped') return 'skipped';
+  return 'failed';
+}
+
+async function checkAcceptanceCoverage(workspace, records) {
+  const root = 'apps/web/e2e';
+  const files = await readdir(path.join(workspace, root), { recursive: true });
+  const required = new Set(
+    files
+      .filter((file) => file.endsWith('.acceptance.spec.ts'))
+      .flatMap((file) =>
+        testFamilies.acceptance.projects.map(
+          (project) => `${project} ${root}/${toPosix(file)}`,
+        ),
+      ),
+  );
+  const reported = new Set(
+    records
+      .filter((record) => record.family === 'acceptance')
+      .map(({ project, file }) => `${project} ${file}`),
+  );
+  for (const pair of reported)
+    if (!required.has(pair))
+      throw new Error(`Unexpected acceptance result for ${pair}.`);
+  for (const pair of required)
+    if (!reported.has(pair))
+      throw new Error(`Missing acceptance result for ${pair}.`);
+}
+
+const vitestStatus = {
+  passed: 'passed',
+  skipped: 'skipped',
+  pending: 'skipped',
+  todo: 'skipped',
+};
+
+// verify-ci-results owns skip eligibility. Only the hosted PR run supplies
+// jobs. Failed matrices may have been cancelled mid-run, so keep their
+// available results for diagnostics without requiring the missing parts.
+function requiredReports(jobs, names) {
+  const expected = new Set();
+  const required = new Set();
+  for (const [family, parts] of [
+    ['scripts', [null]],
+    ['api', [0, 1, 2, 3, 4, 5, 6]],
+    ['web_unit', [1, 2]],
+    ['browser', [1, 2, 3]],
+    ['acceptance', [1, 2, 3, 4, 5, 6]],
+  ]) {
+    const job = family === 'scripts' ? 'checks' : family;
+    const result = jobs?.[job]?.result;
+    if (result === 'skipped' && job !== 'checks') continue;
+    if (!['success', 'failure', 'cancelled'].includes(result))
+      throw new Error(`Missing or invalid job result for ${job}.`);
+    for (const part of parts) {
+      const name = part === null ? 'scripts.json' : `${family}-${part}.json`;
+      expected.add(name);
+      if (result === 'success') required.add(name);
+    }
+  }
+  for (const name of names)
+    if (!expected.has(name))
+      throw new Error(`Unexpected CI result file ${name}.`);
+  for (const name of required)
+    if (!names.includes(name))
+      throw new Error(`Missing CI result file ${name}.`);
+  return required;
+}
+
+function checkReport({ name, family, report, records, owners }) {
+  if (!records?.length)
+    throw new Error(`Empty or unreadable CI result file ${name}.`);
+  const playwright = family === 'browser' || family === 'acceptance';
+  if (playwright) {
+    const { expected, skipped, unexpected, flaky } = report.stats ?? {};
+    const passed = records.filter(
+      (record) => record.status === 'passed',
+    ).length;
+    if (
+      unexpected !== 0 ||
+      flaky !== 0 ||
+      !passed ||
+      expected !== passed ||
+      skipped !== records.length - passed
+    )
+      throw new Error(`Inconsistent Playwright results in ${name}.`);
+  } else if (
+    family !== 'scripts' &&
+    (report.success !== true || report.numTotalTests !== records.length)
+  )
+    throw new Error(`Inconsistent Vitest results in ${name}.`);
+  for (const { file, titlePath, status, project } of records) {
+    if (
+      !file ||
+      familyOf(file) !== family ||
+      !Array.isArray(titlePath) ||
+      !titlePath.length ||
+      !titlePath.every((title) => typeof title === 'string') ||
+      !['passed', 'skipped'].includes(status) ||
+      (playwright && typeof project !== 'string') ||
+      (family === 'browser' && !widths.includes(project))
+    )
+      throw new Error(`Invalid or failing test in CI result file ${name}.`);
+    // Vitest partitions whole files. Playwright may place different
+    // viewports or tests from one file on different runners.
+    const key = playwright ? JSON.stringify([file, project, titlePath]) : file;
+    const owner = owners.get(key);
+    if (owner && owner !== name)
+      throw new Error(
+        `Overlapping CI results for ${file} in ${owner} and ${name}.`,
+      );
+    owners.set(key, name);
+  }
+}
 
 /**
  * Reads the CI result files of one run: `<family>[-<part>].json` written by
@@ -153,6 +271,7 @@ export async function readTestResults({
   evidenceDirectory,
   workspace,
   families: included = families,
+  jobs,
 }) {
   const root = toPosix(workspace).replace(/\/+$/u, '');
   const uploadedEvidence = `${root}/apps/web/test-results/`;
@@ -174,8 +293,12 @@ export async function readTestResults({
         existsSync(path.join(evidenceDirectory, ...file.split('/'))),
       );
 
-  function parse(report) {
-    if (report?.schema === nodeTestResultsSchema && Array.isArray(report.tests))
+  function parse(report, family) {
+    if (
+      family === 'scripts' &&
+      report?.schema === nodeTestResultsSchema &&
+      Array.isArray(report.tests)
+    )
       return report.tests.map((test) => ({
         file: repositoryPath(test.file),
         titlePath: test.titlePath,
@@ -185,17 +308,21 @@ export async function readTestResults({
           : 'failed',
         screenshots: [],
       }));
-    if (Array.isArray(report?.testResults))
+    if (
+      (family === 'api' || family === 'web_unit') &&
+      Array.isArray(report?.testResults)
+    )
       return report.testResults.flatMap((file) =>
         (file.assertionResults ?? []).map((test) => ({
           file: repositoryPath(file.name),
           titlePath: [...(test.ancestorTitles ?? []), test.title],
           project: null,
-          status: vitestStatus[test.status] ?? 'skipped',
+          status: vitestStatus[test.status] ?? 'failed',
           screenshots: [],
         })),
       );
     if (
+      (family === 'browser' || family === 'acceptance') &&
       typeof report?.config?.rootDir === 'string' &&
       Array.isArray(report.suites)
     )
@@ -205,7 +332,7 @@ export async function readTestResults({
             file: repositoryPath(`${toPosix(report.config.rootDir)}/${file}`),
             titlePath,
             project: test.projectName ?? null,
-            status: playwrightStatus[test.status] ?? 'failed',
+            status: playwrightStatus(test),
             screenshots: screenshots(test.results?.at(-1)?.attachments),
           }),
         ),
@@ -219,6 +346,9 @@ export async function readTestResults({
   } catch (error) {
     if (error.code !== 'ENOENT') throw error;
   }
+  const required =
+    jobs === undefined ? new Set() : requiredReports(jobs, names);
+  const owners = new Map();
   const present = new Set();
   const records = [];
   const unreadable = [];
@@ -228,14 +358,16 @@ export async function readTestResults({
         name,
       )?.[1];
     if (!family || !included.includes(family)) continue;
+    let report;
     let parsed;
     try {
-      parsed = parse(
-        JSON.parse(await readFile(path.join(directory, name), 'utf8')),
-      );
+      report = JSON.parse(await readFile(path.join(directory, name), 'utf8'));
+      parsed = parse(report, family);
     } catch {
       parsed = null;
     }
+    if (required.has(name))
+      checkReport({ name, family, report, records: parsed, owners });
     if (!parsed) {
       unreadable.push(name);
       continue;
@@ -249,6 +381,8 @@ export async function readTestResults({
       )
         records.push({ ...record, family });
   }
+  if (jobs?.acceptance?.result === 'success')
+    await checkAcceptanceCoverage(workspace, records);
   return { families: [...present], records, unreadable };
 }
 
@@ -900,6 +1034,7 @@ async function main(argv, environment) {
       directory: path.resolve(workspace, 'ci-test-results'),
       evidenceDirectory: path.resolve(workspace, 'browser-evidence'),
       workspace,
+      jobs,
     }),
     reusedFamilies: reusedFamiliesOf(jobs),
     readSource(file) {

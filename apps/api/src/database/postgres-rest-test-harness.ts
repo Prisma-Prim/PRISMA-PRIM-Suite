@@ -15,6 +15,10 @@ import { AppModule } from '../app.module.js';
 import { DATABASE } from './database.constants.js';
 import { PLAN_HTTP } from '../dossier-harness/provider.js';
 import {
+  READING_RUNTIME,
+  type ReadingRuntime,
+} from '../audit-assistance/reading-runtime.js';
+import {
   createIdempotentCleanup,
   rethrowAfterCleanup,
   type OwnedResource,
@@ -37,6 +41,8 @@ export interface CreatePostgresRestTestHarnessOptions {
   readonly sessionRevoker?: IdentitySessionRevoker;
   // Replaces only the server clock boundary for fixed-instant tests.
   readonly serverClock?: ServerClock;
+  // Replaces only the agent reading step's monotonic clock and extraction worker.
+  readonly readingRuntime?: ReadingRuntime;
   readonly databaseUrl: string;
   readonly environment: Readonly<Record<string, string>>;
   readonly listenPort?: number;
@@ -76,6 +82,7 @@ export async function createPostgresRestTestHarness({
   migrationsFolder = './drizzle',
   sessionRevoker,
   serverClock,
+  readingRuntime,
   applicationPoolConfiguration,
   synchronizeIdentityProfile,
   planHttp,
@@ -114,6 +121,8 @@ export async function createPostgresRestTestHarness({
     if (serverClock)
       builder.overrideProvider(SERVER_CLOCK).useValue(serverClock);
     if (planHttp) builder.overrideProvider(PLAN_HTTP).useValue(planHttp);
+    if (readingRuntime)
+      builder.overrideProvider(READING_RUNTIME).useValue(readingRuntime);
     const moduleRef = await builder.compile();
     const app = moduleRef.createNestApplication<NestExpressApplication>();
     ownedResources.unshift({

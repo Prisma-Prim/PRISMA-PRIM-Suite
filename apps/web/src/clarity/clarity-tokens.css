@@ -21,6 +21,9 @@
 }
 
 .clarity-frame {
+  --clarity-transition-duration-fast: 120ms;
+  --clarity-transition-duration-standard: 150ms;
+
   /* Surfaces and ink */
   --clarity-bg: #f6f8fc;
   --clarity-surface: #ffffff;
@@ -162,10 +165,14 @@ html:has(.clarity-frame) {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .clarity-frame {
+    --clarity-transition-duration-fast: 0s;
+    --clarity-transition-duration-standard: 0s;
+  }
+
   .clarity-frame *,
   .clarity-frame *::before,
   .clarity-frame *::after {
-    transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
   }
 }

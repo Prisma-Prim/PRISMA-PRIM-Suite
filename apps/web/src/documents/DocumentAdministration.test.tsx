@@ -1,12 +1,11 @@
-import { changeValue } from '../test/select-option';
 import {
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from '../test/render-with-interface-locale';
+  openMemberRights,
+  rightSwitch,
+  changeRight,
+} from '../access/team-rights.test-fixture';
+import { render, screen, waitFor } from '../test/render-with-interface-locale';
 import { afterEach, expect, it, vi } from 'vitest';
-import { CompanyContextAccess } from '../access/CompanyContextAccess';
+import { ClarityTeamAccess } from '../clarity/settings/ClarityTeamAccess';
 import type { ActorContext } from '../access-types';
 import type { BrowserIdentity } from '../access-composition';
 const actor: ActorContext = {
@@ -73,11 +72,11 @@ it.each([
       return Response.json([]);
     });
     vi.stubGlobal('fetch', fetcher);
-    render(<CompanyContextAccess actor={actor} identity={identity} />);
-    changeValue(await screen.findByLabelText('Workspace member'), 'member');
-    changeValue(screen.getByLabelText('Company', { exact: true }), 'company');
-    changeValue(screen.getByLabelText('Access bundle'), value);
-    fireEvent.click(screen.getByRole('button', { name: 'Grant access' }));
+    render(<ClarityTeamAccess actor={actor} identity={identity} />);
+    await openMemberRights('Registrar', 'PRISMA-PRIM');
+    const right = rightSwitch(value);
+    expect(right).toHaveAccessibleName(label);
+    changeRight(right, 'grant');
     expect(
       await screen.findByText('Access granted. Server state refreshed.'),
     ).toBeInTheDocument();
@@ -93,7 +92,7 @@ it.each([
         }),
       ),
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Revoke access' }));
+    changeRight(right, 'revoke');
     expect(
       await screen.findByText('Access revoked. Server state refreshed.'),
     ).toBeInTheDocument();

@@ -26,7 +26,7 @@ describe('PDF response boundary', () => {
   });
   it.each([
     { ...pdf, scan: { ...pdf.scan, outcome: 'unknown' } },
-    { ...pdf, size: 5242881 },
+    { ...pdf, size: 10 * 1024 * 1024 + 1 },
     { ...pdf, sha256: 'unknown' },
     { ...pdf, revision: 1 },
     { ...pdf, fileName: '../unsafe.pdf' },

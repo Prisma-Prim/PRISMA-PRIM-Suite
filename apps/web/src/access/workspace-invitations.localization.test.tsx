@@ -16,7 +16,7 @@ import { assertMessageCoverage } from '../localization/messages';
 import { invitationAcceptanceMessages } from './invitation-acceptance.copy';
 import { WorkspaceInvitationAcceptance } from './WorkspaceInvitationAcceptance';
 import { workspaceInvitationsMessages } from './workspace-invitations.copy';
-import { WorkspaceInvitations } from './WorkspaceInvitations';
+import { ClarityInvitations } from '../clarity/settings/ClarityInvitations';
 
 const actor: ActorContext = {
   internalUserId: 'user-467',
@@ -45,7 +45,8 @@ const invitationIntent = {
 const localeCases = [
   {
     locale: 'ro',
-    adminTitle: 'Invitații în spațiul de lucru',
+    adminTitle: 'Lista invitațiilor',
+    invite: 'Invitați',
     send: 'Trimiteți invitația',
     recipientTitle: 'Alăturați-vă spațiului de lucru',
     accept: 'Acceptați invitația',
@@ -58,7 +59,8 @@ const localeCases = [
   },
   {
     locale: 'ru',
-    adminTitle: 'Приглашения в рабочее пространство',
+    adminTitle: 'Список приглашений',
+    invite: 'Пригласить',
     send: 'Отправить приглашение',
     recipientTitle: 'Присоединиться к рабочему пространству',
     accept: 'Принять приглашение',
@@ -71,7 +73,8 @@ const localeCases = [
   },
   {
     locale: 'fr',
-    adminTitle: 'Invitations à l’espace de travail',
+    adminTitle: 'Liste des invitations',
+    invite: 'Inviter',
     send: 'Envoyer l’invitation',
     recipientTitle: 'Rejoindre votre espace de travail',
     accept: 'Accepter l’invitation',
@@ -85,6 +88,7 @@ const localeCases = [
   {
     locale: 'en',
     adminTitle: 'Workspace invitations',
+    invite: 'Invite',
     send: 'Send invitation',
     recipientTitle: 'Join your Workspace',
     accept: 'Accept invitation',
@@ -98,6 +102,7 @@ const localeCases = [
 ] as const satisfies readonly Readonly<{
   locale: InterfaceLocale;
   adminTitle: string;
+  invite: string;
   send: string;
   recipientTitle: string;
   accept: string;
@@ -197,7 +202,7 @@ describe('localized Workspace invitation boundaries', () => {
 
   it.each(localeCases)(
     'renders the administrative boundary in $locale',
-    async ({ locale, adminTitle, send, pending, date }) => {
+    async ({ locale, adminTitle, invite, send, pending, date }) => {
       vi.stubGlobal(
         'fetch',
         vi.fn(async () =>
@@ -206,7 +211,7 @@ describe('localized Workspace invitation boundaries', () => {
       );
       renderAtLocale(
         locale,
-        <WorkspaceInvitations
+        <ClarityInvitations
           actor={actor}
           identity={identity}
           onActivityRecorded={() => {}}
@@ -217,10 +222,11 @@ describe('localized Workspace invitation boundaries', () => {
       expect(
         await screen.findByRole('heading', { name: adminTitle }),
       ).toBeVisible();
-      expect(screen.getByRole('button', { name: send })).toBeVisible();
       expect(screen.getByText(pending)).toBeVisible();
       expect(screen.getAllByText(new RegExp(date, 'u'))).not.toHaveLength(0);
       expect(screen.queryByText(invitation.expiresAt)).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: invite }));
+      expect(screen.getByRole('button', { name: send })).toBeVisible();
       expect(screen.queryByText(/workspaceInvitations\./u)).toBeNull();
     },
   );
@@ -262,7 +268,7 @@ describe('localized Workspace invitation boundaries', () => {
       vi.stubGlobal('fetch', transport);
       renderAtLocale(
         locale,
-        <WorkspaceInvitations
+        <ClarityInvitations
           actor={actor}
           identity={identity}
           onActivityRecorded={() => {}}
@@ -270,7 +276,12 @@ describe('localized Workspace invitation boundaries', () => {
         />,
       );
 
-      const emailInput = await screen.findByLabelText(email);
+      const labels = localeCases.find((item) => item.locale === locale);
+      if (!labels) throw new Error('Missing invitation labels');
+      fireEvent.click(
+        await screen.findByRole('button', { name: labels.invite }),
+      );
+      const emailInput = screen.getByLabelText(email);
       const expiryInput = screen.getByLabelText(expiry);
       fireEvent.change(expiryInput, { target: { value: '' } });
       fireEvent.click(screen.getByRole('button', { name: send }));
@@ -308,7 +319,7 @@ describe('localized Workspace invitation boundaries', () => {
       );
       let view = renderAtLocale(
         locale,
-        <WorkspaceInvitations
+        <ClarityInvitations
           actor={actor}
           identity={identity}
           onActivityRecorded={() => {}}
@@ -321,7 +332,7 @@ describe('localized Workspace invitation boundaries', () => {
       view.unmount();
       view = renderAtLocale(
         locale,
-        <WorkspaceInvitations
+        <ClarityInvitations
           actor={actor}
           identity={identity}
           onActivityRecorded={() => {}}
@@ -334,7 +345,7 @@ describe('localized Workspace invitation boundaries', () => {
       view.unmount();
       view = renderAtLocale(
         locale,
-        <WorkspaceInvitations
+        <ClarityInvitations
           actor={actor}
           identity={identity}
           onActivityRecorded={() => {}}
@@ -347,7 +358,7 @@ describe('localized Workspace invitation boundaries', () => {
       view.unmount();
       renderAtLocale(
         locale,
-        <WorkspaceInvitations
+        <ClarityInvitations
           actor={actor}
           identity={identity}
           onActivityRecorded={() => {}}

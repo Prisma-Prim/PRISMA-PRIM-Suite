@@ -12,7 +12,7 @@ import type { ActorContext } from '../access-types';
 import { ClarityLocaleSelect } from '../clarity/entry/ClarityLocaleSelect';
 import { assertMessageCoverage } from '../localization/messages';
 import { selectOptionByLabel } from '../test/select-option';
-import { UnassignedTasks } from './UnassignedTasks';
+import { ClarityUnassignedTasks } from '../clarity/tasks/ClarityTaskViews';
 import { unassignedTasksMessages } from './unassigned-tasks.copy';
 import type { UnassignedTask } from './unassigned-tasks-response';
 import {
@@ -162,7 +162,10 @@ afterEach(() => {
 it('uses explicit pages and refresh zero, exposes out-of-range recovery and never reads members or writes', async () => {
   const api = server();
   render(
-    <UnassignedTasks actor={actor} identity={deterministicBrowserIdentity()} />,
+    <ClarityUnassignedTasks
+      actor={actor}
+      identity={deterministicBrowserIdentity()}
+    />,
   );
   await ready();
   expect(within(region()).getAllByRole('listitem')).toHaveLength(25);
@@ -194,7 +197,10 @@ it('uses explicit pages and refresh zero, exposes out-of-range recovery and neve
 it('clears an unavailable later page and retries the same offset before explicit refresh', async () => {
   const api = server();
   render(
-    <UnassignedTasks actor={actor} identity={deterministicBrowserIdentity()} />,
+    <ClarityUnassignedTasks
+      actor={actor}
+      identity={deterministicBrowserIdentity()}
+    />,
   );
   await ready();
   api.state.status = 503;
@@ -214,7 +220,10 @@ it('clears an unavailable later page and retries the same offset before explicit
 it('handles a denied read separately without exposing prior rows or eligible members', async () => {
   const api = server();
   render(
-    <UnassignedTasks actor={actor} identity={deterministicBrowserIdentity()} />,
+    <ClarityUnassignedTasks
+      actor={actor}
+      identity={deterministicBrowserIdentity()}
+    />,
   );
   await ready();
   api.state.status = 403;
@@ -233,7 +242,7 @@ it('rejects an expired session and exposes no queue rows', async () => {
     ...deterministicBrowserIdentity(),
     rejectSession: vi.fn(async () => undefined),
   };
-  render(<UnassignedTasks actor={actor} identity={identity} />);
+  render(<ClarityUnassignedTasks actor={actor} identity={identity} />);
   expect(await screen.findByRole('alert')).toHaveTextContent('current access');
   expect(identity.rejectSession).toHaveBeenCalledOnce();
   expect(screen.queryAllByRole('listitem')).toHaveLength(0);
@@ -316,7 +325,7 @@ it.each([
     api.state.size = 1;
     api.state.transform = transform;
     render(
-      <UnassignedTasks
+      <ClarityUnassignedTasks
         actor={actor}
         identity={deterministicBrowserIdentity()}
       />,
@@ -334,7 +343,10 @@ it('keeps the latest explicit read and suppresses an older reply after refresh',
   api.state.hold = true;
   api.state.size = 1;
   render(
-    <UnassignedTasks actor={actor} identity={deterministicBrowserIdentity()} />,
+    <ClarityUnassignedTasks
+      actor={actor}
+      identity={deterministicBrowserIdentity()}
+    />,
   );
   await waitFor(() => expect(api.held).toHaveLength(1));
   api.state.transform = (value) => ({
@@ -362,7 +374,9 @@ it.each(['Company', 'membership', 'Task authority', 'identity'] as const)(
     api.state.hold = true;
     api.state.size = 1;
     const identity = deterministicBrowserIdentity();
-    const view = render(<UnassignedTasks actor={actor} identity={identity} />);
+    const view = render(
+      <ClarityUnassignedTasks actor={actor} identity={identity} />,
+    );
     await waitFor(() => expect(api.held).toHaveLength(1));
     const updated: ActorContext =
       change === 'Company'
@@ -388,7 +402,7 @@ it.each(['Company', 'membership', 'Task authority', 'identity'] as const)(
       tasks: [{ ...task(0), title: 'Replacement row' }],
     });
     view.rerender(
-      <UnassignedTasks
+      <ClarityUnassignedTasks
         actor={updated}
         identity={
           change === 'identity' ? deterministicBrowserIdentity() : identity
@@ -417,7 +431,7 @@ it('preserves the second page, literal content, focused language control and pen
   render(
     <>
       <ClarityLocaleSelect />
-      <UnassignedTasks
+      <ClarityUnassignedTasks
         actor={actor}
         identity={deterministicBrowserIdentity()}
       />

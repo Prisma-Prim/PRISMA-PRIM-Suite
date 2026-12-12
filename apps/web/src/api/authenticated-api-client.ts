@@ -16,7 +16,10 @@ export type ApiResult<T> =
   | {
       status: 'unauthorized' | 'forbidden' | 'notFound' | 'conflict' | 'error';
       reason?: undefined;
-      /** A conflict or service-unavailable machine code, when stated. */
+      /**
+       * A conflict, payload-too-large or service-unavailable machine code,
+       * when stated.
+       */
       code?: string;
       /**
        * A conflict's unparsed list of unmet conditions, when the server
@@ -29,7 +32,13 @@ export type ApiResult<T> =
        */
       discrepancies?: unknown;
     }
-  | { status: 'validation'; message?: string; code?: string };
+  | {
+      status: 'validation';
+      message?: string;
+      code?: string;
+      /** The machine-readable cause a refusal states under its code, if any. */
+      reason?: string;
+    };
 
 /** The machine-readable code of a conflict other than a duplicate review. */
 export function conflictCode(result: ApiResult<unknown>): string | undefined {
@@ -177,13 +186,18 @@ export async function createAuthenticatedApiClient(
         if (response.status === 400) {
           const body = await optionalJson(response);
           const code = codeFrom(body);
+          const reason =
+            isRecord(body) && typeof body.reason === 'string'
+              ? body.reason
+              : undefined;
           return {
             status: 'validation',
             message: messageFrom(body),
             ...(code === undefined ? {} : { code }),
+            ...(reason === undefined ? {} : { reason }),
           };
         }
-        if (response.status === 503) {
+        if (response.status === 413 || response.status === 503) {
           const code = codeFrom(await optionalJson(response));
           return code === undefined
             ? { status: 'error' }

@@ -653,6 +653,23 @@ describe('Clarity Missions and audits', () => {
     expect(
       screen.getByRole('heading', { level: 1, name: 'Clients' }),
     ).toBeVisible();
+    const dossier = await screen.findByRole('region', {
+      name: lumen.displayName,
+    });
+    expect(
+      await within(dossier).findByText('No additional legal entity'),
+    ).toBeVisible();
+    const overview = within(dossier).getByRole('region', {
+      name: 'Client missions',
+    });
+    expect(
+      await within(overview).findByRole('heading', {
+        name: titles.certification,
+      }),
+    ).toBeVisible();
+    expect(
+      within(overview).queryByRole('heading', { name: titles.diagnosis }),
+    ).not.toBeInTheDocument();
     expect(window.location.href).not.toContain(
       missionsSeededProjects.certification,
     );

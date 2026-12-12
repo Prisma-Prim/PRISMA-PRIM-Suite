@@ -1,5 +1,11 @@
+import {
+  openMemberRights,
+  rightSwitch,
+  changeRight,
+  expectRight,
+} from './team-rights.test-fixture';
 import { withoutCompanyGrants } from './company-grants.test-fixture';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { deterministicBrowserIdentity } from '../access-composition';
 import type { ActorContext } from '../access-types';
@@ -7,8 +13,7 @@ import {
   InterfaceLocaleProvider,
   interfaceLocaleStorageKey,
 } from '../localization/interface-locale';
-import { changeValue } from '../test/select-option';
-import { CompanyContextAccess } from './CompanyContextAccess';
+import { ClarityTeamAccess } from '../clarity/settings/ClarityTeamAccess';
 import { companyGrants } from './company-grants.test-fixture';
 
 const memberId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -51,7 +56,7 @@ function view() {
   localStorage.setItem(interfaceLocaleStorageKey, 'en');
   return render(
     <InterfaceLocaleProvider>
-      <CompanyContextAccess
+      <ClarityTeamAccess
         actor={actor}
         identity={deterministicBrowserIdentity()}
       />
@@ -104,32 +109,22 @@ it('requires an administrator’s deliberate grant and revoke of the dedicated c
     }),
   );
   view();
-  await screen.findByLabelText('Workspace member');
+  await openMemberRights('Ada Member', 'Company {original}');
   expect(writes).toEqual([]);
-  changeValue(screen.getByLabelText('Workspace member'), memberId);
-  changeValue(screen.getByLabelText('Company'), companyId);
-  changeValue(screen.getByLabelText('Access bundle'), 'project-template-user');
-  expect(screen.getByLabelText('Access bundle')).toHaveTextContent(
-    'Project template user',
-  );
+  const right = rightSwitch('project-template-user');
+  expect(right).toHaveAccessibleName('Project template user');
   expect(
     screen.getByText(
       'New grants capture v2 for legacy templates and the thirteen-activity pilot. Existing v1 grants remain legacy-only until explicitly revoked and regranted. Grants template read and instantiation only. Company context, Client read, Project creation and Task management are granted separately. Grants no version publication, stage advancement or authority to start work.',
     ),
   ).toBeVisible();
-  expect(screen.getByText(/Current server state:/)).toHaveTextContent(
-    'Not granted',
-  );
-  fireEvent.click(screen.getByRole('button', { name: 'Grant access' }));
+  expectRight(right, false);
+  changeRight(right, 'grant');
   await screen.findByText('Access granted. Server state refreshed.');
-  expect(screen.getByText(/Current server state:/)).toHaveTextContent(
-    'Granted — captured version v2',
-  );
-  fireEvent.click(screen.getByRole('button', { name: 'Revoke access' }));
+  expectRight(right, 'v2');
+  changeRight(right, 'revoke');
   await screen.findByText('Access revoked. Server state refreshed.');
-  expect(screen.getByText(/Current server state:/)).toHaveTextContent(
-    'Not granted',
-  );
+  expectRight(right, false);
   expect(writes).toEqual([
     {
       method: 'POST',
@@ -186,25 +181,19 @@ it('assigns and revokes only the independent captured stage-advance bundle throu
     }),
   );
   view();
-  await screen.findByLabelText('Workspace member');
+  await openMemberRights('Ada Member', 'Company {original}');
   expect(writes).toEqual([]);
-  changeValue(screen.getByLabelText('Workspace member'), memberId);
-  changeValue(screen.getByLabelText('Company'), companyId);
-  changeValue(screen.getByLabelText('Access bundle'), 'project-stage-advancer');
-  expect(screen.getByLabelText('Access bundle')).toHaveTextContent(
-    'Project Stage Advancer',
-  );
+  const right = rightSwitch('project-stage-advancer');
+  expect(right).toHaveAccessibleName('Project Stage Advancer');
   expect(
     screen.getByText(
       'Grants only deliberate stage advance. Company context, Template read, Project, Task and original Client read remain separate. Task management and lifecycle approval are not included.',
     ),
   ).toBeVisible();
-  fireEvent.click(screen.getByRole('button', { name: 'Grant access' }));
+  changeRight(right, 'grant');
   await screen.findByText('Access granted. Server state refreshed.');
-  expect(screen.getByText(/Current server state:/)).toHaveTextContent(
-    'Granted — captured version v1',
-  );
-  fireEvent.click(screen.getByRole('button', { name: 'Revoke access' }));
+  expectRight(right, 'v1');
+  changeRight(right, 'revoke');
   await screen.findByText('Access revoked. Server state refreshed.');
   expect(writes).toEqual([
     {
@@ -269,7 +258,7 @@ it('revalidates self Template authority without retiring independent Client or P
   localStorage.setItem(interfaceLocaleStorageKey, 'en');
   render(
     <InterfaceLocaleProvider>
-      <CompanyContextAccess
+      <ClarityTeamAccess
         actor={self}
         identity={deterministicBrowserIdentity()}
         onActorRevalidated={refresh}
@@ -277,11 +266,9 @@ it('revalidates self Template authority without retiring independent Client or P
       />
     </InterfaceLocaleProvider>,
   );
-  await screen.findByLabelText('Workspace member');
-  changeValue(screen.getByLabelText('Workspace member'), memberId);
-  changeValue(screen.getByLabelText('Company'), companyId);
-  changeValue(screen.getByLabelText('Access bundle'), 'project-template-user');
-  fireEvent.click(screen.getByRole('button', { name: 'Grant access' }));
+  await openMemberRights('Ada Member', 'Company {original}');
+  const right = rightSwitch('project-template-user');
+  changeRight(right, 'grant');
   await screen.findByText('Access granted. Server state refreshed.');
   expect(refresh).toHaveBeenCalledOnce();
   expect(clientChanged).not.toHaveBeenCalled();

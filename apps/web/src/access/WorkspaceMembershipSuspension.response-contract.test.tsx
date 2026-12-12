@@ -1,15 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { deterministicBrowserIdentity } from '../access-composition';
 import type { ActorContext } from '../access-types';
-import {
-  act,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from '../test/render-with-interface-locale';
-import { changeValue } from '../test/select-option';
-import { WorkspaceMembershipSuspension } from './WorkspaceMembershipSuspension';
+import { act, renderHook, waitFor } from '@testing-library/react';
+import { useMembershipSuspension } from './use-membership-suspension';
 
 const actor: ActorContext = {
   internalUserId: 'user',
@@ -36,64 +29,67 @@ function mount(selectedId = memberId) {
     onActivityRecorded: vi.fn(),
     onWorkspaceAccessRejected: vi.fn(),
   };
-  const view = render(<WorkspaceMembershipSuspension {...props} />);
-  changeValue(screen.getByLabelText('Member to suspend'), selectedId);
-  return { ...view, props };
+  const view = renderHook(useMembershipSuspension, { initialProps: props });
+  function confirm() {
+    act(() => view.result.current.review(selectedId));
+    act(() => {
+      void view.result.current.submit();
+    });
+  }
+  return { ...view, props, confirm };
 }
 
-function confirm() {
-  fireEvent.click(screen.getByRole('button', { name: 'Review suspension' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Suspend access' }));
-}
-
-it('concludes a confirmed suspension when canonical reload removes its target before returning', async () => {
-  let complete: ((value: boolean) => void) | undefined;
-  const reload = new Promise<boolean>((resolve) => {
-    complete = resolve;
-  });
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(async () =>
-      Response.json({
-        workspaceMembershipId: memberId,
-        status: 'inactive',
-      }),
-    ),
-  );
-  const view = mount();
-  view.props.reloadAdministration.mockReturnValueOnce(reload);
-  confirm();
-  await waitFor(() =>
-    expect(view.props.reloadAdministration).toHaveBeenCalledOnce(),
-  );
-  view.rerender(<WorkspaceMembershipSuspension {...view.props} members={[]} />);
-  await act(async () => {
-    if (!complete) throw new Error('Canonical reload was not initialized.');
-    complete(true);
-  });
-  expect(
-    await screen.findByText('Member suspended. Server state refreshed.'),
-  ).toBeVisible();
-  expect(view.props.onActivityRecorded).toHaveBeenCalledOnce();
-  expect(view.props.onPendingChange).toHaveBeenLastCalledWith(false);
-});
+it.each([
+  { status: 200, outcome: 'ready', recorded: 1 },
+  { status: 403, outcome: 'error', recorded: 0 },
+])(
+  'keeps the suspension outcome after HTTP $status when canonical reload removes its target before returning',
+  async ({ status, outcome, recorded }) => {
+    let complete: ((value: boolean) => void) | undefined;
+    const reload = new Promise<boolean>((resolve) => {
+      complete = resolve;
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        Response.json(
+          status === 200
+            ? { workspaceMembershipId: memberId, status: 'inactive' }
+            : { message: 'Forbidden' },
+          { status },
+        ),
+      ),
+    );
+    const view = mount();
+    view.props.reloadAdministration.mockReturnValueOnce(reload);
+    view.confirm();
+    await waitFor(() =>
+      expect(view.props.reloadAdministration).toHaveBeenCalledOnce(),
+    );
+    view.rerender({ ...view.props, members: [] });
+    await act(async () => {
+      if (!complete) throw new Error('Canonical reload was not initialized.');
+      complete(true);
+    });
+    expect(view.result.current.state.status).toBe(outcome);
+    expect(view.props.onActivityRecorded).toHaveBeenCalledTimes(recorded);
+    expect(view.props.onPendingChange).toHaveBeenLastCalledWith(false);
+  },
+);
 
 it('does not confirm an unreadable suspension acknowledgement even after a successful canonical reload', async () => {
   vi.stubGlobal(
     'fetch',
     vi.fn(async () => Response.json({})),
   );
-  const { props } = mount();
-  confirm();
-  expect(await screen.findByRole('alert')).toHaveTextContent(
-    'The suspension could not be completed.',
-  );
+  const view = mount();
+  const { props } = view;
+  view.confirm();
+  await waitFor(() => expect(view.result.current.state.status).toBe('error'));
   expect(props.onActivityRecorded).not.toHaveBeenCalled();
   expect(props.onWorkspaceAccessRejected).not.toHaveBeenCalled();
   expect(props.reloadAdministration).toHaveBeenCalledOnce();
-  expect(
-    screen.queryByText('Member suspended. Server state refreshed.'),
-  ).toBeNull();
+  expect(view.result.current.pending).toBe(false);
 });
 
 it.each([
@@ -108,9 +104,10 @@ it.each([
     'fetch',
     vi.fn(async () => Response.json(value)),
   );
-  const { props } = mount();
-  confirm();
-  await screen.findByRole('alert');
+  const view = mount();
+  const { props } = view;
+  view.confirm();
+  await waitFor(() => expect(view.result.current.state.status).toBe('error'));
   expect(props.onActivityRecorded).not.toHaveBeenCalled();
   expect(props.reloadAdministration).toHaveBeenCalledOnce();
 });
@@ -127,11 +124,12 @@ it('retains the command after malformed success and confirms an additive acknowl
       }),
     );
   vi.stubGlobal('fetch', fetcher);
-  const { props } = mount();
-  confirm();
-  await screen.findByRole('alert');
-  confirm();
-  await screen.findByText('Member suspended. Server state refreshed.');
+  const view = mount();
+  const { props } = view;
+  view.confirm();
+  await waitFor(() => expect(view.result.current.state.status).toBe('error'));
+  view.confirm();
+  await waitFor(() => expect(view.result.current.state.status).toBe('ready'));
   const first = fetcher.mock.calls[0]?.[1];
   const second = fetcher.mock.calls[1]?.[1];
   const key = new Headers(first?.headers).get('idempotency-key');
@@ -163,15 +161,18 @@ it.each([false, true])(
         ),
       ),
     );
-    const { props } = mount(actor.workspaceMembershipId);
-    confirm();
+    const view = mount(actor.workspaceMembershipId);
+    const { props } = view;
+    view.confirm();
     if (valid) {
       await waitFor(() =>
         expect(props.onWorkspaceAccessRejected).toHaveBeenCalledOnce(),
       );
       expect(props.reloadAdministration).not.toHaveBeenCalled();
     } else {
-      await screen.findByRole('alert');
+      await waitFor(() =>
+        expect(view.result.current.state.status).toBe('error'),
+      );
       expect(props.onWorkspaceAccessRejected).not.toHaveBeenCalled();
     }
     expect(props.onActivityRecorded).not.toHaveBeenCalled();
@@ -183,14 +184,14 @@ it('rejects lost authentication without reading the success payload', async () =
     'fetch',
     vi.fn(async () => Response.json({}, { status: 401 })),
   );
-  const { props, rerender } = mount();
+  const view = mount();
+  const { props, rerender } = view;
   const identity = {
     ...props.identity,
     rejectSession: vi.fn(async () => undefined),
   };
-  rerender(<WorkspaceMembershipSuspension {...props} identity={identity} />);
-  changeValue(screen.getByLabelText('Member to suspend'), memberId);
-  confirm();
+  rerender({ ...props, identity });
+  view.confirm();
   await waitFor(() => expect(identity.rejectSession).toHaveBeenCalledOnce());
   expect(props.reloadAdministration).not.toHaveBeenCalled();
   expect(props.onActivityRecorded).not.toHaveBeenCalled();
@@ -207,17 +208,13 @@ it('ignores a late unauthorized acknowledgement after identity replacement', asy
     (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>
   >(async () => response);
   vi.stubGlobal('fetch', fetcher);
-  const { props, rerender } = mount();
+  const view = mount();
+  const { props, rerender } = view;
   const rejectSession = vi.spyOn(props.identity, 'rejectSession');
-  confirm();
+  view.confirm();
   await waitFor(() => expect(fetcher).toHaveBeenCalledOnce());
   const signal = fetcher.mock.calls[0]?.[1]?.signal;
-  rerender(
-    <WorkspaceMembershipSuspension
-      {...props}
-      identity={deterministicBrowserIdentity()}
-    />,
-  );
+  rerender({ ...props, identity: deterministicBrowserIdentity() });
   expect(signal?.aborted).toBe(true);
   await act(async () => {
     resolve(Response.json({}, { status: 401 }));

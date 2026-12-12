@@ -1,3 +1,4 @@
+import { MAXIMUM_DOCUMENT_PDF_BYTES } from './document-pdf-bound';
 /** Preserved bytes are addressed by immutable Representation identity. */
 export interface PreservedDocumentPdf {
   representationId: string;
@@ -68,7 +69,7 @@ function preserved(value: unknown): PreservedDocumentPdf {
     revision: integer(row.revision, 2, 2147483647),
     fileName,
     mediaType: row.mediaType,
-    size: integer(row.size, 1, 5242880),
+    size: integer(row.size, 1, MAXIMUM_DOCUMENT_PDF_BYTES),
     sha256,
     storedAt: instant(row.storedAt),
     storedBy: { displayName: text(record(row.storedBy).displayName) },

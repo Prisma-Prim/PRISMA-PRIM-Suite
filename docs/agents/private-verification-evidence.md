@@ -23,6 +23,29 @@ Each run has immutable begin/end JSON files, published atomically. Simultaneous 
 
 `recorded-pass` and `recorded-fail` describe recorded observations on the same clean commit and Node/platform/architecture. A changed commit is `stale`; missing completion, dirty source or a runtime mismatch is `incomplete`. A clean HEAD alone cannot qualify dirty working files. These records are not CI certification, merge approval or a reason to skip checks required by the issue; use them to recover completed work and identify what still needs verification.
 
+### Pass a task to a fresh session
+
+When a session repeats the same failure without producing new evidence, keep
+the current worktree and leave a short handoff with the assigned issue. Link
+the proof checkpoint or GitHub run instead of copying a transcript. Separate
+what actually passed from what the next session should run:
+
+```text
+Scope: repository and issue or PR links; exact head; base or tested merge commit when relevant.
+Done: delivered change and decisions to preserve.
+Evidence: check, actual result, tested commit, and proof link or checkpoint ID.
+Still open: failed or unrun check, owner, and one next verification step.
+Do not repeat: the unsuccessful approach and what its result ruled out.
+```
+
+The receiving session verifies its worktree and head first, then reads the
+checkpoint or public CI result. If the head or runtime changed, label the
+record stale or incomplete and rerun the affected check before claiming it
+passed. If a link is unavailable, state that rather than reconstructing
+success from the handoff. Use the existing handoff or PR record; do not make
+a second source of truth or paste private paths or diagnostics into GitHub.
+A handoff is not approval to expand scope, merge or deploy.
+
 ## Privacy boundary
 
 Checkpoint fields allow only generated IDs/timestamps, numeric issue/PR/CI references, a finite check name, commit/runtime identity, cleanliness and exit status. Unknown fields and malformed values are refused without echoing their contents. Commands, environment values, credentials, cookies, prompts, Client data and arbitrary notes are not accepted. Private JSON readers reject symlinks and verify file identity before reading. POSIX directories/files require owner-only modes (0700/0600); Windows filesystem ACLs remain the operator's responsibility.

@@ -88,7 +88,6 @@ export function reviewInput(value: unknown) {
     items,
   };
 }
-export type ReviewInput = ReturnType<typeof reviewInput>;
 export function reviewHistoryQuery(value: unknown) {
   const input = object(value, ['beforeRevision']);
   if (input.beforeRevision === undefined) return undefined;

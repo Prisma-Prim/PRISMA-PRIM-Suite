@@ -1,4 +1,3 @@
-import { ForbiddenException } from '@nestjs/common';
 import {
   COMPANY_IDEAS_READER_BUNDLE,
   COMPANY_IDEAS_RECORDER_BUNDLE,
@@ -110,53 +109,6 @@ export function projectIdeasAssignment(
   return unexpectedIdeasGrant(grant.bundle);
 }
 
-/** Admit only the requested role; callers retain live-check and lock ordering. */
-export function requireIdeasCapturedGrant(
-  company: IdeasActorProjection,
-  role: 'reader' | 'recorder' | 'reviewer',
-): IdeasCapturedGrant {
-  switch (role) {
-    case 'reader':
-      return requireCapturedProjection({
-        bundle: COMPANY_IDEAS_READER_BUNDLE,
-        permissionSetVersion: company.ideasReaderPermissionSetVersion,
-        assignmentId: company.ideasReaderPermissionAssignmentId,
-        permissions: company.ideasReaderPermissions,
-      });
-    case 'recorder':
-      return requireCapturedProjection({
-        bundle: COMPANY_IDEAS_RECORDER_BUNDLE,
-        permissionSetVersion: company.ideasRecorderPermissionSetVersion,
-        assignmentId: company.ideasRecorderPermissionAssignmentId,
-        permissions: company.ideasRecorderPermissions,
-      });
-    case 'reviewer':
-      return requireCapturedProjection({
-        bundle: COMPANY_IDEAS_REVIEWER_BUNDLE,
-        permissionSetVersion: company.ideasReviewerPermissionSetVersion,
-        assignmentId: company.ideasReviewerPermissionAssignmentId,
-        permissions: company.ideasReviewerPermissions,
-      });
-  }
-  return unexpectedIdeasGrant(role);
-}
-
 function unexpectedIdeasGrant(value: never): never {
   throw new Error(`Unexpected Ideas grant: ${String(value)}`);
-}
-
-function requireCapturedProjection(
-  projection: CapturedAssignment & {
-    readonly permissions: readonly string[] | undefined;
-  },
-): IdeasCapturedGrant {
-  const grant = captureIdeasGrant(projection);
-  if (
-    !grant ||
-    !companyRolePermissionsFor(grant.bundle, grant.permissionSetVersion).every(
-      (permission) => projection.permissions?.includes(permission),
-    )
-  )
-    throw new ForbiddenException();
-  return grant;
 }

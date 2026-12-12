@@ -1,3 +1,9 @@
+import {
+  openMemberRights,
+  rightSwitch,
+  changeRight,
+  expectRight,
+} from './team-rights.test-fixture';
 import { grantOf } from './company-grants';
 import {
   withoutCompanyGrants,
@@ -15,9 +21,9 @@ import {
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { deterministicBrowserIdentity } from '../access-composition';
 import type { ActorContext } from '../access-types';
-import { changeValue, selectOption } from '../test/select-option';
-import { CompanyContextAccess } from './CompanyContextAccess';
-import { WorkspaceMembershipSuspension } from './WorkspaceMembershipSuspension';
+import { ClarityTeamAccess } from '../clarity/settings/ClarityTeamAccess';
+import { useMembershipSuspension } from './use-membership-suspension';
+import { renderHook } from '@testing-library/react';
 import { contractDecisionMessages } from '../contract/contract-decision.copy';
 import { salesStageMessages } from '../commercial-intake/sales-stage.copy';
 import { resolveMessage } from '../localization/messages';
@@ -94,7 +100,7 @@ const administration = (
     : [],
 });
 
-describe('CompanyContextAccess', () => {
+describe('ClarityTeamAccess', () => {
   it('grants and revokes captured Contract Approver v1 through the localized administration choice', async () => {
     let active = false;
     const commands: Array<{
@@ -138,29 +144,24 @@ describe('CompanyContextAccess', () => {
       }),
     );
     render(
-      <CompanyContextAccess
+      <ClarityTeamAccess
         actor={ownerActor}
         identity={deterministicBrowserIdentity()}
       />,
     );
-    await screen.findByLabelText('Workspace member');
-    chooseTargets();
-    chooseBundle('contract-approver');
+    await openMemberRights('Ada Member', 'PRISMA-PRIM');
+    const right = rightSwitch('contract-approver');
     expect(
       screen.getByText(
         resolveMessage(contractDecisionMessages, 'en', 'prerequisites'),
       ),
     ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Grant access' }));
+    changeRight(right, 'grant');
     await screen.findByText('Access granted. Server state refreshed.');
-    expect(screen.getByText(/Current server state:/)).toHaveTextContent(
-      'Granted — captured version v1',
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'Revoke access' }));
+    expectRight(right, 'v1');
+    changeRight(right, 'revoke');
     await screen.findByText('Access revoked. Server state refreshed.');
-    expect(screen.getByText(/Current server state:/)).toHaveTextContent(
-      'Not granted',
-    );
+    expectRight(right, false);
     expect(commands).toEqual([
       {
         method: 'POST',
@@ -193,53 +194,22 @@ describe('CompanyContextAccess', () => {
     );
 
     render(
-      <CompanyContextAccess
+      <ClarityTeamAccess
         actor={ownerActor}
         identity={deterministicBrowserIdentity()}
       />,
     );
 
-    expect(
-      await screen.findByLabelText('Workspace member'),
-    ).toBeInTheDocument();
-    const memberSelect = screen.getByRole('combobox', {
-      name: 'Workspace member',
-    });
-    fireEvent.click(memberSelect);
-    expect(
-      screen.getByRole('option', {
-        name: 'Ada Member — ada@example.test',
-      }),
-    ).toBeInTheDocument();
-    fireEvent.click(memberSelect);
-    const companySelect = screen.getByRole('combobox', { name: 'Company' });
-    fireEvent.click(companySelect);
-    expect(screen.getByRole('option', { name: 'PRISMA-PRIM' })).toBeVisible();
-    fireEvent.click(companySelect);
+    await openMemberRights('Ada Member', 'PRISMA-PRIM');
+    expect(screen.getByRole('dialog')).toHaveTextContent('ada@example.test');
     expect(
       screen.queryByLabelText('Workspace membership ID'),
     ).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Company ID')).not.toBeInTheDocument();
-    const bundleSelect = screen.getByRole('combobox', {
-      name: 'Access bundle',
-    });
-    fireEvent.click(bundleSelect);
-    expect(
-      screen.getByRole('option', { name: 'Company Offer Preparer' }),
-    ).toBeVisible();
-    fireEvent.click(bundleSelect);
-
-    chooseTargets();
-    expect(screen.getByText(/Current server state:/)).toHaveTextContent(
-      /^Current server state: Not granted$/,
-    );
-    expect(
-      screen.queryByText(capturedVersionExplanation),
-    ).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Grant access' })).toBeEnabled();
-    expect(
-      screen.getByRole('button', { name: 'Revoke access' }),
-    ).toBeDisabled();
+    expect(rightSwitch('offer-preparer')).toBeVisible();
+    const right = rightSwitch('company-context');
+    expectRight(right, false);
+    expect(right).toHaveAttribute('aria-disabled', 'false');
   });
 
   it('shows the exact captured version of an active legacy assignment', async () => {
@@ -249,21 +219,18 @@ describe('CompanyContextAccess', () => {
     );
 
     render(
-      <CompanyContextAccess
+      <ClarityTeamAccess
         actor={ownerActor}
         identity={deterministicBrowserIdentity()}
       />,
     );
-    await screen.findByLabelText('Workspace member');
-    chooseTargets();
-    chooseBundle('director-client');
+    await openMemberRights('Ada Member', 'PRISMA-PRIM');
+    const right = rightSwitch('director-client');
 
-    expect(screen.getByText(/Current server state:/)).toHaveTextContent(
-      /^Current server state: Granted — captured version v1$/,
-    );
+    expectRight(right, 'v1');
     expect(screen.getByText(capturedVersionExplanation)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Revoke access' })).toBeEnabled();
-    expect(screen.getByRole('button', { name: 'Grant access' })).toBeDisabled();
+    expect(right).toHaveAttribute('aria-checked', 'true');
+    expect(right).toHaveAttribute('aria-disabled', 'false');
   });
 
   it('shows the server-captured version only after an explicit revoke and fresh grant', async () => {
@@ -290,32 +257,23 @@ describe('CompanyContextAccess', () => {
       }),
     );
     render(
-      <CompanyContextAccess
+      <ClarityTeamAccess
         actor={ownerActor}
         identity={deterministicBrowserIdentity()}
       />,
     );
-    await screen.findByLabelText('Workspace member');
-    chooseTargets();
-    chooseBundle('director-client');
-    expect(screen.getByText(/Current server state:/)).toHaveTextContent(
-      /^Current server state: Granted — captured version v1$/,
-    );
+    await openMemberRights('Ada Member', 'PRISMA-PRIM');
+    const right = rightSwitch('director-client');
+    expectRight(right, 'v1');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Revoke access' }));
+    changeRight(right, 'revoke');
     await screen.findByText('Access revoked. Server state refreshed.');
-    expect(screen.getByText(/Current server state:/)).toHaveTextContent(
-      /^Current server state: Not granted$/,
-    );
-    expect(
-      screen.queryByText(capturedVersionExplanation),
-    ).not.toBeInTheDocument();
+    expectRight(right, false);
+    expect(right).not.toHaveAttribute('aria-describedby');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Grant access' }));
+    changeRight(right, 'grant');
     await screen.findByText('Access granted. Server state refreshed.');
-    expect(screen.getByText(/Current server state:/)).toHaveTextContent(
-      /^Current server state: Granted — captured version v2$/,
-    );
+    expectRight(right, 'v2');
     expect(screen.getByText(capturedVersionExplanation)).toBeInTheDocument();
     expect(commands).toEqual(['DELETE', 'POST']);
   });
@@ -343,30 +301,26 @@ describe('CompanyContextAccess', () => {
       }),
     );
     render(
-      <CompanyContextAccess
+      <ClarityTeamAccess
         actor={ownerActor}
         identity={deterministicBrowserIdentity()}
       />,
     );
-    await screen.findByLabelText('Workspace member');
-    chooseTargets();
-    chooseBundle('project');
-    expect(screen.getByText(/Current server state:/)).toHaveTextContent(
-      /^Current server state: Granted — captured version v1$/,
-    );
+    await openMemberRights('Ada Member', 'PRISMA-PRIM');
+    const right = rightSwitch('project');
+    expectRight(right, 'v1');
     expect(screen.getByText(capturedVersionExplanation)).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Revoke access' }));
+    changeRight(right, 'revoke');
     await screen.findByText('Access revoked. Server state refreshed.');
-    fireEvent.click(screen.getByRole('button', { name: 'Grant access' }));
+    changeRight(right, 'grant');
     await screen.findByText('Access granted. Server state refreshed.');
 
-    expect(screen.getByText(/Current server state:/)).toHaveTextContent(
-      /^Current server state: Granted — captured version v2$/,
-    );
+    expectRight(right, 'v2');
     expect(screen.getByText(capturedVersionExplanation)).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Revoke access' })).toBeEnabled();
+    expect(right).toHaveAttribute('aria-checked', 'true');
+    expect(right).toHaveAttribute('aria-disabled', 'false');
     expect(commands).toEqual([
       `DELETE /api/company-project-assignments/${memberId}/${companyId}`,
       'POST /api/company-project-assignments',
@@ -395,20 +349,17 @@ describe('CompanyContextAccess', () => {
         .mockResolvedValueOnce(Response.json(administration('director', 'v1'))),
     );
     render(
-      <CompanyContextAccess
+      <ClarityTeamAccess
         actor={ownerActor}
         identity={deterministicBrowserIdentity()}
       />,
     );
-    await screen.findByLabelText('Workspace member');
-    chooseTargets();
-    chooseBundle('director-client');
-    fireEvent.click(screen.getByRole('button', { name: 'Grant access' }));
+    await openMemberRights('Ada Member', 'PRISMA-PRIM');
+    const right = rightSwitch('director-client');
+    changeRight(right, 'grant');
 
     await screen.findByText('Access granted. Server state refreshed.');
-    expect(screen.getByText(/Current server state:/)).toHaveTextContent(
-      /^Current server state: Granted — captured version v1$/,
-    );
+    expectRight(right, 'v1');
   });
 
   it.each([
@@ -565,7 +516,7 @@ describe('CompanyContextAccess', () => {
           .mockResolvedValueOnce(Response.json(administration('director'))),
       );
       render(
-        <CompanyContextAccess
+        <ClarityTeamAccess
           actor={ownerActor}
           identity={deterministicBrowserIdentity()}
         />,
@@ -574,18 +525,13 @@ describe('CompanyContextAccess', () => {
       expect(await screen.findByRole('alert')).toHaveTextContent(
         'The access state could not be loaded or changed.',
       );
-      expect(
-        screen.queryByLabelText('Workspace member'),
-      ).not.toBeInTheDocument();
+      expect(screen.queryByRole('table')).not.toBeInTheDocument();
       fireEvent.click(
         screen.getByRole('button', { name: 'Retry access state' }),
       );
-      await screen.findByLabelText('Workspace member');
-      chooseTargets();
-      chooseBundle('director-client');
-      expect(screen.getByText(/Current server state:/)).toHaveTextContent(
-        /^Current server state: Granted — captured version v2$/,
-      );
+      await openMemberRights('Ada Member', 'PRISMA-PRIM');
+      const right = rightSwitch('director-client');
+      expectRight(right, 'v2');
     },
   );
 
@@ -600,15 +546,14 @@ describe('CompanyContextAccess', () => {
         .mockResolvedValueOnce(Response.json(administration('director'))),
     );
     render(
-      <CompanyContextAccess
+      <ClarityTeamAccess
         actor={ownerActor}
         identity={deterministicBrowserIdentity()}
       />,
     );
-    await screen.findByLabelText('Workspace member');
-    chooseTargets();
-    chooseBundle('director-client');
-    fireEvent.click(screen.getByRole('button', { name: 'Grant access' }));
+    await openMemberRights('Ada Member', 'PRISMA-PRIM');
+    const right = rightSwitch('director-client');
+    changeRight(right, 'grant');
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'The access state could not be loaded or changed.',
@@ -620,26 +565,21 @@ describe('CompanyContextAccess', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Retry access state' }));
     await screen.findByText('Access granted. Server state refreshed.');
-    expect(screen.getByText(/Current server state:/)).toHaveTextContent(
-      /^Current server state: Granted — captured version v2$/,
-    );
+    const reloaded = rightSwitch('director-client');
+    expectRight(reloaded, 'v2');
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Grant access' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Revoke access' })).toBeEnabled();
+
+    expect(reloaded).toHaveAttribute('aria-disabled', 'false');
     expect(fetch).toHaveBeenCalledTimes(4);
 
-    chooseBundle('company-context');
-    expect(screen.getByText(/Current server state:/)).toHaveTextContent(
-      /^Current server state: Not granted$/,
-    );
+    fireEvent.click(screen.getByRole('button', { name: 'PRISMA-PRIM' }));
+    const context = rightSwitch('company-context');
+    expectRight(context, false);
     expect(
       screen.queryByText('Access granted. Server state refreshed.'),
     ).not.toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Grant access' })).toBeEnabled();
-    expect(
-      screen.getByRole('button', { name: 'Revoke access' }),
-    ).toBeDisabled();
+    expect(context).toHaveAttribute('aria-disabled', 'false');
   });
 
   it('keeps a confirmed revoke unconcluded through a failed Retry until the state reloads', async () => {
@@ -658,15 +598,14 @@ describe('CompanyContextAccess', () => {
         .mockResolvedValueOnce(Response.json(administration())),
     );
     render(
-      <CompanyContextAccess
+      <ClarityTeamAccess
         actor={ownerActor}
         identity={deterministicBrowserIdentity()}
       />,
     );
-    await screen.findByLabelText('Workspace member');
-    chooseTargets();
-    chooseBundle('director-client');
-    fireEvent.click(screen.getByRole('button', { name: 'Revoke access' }));
+    await openMemberRights('Ada Member', 'PRISMA-PRIM');
+    const right = rightSwitch('director-client');
+    changeRight(right, 'revoke');
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'The access state could not be loaded or changed.',
@@ -680,14 +619,10 @@ describe('CompanyContextAccess', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Retry access state' }));
     await screen.findByText('Access revoked. Server state refreshed.');
-    expect(screen.getByText(/Current server state:/)).toHaveTextContent(
-      /^Current server state: Not granted$/,
-    );
+    const reloaded = rightSwitch('director-client');
+    expectRight(reloaded, false);
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Grant access' })).toBeEnabled();
-    expect(
-      screen.getByRole('button', { name: 'Revoke access' }),
-    ).toBeDisabled();
+    expect(reloaded).toHaveAttribute('aria-disabled', 'false');
   });
 
   it('keeps an uncertain grant replayable with its key after Retry reloads the state', async () => {
@@ -703,31 +638,26 @@ describe('CompanyContextAccess', () => {
         .mockResolvedValueOnce(Response.json(administration('director'))),
     );
     render(
-      <CompanyContextAccess
+      <ClarityTeamAccess
         actor={ownerActor}
         identity={deterministicBrowserIdentity()}
       />,
     );
-    await screen.findByLabelText('Workspace member');
-    chooseTargets();
-    chooseBundle('director-client');
-    fireEvent.click(screen.getByRole('button', { name: 'Grant access' }));
+    await openMemberRights('Ada Member', 'PRISMA-PRIM');
+    const right = rightSwitch('director-client');
+    changeRight(right, 'grant');
     await screen.findByRole('alert');
     fireEvent.click(screen.getByRole('button', { name: 'Retry access state' }));
-    await screen.findByLabelText('Workspace member');
+    await screen.findByRole('dialog');
 
-    expect(screen.getByText(/Current server state:/)).toHaveTextContent(
-      /^Current server state: Granted — captured version v2$/,
-    );
+    expectRight(rightSwitch('director-client'), 'v2');
     expect(screen.getByRole('alert')).toHaveTextContent(
       'The access state could not be loaded or changed.',
     );
     expect(
       screen.queryByText('Access granted. Server state refreshed.'),
     ).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Grant access' })).toBeEnabled();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Grant access' }));
+    retryGrant('Company Director Client Access');
     await screen.findByText('Access granted. Server state refreshed.');
     const firstKey = new Headers(
       vi.mocked(fetch).mock.calls[1]?.[1]?.headers,
@@ -769,30 +699,24 @@ describe('CompanyContextAccess', () => {
     );
 
     render(
-      <CompanyContextAccess
+      <ClarityTeamAccess
         actor={ownerActor}
         identity={deterministicBrowserIdentity()}
         onActivityRecorded={refreshActivity}
       />,
     );
 
-    await screen.findByLabelText('Workspace member');
-    changeValue(screen.getByLabelText('Member to suspend'), memberId);
+    await openSuspension('Ada Member');
     fireEvent.click(screen.getByRole('button', { name: 'Review suspension' }));
 
     expect(fetch).toHaveBeenCalledOnce();
-    expect(
-      within(
-        screen.getByRole('region', {
-          name: 'Confirm Workspace access suspension',
-        }),
-      ).getByText('Ada Member — ada@example.test'),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        'Their application access will stop. Their identity, assignments, and history will be preserved. Existing identity-provider sessions will also be revoked across this application.',
-      ),
-    ).toBeInTheDocument();
+    const review = screen.getByRole('alertdialog', {
+      name: 'Confirm Workspace access suspension',
+    });
+    expect(review).toHaveTextContent('Ada Member — ada@example.test');
+    expect(review).toHaveTextContent(
+      'Their application access will stop. Their identity, assignments, and history will be preserved. Existing identity-provider sessions will also be revoked across this application.',
+    );
 
     fireEvent.click(screen.getByRole('button', { name: 'Suspend access' }));
 
@@ -816,9 +740,8 @@ describe('CompanyContextAccess', () => {
     expect(
       await screen.findByText('Member suspended. Server state refreshed.'),
     ).toBeInTheDocument();
-    fireEvent.click(screen.getByLabelText('Member to suspend'));
     expect(
-      screen.queryByRole('option', { name: 'Ada Member — ada@example.test' }),
+      screen.queryByRole('button', { name: 'Ada Member' }),
     ).not.toBeInTheDocument();
     expect(refreshActivity).toHaveBeenCalledOnce();
   });
@@ -833,152 +756,56 @@ describe('CompanyContextAccess', () => {
         ),
     );
     render(
-      <CompanyContextAccess
+      <ClarityTeamAccess
         actor={ownerActor}
         identity={deterministicBrowserIdentity()}
       />,
     );
 
-    await screen.findByLabelText('Member to suspend');
-    changeValue(screen.getByLabelText('Member to suspend'), memberId);
+    await openSuspension('Ada Member');
     fireEvent.click(screen.getByRole('button', { name: 'Review suspension' }));
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
 
     expect(fetch).toHaveBeenCalledOnce();
     expect(
-      screen.queryByRole('region', {
+      screen.queryByRole('alertdialog', {
         name: 'Confirm Workspace access suspension',
       }),
     ).not.toBeInTheDocument();
   });
 
-  it('resets a reviewed suspension only after the actor changes', async () => {
-    const identity = deterministicBrowserIdentity();
-    const members = [
-      {
+  it.each(['actor', 'identity'] as const)(
+    'resets a reviewed suspension only after the %s changes',
+    (boundary) => {
+      const props = suspensionProps();
+      const { result, rerender } = renderHook(useMembershipSuspension, {
+        initialProps: props,
+      });
+      expect(props.onPendingChange).not.toHaveBeenCalled();
+      act(() => result.current.review(memberId));
+      expect(result.current.state).toEqual({
+        status: 'reviewing',
         workspaceMembershipId: memberId,
-        label: 'Ada Member — ada@example.test',
-      },
-    ];
-    const reloadAdministration = vi.fn(async () => true);
-    const onPendingChange = vi.fn();
-    const onActivityRecorded = vi.fn(async () => undefined);
-    const onWorkspaceAccessRejected = vi.fn(async () => undefined);
-    const { rerender } = render(
-      <WorkspaceMembershipSuspension
-        actor={ownerActor}
-        identity={identity}
-        members={members}
-        disabled={false}
-        reloadAdministration={reloadAdministration}
-        onPendingChange={onPendingChange}
-        onActivityRecorded={onActivityRecorded}
-        onWorkspaceAccessRejected={onWorkspaceAccessRejected}
-      />,
-    );
-
-    expect(onPendingChange).not.toHaveBeenCalled();
-    changeValue(screen.getByLabelText('Member to suspend'), memberId);
-    fireEvent.click(screen.getByRole('button', { name: 'Review suspension' }));
-    expect(
-      screen.getByRole('region', {
-        name: 'Confirm Workspace access suspension',
-      }),
-    ).toBeInTheDocument();
-
-    const replacementActor: ActorContext = {
-      ...ownerActor,
-      internalUserId: '11111111-1111-4111-8111-111111111111',
-      workspaceMembershipId: '22222222-2222-4222-8222-222222222222',
-    };
-    rerender(
-      <WorkspaceMembershipSuspension
-        actor={replacementActor}
-        identity={identity}
-        members={members}
-        disabled={false}
-        reloadAdministration={reloadAdministration}
-        onPendingChange={onPendingChange}
-        onActivityRecorded={onActivityRecorded}
-        onWorkspaceAccessRejected={onWorkspaceAccessRejected}
-      />,
-    );
-
-    await waitFor(() =>
-      expect(
-        screen.queryByRole('region', {
-          name: 'Confirm Workspace access suspension',
-        }),
-      ).not.toBeInTheDocument(),
-    );
-    expect(screen.getByLabelText('Member to suspend')).toHaveValue('');
-    expect(onPendingChange).toHaveBeenCalledOnce();
-    expect(onPendingChange).toHaveBeenLastCalledWith(false);
-  });
-
-  it('resets a reviewed suspension only after BrowserIdentity changes', async () => {
-    const firstIdentity = deterministicBrowserIdentity({
-      'x-test-identity': 'first',
-    });
-    const secondIdentity = deterministicBrowserIdentity({
-      'x-test-identity': 'second',
-    });
-    const members = [
-      {
-        workspaceMembershipId: memberId,
-        label: 'Ada Member — ada@example.test',
-      },
-    ];
-    const reloadAdministration = vi.fn(async () => true);
-    const onPendingChange = vi.fn();
-    const onActivityRecorded = vi.fn(async () => undefined);
-    const onWorkspaceAccessRejected = vi.fn(async () => undefined);
-    const { rerender } = render(
-      <WorkspaceMembershipSuspension
-        actor={ownerActor}
-        identity={firstIdentity}
-        members={members}
-        disabled={false}
-        reloadAdministration={reloadAdministration}
-        onPendingChange={onPendingChange}
-        onActivityRecorded={onActivityRecorded}
-        onWorkspaceAccessRejected={onWorkspaceAccessRejected}
-      />,
-    );
-
-    expect(onPendingChange).not.toHaveBeenCalled();
-    changeValue(screen.getByLabelText('Member to suspend'), memberId);
-    fireEvent.click(screen.getByRole('button', { name: 'Review suspension' }));
-    expect(
-      screen.getByRole('region', {
-        name: 'Confirm Workspace access suspension',
-      }),
-    ).toBeInTheDocument();
-
-    rerender(
-      <WorkspaceMembershipSuspension
-        actor={ownerActor}
-        identity={secondIdentity}
-        members={members}
-        disabled={false}
-        reloadAdministration={reloadAdministration}
-        onPendingChange={onPendingChange}
-        onActivityRecorded={onActivityRecorded}
-        onWorkspaceAccessRejected={onWorkspaceAccessRejected}
-      />,
-    );
-
-    await waitFor(() =>
-      expect(
-        screen.queryByRole('region', {
-          name: 'Confirm Workspace access suspension',
-        }),
-      ).not.toBeInTheDocument(),
-    );
-    expect(screen.getByLabelText('Member to suspend')).toHaveValue('');
-    expect(onPendingChange).toHaveBeenCalledOnce();
-    expect(onPendingChange).toHaveBeenLastCalledWith(false);
-  });
+      });
+      rerender({ ...props });
+      expect(result.current.state.status).toBe('reviewing');
+      rerender(
+        boundary === 'actor'
+          ? {
+              ...props,
+              actor: {
+                ...ownerActor,
+                internalUserId: '11111111-1111-4111-8111-111111111111',
+                workspaceMembershipId: '22222222-2222-4222-8222-222222222222',
+              },
+            }
+          : { ...props, identity: deterministicBrowserIdentity() },
+      );
+      expect(result.current.state.status).toBe('idle');
+      expect(result.current.workspaceMembershipId).toBe('');
+      expect(props.onPendingChange).toHaveBeenCalledExactlyOnceWith(false);
+    },
+  );
 
   it('does not publish a stale suspension response after identity replacement', async () => {
     const suspensionResponse = deferred<Response>();
@@ -986,76 +813,32 @@ describe('CompanyContextAccess', () => {
       .fn()
       .mockImplementationOnce(() => suspensionResponse.promise);
     vi.stubGlobal('fetch', fetchMock);
-    const firstIdentity = deterministicBrowserIdentity({
-      'x-test-identity': 'first',
+    const props = suspensionProps();
+    const { result, rerender } = renderHook(useMembershipSuspension, {
+      initialProps: props,
     });
-    const secondIdentity = deterministicBrowserIdentity({
-      'x-test-identity': 'second',
+    act(() => result.current.review(memberId));
+    act(() => {
+      void result.current.submit();
     });
-    const members = [
-      {
-        workspaceMembershipId: memberId,
-        label: 'Ada Member — ada@example.test',
-      },
-    ];
-    const reloadAdministration = vi.fn(async () => true);
-    const onPendingChange = vi.fn();
-    const onActivityRecorded = vi.fn(async () => undefined);
-    const onWorkspaceAccessRejected = vi.fn(async () => undefined);
-    const { rerender } = render(
-      <WorkspaceMembershipSuspension
-        actor={ownerActor}
-        identity={firstIdentity}
-        members={members}
-        disabled={false}
-        reloadAdministration={reloadAdministration}
-        onPendingChange={onPendingChange}
-        onActivityRecorded={onActivityRecorded}
-        onWorkspaceAccessRejected={onWorkspaceAccessRejected}
-      />,
-    );
-
-    changeValue(screen.getByLabelText('Member to suspend'), memberId);
-    fireEvent.click(screen.getByRole('button', { name: 'Review suspension' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Suspend access' }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
-
     const pendingSignal = vi.mocked(fetch).mock.calls[0]?.[1]?.signal;
-    rerender(
-      <WorkspaceMembershipSuspension
-        actor={ownerActor}
-        identity={secondIdentity}
-        members={members}
-        disabled={false}
-        reloadAdministration={reloadAdministration}
-        onPendingChange={onPendingChange}
-        onActivityRecorded={onActivityRecorded}
-        onWorkspaceAccessRejected={onWorkspaceAccessRejected}
-      />,
-    );
-
+    rerender({ ...props, identity: deterministicBrowserIdentity() });
     await waitFor(() => expect(pendingSignal?.aborted).toBe(true));
     await act(async () => {
       suspensionResponse.resolve(
-        new Response(
-          JSON.stringify({
-            workspaceMembershipId: memberId,
-            status: 'inactive',
-          }),
+        Response.json(
+          { workspaceMembershipId: memberId, status: 'inactive' },
           { status: 201 },
         ),
       );
       await suspensionResponse.promise;
-      await Promise.resolve();
     });
-
-    expect(onActivityRecorded).not.toHaveBeenCalled();
-    expect(onWorkspaceAccessRejected).not.toHaveBeenCalled();
-    expect(reloadAdministration).not.toHaveBeenCalled();
-    expect(
-      screen.queryByText('Member suspended. Server state refreshed.'),
-    ).not.toBeInTheDocument();
-    expect(screen.getByLabelText('Member to suspend')).toHaveValue('');
+    expect(props.onActivityRecorded).not.toHaveBeenCalled();
+    expect(props.onWorkspaceAccessRejected).not.toHaveBeenCalled();
+    expect(props.reloadAdministration).not.toHaveBeenCalled();
+    expect(result.current.state.status).toBe('idle');
+    expect(result.current.workspaceMembershipId).toBe('');
   });
 
   it('leaves the active shell immediately when the actor suspends their own Membership', async () => {
@@ -1079,7 +862,7 @@ describe('CompanyContextAccess', () => {
         ),
     );
     render(
-      <CompanyContextAccess
+      <ClarityTeamAccess
         actor={ownerActor}
         identity={deterministicBrowserIdentity()}
         onActivityRecorded={refreshActivity}
@@ -1087,8 +870,7 @@ describe('CompanyContextAccess', () => {
       />,
     );
 
-    await screen.findByLabelText('Member to suspend');
-    changeValue(screen.getByLabelText('Member to suspend'), ownerMembershipId);
+    await openSuspension('Workspace Owner');
     fireEvent.click(screen.getByRole('button', { name: 'Review suspension' }));
     fireEvent.click(screen.getByRole('button', { name: 'Suspend access' }));
 
@@ -1097,10 +879,10 @@ describe('CompanyContextAccess', () => {
     expect(refreshActivity).not.toHaveBeenCalled();
   });
 
-  it('recovers from a stale suspension denial with refreshed server state and no false success', async () => {
+  function renderStaleMemberDenial(initial = administration()) {
     const afterStaleDenial = {
       ...administration(),
-      members: administration().members.filter(
+      members: initial.members.filter(
         (member) => member.workspaceMembershipId !== memberId,
       ),
     };
@@ -1109,29 +891,28 @@ describe('CompanyContextAccess', () => {
       'fetch',
       vi
         .fn()
+        .mockResolvedValueOnce(Response.json(initial))
         .mockResolvedValueOnce(
-          new Response(JSON.stringify(administration()), { status: 200 }),
-        )
-        .mockResolvedValueOnce(
-          new Response(
-            JSON.stringify({ message: 'Forbidden', statusCode: 403 }),
+          Response.json(
+            { message: 'Forbidden', statusCode: 403 },
             { status: 403 },
           ),
         )
-        .mockResolvedValueOnce(
-          new Response(JSON.stringify(afterStaleDenial), { status: 200 }),
-        ),
+        .mockResolvedValueOnce(Response.json(afterStaleDenial)),
     );
     render(
-      <CompanyContextAccess
+      <ClarityTeamAccess
         actor={ownerActor}
         identity={deterministicBrowserIdentity()}
         onActivityRecorded={refreshActivity}
       />,
     );
+    return refreshActivity;
+  }
 
-    await screen.findByLabelText('Member to suspend');
-    changeValue(screen.getByLabelText('Member to suspend'), memberId);
+  it('recovers from a stale suspension denial with refreshed server state and no false success', async () => {
+    const refreshActivity = renderStaleMemberDenial();
+    await openSuspension('Ada Member');
     fireEvent.click(screen.getByRole('button', { name: 'Review suspension' }));
     fireEvent.click(screen.getByRole('button', { name: 'Suspend access' }));
 
@@ -1141,11 +922,13 @@ describe('CompanyContextAccess', () => {
     expect(
       screen.queryByText('Member suspended. Server state refreshed.'),
     ).not.toBeInTheDocument();
-    fireEvent.click(screen.getByLabelText('Member to suspend'));
     expect(
-      screen.queryByRole('option', { name: 'Ada Member — ada@example.test' }),
+      screen.queryByRole('button', { name: 'Ada Member' }),
     ).not.toBeInTheDocument();
     expect(refreshActivity).not.toHaveBeenCalled();
+    await openSuspension('Workspace Owner');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(fetch).toHaveBeenCalledTimes(3);
   });
 
   it('leaves active business state when a peer-suspended actor gets a forbidden administration response', async () => {
@@ -1169,7 +952,7 @@ describe('CompanyContextAccess', () => {
     );
 
     render(
-      <CompanyContextAccess
+      <ClarityTeamAccess
         actor={ownerActor}
         identity={deterministicBrowserIdentity()}
         onWorkspaceAccessRejected={rejectWorkspaceAccess}
@@ -1225,47 +1008,37 @@ describe('CompanyContextAccess', () => {
     );
 
     render(
-      <CompanyContextAccess
+      <ClarityTeamAccess
         actor={ownerActor}
         identity={deterministicBrowserIdentity()}
       />,
     );
 
-    await screen.findByLabelText('Workspace member');
-    const memberSelect = screen.getByRole('combobox', {
-      name: 'Workspace member',
-    });
-    fireEvent.click(memberSelect);
+    const first = await screen.findByText(
+      'Ada Member — ada@example.test — Reference A3QMM1BZFR1YUM8AM42DIJIJU',
+    );
     expect(
-      screen.getByRole('option', {
-        name: 'Ada Member — ada@example.test — Reference A3QMM1BZFR1YUM8AM42DIJIJU',
-      }),
-    ).toBeInTheDocument();
+      screen.getByText(
+        'Ada Member — ada@example.test — Reference 10DGNSXLJLXOXC3RMYV4E8SNL',
+      ),
+    ).toBeVisible();
     expect(
-      screen.getByRole('option', {
-        name: 'Ada Member — ada@example.test — Reference 10DGNSXLJLXOXC3RMYV4E8SNL',
-      }),
-    ).toBeInTheDocument();
+      screen.getByRole('row', { name: /Workspace Owner owner@example.test/u }),
+    ).toBeVisible();
+    const row = first.closest('tr');
+    if (!row) throw new Error('Missing member row');
+    fireEvent.click(within(row).getByRole('button', { name: 'Ada Member' }));
     expect(
-      screen.getByRole('option', {
-        name: 'Workspace Owner — owner@example.test',
-      }),
-    ).toBeInTheDocument();
-    fireEvent.click(memberSelect);
-    const companySelect = screen.getByRole('combobox', { name: 'Company' });
-    fireEvent.click(companySelect);
-    expect(
-      screen.getByRole('option', {
+      screen.getByRole('button', {
         name: 'PRISMA-PRIM — Reference C4HJXN76IW6X20HATX7ZJHWB0',
       }),
-    ).toBeInTheDocument();
+    ).toBeVisible();
     expect(
-      screen.getByRole('option', {
+      screen.getByRole('button', {
         name: 'PRISMA-PRIM — Reference 20QXBLV736I61189QVFXEPZJ6',
       }),
-    ).toBeInTheDocument();
-    expect(screen.getByRole('option', { name: 'BIC' })).toBeInTheDocument();
-    fireEvent.click(companySelect);
+    ).toBeVisible();
+    expect(screen.getByRole('button', { name: 'BIC' })).toBeVisible();
   });
 
   it('grants and revokes Task Manager v1 with explicit Project and Client prerequisites', async () => {
@@ -1313,32 +1086,30 @@ describe('CompanyContextAccess', () => {
       }),
     );
     render(
-      <CompanyContextAccess
+      <ClarityTeamAccess
         actor={ownerActor}
         identity={deterministicBrowserIdentity()}
       />,
     );
-    await screen.findByLabelText('Workspace member');
-    chooseTargets();
-    changeValue(screen.getByLabelText('Access bundle'), 'task-manager');
+    await openMemberRights('Ada Member', 'PRISMA-PRIM');
+    const right = rightSwitch('task-manager');
     expect(
       screen.getByText(
         /Company Task Manager v1 grants Task read and management only/,
       ),
     ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Grant access' }));
+    changeRight(right, 'grant');
     await screen.findByText('Access granted. Server state refreshed.');
-    expect(screen.getByText(/Current server state:/)).toHaveTextContent(
-      /^Current server state: Granted — captured version v1$/,
-    );
+    expectRight(right, 'v1');
     expect(screen.getByText(capturedVersionExplanation)).toBeInTheDocument();
     expect(
       screen.getByText(
         /Company Task Manager v1 grants Task read and management only/,
       ),
     ).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Revoke access' })).toBeEnabled();
-    fireEvent.click(screen.getByRole('button', { name: 'Revoke access' }));
+    expect(right).toHaveAttribute('aria-checked', 'true');
+    expect(right).toHaveAttribute('aria-disabled', 'false');
+    changeRight(right, 'revoke');
     await screen.findByText('Access revoked. Server state refreshed.');
     expect(commands).toEqual([
       {
@@ -1352,7 +1123,8 @@ describe('CompanyContextAccess', () => {
         key: expect.any(String),
       },
     ]);
-    expect(screen.getByRole('button', { name: 'Grant access' })).toBeEnabled();
+    expect(right).toHaveAttribute('aria-checked', 'false');
+    expect(right).toHaveAttribute('aria-disabled', 'false');
   });
 
   it('grants Company Context Access and reloads the canonical server state before reporting success', async () => {
@@ -1384,15 +1156,15 @@ describe('CompanyContextAccess', () => {
     );
 
     render(
-      <CompanyContextAccess
+      <ClarityTeamAccess
         actor={ownerActor}
         identity={deterministicBrowserIdentity()}
         onActivityRecorded={refreshActivity}
       />,
     );
-    await screen.findByLabelText('Workspace member');
-    chooseTargets();
-    fireEvent.click(screen.getByRole('button', { name: 'Grant access' }));
+    await openMemberRights('Ada Member', 'PRISMA-PRIM');
+    const right = rightSwitch('company-context');
+    changeRight(right, 'grant');
 
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(3));
     expect(fetch).toHaveBeenNthCalledWith(
@@ -1411,12 +1183,7 @@ describe('CompanyContextAccess', () => {
       '/api/company-context-assignments/administration',
       expect.any(Object),
     );
-    expect(await screen.findByText(/Current server state:/)).toHaveTextContent(
-      /^Current server state: Granted$/,
-    );
-    expect(
-      screen.queryByText(capturedVersionExplanation),
-    ).not.toBeInTheDocument();
+    await waitFor(() => expectRight(right, null));
     expect(
       screen.getByText('Access granted. Server state refreshed.'),
     ).toBeInTheDocument();
@@ -1446,15 +1213,14 @@ describe('CompanyContextAccess', () => {
     );
 
     render(
-      <CompanyContextAccess
+      <ClarityTeamAccess
         actor={ownerActor}
         identity={deterministicBrowserIdentity()}
       />,
     );
-    await screen.findByLabelText('Workspace member');
-    chooseTargets();
-    changeValue(screen.getByLabelText('Access bundle'), 'commercial-intake');
-    fireEvent.click(screen.getByRole('button', { name: 'Grant access' }));
+    await openMemberRights('Ada Member', 'PRISMA-PRIM');
+    const right = rightSwitch('commercial-intake');
+    changeRight(right, 'grant');
 
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(3));
     expect(fetch).toHaveBeenNthCalledWith(
@@ -1462,9 +1228,7 @@ describe('CompanyContextAccess', () => {
       '/api/company-commercial-intake-assignments',
       expect.objectContaining({ method: 'POST' }),
     );
-    expect(await screen.findByText(/Current server state:/)).toHaveTextContent(
-      'Current server state: Granted',
-    );
+    await waitFor(() => expect(right).toHaveAttribute('aria-checked', 'true'));
   });
 
   it('grants Company Service Catalogue through the existing administration', async () => {
@@ -1490,15 +1254,14 @@ describe('CompanyContextAccess', () => {
     );
 
     render(
-      <CompanyContextAccess
+      <ClarityTeamAccess
         actor={ownerActor}
         identity={deterministicBrowserIdentity()}
       />,
     );
-    await screen.findByLabelText('Workspace member');
-    chooseTargets();
-    changeValue(screen.getByLabelText('Access bundle'), 'service-catalogue');
-    fireEvent.click(screen.getByRole('button', { name: 'Grant access' }));
+    await openMemberRights('Ada Member', 'PRISMA-PRIM');
+    const right = rightSwitch('service-catalogue');
+    changeRight(right, 'grant');
 
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(3));
     expect(fetch).toHaveBeenNthCalledWith(
@@ -1506,9 +1269,7 @@ describe('CompanyContextAccess', () => {
       '/api/company-service-catalogue-assignments',
       expect.objectContaining({ method: 'POST' }),
     );
-    expect(await screen.findByText(/Current server state:/)).toHaveTextContent(
-      /^Current server state: Granted — captured version v1$/,
-    );
+    await waitFor(() => expectRight(right, 'v1'));
   });
 
   it('grants and revokes Company Pricing Configuration v1 through the existing administration', async () => {
@@ -1542,39 +1303,27 @@ describe('CompanyContextAccess', () => {
       }),
     );
     render(
-      <CompanyContextAccess
+      <ClarityTeamAccess
         actor={ownerActor}
         identity={deterministicBrowserIdentity()}
       />,
     );
-    await screen.findByLabelText('Workspace member');
-    chooseTargets();
-    changeValue(
-      screen.getByLabelText('Access bundle'),
-      'pricing-configuration',
-    );
-    expect(screen.getByLabelText('Access bundle')).toHaveTextContent(
-      'Company Pricing Configuration',
-    );
+    await openMemberRights('Ada Member', 'PRISMA-PRIM');
+    const right = rightSwitch('pricing-configuration');
+    expect(right).toHaveAccessibleName('Company Pricing Configuration');
     expect(
       screen.getByText(
         /Company Pricing Configuration v1 grants offering read and pricing configuration only: reading and publishing illustrative Pricing Rule Versions and Tariff Versions/,
       ),
     ).toBeInTheDocument();
-    expect(screen.getByText(/Current server state:/)).toHaveTextContent(
-      /^Current server state: Not granted$/,
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'Grant access' }));
+    expectRight(right, false);
+    changeRight(right, 'grant');
     await screen.findByText('Access granted. Server state refreshed.');
-    expect(screen.getByText(/Current server state:/)).toHaveTextContent(
-      /^Current server state: Granted — captured version v1$/,
-    );
+    expectRight(right, 'v1');
     expect(screen.getByText(capturedVersionExplanation)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Revoke access' }));
+    changeRight(right, 'revoke');
     await screen.findByText('Access revoked. Server state refreshed.');
-    expect(screen.getByText(/Current server state:/)).toHaveTextContent(
-      /^Current server state: Not granted$/,
-    );
+    expectRight(right, false);
     expect(commands).toEqual([
       {
         method: 'POST',
@@ -1621,34 +1370,26 @@ describe('CompanyContextAccess', () => {
       }),
     );
     render(
-      <CompanyContextAccess
+      <ClarityTeamAccess
         actor={ownerActor}
         identity={deterministicBrowserIdentity()}
       />,
     );
-    await screen.findByLabelText('Workspace member');
-    chooseTargets();
-    const bundleSelect = screen.getByLabelText('Access bundle');
-    selectOption(bundleSelect, 'opportunity-manager');
-    expect(bundleSelect).toHaveTextContent('Company Opportunity Manager');
+    await openMemberRights('Ada Member', 'PRISMA-PRIM');
+    const right = rightSwitch('opportunity-manager');
+    expect(right).toHaveAccessibleName('Company Opportunity Manager');
     expect(
       screen.getByText(
         'Company Opportunity Manager v2 changes the responsible actor and the outcome status; Company context and Commercial Intake read are authorized separately.',
       ),
     ).toBeInTheDocument();
-    expect(screen.getByText(/Current server state:/)).toHaveTextContent(
-      /^Current server state: Not granted$/,
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'Grant access' }));
+    expectRight(right, false);
+    changeRight(right, 'grant');
     await screen.findByText('Access granted. Server state refreshed.');
-    expect(screen.getByText(/Current server state:/)).toHaveTextContent(
-      /^Current server state: Granted — captured version v2$/,
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'Revoke access' }));
+    expectRight(right, 'v2');
+    changeRight(right, 'revoke');
     await screen.findByText('Access revoked. Server state refreshed.');
-    expect(screen.getByText(/Current server state:/)).toHaveTextContent(
-      /^Current server state: Not granted$/,
-    );
+    expectRight(right, false);
     expect(commands).toEqual([
       {
         method: 'POST',
@@ -1698,16 +1439,14 @@ describe('CompanyContextAccess', () => {
       }),
     );
     render(
-      <CompanyContextAccess
+      <ClarityTeamAccess
         actor={ownerActor}
         identity={deterministicBrowserIdentity()}
       />,
     );
-    await screen.findByLabelText('Workspace member');
-    chooseTargets();
-    const bundleSelect = screen.getByLabelText('Access bundle');
-    selectOption(bundleSelect, 'sales-stage-configuration');
-    expect(bundleSelect).toHaveTextContent(
+    await openMemberRights('Ada Member', 'PRISMA-PRIM');
+    const right = rightSwitch('sales-stage-configuration');
+    expect(right).toHaveAccessibleName(
       resolveMessage(salesStageMessages, 'en', 'configurationBundle'),
     );
     expect(
@@ -1715,12 +1454,10 @@ describe('CompanyContextAccess', () => {
         resolveMessage(salesStageMessages, 'en', 'configurationPrerequisites'),
       ),
     ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Grant access' }));
+    changeRight(right, 'grant');
     await screen.findByText('Access granted. Server state refreshed.');
-    expect(screen.getByText(/Current server state:/)).toHaveTextContent(
-      /^Current server state: Granted — captured version v1$/,
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'Revoke access' }));
+    expectRight(right, 'v1');
+    changeRight(right, 'revoke');
     await screen.findByText('Access revoked. Server state refreshed.');
     expect(commands).toEqual([
       {
@@ -1767,35 +1504,26 @@ describe('CompanyContextAccess', () => {
       }),
     );
     render(
-      <CompanyContextAccess
+      <ClarityTeamAccess
         actor={ownerActor}
         identity={deterministicBrowserIdentity()}
       />,
     );
-    await screen.findByLabelText('Workspace member');
-    chooseTargets();
-    const bundle = screen.getByLabelText('Access bundle');
-    changeValue(bundle, 'project-approver');
-    expect(bundle).toHaveAttribute('data-value', 'project-approver');
-    expect(bundle).toHaveTextContent('Company Project Approver');
+    await openMemberRights('Ada Member', 'PRISMA-PRIM');
+    const right = rightSwitch('project-approver');
+    expect(right).toHaveAccessibleName('Company Project Approver');
     expect(
       screen.getByText(
         'Changes the Project lifecycle only; Project and Client read are authorized separately.',
       ),
     ).toBeInTheDocument();
-    expect(screen.getByText(/Current server state:/)).toHaveTextContent(
-      /^Current server state: Not granted$/,
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'Grant access' }));
+    expectRight(right, false);
+    changeRight(right, 'grant');
     await screen.findByText('Access granted. Server state refreshed.');
-    expect(screen.getByText(/Current server state:/)).toHaveTextContent(
-      /^Current server state: Granted — captured version v1$/,
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'Revoke access' }));
+    expectRight(right, 'v1');
+    changeRight(right, 'revoke');
     await screen.findByText('Access revoked. Server state refreshed.');
-    expect(screen.getByText(/Current server state:/)).toHaveTextContent(
-      /^Current server state: Not granted$/,
-    );
+    expectRight(right, false);
     expect(commands).toEqual([
       {
         method: 'POST',
@@ -1833,21 +1561,17 @@ describe('CompanyContextAccess', () => {
     );
 
     render(
-      <CompanyContextAccess
+      <ClarityTeamAccess
         actor={ownerActor}
         identity={deterministicBrowserIdentity()}
       />,
     );
-    await screen.findByLabelText('Workspace member');
-    chooseTargets();
-    changeValue(
-      screen.getByLabelText('Access bundle'),
-      'commercial-activity-reader',
-    );
+    await openMemberRights('Ada Member', 'PRISMA-PRIM');
+    const right = rightSwitch('commercial-activity-reader');
     expect(
       screen.getByText(/grants commercial Activity Log read only/),
     ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Grant access' }));
+    changeRight(right, 'grant');
 
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(3));
     expect(fetch).toHaveBeenNthCalledWith(
@@ -1855,9 +1579,7 @@ describe('CompanyContextAccess', () => {
       '/api/company-commercial-activity-reader-assignments',
       expect.objectContaining({ method: 'POST' }),
     );
-    expect(await screen.findByText(/Current server state:/)).toHaveTextContent(
-      'Current server state: Granted',
-    );
+    await waitFor(() => expect(right).toHaveAttribute('aria-checked', 'true'));
   });
 
   it('grants and revokes Company Pricing User v1 with its prerequisites and captured version', async () => {
@@ -1903,44 +1625,30 @@ describe('CompanyContextAccess', () => {
       }),
     );
     render(
-      <CompanyContextAccess
+      <ClarityTeamAccess
         actor={ownerActor}
         identity={deterministicBrowserIdentity()}
       />,
     );
-    await screen.findByLabelText('Workspace member');
-    chooseTargets();
-    const bundleSelect = screen.getByRole('combobox', {
-      name: 'Access bundle',
-    });
-    fireEvent.click(bundleSelect);
-    expect(
-      screen.getByRole('option', { name: 'Company Pricing User' }),
-    ).toBeVisible();
-    fireEvent.click(bundleSelect);
-    chooseBundle('pricing-user');
-    expect(screen.getByLabelText('Access bundle')).toHaveValue('pricing-user');
+    await openMemberRights('Ada Member', 'PRISMA-PRIM');
+    const right = rightSwitch('pricing-user');
+    expect(right).toBeVisible();
+    expect(right).toHaveAccessibleName('Company Pricing User');
     const prerequisites = screen.getByText(/^Company Pricing User v1 grants/);
     expect(prerequisites).toHaveTextContent(/grants no publication/);
     expect(prerequisites).toHaveTextContent(
       /Company context must already be authorized separately\.$/,
     );
     expect(prerequisites).not.toHaveTextContent(/calculat/i);
-    expect(screen.getByText(/Current server state:/)).toHaveTextContent(
-      /^Current server state: Not granted$/,
-    );
+    expectRight(right, false);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Grant access' }));
+    changeRight(right, 'grant');
     await screen.findByText('Access granted. Server state refreshed.');
-    expect(screen.getByText(/Current server state:/)).toHaveTextContent(
-      /^Current server state: Granted — captured version v1$/,
-    );
+    expectRight(right, 'v1');
     expect(screen.getByText(capturedVersionExplanation)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Revoke access' }));
+    changeRight(right, 'revoke');
     await screen.findByText('Access revoked. Server state refreshed.');
-    expect(screen.getByText(/Current server state:/)).toHaveTextContent(
-      /^Current server state: Not granted$/,
-    );
+    expectRight(right, false);
     expect(commands).toEqual([
       {
         method: 'POST',
@@ -1998,14 +1706,13 @@ describe('CompanyContextAccess', () => {
       }),
     );
     render(
-      <CompanyContextAccess
+      <ClarityTeamAccess
         actor={ownerActor}
         identity={deterministicBrowserIdentity()}
       />,
     );
-    await screen.findByLabelText('Workspace member');
-    chooseTargets();
-    chooseBundle('pricing-adjustment');
+    await openMemberRights('Ada Member', 'PRISMA-PRIM');
+    const right = rightSwitch('pricing-adjustment');
     const prerequisites = screen.getByText(
       /^Company Pricing Adjustment v1 grants/,
     );
@@ -2014,12 +1721,10 @@ describe('CompanyContextAccess', () => {
       /Opportunity visibility and Company Pricing User access/,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Grant access' }));
+    changeRight(right, 'grant');
     await screen.findByText('Access granted. Server state refreshed.');
-    expect(screen.getByText(/Current server state:/)).toHaveTextContent(
-      /^Current server state: Granted — captured version v1$/,
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'Revoke access' }));
+    expectRight(right, 'v1');
+    changeRight(right, 'revoke');
     await screen.findByText('Access revoked. Server state refreshed.');
     expect(commands).toEqual([
       {
@@ -2065,20 +1770,17 @@ describe('CompanyContextAccess', () => {
     );
 
     render(
-      <CompanyContextAccess
+      <ClarityTeamAccess
         actor={ownerActor}
         identity={deterministicBrowserIdentity()}
         onActivityRecorded={refreshActivity}
         onClientAuthorityChanged={clientAuthorityChanged}
       />,
     );
-    await screen.findByLabelText('Workspace member');
-    chooseTargets();
-    changeValue(screen.getByLabelText('Access bundle'), 'director-client');
-    expect(screen.getByText(/Current server state:/)).toHaveTextContent(
-      'Current server state: Granted',
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'Revoke access' }));
+    await openMemberRights('Ada Member', 'PRISMA-PRIM');
+    const right = rightSwitch('director-client');
+    expectRight(right, 'v2');
+    changeRight(right, 'revoke');
 
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(3));
     expect(fetch).toHaveBeenNthCalledWith(
@@ -2086,9 +1788,7 @@ describe('CompanyContextAccess', () => {
       `/api/company-director-client-assignments/${memberId}/${companyId}`,
       expect.objectContaining({ method: 'DELETE' }),
     );
-    expect(await screen.findByText(/Current server state:/)).toHaveTextContent(
-      'Current server state: Not granted',
-    );
+    await waitFor(() => expectRight(right, false));
     expect(
       screen.getByText('Access revoked. Server state refreshed.'),
     ).toBeInTheDocument();
@@ -2121,15 +1821,15 @@ describe('CompanyContextAccess', () => {
     );
 
     render(
-      <CompanyContextAccess
+      <ClarityTeamAccess
         actor={ownerActor}
         identity={deterministicBrowserIdentity()}
         onActivityRecorded={refreshActivity}
       />,
     );
-    await screen.findByLabelText('Workspace member');
-    chooseTargets();
-    fireEvent.click(screen.getByRole('button', { name: 'Grant access' }));
+    await openMemberRights('Ada Member', 'PRISMA-PRIM');
+    const right = rightSwitch('company-context');
+    changeRight(right, 'grant');
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'The access state could not be loaded or changed.',
@@ -2137,6 +1837,31 @@ describe('CompanyContextAccess', () => {
     expect(fetch).toHaveBeenCalledTimes(3);
     expect(refreshActivity).toHaveBeenCalledOnce();
   });
+
+  it.each(['grant', 'revoke'] as const)(
+    'reports a denied %s when the refreshed team no longer includes the member',
+    async (action) => {
+      const refreshActivity = renderStaleMemberDenial(
+        administration(action === 'revoke' ? 'context' : undefined),
+      );
+      await openMemberRights('Ada Member', 'PRISMA-PRIM');
+      changeRight(rightSwitch('company-context'), action);
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'The access state could not be loaded or changed.',
+      );
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Ada Member' })).toBeNull();
+      expect(screen.queryByText(/Access (granted|revoked)\./)).toBeNull();
+      expect(refreshActivity).not.toHaveBeenCalled();
+      expect(vi.mocked(fetch).mock.calls[1]?.[1]?.method).toBe(
+        action === 'grant' ? 'POST' : 'DELETE',
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Workspace Owner' }));
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(fetch).toHaveBeenCalledTimes(3);
+    },
+  );
 
   it('reloads state after a stale command denial instead of keeping the previous assignment state', async () => {
     vi.stubGlobal(
@@ -2160,22 +1885,27 @@ describe('CompanyContextAccess', () => {
     );
 
     render(
-      <CompanyContextAccess
+      <ClarityTeamAccess
         actor={ownerActor}
         identity={deterministicBrowserIdentity()}
       />,
     );
-    await screen.findByLabelText('Workspace member');
-    chooseTargets();
-    fireEvent.click(screen.getByRole('button', { name: 'Revoke access' }));
+    await openMemberRights('Ada Member', 'PRISMA-PRIM');
+    const right = rightSwitch('company-context');
+    changeRight(right, 'revoke');
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'The access state could not be loaded or changed.',
     );
-    expect(screen.getByText(/Current server state:/)).toHaveTextContent(
-      'Current server state: Not granted',
-    );
-    expect(screen.getByRole('button', { name: 'Grant access' })).toBeEnabled();
+    expectRight(right, false);
+    expect(right).toHaveAttribute('aria-disabled', 'true');
+    expect(
+      screen.getByRole('button', {
+        name: 'Retry: Revoke access — Company Context Access',
+      }),
+    ).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: 'PRISMA-PRIM' }));
+    expect(right).toHaveAttribute('aria-disabled', 'false');
   });
 
   it('reuses the same idempotency key when a failed grant is retried and the server still reports it absent', async () => {
@@ -2210,16 +1940,16 @@ describe('CompanyContextAccess', () => {
     );
 
     render(
-      <CompanyContextAccess
+      <ClarityTeamAccess
         actor={ownerActor}
         identity={deterministicBrowserIdentity()}
       />,
     );
-    await screen.findByLabelText('Workspace member');
-    chooseTargets();
-    fireEvent.click(screen.getByRole('button', { name: 'Grant access' }));
+    await openMemberRights('Ada Member', 'PRISMA-PRIM');
+    const right = rightSwitch('company-context');
+    changeRight(right, 'grant');
     await screen.findByRole('alert');
-    fireEvent.click(screen.getByRole('button', { name: 'Grant access' }));
+    retryGrant('Company Context Access');
     await screen.findByText('Access granted. Server state refreshed.');
 
     const firstKey = new Headers(
@@ -2317,18 +2047,16 @@ describe('CompanyContextAccess', () => {
     const clientAuthorityChanged = vi.fn(async () => undefined);
 
     render(
-      <CompanyContextAccess
+      <ClarityTeamAccess
         actor={selfActor}
         identity={deterministicBrowserIdentity()}
         onActorRevalidated={acceptActor}
         onClientAuthorityChanged={clientAuthorityChanged}
       />,
     );
-    await screen.findByLabelText('Workspace member');
-    changeValue(screen.getByLabelText('Workspace member'), ownerMembershipId);
-    changeValue(screen.getByLabelText('Company'), companyId);
-    changeValue(screen.getByLabelText('Access bundle'), 'director-client');
-    fireEvent.click(screen.getByRole('button', { name: 'Grant access' }));
+    await openMemberRights('Workspace Owner', 'PRISMA-PRIM');
+    const right = rightSwitch('director-client');
+    changeRight(right, 'grant');
 
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(4));
     expect(fetch).toHaveBeenNthCalledWith(
@@ -2403,17 +2131,15 @@ describe('CompanyContextAccess', () => {
     const clientAuthorityChanged = vi.fn(async () => undefined);
 
     render(
-      <CompanyContextAccess
+      <ClarityTeamAccess
         actor={selfActor}
         identity={deterministicBrowserIdentity()}
         onClientAuthorityChanged={clientAuthorityChanged}
       />,
     );
-    await screen.findByLabelText('Workspace member');
-    changeValue(screen.getByLabelText('Workspace member'), ownerMembershipId);
-    changeValue(screen.getByLabelText('Company'), otherCompanyId);
-    changeValue(screen.getByLabelText('Access bundle'), 'director-client');
-    fireEvent.click(screen.getByRole('button', { name: 'Grant access' }));
+    await openMemberRights('Workspace Owner', 'Candidate Company A');
+    const right = rightSwitch('director-client');
+    changeRight(right, 'grant');
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
     expect(
@@ -2483,7 +2209,7 @@ describe('CompanyContextAccess', () => {
     const refreshActivity = vi.fn(async () => undefined);
 
     render(
-      <CompanyContextAccess
+      <ClarityTeamAccess
         actor={selfActor}
         identity={deterministicBrowserIdentity()}
         onCompanyContextRejected={rejectCompanyContext}
@@ -2491,11 +2217,9 @@ describe('CompanyContextAccess', () => {
         onActivityRecorded={refreshActivity}
       />,
     );
-    await screen.findByLabelText('Workspace member');
-    changeValue(screen.getByLabelText('Workspace member'), ownerMembershipId);
-    changeValue(screen.getByLabelText('Company'), companyId);
-    changeValue(screen.getByLabelText('Access bundle'), 'director-client');
-    fireEvent.click(screen.getByRole('button', { name: 'Revoke access' }));
+    await openMemberRights('Workspace Owner', 'PRISMA-PRIM');
+    const right = rightSwitch('director-client');
+    changeRight(right, 'revoke');
 
     await screen.findByText('Access revoked. Server state refreshed.');
     expect(rejectCompanyContext).toHaveBeenCalledWith(companyId);
@@ -2617,17 +2341,15 @@ describe('CompanyContextAccess', () => {
       const acceptActor = vi.fn(async () => undefined);
 
       render(
-        <CompanyContextAccess
+        <ClarityTeamAccess
           actor={selfActor}
           identity={deterministicBrowserIdentity()}
           onActorRevalidated={acceptActor}
         />,
       );
-      await screen.findByLabelText('Workspace member');
-      changeValue(screen.getByLabelText('Workspace member'), ownerMembershipId);
-      changeValue(screen.getByLabelText('Company'), companyId);
-      changeValue(screen.getByLabelText('Access bundle'), 'director-client');
-      fireEvent.click(screen.getByRole('button', { name: 'Grant access' }));
+      await openMemberRights('Workspace Owner', 'PRISMA-PRIM');
+      const right = rightSwitch('director-client');
+      changeRight(right, 'grant');
 
       expect(await screen.findByRole('alert')).toHaveTextContent(
         'The access state could not be loaded or changed.',
@@ -2641,15 +2363,9 @@ describe('CompanyContextAccess', () => {
           screen.getByRole('button', { name: 'Retry access state' }),
         );
       }
-      await screen.findByLabelText('Workspace member');
-      expect(screen.getByText(/Current server state:/)).toHaveTextContent(
-        'Current server state: Granted',
-      );
-      expect(
-        screen.getByRole('button', { name: 'Grant access' }),
-      ).toBeEnabled();
-
-      fireEvent.click(screen.getByRole('button', { name: 'Grant access' }));
+      await screen.findByRole('dialog');
+      expectRight(rightSwitch('director-client'), 'v2');
+      retryGrant('Company Director Client Access');
       await screen.findByText('Access granted. Server state refreshed.');
 
       const commands = vi
@@ -2685,7 +2401,7 @@ describe('CompanyContextAccess', () => {
     const rejectSession = vi.fn(async () => undefined);
     const identity = { ...deterministicBrowserIdentity(), rejectSession };
 
-    render(<CompanyContextAccess actor={ownerActor} identity={identity} />);
+    render(<ClarityTeamAccess actor={ownerActor} identity={identity} />);
 
     await waitFor(() => expect(rejectSession).toHaveBeenCalledOnce());
   });
@@ -2709,11 +2425,11 @@ describe('CompanyContextAccess', () => {
       getToken,
     };
     const { unmount } = render(
-      <CompanyContextAccess actor={ownerActor} identity={identity} />,
+      <ClarityTeamAccess actor={ownerActor} identity={identity} />,
     );
-    await screen.findByLabelText('Workspace member');
-    chooseTargets();
-    fireEvent.click(screen.getByRole('button', { name: 'Grant access' }));
+    await openMemberRights('Ada Member', 'PRISMA-PRIM');
+    const right = rightSwitch('company-context');
+    changeRight(right, 'grant');
     await waitFor(() => expect(getToken).toHaveBeenCalledTimes(2));
 
     unmount();
@@ -2757,22 +2473,17 @@ describe('CompanyContextAccess', () => {
       'x-test-identity': 'second',
     });
     const { rerender } = render(
-      <CompanyContextAccess actor={ownerActor} identity={firstIdentity} />,
+      <ClarityTeamAccess actor={ownerActor} identity={firstIdentity} />,
     );
 
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     rerender(
-      <CompanyContextAccess actor={ownerActor} identity={secondIdentity} />,
+      <ClarityTeamAccess actor={ownerActor} identity={secondIdentity} />,
     );
-    await waitFor(() =>
-      expect(screen.getByLabelText('Workspace member')).toBeEnabled(),
-    );
-    fireEvent.click(screen.getByLabelText('Workspace member'));
     expect(
-      screen.getByRole('option', {
-        name: 'New Session Member — new@example.test',
-      }),
-    ).toBeInTheDocument();
+      await screen.findByRole('button', { name: 'New Session Member' }),
+    ).toBeEnabled();
+    expect(screen.getByText('new@example.test')).toBeVisible();
 
     await act(async () => {
       firstResponse.resolve(
@@ -2795,18 +2506,43 @@ describe('CompanyContextAccess', () => {
     });
 
     expect(
-      screen.queryByText('Stale Member — stale@example.test'),
+      screen.queryByRole('button', { name: 'Stale Member' }),
     ).not.toBeInTheDocument();
+    expect(screen.queryByText('stale@example.test')).toBeNull();
   });
 });
 
-function chooseTargets() {
-  selectOption(screen.getByLabelText('Workspace member'), memberId);
-  selectOption(screen.getByLabelText('Company'), companyId);
+function suspensionProps() {
+  return {
+    actor: ownerActor,
+    identity: deterministicBrowserIdentity(),
+    members: [
+      {
+        workspaceMembershipId: memberId,
+        label: 'Ada Member — ada@example.test',
+      },
+    ],
+    disabled: false,
+    reloadAdministration: vi.fn(async () => true),
+    onPendingChange: vi.fn(),
+    onActivityRecorded: vi.fn(),
+    onWorkspaceAccessRejected: vi.fn(),
+  };
 }
 
-function chooseBundle(value: string) {
-  selectOption(screen.getByLabelText('Access bundle'), value);
+async function openSuspension(name: string) {
+  fireEvent.click(await screen.findByRole('button', { name }));
+  fireEvent.click(screen.getByRole('tab', { name: 'Workspace access' }));
+}
+
+function retryGrant(label: string) {
+  const control = screen.getByRole('switch', { name: label });
+  expect(control).toHaveAttribute('aria-disabled', 'true');
+  const retry = screen.getByRole('button', {
+    name: `Retry: Grant access — ${label}`,
+  });
+  expect(retry).toBeEnabled();
+  fireEvent.click(retry);
 }
 
 const ownerActor: ActorContext = {
@@ -2825,7 +2561,9 @@ const ownerActor: ActorContext = {
 };
 
 function deferred<T>() {
-  let resolve!: (value: T) => void;
+  let resolve: (value: T) => void = () => {
+    throw new Error('Deferred response was not initialized');
+  };
   const promise = new Promise<T>((resolver) => {
     resolve = resolver;
   });

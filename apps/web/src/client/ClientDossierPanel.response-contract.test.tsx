@@ -7,7 +7,7 @@ import {
   screen,
   waitFor,
 } from '../test/render-with-interface-locale';
-import { ClientDossierPanel } from './ClientDossierPanel';
+import { TestClientDossier } from './client-dossier.test-fixture';
 
 const dossier = {
   id: 'client-dossier',
@@ -50,7 +50,7 @@ function mount({
     },
   );
   vi.stubGlobal('fetch', fetcher);
-  return { ...render(<ClientDossierPanel {...props} />), props, fetcher };
+  return { ...render(<TestClientDossier {...props} />), props, fetcher };
 }
 
 /** The dossier correction form opens from its own action. */

@@ -74,10 +74,12 @@ test('checks Project Task actions against native literal retry and independent-r
       }
     await world.settle();
     await world.verify();
-    await expect(page.locator('.project-tasks:visible')).toBeVisible();
+    const tasks = page.locator('.project-tasks:visible');
+    await expect(tasks).toBeVisible();
+    await expect(tasks.getByRole('dialog')).toBeInViewport({ ratio: 1 });
     await page.screenshot({
       path: info.outputPath('project-task-native-recipe.png'),
-      fullPage: true,
+      fullPage: false,
     });
   } finally {
     await world.dispose();

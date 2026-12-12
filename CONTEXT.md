@@ -82,6 +82,15 @@ _Avoid_: Invalid, low confidence
 An Extracted Field that a selected Pricing Rule requires to be Confirmed before pricing can begin.
 _Avoid_: Mandatory field
 
+**Agent Form Draft**:
+An immutable agent submission for one certification form family and PRISMA-selected model version, bound to a Case revision and a reading snapshot, with a validation outcome per field. A human reviews it before any value reaches the native form.
+Behavior: [Agent audit assistance PRD](docs/product/agent-audit-assistance-prd.md).
+_Avoid_: Draft form, AI form, filled form
+
+**Improvement Rule**:
+A Company-scoped, versioned automatic check, agent guidance or regression case that PRISMA suggests from recurring human corrections (or a human proposes), that a member with the native authority of its form family confirms, and that can be disabled and re-enabled; PRISMA applies the active ones to later Agent Form Drafts. An agent never creates or changes one.
+_Avoid_: Prompt, learned rule, model training
+
 ## Services and pricing
 
 **Standard**:

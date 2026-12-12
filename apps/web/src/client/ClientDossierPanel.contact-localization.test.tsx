@@ -14,7 +14,7 @@ import {
 } from '../localization/interface-locale';
 import { ClarityLocaleSelect } from '../clarity/entry/ClarityLocaleSelect';
 import { selectOption } from '../test/select-option';
-import { ClientDossierPanel } from './ClientDossierPanel';
+import { TestClientDossier } from './client-dossier.test-fixture';
 
 const locales = [
   {
@@ -161,7 +161,7 @@ function renderDossier(
   render(
     <InterfaceLocaleProvider>
       <ClarityLocaleSelect />
-      <ClientDossierPanel
+      <TestClientDossier
         clientAccountId={savedDossier.id}
         companyContextId="company-contact-localization"
         canUpdate
@@ -496,7 +496,7 @@ it.each(fixedContactServerCases)(
       );
       expect(within(form).getAllByRole('textbox')).toEqual(nodes);
       expect(draftValues(form)).toEqual(values);
-      expect(name).toHaveAttribute('aria-invalid', 'false');
+      expect(name).toBeValid();
       expect(contactName).toHaveAttribute('aria-invalid', 'false');
       expect(contactName).not.toHaveAttribute('aria-describedby');
       expect(preferences.getAttribute('aria-describedby')).toBe(

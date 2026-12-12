@@ -21,6 +21,7 @@ import { AppController } from '../app.controller.js';
 import { AppService } from '../app.service.js';
 import { ApplicationCompositionModule } from '../application-composition.module.js';
 import { PRIVATE_DOCUMENT_SCANNER } from '../documents/document-malware-scanner.js';
+import { ClerkResourceIdentityAdapter } from '../identity/clerk-identity.adapter.js';
 import { DesktopDocumentScanner } from './desktop-document-scanner.js';
 import { DesktopIdentity } from './desktop-identity.js';
 
@@ -98,6 +99,9 @@ class DesktopIdentityModule {
     return {
       module: DesktopIdentityModule,
       providers: [
+        // Shared audit and knowledge guards require the resource verifier.
+        // The desktop launcher supplies no external resource audiences.
+        ClerkResourceIdentityAdapter,
         { provide: DesktopIdentity, useValue: identity },
         { provide: EXTERNAL_IDENTITY_VERIFIER, useExisting: DesktopIdentity },
         { provide: IDENTITY_SESSION_REVOKER, useExisting: DesktopIdentity },
@@ -113,6 +117,7 @@ class DesktopIdentityModule {
         },
       ],
       exports: [
+        ClerkResourceIdentityAdapter,
         EXTERNAL_IDENTITY_VERIFIER,
         IDENTITY_SESSION_REVOKER,
         PRIVATE_DOCUMENT_SCANNER,

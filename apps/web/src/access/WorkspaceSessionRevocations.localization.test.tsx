@@ -10,7 +10,8 @@ import { deterministicBrowserIdentity } from '../access-composition';
 import type { ActorContext } from '../access-types';
 import { InterfaceLocaleProvider } from '../localization/interface-locale';
 import { ClarityLocaleSelect } from '../clarity/entry/ClarityLocaleSelect';
-import { WorkspaceSessionRevocations } from './WorkspaceSessionRevocations';
+import { ClarityTeamAccess } from '../clarity/settings/ClarityTeamAccess';
+import { stubSessionRequests } from './session-requests.test-fixture';
 
 const actor: ActorContext = {
   internalUserId: '00000000-0000-4000-8000-000000000001',
@@ -25,13 +26,13 @@ const actor: ActorContext = {
 
 afterEach(() => vi.unstubAllGlobals());
 
-it('starts the session-revocation journey in Romanian without a saved locale', () => {
+it('starts the session-revocation journey in Romanian without a saved locale', async () => {
   const fetch = vi.fn();
-  vi.stubGlobal('fetch', fetch);
+  stubSessionRequests(fetch);
   render(
     <InterfaceLocaleProvider>
       <ClarityLocaleSelect />
-      <WorkspaceSessionRevocations
+      <ClarityTeamAccess
         actor={actor}
         identity={deterministicBrowserIdentity()}
         onWorkspaceAccessRejected={vi.fn()}
@@ -40,7 +41,9 @@ it('starts the session-revocation journey in Romanian without a saved locale', (
     </InterfaceLocaleProvider>,
   );
   expect(
-    screen.getByRole('button', { name: 'Verifică revocarea sesiunilor' }),
+    await screen.findByRole('button', {
+      name: 'Verifică revocarea sesiunilor',
+    }),
   ).toBeInTheDocument();
   expect(
     screen.getByRole('heading', {
@@ -181,14 +184,14 @@ it('preserves loaded members, all canonical statuses and a delayed explicit retr
         nextCursor: null,
       }),
     );
-  vi.stubGlobal('fetch', fetch);
+  stubSessionRequests(fetch);
   const activity = vi.fn();
   const rejectWorkspace = vi.fn();
   const rejectSession = vi.fn();
   render(
     <InterfaceLocaleProvider>
       <ClarityLocaleSelect />
-      <WorkspaceSessionRevocations
+      <ClarityTeamAccess
         actor={actor}
         identity={{ ...deterministicBrowserIdentity(), rejectSession }}
         onWorkspaceAccessRejected={rejectWorkspace}
@@ -197,7 +200,9 @@ it('preserves loaded members, all canonical statuses and a delayed explicit retr
     </InterfaceLocaleProvider>,
   );
   fireEvent.click(
-    screen.getByRole('button', { name: 'Verifică revocarea sesiunilor' }),
+    await screen.findByRole('button', {
+      name: 'Verifică revocarea sesiunilor',
+    }),
   );
   await screen.findByText('Ana {originală}');
   for (const locale of localeCases) {
@@ -253,11 +258,11 @@ it('translates delayed reads, failed status verification and empty-page continua
     .mockResolvedValueOnce(
       Response.json({ records: [records[0]], nextCursor: null }),
     );
-  vi.stubGlobal('fetch', fetch);
+  stubSessionRequests(fetch);
   render(
     <InterfaceLocaleProvider>
       <ClarityLocaleSelect />
-      <WorkspaceSessionRevocations
+      <ClarityTeamAccess
         actor={actor}
         identity={deterministicBrowserIdentity()}
         onWorkspaceAccessRejected={vi.fn()}
@@ -266,7 +271,9 @@ it('translates delayed reads, failed status verification and empty-page continua
     </InterfaceLocaleProvider>,
   );
   fireEvent.click(
-    screen.getByRole('button', { name: 'Verifică revocarea sesiunilor' }),
+    await screen.findByRole('button', {
+      name: 'Verifică revocarea sesiunilor',
+    }),
   );
   await waitFor(() => expect(fetch).toHaveBeenCalledOnce());
   for (const locale of localeCases) {
@@ -294,7 +301,7 @@ it('translates delayed reads, failed status verification and empty-page continua
     expect(fetch).toHaveBeenCalledOnce();
   }
   fireEvent.click(
-    screen.getByRole('button', { name: 'Check session revocations' }),
+    await screen.findByRole('button', { name: 'Check session revocations' }),
   );
   await screen.findByText('No suspended members on this page.');
   for (const locale of localeCases) {
@@ -324,7 +331,7 @@ it.each(['identity', 'Workspace', 'membership', 'permission'] as const)(
   async (boundary) => {
     const read = deferredResponse();
     const fetch = vi.fn().mockReturnValueOnce(read.promise);
-    vi.stubGlobal('fetch', fetch);
+    stubSessionRequests(fetch);
     const props = {
       actor,
       identity: deterministicBrowserIdentity(),
@@ -334,12 +341,14 @@ it.each(['identity', 'Workspace', 'membership', 'permission'] as const)(
     const tree = (current: typeof props) => (
       <InterfaceLocaleProvider>
         <ClarityLocaleSelect />
-        <WorkspaceSessionRevocations {...current} />
+        <ClarityTeamAccess {...current} />
       </InterfaceLocaleProvider>
     );
     const view = render(tree(props));
     fireEvent.click(
-      screen.getByRole('button', { name: 'Verifică revocarea sesiunilor' }),
+      await screen.findByRole('button', {
+        name: 'Verifică revocarea sesiunilor',
+      }),
     );
     await waitFor(() => expect(fetch).toHaveBeenCalledOnce());
     switchLocale('Русский');

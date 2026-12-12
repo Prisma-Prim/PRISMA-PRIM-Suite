@@ -106,6 +106,9 @@ export async function startOperationalAcceptance({
         WEB_ORIGIN: 'http://127.0.0.1:4173',
         ACCESS_IDENTITY_MODE: 'test',
         KNOWLEDGE_EVIDENCE_ENABLED: 'true',
+        // The agent channel of agent audit assistance, off by default; the
+        // agent-audit-review journey drives it through the stdio MCP server.
+        AUDIT_AGENT_ENABLED: 'true',
         DOCUMENT_MALWARE_SCANNER_ENGINE: 'clamav',
         DOCUMENT_MALWARE_SCANNER_HOST: documentScanner.host,
         DOCUMENT_MALWARE_SCANNER_PORT: documentScanner.port,
