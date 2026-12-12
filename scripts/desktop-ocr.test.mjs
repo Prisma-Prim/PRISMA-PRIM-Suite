@@ -11,6 +11,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { crc32 } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 
 const at = (name) => fileURLToPath(new URL(name, import.meta.url));
@@ -92,4 +93,21 @@ test('the OCR installation uses the qualified fast and best data for both langua
 test('the offline comparison refuses an unavailable variant without returning a partial suggestion', async (t) => {
   const root = await fakeInstall(t);
   rejected(root, [sample, 'ro', 'compare'], 'model_missing');
+});
+
+test('the size gate accepts A4 at 300 dpi and refuses larger rasters above 9 MP', async (t) => {
+  const root = await fakeInstall(t);
+  const bytes = await readFile(sample);
+  const input = join(root, 'dimensions.png');
+  // Exercise just the header gate. No model is present to decode the pixels.
+  for (const [width, height, reason] of [
+    [2480, 3508, 'model_missing'],
+    [3000, 3001, 'invalid_image'],
+  ]) {
+    bytes.writeUInt32BE(width, 16);
+    bytes.writeUInt32BE(height, 20);
+    bytes.writeUInt32BE(crc32(bytes.subarray(12, 29)), 29);
+    await writeFile(input, bytes);
+    rejected(root, [input, 'ro'], reason);
+  }
 });

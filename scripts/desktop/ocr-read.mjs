@@ -45,7 +45,7 @@ function isPage(bytes) {
   if (
     !width ||
     !height ||
-    width * height > 8_000_000 ||
+    width * height > 9_000_000 ||
     Math.max(width, height) > 10000
   )
     return false;
