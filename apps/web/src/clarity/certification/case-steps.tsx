@@ -25,6 +25,7 @@ import {
   type CaseStepStates,
 } from '../../certification/CertificationViews';
 import type { CertificationRegistry } from '../../certification/use-certification-registry';
+import { DossierChecklistView } from '../../certification/CertificationDecisionViews';
 import { clarityFindingPresentation } from './ClarityFindings';
 import { ClarityClosing } from './ClarityClosing';
 import { ClarityCaseDocuments } from './ClarityCaseDocuments';
@@ -253,10 +254,26 @@ export const caseSteps = [
     covers: ['dossier_review'],
     recorded: (detail) => detail.dossierReview !== null,
     state: (states) => states.dossierReview,
-    render: ({ registry, view, busy }) =>
-      view.caseDetail.recommendation === null ? null : (
-        <ClarityClosing registry={registry} busy={busy} step="dossierReview" />
-      ),
+    render: ({ registry, view, busy }) => {
+      if (view.caseDetail.recommendation !== null)
+        return (
+          <ClarityClosing
+            registry={registry}
+            busy={busy}
+            step="dossierReview"
+          />
+        );
+      const checklist = view.caseDetail.dossierChecklist;
+      return (
+        checklist && (
+          <DossierChecklistView
+            checklist={checklist}
+            review={null}
+            register={view.register}
+          />
+        )
+      );
+    },
   },
   {
     id: 'decision',

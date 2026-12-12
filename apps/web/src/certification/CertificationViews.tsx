@@ -337,9 +337,11 @@ export function caseStepStates(
     if (review)
       return formatMessage(
         copy(
-          dossierComplete(review.value)
-            ? 'stepDossierComplete'
-            : 'stepDossierIncomplete',
+          !dossierComplete(review.value)
+            ? 'stepDossierIncomplete'
+            : current.dossierChecklist
+              ? 'stepDossierRecorded'
+              : 'stepDossierComplete',
         ),
         { version: review.version },
       );

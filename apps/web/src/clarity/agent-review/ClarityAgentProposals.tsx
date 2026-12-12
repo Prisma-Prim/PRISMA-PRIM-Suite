@@ -1,4 +1,4 @@
-import { Bot, FileDown, RefreshCw } from 'lucide-react';
+import { Bot, FileDown, FileText, RefreshCw } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import {
   conflictCode,
@@ -109,6 +109,16 @@ const EXPORT_LANGUAGE = {
   ru: 'ru',
 } as const satisfies Record<InterfaceLocale, 'en' | 'fr' | 'ro' | 'ru'>;
 
+const EXPORT_FORMAT = {
+  pdf: { contentType: 'application/pdf', query: '' },
+  docx: {
+    contentType:
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    query: '&format=docx',
+  },
+} as const;
+type ExportFormat = keyof typeof EXPORT_FORMAT;
+
 /**
  * Agent proposals of one Certification Case (agent audit assistance §9): each
  * draft per family with its fields against the current native values, their
@@ -143,7 +153,11 @@ export function ClarityAgentProposals({
   const [chosen, setChosen] = useState<string>();
   const [confirming, setConfirming] = useState<string>();
   const [originalFailed, setOriginalFailed] = useState(false);
-  const [exportFailed, setExportFailed] = useState<string>();
+  const [exportFailed, setExportFailed] = useState<{
+    draftId: string;
+    format: ExportFormat;
+    unavailable: boolean;
+  }>();
   // Decisions the server confirmed, per draft field: an open form closes on them.
   const [saved, setSaved] = useState<ReadonlyMap<string, number>>(new Map());
   const { feedback, send, reset } = useAgentReviewCommand<Command, Settled>({
@@ -352,34 +366,42 @@ export function ClarityAgentProposals({
   }
 
   /** The draft as the non-official review export, in the interface language. */
-  async function exportDraft(draftId: string) {
+  async function exportDraft(draftId: string, format: ExportFormat) {
     const signal = downloads.begin();
     if (!signal) return;
     setExportFailed(undefined);
+    const { contentType, query } = EXPORT_FORMAT[format];
     try {
       const result = await transport.download(
         signal,
-        `/audit-assistance/drafts/${encodeURIComponent(draftId)}/export?language=${EXPORT_LANGUAGE[locale]}`,
+        `/audit-assistance/drafts/${encodeURIComponent(draftId)}/export?language=${EXPORT_LANGUAGE[locale]}${query}`,
       );
       if (signal.aborted) return;
       if (
         result.status !== 'ok' ||
-        result.value.type.split(';')[0] !== 'application/pdf' ||
+        result.value.type.split(';')[0] !== contentType ||
         // An empty body is no export, whatever its type says.
         result.value.size === 0
       ) {
-        setExportFailed(draftId);
+        const unavailable =
+          format === 'docx' &&
+          (result.status === 'forbidden' ||
+            result.status === 'notFound' ||
+            result.status === 'unauthorized');
+        setExportFailed({ draftId, format, unavailable });
+        if (unavailable) void load();
         return;
       }
       const url = URL.createObjectURL(result.value);
       const link = document.createElement('a');
       link.href = url;
       // The server's name for the export of this draft.
-      link.download = `agent-proposal-${draftId.slice(0, 8)}.pdf`;
+      link.download = `agent-proposal-${draftId.slice(0, 8)}.${format}`;
       link.click();
       URL.revokeObjectURL(url);
     } catch {
-      if (!signal.aborted) setExportFailed(draftId);
+      if (!signal.aborted)
+        setExportFailed({ draftId, format, unavailable: false });
     }
   }
 
@@ -487,8 +509,19 @@ export function ClarityAgentProposals({
               }
               feedback={feedback}
               originalFailed={originalFailed}
-              exportFailed={exportFailed === selected.draftId}
-              onExport={() => void exportDraft(selected.draftId)}
+              exportFailed={
+                exportFailed?.draftId === selected.draftId
+                  ? exportFailed.format
+                  : undefined
+              }
+              wordExportAvailable={
+                selected.wordReviewExportAvailable &&
+                !(
+                  exportFailed?.draftId === selected.draftId &&
+                  exportFailed.unavailable
+                )
+              }
+              onExport={(format) => void exportDraft(selected.draftId, format)}
               onDecide={(fieldKey, decision) =>
                 decide(selected, fieldKey, decision)
               }
@@ -535,6 +568,7 @@ function DraftDetail({
   feedback,
   originalFailed,
   exportFailed,
+  wordExportAvailable,
   onExport,
   onDecide,
   onApply,
@@ -548,8 +582,9 @@ function DraftDetail({
   saved: (fieldKey: string) => number;
   feedback: Feedback;
   originalFailed: boolean;
-  exportFailed: boolean;
-  onExport: () => void;
+  exportFailed: ExportFormat | undefined;
+  wordExportAvailable: boolean;
+  onExport: (format: ExportFormat) => void;
   onDecide: (fieldKey: string, decision: FieldDecision) => void;
   onApply: () => void;
   onOpenNativeForm: () => void;
@@ -590,6 +625,11 @@ function DraftDetail({
     draft.applied.caseRevision === draft.currentCaseRevision;
   const outcome = useRef<HTMLDivElement>(null);
   const appliedNotice = useRef<HTMLParagraphElement>(null);
+  const downloadOutcome = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (exportFailed === 'docx' && focusFellToPage())
+      downloadOutcome.current?.focus();
+  }, [exportFailed]);
   // The confirmation closes while the write disables Apply, and the reload
   // after Apply remounts the register: focus would fall back to the page. It
   // lands on the outcome of Apply instead.
@@ -647,12 +687,36 @@ function DraftDetail({
           {formatMessage(t('progress'), { done, total: cited.length })}
           <progress value={done} max={Math.max(cited.length, 1)} />
         </label>
-        <ClarityButton size="small" variant="quiet" onClick={onExport}>
-          <FileDown aria-hidden="true" />
-          {t('exportDraft')}
-        </ClarityButton>
+        <div className="clarity-agent-draft-exports">
+          <ClarityButton
+            size="small"
+            variant="quiet"
+            onClick={() => onExport('pdf')}
+          >
+            <FileDown aria-hidden="true" />
+            {t('exportDraft')}
+          </ClarityButton>
+          {wordExportAvailable && (
+            <ClarityButton
+              size="small"
+              variant="quiet"
+              onClick={() => onExport('docx')}
+            >
+              <FileText aria-hidden="true" />
+              {t('exportWordDraft')}
+            </ClarityButton>
+          )}
+        </div>
       </header>
-      {exportFailed && <p role="alert">{t('exportFailed')}</p>}
+      {exportFailed && (
+        <p
+          ref={exportFailed === 'docx' ? downloadOutcome : undefined}
+          tabIndex={exportFailed === 'docx' ? -1 : undefined}
+          role="alert"
+        >
+          {t(exportFailed === 'docx' ? 'exportWordFailed' : 'exportFailed')}
+        </p>
+      )}
       {stale && (
         <p className="clarity-agent-warning" role="note">
           {formatMessage(t('staleNotice'), {

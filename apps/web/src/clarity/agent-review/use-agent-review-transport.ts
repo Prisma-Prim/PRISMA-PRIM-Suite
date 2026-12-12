@@ -32,7 +32,11 @@ export type AgentReviewTransport = Readonly<{
     path: string,
     command: Readonly<{ body: string; key: string }>,
   ) => Promise<ApiResult<unknown>>;
-  download: (signal: AbortSignal, path: string) => Promise<ApiResult<Blob>>;
+  download: (
+    signal: AbortSignal,
+    path: string,
+    selection?: Readonly<{ jsonBody: string; maximumBytes: number }>,
+  ) => Promise<ApiResult<Blob>>;
 }>;
 
 /**
@@ -120,7 +124,7 @@ export function useAgentReviewTransport({
       recover(result, signal, recoveryCurrent);
       return result;
     },
-    async download(signal, path) {
+    async download(signal, path, selection) {
       const recoveryCurrent = captureRecovery();
       const api = await createAuthenticatedApiClient(identity);
       signal.throwIfAborted();
@@ -129,6 +133,7 @@ export function useAgentReviewTransport({
         signal,
         cache: 'no-store',
         maximumBytes: 25 * 1024 * 1024,
+        ...selection,
       });
       recover(result, signal, recoveryCurrent);
       return result;

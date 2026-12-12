@@ -1043,8 +1043,8 @@ describe('Agent proposals: what the reviewer typed and what the server refused',
 
 describe('Agent proposals: the review export download', () => {
   /** Serves the drafts, and the export as `exported` answers it. */
-  function stubExport(exported: () => Response) {
-    const fetch = stubServer([draft()]);
+  function stubExport(exported: () => Response, entry = draft()) {
+    const fetch = stubServer([entry]);
     const drafts = fetch.getMockImplementation();
     fetch.mockImplementation(async (input, init) => {
       const url = new URL(input.toString(), window.location.origin);
@@ -1082,6 +1082,66 @@ describe('Agent proposals: the review export download', () => {
       }),
     );
   }
+
+  const wordButton = {
+    name: 'Download Word draft (non-official)',
+    exact: true,
+  };
+  const docxMime =
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+
+  it('does not imply Word availability when the server omits it', async () => {
+    const fetch = stubExport(() => new Response(null, { status: 404 }));
+    renderProposals();
+    await screen.findByRole('button', {
+      name: 'Export for review (non-official)',
+    });
+    expect(screen.queryByRole('button', wordButton)).toBeNull();
+    expect(
+      fetch.mock.calls.some(([request]) =>
+        request.toString().includes('format=docx'),
+      ),
+    ).toBe(false);
+  });
+
+  it('uses the explicit authorized Word route and keeps the separate PDF action', async () => {
+    const fetch = stubExport(
+      () =>
+        new Response('fictional non-empty docx', {
+          headers: { 'content-type': docxMime },
+        }),
+      draft({ wordReviewExportAvailable: true }),
+    );
+    const saved = savedFiles();
+    renderProposals();
+    fireEvent.click(await screen.findByRole('button', wordButton));
+    await waitFor(() =>
+      expect(saved).toEqual([`agent-proposal-${DRAFT_ID.slice(0, 8)}.docx`]),
+    );
+    const exports = fetch.mock.calls
+      .map(([input]) => new URL(input.toString(), window.location.origin))
+      .filter((url) => url.pathname.endsWith('/export'));
+    expect(exports).toHaveLength(1);
+    expect(exports[0]?.searchParams.get('language')).toBe('en');
+    expect(exports[0]?.searchParams.get('format')).toBe('docx');
+    expect(
+      screen.getByRole('button', { name: 'Export for review (non-official)' }),
+    ).toBeTruthy();
+  });
+
+  it('does not save a file after a once-eligible Word request is refused', async () => {
+    stubExport(
+      () => new Response(null, { status: 404 }),
+      draft({ wordReviewExportAvailable: true }),
+    );
+    const saved = savedFiles();
+    renderProposals();
+    fireEvent.click(await screen.findByRole('button', wordButton));
+    expect(
+      await screen.findByText('The Word draft could not be downloaded.'),
+    ).toBeTruthy();
+    expect(saved).toEqual([]);
+  });
 
   it('saves nothing when the review export comes back empty', async () => {
     stubExport(

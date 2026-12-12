@@ -182,6 +182,8 @@ export type DraftView = Readonly<{
   applied: Readonly<{ caseRevision: number; at: string; by: Person }> | null;
   /** The live native step of the family; applying a draft only ever records it. */
   nativeStep: NativeStepView;
+  /** Optional Word download hint for this already-authorized draft, not a grant. */
+  wordReviewExportAvailable?: true;
   fields: readonly DraftFieldView[];
 }>;
 

@@ -9,7 +9,7 @@ import {
   parseEligibleDocuments,
   parseTimeline,
 } from './certification-response';
-import { parseDecisionFailures } from './certification-decision';
+import { DOSSIER_ITEMS, parseDecisionFailures } from './certification-decision';
 import {
   CERTIFICATE_TEXTS,
   NO_CONFLICT,
@@ -97,6 +97,41 @@ function detail(overrides: Record<string, unknown> = {}) {
     ...overrides,
   };
 }
+
+describe('recorded dossier checklist on the Case read', () => {
+  const view = { ...scope, caseId };
+  const items = DOSSIER_ITEMS.map((item) => ({
+    item,
+    recordState: item === 'application' ? 'recorded' : 'not_recorded',
+    recordedAnswer: null,
+  }));
+  const checklist = { reviewVersion: null, items };
+
+  it('distinguishes no checklist response from an unanswered full checklist', () => {
+    expect(parseCaseDetail(detail(), view).dossierChecklist).toBeNull();
+    expect(
+      parseCaseDetail(detail({ dossierChecklist: checklist }), view)
+        .dossierChecklist,
+    ).toEqual(checklist);
+  });
+
+  it.each([
+    { reviewVersion: 1, items },
+    { reviewVersion: null, items: items.slice(0, -1) },
+    { reviewVersion: null, items: [...items.slice(1), items[1]] },
+    {
+      reviewVersion: null,
+      items: items.map((item) => ({ ...item, recordedAnswer: 'present' })),
+    },
+  ])(
+    'refuses checklist data inconsistent with the native Case read',
+    (value) => {
+      expect(() =>
+        parseCaseDetail(detail({ dossierChecklist: value }), view),
+      ).toThrow();
+    },
+  );
+});
 
 /** The release section of a Case without any draft or Certificate. */
 const noRelease = {

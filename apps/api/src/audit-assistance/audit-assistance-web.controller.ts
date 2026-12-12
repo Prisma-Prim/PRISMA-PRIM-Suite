@@ -1,3 +1,5 @@
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { CaseAudio } from './case-audio.service.js';
 import {
   Body,
   Controller,
@@ -5,11 +7,13 @@ import {
   Get,
   Header,
   Headers,
+  HttpCode,
   Injectable,
   Param,
   Post,
   Query,
   Req,
+  Res,
   StreamableFile,
   UseGuards,
   type CanActivate,
@@ -95,11 +99,68 @@ export class RefuseAuditAgentAudience implements CanActivate {
 @UseGuards(RefuseAuditAgentAudience, ActorContextAdapter)
 export class AuditAssistanceWebController {
   constructor(
+    private readonly audio: CaseAudio,
     private readonly reviews: AuditDraftReviews,
     private readonly application: AuditDraftApplication,
     private readonly improvement: AuditImprovement,
     private readonly provenance: AuditPieceProvenance,
   ) {}
+
+  @Get('cases/:caseId/audio')
+  @Header('Cache-Control', 'private, no-store')
+  caseAudio(
+    @Req() request: ActorContextRequest,
+    @Param('caseId') caseId: string,
+  ) {
+    return this.audio.inventory(requireActorContext(request), caseId);
+  }
+  @Post('cases/:caseId/audio')
+  @Header('Cache-Control', 'private, no-store')
+  uploadAudio(
+    @Req() request: ActorContextRequest & IncomingMessage,
+    @Param('caseId') caseId: string,
+    @Headers('idempotency-key') key: string | undefined,
+  ) {
+    return this.audio.upload(
+      requireActorContext(request),
+      caseId,
+      key,
+      request,
+    );
+  }
+  @Post('cases/:caseId/audio/inspections')
+  @Header('Cache-Control', 'private, no-store')
+  inspectAudio(
+    @Req() request: ActorContextRequest,
+    @Param('caseId') caseId: string,
+    @Headers('idempotency-key') key: string | undefined,
+    @Body() body: unknown,
+  ) {
+    return this.audio.inspect(requireActorContext(request), caseId, key, body);
+  }
+  @Post('cases/:caseId/audio/playback')
+  @HttpCode(200)
+  @Header('Cache-Control', 'private, no-store')
+  @Header('X-Content-Type-Options', 'nosniff')
+  async playAudio(
+    @Req() request: ActorContextRequest,
+    @Param('caseId') caseId: string,
+    @Body() body: unknown,
+    @Res({ passthrough: true }) response: ServerResponse,
+  ) {
+    const { bytes, original } = await this.audio.play(
+      requireActorContext(request),
+      caseId,
+      body,
+    );
+    response.setHeader('X-Audio-Start-Ms', String(original.startMs));
+    response.setHeader('X-Audio-End-Ms', String(original.endMs));
+    return new StreamableFile(bytes, {
+      type: 'audio/wav',
+      length: bytes.length,
+      disposition: 'attachment; filename="verified-interval.wav"',
+    });
+  }
 
   @Header('Cache-Control', 'private, no-store')
   @Get('cases/:caseId/pieces')
@@ -135,7 +196,7 @@ export class AuditAssistanceWebController {
     return this.reviews.caseDrafts(requireActorContext(request), caseId);
   }
 
-  /** A draft as the non-official review export (PRD §7), a PDF in the asked language. */
+  /** The authorized non-official review export; PDF remains the default. */
   @Header('Cache-Control', 'private, no-store')
   @Header('X-Content-Type-Options', 'nosniff')
   @Get('drafts/:draftId/export')
@@ -150,7 +211,7 @@ export class AuditAssistanceWebController {
       query,
     );
     return new StreamableFile(exported.bytes, {
-      type: 'application/pdf',
+      type: exported.contentType,
       length: exported.bytes.length,
       disposition: `attachment; filename="${exported.fileName}"`,
     });
@@ -229,6 +290,7 @@ export class AuditAssistanceWebController {
 
 /** Providers of the human channel, for registration in the audit assistance module. */
 export const AUDIT_ASSISTANCE_WEB_PROVIDERS = [
+  CaseAudio,
   RefuseAuditAgentAudience,
   AuditAssistanceReceipts,
   AuditPieceProvenance,
