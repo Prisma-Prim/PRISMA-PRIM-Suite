@@ -1,6 +1,7 @@
 # Offline RU/RO OCR comparison
 
 To compare one prepared scan with editable suggested text, use the [offline review companion](review.md).
+For a paired experiment with 100 synthetic pages, see the [vision model comparison](vision-trial.md).
 
 Neither tested configuration is ready to supply unattended audit facts. Both recover only 10 of the 20 independently labelled critical values across these ten prepared pages per repetition. Rotated/noisy pages and Russian table cells fail visibly. `best` improves some literal text and Romanian cells, but that is a reason to retain it for the next private evaluation, not to activate production OCR.
 
