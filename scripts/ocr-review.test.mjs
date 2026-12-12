@@ -132,7 +132,15 @@ test('local OCR rejects unsupported, oversized, malformed and unreadable pages w
 
 test('the offline review keeps literal suggestions and exports human edits as unverified material', () => {
   const { JSDOM } = createRequire(join(root, 'apps/web/package.json'))('jsdom');
-  const identity = { page: 7, language: 'ru', sourceSha256: 'c'.repeat(64) };
+  const identity = {
+    page: 7,
+    language: 'ru',
+    sourceSha256: 'c'.repeat(64),
+    engineVersion: 'tesseract 5.5.0',
+    variant: 'fast',
+    model: 'rus',
+    modelSha256: 'e'.repeat(64),
+  };
   const suggestion =
     'Номер 001&02\n</textarea><img src="https://invalid.example/">Știință';
   const reviewText = 'Număr 001 & 02\nДата аудита 28.09.2026';
@@ -177,6 +185,7 @@ test('the offline review keeps literal suggestions and exports human edits as un
       assert.equal(document.querySelector('pre').textContent, suggestion);
       let download;
       window.HTMLAnchorElement.prototype.click = function () {
+        assert.equal(this.download, 'ocr-ru-7-fast-unverified.json');
         download = this.href;
       };
       document.querySelector('button').click();

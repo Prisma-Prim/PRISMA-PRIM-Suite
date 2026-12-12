@@ -80,14 +80,15 @@ def validate_image(data):
         raise InvalidInput('invalid_image') from error
 
 
-def prepare_tesseract(models, model, temporary):
+def prepare_tesseract(models, model, temporary, variant):
     name = f'{model}.traineddata'
     try:
         weight = read_bounded(models / name, 32 * 1024 * 1024)
     except FileNotFoundError as error:
         raise InvalidInput('model_missing') from error
     facts = json.loads((HERE / 'models.json').read_bytes())
-    if hashlib.sha256(weight).hexdigest() != facts['configurations']['fast'][model]:
+    digest = hashlib.sha256(weight).hexdigest()
+    if digest != facts['configurations'][variant][model]:
         raise InvalidInput('model_hash_mismatch')
     (temporary / name).write_bytes(weight)
     binary = shutil.which('tesseract')
@@ -96,7 +97,8 @@ def prepare_tesseract(models, model, temporary):
     version = subprocess.run([binary, '--version'], capture_output=True, timeout=5)
     if version.returncode or version.stdout.splitlines()[:1] != [facts['engineVersion'].encode()]:
         raise InvalidInput('tesseract_unavailable')
-    return binary
+    return binary, dict(engineVersion=facts['engineVersion'], model=model,
+                        variant=variant, modelSha256=digest)
 
 
 def recognize(binary, image, model, size):
@@ -134,13 +136,13 @@ def recognize(binary, image, model, size):
 def review_html(identity, pixels, suggestion, ui):
     copy = json.loads((HERE / 'review-copy.json').read_text(encoding='utf-8'))[ui]
     template = Template((HERE / 'review.html').read_text(encoding='utf-8'))
-    # The replay case and model come from the trial's fixed allowlists.
-    model = identity.get('model', '')
-    case = identity.get('trialCase', '')
-    replay = f"{copy['recorded']} · {model} · {case}" if case else ''
-    metadata = {'model': '', 'trialCase': '', **identity}
-    return template.substitute(**metadata, **copy, ui=ui, nonce=secrets.token_urlsafe(),
-                               replay=replay,
+    if 'trialCase' in identity:
+        reader = (copy['recorded'], identity['model'], identity['trialCase'])
+    else:
+        reader = (identity['engineVersion'], identity['variant'], identity['model'])
+    return template.substitute(**identity, **copy, ui=ui, nonce=secrets.token_urlsafe(),
+                               reader=html.escape(' · '.join(reader)),
+                               identityJson=html.escape(json.dumps(identity)),
                                pixels=base64.b64encode(pixels).decode('ascii'),
                                suggestion=html.escape(suggestion))
 
@@ -168,13 +170,14 @@ def review(options, temporary):
         raise InvalidInput('invalid_image')
     model = LANGUAGES[options.language]
     try:
-        binary = prepare_tesseract(options.models, model, temporary)
+        binary, reader = prepare_tesseract(options.models, model, temporary, options.variant)
     except InvalidInput as error:
         return 2, dict(identity, status=str(error), model=model)
     size = validate_image(pixels)
     status, suggestion = recognize(binary, image, model, size)
     if suggestion is None:
         return 1, dict(identity, status=status)
+    identity.update(reader)
     page = review_html(identity, pixels, suggestion, options.ui)
     write_review(options.output, page)
     return 0, dict(identity, status=status)
@@ -195,7 +198,9 @@ def main():
     parser.add_argument('--language', choices=LANGUAGES, required=True)
     parser.add_argument('--ui', choices=('en', 'fr', 'ro', 'ru'), default='en')
     parser.add_argument('--models', type=Path, required=True,
-                        help='Directory holding the pinned fast traineddata files')
+                        help='Directory holding pinned language files for the selected variant')
+    parser.add_argument('--variant', choices=('best', 'fast'), default='best',
+                        help='Use best by default. Fast requires an explicit selection.')
     parser.add_argument('--output', type=Path, required=True, help='New local .html file')
     options = parser.parse_args()
     try:

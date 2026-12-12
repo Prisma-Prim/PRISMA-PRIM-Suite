@@ -165,7 +165,7 @@
       <h1>$title</h1>
       <span class="badge">$state</span>
     </header>
-    <p class="meta" data-model="$model" data-trial-case="$trialCase">$replay</p>
+    <p class="meta" data-identity="$identityJson">$reader</p>
     <p class="meta">
       <strong>$pageLabel $page · $language</strong> SHA-256
       <code>$sourceSha256</code>
@@ -204,6 +204,9 @@ $suggestion</textarea>
       </section>
     </main>
     <script nonce="$nonce">
+      const identity = JSON.parse(
+        document.querySelector('[data-identity]').dataset.identity,
+      );
       const editor = document.querySelector('textarea');
       const suggestion = editor.defaultValue;
       document.querySelector('pre').textContent = suggestion;
@@ -211,19 +214,15 @@ $suggestion</textarea>
         const record = {
           schema: 'local-ocr-review/v1',
           status: 'unverified',
-          sourceSha256: '$sourceSha256',
-          page: Number('$page'),
-          language: '$language',
+          ...identity,
           suggestion,
           reviewText: editor.value,
         };
-        const { model, trialCase } =
-          document.querySelector('[data-model]').dataset;
-        if (trialCase) Object.assign(record, { model, trialCase });
+        const { model, trialCase, variant } = identity;
         const file = document.createElement('a');
         file.download = trialCase
           ? 'ocr-' + model + '-' + trialCase + '-unverified.json'
-          : 'ocr-$language-$page-unverified.json';
+          : 'ocr-$language-$page-' + variant + '-unverified.json';
         file.href =
           'data:application/json;charset=utf-8,' +
           encodeURIComponent(JSON.stringify(record, null, 2));

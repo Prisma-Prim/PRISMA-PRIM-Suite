@@ -19,7 +19,7 @@ const models = env.OCR_MODELS;
 function prepare(source, language, number, output) {
   if (!models)
     throw Error(
-      'Set OCR_MODELS to the absolute path of the pinned fast weights.',
+      'Set OCR_MODELS to the absolute path of the pinned best weights.',
     );
   return spawnSync(
     'python3',
@@ -75,11 +75,21 @@ for (const language of ['ro', 'ru']) {
       const output = info.outputPath('review.html');
       const result = prepare(source, language, number, output);
       expect(result.status, result.stdout + result.stderr).toBe(0);
-      expect(JSON.parse(result.stdout)).toEqual({
-        status: 'review_ready',
+      const model = language === 'ro' ? 'ron' : 'rus';
+      const identity = {
         page: number,
         language,
         sourceSha256,
+        engineVersion: 'tesseract 5.5.0',
+        variant: 'best',
+        model,
+        modelSha256: createHash('sha256')
+          .update(readFileSync(join(models, model + '.traineddata')))
+          .digest('hex'),
+      };
+      expect(JSON.parse(result.stdout)).toEqual({
+        status: 'review_ready',
+        ...identity,
       });
       expect(readFileSync(source).equals(original)).toBe(true);
       const requests = [];
@@ -99,6 +109,9 @@ for (const language of ['ro', 'ru']) {
       ])
         expect(suggestion).toContain(literal);
       await expect(page.getByText(sourceSha256)).toBeVisible();
+      await expect(
+        page.getByText(identity.engineVersion + ' · best · ' + model),
+      ).toBeVisible();
       for (const [name, width, height] of [
         ['desktop', 1440, 900],
         ['narrow', 390, 844],
@@ -123,14 +136,16 @@ for (const language of ['ro', 'ru']) {
       const download = page.waitForEvent('download');
       await page.getByRole('button', { name: /Download/ }).click();
       const exportPath = info.outputPath('unverified.json');
-      await (await download).saveAs(exportPath);
+      const file = await download;
+      expect(file.suggestedFilename()).toBe(
+        'ocr-' + language + '-' + number + '-best-unverified.json',
+      );
+      await file.saveAs(exportPath);
       const saved = JSON.parse(readFileSync(exportPath, 'utf8'));
       expect(saved).toEqual({
         schema: 'local-ocr-review/v1',
         status: 'unverified',
-        page: number,
-        language,
-        sourceSha256,
+        ...identity,
         suggestion,
         reviewText: labels.text,
       });

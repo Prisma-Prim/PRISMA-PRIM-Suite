@@ -4,12 +4,14 @@
 
 ## Prepare a page
 
-Use Linux, Python 3.12 with the [pinned Pillow](../../../tools/ocr-benchmark/requirements.txt), Tesseract 5.5.0 on `PATH` and the [pinned fast weights](README.md#configurations-and-provenance). The model directory here directly contains `ron.traineddata` for Romanian and `rus.traineddata` for Russian. Only the chosen weight is needed. PDF support also uses the repository's Node 24 and installed API dependencies, including the PDF.js canvas backend. Set these up before working offline. The command downloads nothing.
+Use Linux, Python 3.12 with the [pinned Pillow](../../../tools/ocr-benchmark/requirements.txt), Tesseract 5.5.0 on `PATH` and the [pinned best weights](README.md#configurations-and-provenance). The model directory here directly contains `ron.traineddata` for Romanian and `rus.traineddata` for Russian. Only the chosen weight is needed. PDF support also uses the repository's Node 24 and installed API dependencies, including the PDF.js canvas backend. Set these up before working offline. The command downloads nothing.
+
+The default is Tesseract best. The command checks the exact trained data before recognition. It stops if those weights are missing or different. A comparison with the fast baseline requires both its directory and the explicit option `--variant fast`. No local variant guarantees correctness.
 
 Run from the repository root with a local directory for the weights.
 
 ```sh
-export OCR_MODELS=/absolute/path/to/MODEL_DIRECTORY/fast
+export OCR_MODELS=/absolute/path/to/MODEL_DIRECTORY/best
 work=$(mktemp -d)
 python3 -B tools/ocr-benchmark/benchmark.py generate --output "$work/pages"
 python3 -B tools/ocr-benchmark/review.py "$work/pages/ro-clean.png" \
@@ -20,6 +22,8 @@ printf '%s\n' "$work"
 ```
 
 Open the generated HTML file directly in a browser with JavaScript enabled. Choose actual size and scroll to inspect details. Edit the transcription and expand the original OCR suggestion to compare. **Download the JSON before closing** to keep both versions. Edits are not saved automatically. The file contains `suggestion`, `reviewText`, the SHA-256 of the entire original, one-based page number, requested language, schema `local-ocr-review/v1` and status `unverified`. The HTML embeds the page image and initial suggestion. Keep both files local. Choose a new HTML filename for another run.
+
+The line below the heading identifies the engine and version, variant and language model. The JSON from a local Tesseract run and its `review_ready` result carry the same details in `engineVersion` (for example `tesseract 5.5.0`), `variant` (`best` or `fast`) and `model` (`ron` or `rus`). The `modelSha256` digest identifies the verified trained data used for this page. The download name includes the variant so that comparisons stay separate. [Recorded trials](vision-trial.md) retain their original `model` and `trialCase` fields.
 
 Use `--ui en` (default), `fr`, `ro` or `ru` independently of `--language ro` or `ru`. For a PDF, replace the PNG path with a local `.pdf` and choose the page. The [native extractor](../../../apps/api/src/document-text-extraction/index.ts) runs first on the same bytes. Any native passage on that page takes precedence, including a caption on an otherwise scanned page. The [PDF helper](../../../scripts/ocr-review-pdf.mjs) renders only a page marked both `image_content` and `no_native_text`. A rendering is a view of the selected page. Keep the original file for verification.
 
@@ -46,4 +50,4 @@ pnpm --dir apps/web exec playwright test --config ../../tools/ocr-benchmark \
   --workers=1 --output "$work/browser" --reporter=list
 ```
 
-On the two prepared clean examples, the CPU run recovered both labelled values on each page (`0012345678901` and `18.11.2026`). It substituted cedillas in Romanian `producție` and `Organizație`, and read Russian-page `ISO` as `150`. The test uses [independent labels](../../../tools/ocr-benchmark/fixtures.py) to exercise correction and checks the downloaded JSON. It also checks a blank scan and invalid PNG inputs. Results on these fictional pages establish neither private-corpus accuracy nor human review.
+On the two prepared clean examples, the original fast CPU run recovered both labelled values on each page (`0012345678901` and `18.11.2026`). It substituted cedillas in Romanian `producție` and `Organizație`, and read Russian-page `ISO` as `150`. The test uses [independent labels](../../../tools/ocr-benchmark/fixtures.py) to exercise correction and checks the downloaded JSON. It also checks a blank scan and invalid PNG inputs. Results on these fictional pages establish neither private-corpus accuracy nor human review.
