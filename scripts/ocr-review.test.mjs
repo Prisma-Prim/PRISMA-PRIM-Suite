@@ -16,9 +16,9 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const { PDFDocument } = createRequire(join(root, 'apps/api/package.json'))(
-  'pdf-lib',
-);
+const { PDFDocument, drawObject, scale } = createRequire(
+  join(root, 'apps/api/package.json'),
+)('pdf-lib');
 const pixel = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
   'base64',
@@ -84,6 +84,35 @@ test('local OCR skips native text and identifies the missing model for each imag
     });
   }
   assert.deepEqual(readFileSync(path), Buffer.from(bytes));
+  assert.equal(existsSync(join(dir, 'review.html')), false);
+});
+
+test('local OCR keeps a 300 dpi A4 scan and refuses a discarded oversized scan', async (t) => {
+  const dir = workspace(t);
+  const pdf = await PDFDocument.create();
+  for (const [width, height] of [
+    [2480, 3508],
+    [3000, 3001],
+  ]) {
+    const page = pdf.addPage([595, 842]);
+    const image = pdf.context.flateStream(Buffer.alloc(width * height, 128), {
+      Type: 'XObject',
+      Subtype: 'Image',
+      ColorSpace: 'DeviceGray',
+      Width: width,
+      Height: height,
+      BitsPerComponent: 8,
+    });
+    const name = page.node.newXObject('scan', pdf.context.register(image));
+    page.pushOperators(scale(595, 842), drawObject(name));
+  }
+  writeFileSync(join(dir, 'scans.pdf'), await pdf.save());
+  // No models in this workspace: only a complete page reaches model selection.
+  assert.equal(review(dir, 'scans.pdf', 1, 'ro', 2).status, 'model_missing');
+  assert.equal(
+    review(dir, 'scans.pdf', 2, 'ro', 2).status,
+    'unreadable_pdf_page',
+  );
   assert.equal(existsSync(join(dir, 'review.html')), false);
 });
 

@@ -9,7 +9,7 @@ const api = createRequire(new URL('../apps/api/package.json', import.meta.url));
 globalThis.require = api;
 
 async function render(bytes, number, output) {
-  const { getDocument } = await import(
+  const { getDocument, OPS } = await import(
     api.resolve('pdfjs-dist/legacy/build/pdf.mjs')
   );
   const task = getDocument({
@@ -19,11 +19,25 @@ async function render(bytes, number, output) {
     useSystemFonts: false,
     disableFontFace: true,
     stopAtErrors: true,
-    maxImageSize: 8_000_000,
+    // A4 at 300 dpi is 2480 × 3508. Match the desktop source image budget.
+    maxImageSize: 9_000_000,
   });
   try {
     const pdf = await task.promise;
     const page = await pdf.getPage(number);
+    // A bounded decode can drop the image without rejecting page.render().
+    // Never present an empty replacement as the requested scan.
+    const operators = await page.getOperatorList();
+    if (
+      !operators.fnArray.some(
+        (op) =>
+          op === OPS.paintImageXObject ||
+          op === OPS.paintInlineImageXObject ||
+          op === OPS.paintImageMaskXObject ||
+          op === OPS.paintJpegXObject,
+      )
+    )
+      throw Error('Scan unavailable within image limits');
     const viewport = page.getViewport({ scale: 2 });
     const width = Math.ceil(viewport.width),
       height = Math.ceil(viewport.height);
