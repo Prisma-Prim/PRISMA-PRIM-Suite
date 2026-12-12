@@ -214,3 +214,17 @@ Each in-flight file can take more memory and scanner time. A 25 MiB
 upload may occupy 2.5 times the previous storage. The new limits grant no
 additional access and leave the retention policy unchanged. Before lowering
 them again, account for existing rows above the proposed bound.
+
+## Private workstation edition (#1716)
+
+The [desktop package](../../desktop/README.md) uses bundled ClamAV through a
+private local process. The launcher filters inherited scanner configuration
+and AWS environment values. The desktop API selects the local scanner before
+reading hosted scanner settings. If current definitions or an explicit clean
+verdict are unavailable, the import is refused at that boundary.
+
+The workstation opens a source on its NAS via the operating system file
+picker. The desktop scan receives those bytes on the workstation. The normal
+Document Version command preserves a copy in its private PostgreSQL database.
+ClamAV definition downloads use the vendor's public signature service. The
+installer carries no credentials for an AWS account or for the NAS.
