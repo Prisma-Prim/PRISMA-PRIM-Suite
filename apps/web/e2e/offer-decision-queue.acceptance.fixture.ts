@@ -2,12 +2,12 @@ import { randomUUID } from 'node:crypto';
 import { readFile, writeFile, rename, rm } from 'node:fs/promises';
 import { expect, type Page } from '@playwright/test';
 const origin = 'http://127.0.0.1:4174/api';
-function identity(subject: string) {
+function identity(subject: string, displayName: string, email: string) {
   return {
     'x-test-external-provider': 'local-demo',
     'x-test-external-subject': subject,
-    'x-test-display-name': subject,
-    'x-test-email': subject + '@example.test',
+    'x-test-display-name': displayName,
+    'x-test-email': email,
   };
 }
 export function object(value: unknown): Record<string, unknown> {
@@ -25,10 +25,16 @@ export async function prepareOfferDecisionQueue(page: Page, suffix: string) {
   const effectiveFrom = new Date(
     Date.now() + clockOffset + 60_000,
   ).toISOString();
+  // These subjects share a Workspace with later journeys in the same shard.
+  // Preserve the profile names and email addresses from the global setup.
   const identities = {
-    owner: identity('workspace-owner'),
-    preparer: identity('responsible-colleague'),
-    approver: identity('local-demonstration-user'),
+    owner: identity('workspace-owner', 'Workspace Owner', 'owner@example.test'),
+    preparer: identity('responsible-colleague', 'Ion Popa', 'ion@example.test'),
+    approver: identity(
+      'local-demonstration-user',
+      'Ada Ionescu',
+      'ada@example.test',
+    ),
   };
   async function command({
     path,
