@@ -519,6 +519,10 @@ jobs:
           REPEAT_FAMILY: ${{ matrix.family }}
           REPEAT_FILES: ${{ toJSON(matrix.files) }}
           REPEAT_PROJECT: ${{ matrix.project }}
+          # Repeat the same opt-in journeys as the full acceptance suite.
+          AUDIT_CASE_AUDIO_ENABLED: ${{ matrix.family == 'acceptance' }}
+          VITE_AUDIT_CASE_AUDIO_ENABLED: ${{ matrix.family == 'acceptance' }}
+          AUDIT_REVIEW_WORD_ENABLED: ${{ matrix.family == 'acceptance' }}
         run: node scripts/ci-repeat-tests.mjs
 
   quality:
