@@ -345,6 +345,11 @@ jobs:
         id: repository_tests
         env:
           CI_TEST_RESULTS_FILE: ${{ runner.temp }}/ci-test-results/acceptance-${{ matrix.shard }}.json
+          # Exercise both default-off pilots only against the disposable
+          # acceptance API and browser build with fictional Cases.
+          AUDIT_CASE_AUDIO_ENABLED: 'true'
+          VITE_AUDIT_CASE_AUDIO_ENABLED: 'true'
+          AUDIT_REVIEW_WORD_ENABLED: 'true'
         run: pnpm --filter @prisma-prim/web test:browser:acceptance --shard=${{ matrix.shard }}/4
 
       - name: Upload acceptance test results

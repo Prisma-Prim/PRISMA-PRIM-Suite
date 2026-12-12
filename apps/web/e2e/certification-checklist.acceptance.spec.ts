@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { expect, test } from './ui-chaos.fixture';
+import { expect, test } from '@playwright/test';
 import {
   certificationMembers,
   prepareCertificationJourney,
