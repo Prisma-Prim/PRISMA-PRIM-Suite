@@ -264,8 +264,9 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  # Keep the three browser jobs out of the first wave on the shared pool.
   browser:
-    needs: scope
+    needs: [checks, scope]
     if: ${{ needs.scope.outputs.docs_only != 'true' && needs.scope.outputs.reuse_all != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -481,7 +482,7 @@ jobs:
   # when the scope proved it.
   flaky_guard:
     name: flaky_guard (${{ matrix.label }})
-    needs: [scope, postgres_image]
+    needs: [checks, scope, postgres_image]
     if: ${{ needs.scope.outputs.repeat_tests == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30

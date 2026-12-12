@@ -231,12 +231,13 @@ test('acceptance starts after its image is ready while quality still requires al
     jobs.postgres_image,
     /^ {4}if: \$\{\{ needs\.scope\.outputs\.docs_only != 'true' \}\}$/m,
   );
-  // Start test families as soon as their own prerequisites are ready.
+  // Launch the longest suites early. Browser and changed-test repetitions
+  // keep their original dependency to limit the first wave on a shared pool.
   for (const job of ['api', 'acceptance'])
     assert.match(jobs[job], /^ {4}needs: \[scope, postgres_image\]$/m);
-  for (const job of ['web_unit', 'browser'])
-    assert.match(jobs[job], /^ {4}needs: scope$/m);
-  assert.match(jobs.build, /^ {4}needs: \[checks, scope\]$/m);
+  assert.match(jobs.web_unit, /^ {4}needs: scope$/m);
+  for (const job of ['browser', 'build'])
+    assert.match(jobs[job], /^ {4}needs: \[checks, scope\]$/m);
   assert.match(
     jobs.packaging,
     /^ {4}needs: \[checks, scope, postgres_image\]$/m,
@@ -870,7 +871,7 @@ test('the scope job selects the changed test files of a pull request once, for t
 
 test('flaky_guard repeats only the changed tests of a pull request, per family, and blocks the aggregate', async () => {
   const { flaky_guard: guard, quality } = jobsIn(await readWorkflow());
-  assert.match(guard, /^ {4}needs: \[scope, postgres_image\]$/m);
+  assert.match(guard, /^ {4}needs: \[checks, scope, postgres_image\]$/m);
   assert.match(
     guard,
     /^ {4}if: \$\{\{ needs\.scope\.outputs\.repeat_tests == 'true' \}\}$/m,
