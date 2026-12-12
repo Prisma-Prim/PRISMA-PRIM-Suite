@@ -16,9 +16,6 @@ export interface CompanyAssignmentTarget {
   companyId: CompanyId;
 }
 
-export type CompanyAssignmentBundleLabel =
-  (typeof COMPANY_ROLE_BUNDLES)[CompanyRoleBundle]['label'];
-
 // Labels are registry metadata, so a record cannot carry a competing label.
 export type CompanyAssignmentRecordMetadata = {
   [Bundle in CompanyRoleBundle]: {

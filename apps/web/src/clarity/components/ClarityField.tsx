@@ -18,6 +18,7 @@ export function ClarityField({
   labelHidden = false,
   hint,
   error,
+  announceError = false,
   children,
 }: Readonly<{
   label: string;
@@ -25,6 +26,8 @@ export function ClarityField({
   labelHidden?: boolean;
   hint?: string;
   error?: string;
+  /** Announce new errors when the form has no other alert for this field. */
+  announceError?: boolean;
   children: (control: ClarityFieldControl) => ReactNode;
 }>) {
   const id = useId();
@@ -50,7 +53,11 @@ export function ClarityField({
         </p>
       )}
       {error && (
-        <p id={errorId} className="clarity-field-error">
+        <p
+          id={errorId}
+          className="clarity-field-error"
+          role={announceError ? 'alert' : undefined}
+        >
           {error}
         </p>
       )}

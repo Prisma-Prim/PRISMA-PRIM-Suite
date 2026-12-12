@@ -126,13 +126,18 @@ for (const mode of missionInterfaces) {
         await run('download-exact-mission-original');
         await world.settle();
         await world.verify();
-        await expect(page.locator('.task-results')).toBeVisible();
-        await page.locator('.task-results').screenshot({
-          path: info.outputPath('mission-result-curated-panel.png'),
-        });
+        const results = page.locator('.task-results');
+        const panel = page.getByRole('dialog').filter({ has: results });
+        await expect(results).toBeVisible();
+        await expect(results).toBeInViewport();
+        await expect(panel).toBeInViewport({ ratio: 1 });
         await page.screenshot({
           path: info.outputPath('mission-result-native-recipe.png'),
-          fullPage: true,
+          fullPage: false,
+        });
+        // The results scroll inside the panel and can extend beyond its bounds.
+        await panel.screenshot({
+          path: info.outputPath('mission-result-curated-panel.png'),
         });
       } finally {
         await world.dispose();

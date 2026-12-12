@@ -799,12 +799,6 @@ export const COMPANY_DOCUMENT_REGISTRAR_BUNDLE =
   'company_document_registrar' satisfies CompanyRoleBundle;
 export const COMPANY_DOCUMENT_REGISTRAR_BUNDLE_LABEL =
   COMPANY_ROLE_BUNDLES.company_document_registrar.label;
-export const DOCUMENT_V1_PERMISSIONS =
-  COMPANY_ROLE_BUNDLES.company_document_registrar.versions.v1;
-export const DOCUMENT_V2_PERMISSIONS =
-  COMPANY_ROLE_BUNDLES.company_document_registrar.versions.v2;
-export const DOCUMENT_V3_PERMISSIONS =
-  COMPANY_ROLE_BUNDLES.company_document_registrar.versions.v3;
 export const COMPANY_MISSION_DELIVERABLE_ACCESS_BUNDLE =
   'company_mission_deliverable_access' satisfies CompanyRoleBundle;
 export const COMPANY_MISSION_DELIVERABLE_ACCESS_BUNDLE_LABEL =
@@ -820,8 +814,6 @@ export function missionDeliverablePermissionsFor(
 
 export const COMPANY_CONTRACT_SIGNATURE_DECLARER_BUNDLE =
   'company_contract_signature_declarer' satisfies CompanyRoleBundle;
-export const COMPANY_CONTRACT_SIGNATURE_DECLARER_BUNDLE_LABEL =
-  COMPANY_ROLE_BUNDLES.company_contract_signature_declarer.label;
 export const COMPANY_RECEIVED_CONTRACT_ACCESS_BUNDLE =
   'company_received_contract_access' satisfies CompanyRoleBundle;
 export const COMPANY_RECEIVED_CONTRACT_ACCESS_BUNDLE_LABEL =
@@ -860,8 +852,6 @@ export const COMPANY_DOCUMENT_APPROVER_BUNDLE =
   'company_document_approver' satisfies CompanyRoleBundle;
 export const COMPANY_DOCUMENT_APPROVER_BUNDLE_LABEL =
   COMPANY_ROLE_BUNDLES.company_document_approver.label;
-export const DOCUMENT_APPROVER_V1_PERMISSIONS =
-  COMPANY_ROLE_BUNDLES.company_document_approver.versions.v1;
 export type DocumentApproverPermission =
   CompanyRolePermission<'company_document_approver'>;
 // A null or unknown captured Approver version resolves to no permission.
@@ -878,12 +868,6 @@ export const COMPANY_COMMERCIAL_INTAKE_BUNDLE =
   'company_commercial_intake' satisfies CompanyRoleBundle;
 export const COMPANY_COMMERCIAL_INTAKE_BUNDLE_LABEL =
   COMPANY_ROLE_BUNDLES.company_commercial_intake.label;
-export const COMPANY_COMMERCIAL_INTAKE_V1_PERMISSIONS =
-  COMPANY_ROLE_BUNDLES.company_commercial_intake.versions.v1;
-export const COMPANY_COMMERCIAL_INTAKE_V2_PERMISSIONS =
-  COMPANY_ROLE_BUNDLES.company_commercial_intake.versions.v2;
-export const COMPANY_COMMERCIAL_INTAKE_V3_PERMISSIONS =
-  COMPANY_ROLE_BUNDLES.company_commercial_intake.versions.v3;
 export type CompanyCommercialIntakePermission =
   CompanyRolePermission<'company_commercial_intake'>;
 export type CompanyCommercialIntakePermissionSetVersion =
@@ -918,10 +902,6 @@ export const COMPANY_OPPORTUNITY_MANAGER_BUNDLE =
   'company_opportunity_manager' satisfies CompanyRoleBundle;
 export const COMPANY_OPPORTUNITY_MANAGER_BUNDLE_LABEL =
   COMPANY_ROLE_BUNDLES.company_opportunity_manager.label;
-export const COMPANY_OPPORTUNITY_MANAGER_V1_PERMISSIONS =
-  COMPANY_ROLE_BUNDLES.company_opportunity_manager.versions.v1;
-export const COMPANY_OPPORTUNITY_MANAGER_V2_PERMISSIONS =
-  COMPANY_ROLE_BUNDLES.company_opportunity_manager.versions.v2;
 export type CompanyOpportunityManagerPermission =
   CompanyRolePermission<'company_opportunity_manager'>;
 export type CompanyOpportunityManagerPermissionSetVersion =
@@ -970,8 +950,6 @@ export const COMPANY_SERVICE_CATALOGUE_BUNDLE =
   'company_service_catalogue' satisfies CompanyRoleBundle;
 export const COMPANY_SERVICE_CATALOGUE_BUNDLE_LABEL =
   COMPANY_ROLE_BUNDLES.company_service_catalogue.label;
-export const COMPANY_SERVICE_CATALOGUE_V1_PERMISSIONS =
-  COMPANY_ROLE_BUNDLES.company_service_catalogue.versions.v1;
 export type CompanyServiceCataloguePermission =
   CompanyRolePermission<'company_service_catalogue'>;
 export function serviceCataloguePermissionsFor(
@@ -983,8 +961,6 @@ export const COMPANY_PRICING_CONFIGURATION_BUNDLE =
   'company_pricing_configuration' satisfies CompanyRoleBundle;
 export const COMPANY_PRICING_CONFIGURATION_BUNDLE_LABEL =
   COMPANY_ROLE_BUNDLES.company_pricing_configuration.label;
-export const COMPANY_PRICING_CONFIGURATION_V1_PERMISSIONS =
-  COMPANY_ROLE_BUNDLES.company_pricing_configuration.versions.v1;
 export type CompanyPricingConfigurationPermission =
   CompanyRolePermission<'company_pricing_configuration'>;
 export function pricingConfigurationPermissionsFor(
@@ -999,8 +975,6 @@ export const COMPANY_PRICING_USER_BUNDLE =
   'company_pricing_user' satisfies CompanyRoleBundle;
 export const COMPANY_PRICING_USER_BUNDLE_LABEL =
   COMPANY_ROLE_BUNDLES.company_pricing_user.label;
-export const COMPANY_PRICING_USER_V1_PERMISSIONS =
-  COMPANY_ROLE_BUNDLES.company_pricing_user.versions.v1;
 export type CompanyPricingUserPermission =
   CompanyRolePermission<'company_pricing_user'>;
 export function pricingUserPermissionsFor(
@@ -1012,8 +986,6 @@ export const COMPANY_OFFER_APPROVER_BUNDLE =
   'company_offer_approver' satisfies CompanyRoleBundle;
 export const COMPANY_OFFER_APPROVER_BUNDLE_LABEL =
   COMPANY_ROLE_BUNDLES.company_offer_approver.label;
-export const COMPANY_OFFER_APPROVER_V1_PERMISSIONS =
-  COMPANY_ROLE_BUNDLES.company_offer_approver.versions.v1;
 export type CompanyOfferApproverPermission =
   CompanyRolePermission<'company_offer_approver'>;
 export type CompanyOfferApproverPermissionSetVersion =
@@ -1030,10 +1002,6 @@ export const COMPANY_OFFER_PREPARER_BUNDLE =
   'company_offer_preparer' satisfies CompanyRoleBundle;
 export const COMPANY_OFFER_PREPARER_BUNDLE_LABEL =
   COMPANY_ROLE_BUNDLES.company_offer_preparer.label;
-export const COMPANY_OFFER_PREPARER_V1_PERMISSIONS =
-  COMPANY_ROLE_BUNDLES.company_offer_preparer.versions.v1;
-export const COMPANY_OFFER_PREPARER_V2_PERMISSIONS =
-  COMPANY_ROLE_BUNDLES.company_offer_preparer.versions.v2;
 export type CompanyOfferPreparerPermission =
   CompanyRolePermission<'company_offer_preparer'>;
 export type CompanyOfferPreparerPermissionSetVersion =
@@ -1048,8 +1016,6 @@ export const COMPANY_PRICING_ADJUSTMENT_BUNDLE =
   'company_pricing_adjustment' satisfies CompanyRoleBundle;
 export const COMPANY_PRICING_ADJUSTMENT_BUNDLE_LABEL =
   COMPANY_ROLE_BUNDLES.company_pricing_adjustment.label;
-export const COMPANY_PRICING_ADJUSTMENT_V1_PERMISSIONS =
-  COMPANY_ROLE_BUNDLES.company_pricing_adjustment.versions.v1;
 export type CompanyPricingAdjustmentPermission =
   CompanyRolePermission<'company_pricing_adjustment'>;
 // Null and unknown captured versions fail closed.
@@ -1062,8 +1028,6 @@ export const COMPANY_COMMERCIAL_ACTIVITY_READER_BUNDLE =
   'company_commercial_activity_reader' satisfies CompanyRoleBundle;
 export const COMPANY_COMMERCIAL_ACTIVITY_READER_BUNDLE_LABEL =
   COMPANY_ROLE_BUNDLES.company_commercial_activity_reader.label;
-export const COMPANY_COMMERCIAL_ACTIVITY_READER_V1_PERMISSIONS =
-  COMPANY_ROLE_BUNDLES.company_commercial_activity_reader.versions.v1;
 export type CompanyCommercialActivityPermission =
   CompanyRolePermission<'company_commercial_activity_reader'>;
 // A null or unknown captured version resolves to no permission at all.
@@ -1124,15 +1088,6 @@ export function opportunityFollowUpPermissionsFor(
   );
 }
 
-export const COMPANY_DIRECTOR_CLIENT_V1_PERMISSIONS =
-  COMPANY_ROLE_BUNDLES.company_director_client_access.versions.v1;
-
-export const COMPANY_DIRECTOR_CLIENT_V2_PERMISSIONS =
-  COMPANY_ROLE_BUNDLES.company_director_client_access.versions.v2;
-
-export const COMPANY_DIRECTOR_CLIENT_PERMISSIONS =
-  COMPANY_DIRECTOR_CLIENT_V1_PERMISSIONS;
-
 export type CompanyClientPermission =
   CompanyRolePermission<'company_director_client_access'>;
 
@@ -1152,10 +1107,6 @@ export const COMPANY_PROJECT_ACCESS_BUNDLE =
   'company_project_access' satisfies CompanyRoleBundle;
 export const COMPANY_PROJECT_ACCESS_BUNDLE_LABEL =
   COMPANY_ROLE_BUNDLES.company_project_access.label;
-export const COMPANY_PROJECT_V1_PERMISSIONS =
-  COMPANY_ROLE_BUNDLES.company_project_access.versions.v1;
-export const COMPANY_PROJECT_V2_PERMISSIONS =
-  COMPANY_ROLE_BUNDLES.company_project_access.versions.v2;
 export type CompanyProjectPermission =
   CompanyRolePermission<'company_project_access'>;
 export type CompanyProjectPermissionSetVersion =
@@ -1178,8 +1129,6 @@ export const COMPANY_PROJECT_APPROVER_BUNDLE =
   'company_project_approver' satisfies CompanyRoleBundle;
 export const COMPANY_PROJECT_APPROVER_BUNDLE_LABEL =
   COMPANY_ROLE_BUNDLES.company_project_approver.label;
-export const COMPANY_PROJECT_APPROVER_V1_PERMISSIONS =
-  COMPANY_ROLE_BUNDLES.company_project_approver.versions.v1;
 export type CompanyProjectApproverPermission =
   CompanyRolePermission<'company_project_approver'>;
 // A null or unknown captured version resolves to no permission at all.
@@ -1238,8 +1187,6 @@ export const COMPANY_TASK_MANAGER_BUNDLE =
   'company_task_manager' satisfies CompanyRoleBundle;
 export const COMPANY_TASK_MANAGER_BUNDLE_LABEL =
   COMPANY_ROLE_BUNDLES.company_task_manager.label;
-export const COMPANY_TASK_V1_PERMISSIONS =
-  COMPANY_ROLE_BUNDLES.company_task_manager.versions.v1;
 export type TaskPermission = CompanyRolePermission<'company_task_manager'>;
 export function taskPermissionsFor(
   version: unknown,
@@ -1251,14 +1198,10 @@ export const COMPANY_CONTRACT_PREPARER_BUNDLE =
   'company_contract_preparer' satisfies CompanyRoleBundle;
 export const COMPANY_CONTRACT_PREPARER_BUNDLE_LABEL =
   COMPANY_ROLE_BUNDLES.company_contract_preparer.label;
-export const COMPANY_CONTRACT_PREPARER_V1_PERMISSIONS =
-  COMPANY_ROLE_BUNDLES.company_contract_preparer.versions.v1;
 export const COMPANY_CONTRACT_EARLY_PREPARATION_BUNDLE =
   'company_contract_early_preparation' satisfies CompanyRoleBundle;
 export const COMPANY_CONTRACT_EARLY_PREPARATION_BUNDLE_LABEL =
   COMPANY_ROLE_BUNDLES.company_contract_early_preparation.label;
-export const COMPANY_CONTRACT_EARLY_PREPARATION_V1_PERMISSIONS =
-  COMPANY_ROLE_BUNDLES.company_contract_early_preparation.versions.v1;
 export function contractEarlyPreparationPermissionsFor(version: unknown) {
   return companyRolePermissionsFor(
     COMPANY_CONTRACT_EARLY_PREPARATION_BUNDLE,
@@ -1279,8 +1222,6 @@ export const COMPANY_PROFITABILITY_CONTRIBUTOR_BUNDLE =
   'company_profitability_contributor' satisfies CompanyRoleBundle;
 export const COMPANY_PROFITABILITY_CONTRIBUTOR_BUNDLE_LABEL =
   COMPANY_ROLE_BUNDLES.company_profitability_contributor.label;
-export const COMPANY_PROFITABILITY_CONTRIBUTOR_V1_PERMISSIONS =
-  COMPANY_ROLE_BUNDLES.company_profitability_contributor.versions.v1;
 export type CompanyProfitabilityContributorPermission =
   CompanyRolePermission<'company_profitability_contributor'>;
 export function profitabilityContributorPermissionsFor(
@@ -1295,8 +1236,6 @@ export const COMPANY_PROFITABILITY_DIRECTOR_BUNDLE =
   'company_profitability_director' satisfies CompanyRoleBundle;
 export const COMPANY_PROFITABILITY_DIRECTOR_BUNDLE_LABEL =
   COMPANY_ROLE_BUNDLES.company_profitability_director.label;
-export const COMPANY_PROFITABILITY_DIRECTOR_V1_PERMISSIONS =
-  COMPANY_ROLE_BUNDLES.company_profitability_director.versions.v1;
 export type CompanyProfitabilityDirectorPermission =
   CompanyRolePermission<'company_profitability_director'>;
 export function profitabilityDirectorPermissionsFor(
@@ -1312,8 +1251,6 @@ export const COMPANY_CONTRACT_APPROVER_BUNDLE =
   'company_contract_approver' satisfies CompanyRoleBundle;
 export const COMPANY_CONTRACT_APPROVER_BUNDLE_LABEL =
   COMPANY_ROLE_BUNDLES.company_contract_approver.label;
-export const COMPANY_CONTRACT_APPROVER_V1_PERMISSIONS =
-  COMPANY_ROLE_BUNDLES.company_contract_approver.versions.v1;
 export function contractApproverPermissionsFor(
   version: unknown,
 ): readonly CompanyContractPermission[] {
@@ -1442,44 +1379,25 @@ export const COMPANY_INVOICE_RECORDER_BUNDLE_LABEL =
   COMPANY_ROLE_BUNDLES.company_invoice_recorder.label;
 export const COMPANY_EXTERNAL_INVOICE_ACCESS_BUNDLE_LABEL =
   COMPANY_ROLE_BUNDLES.company_external_invoice_access.label;
-
-export const COMPANY_PAYMENT_READER_BUNDLE =
-  'company_payment_reader' satisfies CompanyRoleBundle;
 export const COMPANY_PAYMENT_READER_BUNDLE_LABEL =
   COMPANY_ROLE_BUNDLES.company_payment_reader.label;
-export const COMPANY_PAYMENT_RECORDER_BUNDLE =
-  'company_payment_recorder' satisfies CompanyRoleBundle;
 export const COMPANY_PAYMENT_RECORDER_BUNDLE_LABEL =
   COMPANY_ROLE_BUNDLES.company_payment_recorder.label;
-export const COMPANY_PAYMENT_CONFIRMER_BUNDLE =
-  'company_payment_confirmer' satisfies CompanyRoleBundle;
 export const COMPANY_PAYMENT_CONFIRMER_BUNDLE_LABEL =
   COMPANY_ROLE_BUNDLES.company_payment_confirmer.label;
-export const COMPANY_PAYMENT_REVERSER_BUNDLE =
-  'company_payment_reverser' satisfies CompanyRoleBundle;
 export const COMPANY_PAYMENT_REVERSER_BUNDLE_LABEL =
   COMPANY_ROLE_BUNDLES.company_payment_reverser.label;
-export const COMPANY_PAYMENT_EVIDENCE_ACCESS_BUNDLE =
-  'company_payment_evidence_access' satisfies CompanyRoleBundle;
 export const COMPANY_PAYMENT_EVIDENCE_ACCESS_BUNDLE_LABEL =
   COMPANY_ROLE_BUNDLES.company_payment_evidence_access.label;
 
 export const COMPANY_CERTIFICATION_READER_BUNDLE =
   'company_certification_reader' satisfies CompanyRoleBundle;
-export const COMPANY_CERTIFICATION_READER_BUNDLE_LABEL =
-  COMPANY_ROLE_BUNDLES.company_certification_reader.label;
 export const COMPANY_CERTIFICATION_PROGRAMME_MANAGER_BUNDLE =
   'company_certification_programme_manager' satisfies CompanyRoleBundle;
-export const COMPANY_CERTIFICATION_PROGRAMME_MANAGER_BUNDLE_LABEL =
-  COMPANY_ROLE_BUNDLES.company_certification_programme_manager.label;
 export const COMPANY_CERTIFICATION_APPROVER_BUNDLE =
   'company_certification_approver' satisfies CompanyRoleBundle;
-export const COMPANY_CERTIFICATION_APPROVER_BUNDLE_LABEL =
-  COMPANY_ROLE_BUNDLES.company_certification_approver.label;
 export const COMPANY_CERTIFICATION_AUDITOR_BUNDLE =
   'company_certification_auditor' satisfies CompanyRoleBundle;
-export const COMPANY_CERTIFICATION_AUDITOR_BUNDLE_LABEL =
-  COMPANY_ROLE_BUNDLES.company_certification_auditor.label;
 
 export const COMPANY_WORKING_EVIDENCE_CASE_READER_BUNDLE =
   'company_working_evidence_case_reader' satisfies CompanyRoleBundle;

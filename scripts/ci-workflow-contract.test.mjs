@@ -231,11 +231,17 @@ test('acceptance starts after its image is ready while quality still requires al
     jobs.postgres_image,
     /^ {4}if: \$\{\{ needs\.scope\.outputs\.docs_only != 'true' \}\}$/m,
   );
-  assert.match(jobs.acceptance, /^ {4}needs: \[scope, postgres_image\]$/m);
-  for (const job of ['api', 'packaging'])
-    assert.match(jobs[job], /^ {4}needs: \[checks, scope, postgres_image\]$/m);
-  for (const job of ['web_unit', 'browser', 'build'])
+  // Launch the longest suites early. Browser and changed-test repetitions
+  // keep their original dependency to limit the first wave on a shared pool.
+  for (const job of ['api', 'acceptance'])
+    assert.match(jobs[job], /^ {4}needs: \[scope, postgres_image\]$/m);
+  assert.match(jobs.web_unit, /^ {4}needs: scope$/m);
+  for (const job of ['browser', 'build'])
     assert.match(jobs[job], /^ {4}needs: \[checks, scope\]$/m);
+  assert.match(
+    jobs.packaging,
+    /^ {4}needs: \[checks, scope, postgres_image\]$/m,
+  );
   // Packaging loads the run's cached image instead of pulling it again.
   assert.match(
     stepBody(jobs.packaging, 'Restore PostgreSQL image'),
@@ -499,9 +505,9 @@ test('every test family records its results for the acceptance-proof check on pu
     [
       'web_unit',
       'Test Web unit',
-      'web_unit.json',
+      'web_unit-${{ matrix.shard }}.json',
       'Upload Web unit test results',
-      'web_unit',
+      'web_unit-${{ matrix.shard }}',
     ],
     [
       'browser',
@@ -544,9 +550,8 @@ test('every test family records its results for the acceptance-proof check on pu
     assert.match(body, /overwrite: true/u);
     assert.doesNotMatch(body, /github\.run_attempt/u);
     assert.match(body, /retention-days: 14/u);
-    // The proof check accepts a family once one file exists, so an acceptance
-    // shard without its result file must fail its own job (#1636).
-    if (job === 'acceptance') assert.match(body, /if-no-files-found: error\n/u);
+    // Fail an individual shard even before quality checks the complete set.
+    if (job !== 'checks') assert.match(body, /if-no-files-found: error\n/u);
   }
 });
 
@@ -608,7 +613,7 @@ test('every test family, host build and production packaging remains uncondition
     [
       'web_unit',
       'Test Web unit',
-      'pnpm --filter @prisma-prim/web exec vitest run',
+      'pnpm --filter @prisma-prim/web exec vitest run --shard=${{ matrix.shard }}/2',
     ],
     [
       'browser',
@@ -618,7 +623,7 @@ test('every test family, host build and production packaging remains uncondition
     [
       'acceptance',
       'Test acceptance',
-      'pnpm --filter @prisma-prim/web test:browser:acceptance --shard=${{ matrix.shard }}/4',
+      'node scripts/run-ci-acceptance.mjs ${{ matrix.shard }} 6',
     ],
     ['build', 'Build', 'pnpm build'],
     [
@@ -645,7 +650,7 @@ test('sharded families cover every shard and the complete API suite', async () =
   const jobs = jobsIn(await readWorkflow());
   assert.match(
     jobs.api,
-    /^ {4}strategy:\n {6}matrix:\n {8}part: \['1\/3', '2\/3', '3\/3', serial\]$/m,
+    /^ {4}strategy:\n {6}matrix:\n {8}part: \['1\/6', '2\/6', '3\/6', '4\/6', '5\/6', '6\/6', serial\]$/m,
   );
   const api = stepBody(jobs.api, 'Test API');
   assert.match(api, /API_TEST_PART: \$\{\{ matrix\.part \}\}/);
@@ -656,7 +661,7 @@ test('sharded families cover every shard and the complete API suite', async () =
   );
   assert.ok(
     api.includes(
-      'pnpm --filter @prisma-prim/api test:parallel --shard="$API_TEST_PART"',
+      'pnpm --filter @prisma-prim/api test:parallel --shard="$API_TEST_PART" --config vitest.ci.config.ts',
     ),
   );
   const apiPackage = JSON.parse(
@@ -670,15 +675,19 @@ test('sharded families cover every shard and the complete API suite', async () =
     'pnpm test:parallel && pnpm test:postgres:serial',
   );
   assert.match(
+    jobs.web_unit,
+    /^ {4}strategy:\n {6}matrix:\n {8}shard: \[1, 2\]$/m,
+  );
+  assert.match(
     jobs.browser,
     /^ {4}strategy:\n {6}matrix:\n {8}shard: \[1, 2, 3\]$/m,
   );
   // Acceptance shards never cancel each other: shard 1 owns the probe.
   assert.match(
     jobs.acceptance,
-    /^ {4}strategy:\n(?: {6}#[^\n]*\n)* {6}fail-fast: false\n {6}matrix:\n {8}shard: \[1, 2, 3, 4\]$/m,
+    /^ {4}strategy:\n(?: {6}#[^\n]*\n)* {6}fail-fast: false\n {6}matrix:\n {8}shard: \[1, 2, 3, 4, 5, 6\]$/m,
   );
-  for (const job of ['api', 'browser'])
+  for (const job of ['api', 'web_unit', 'browser'])
     assert.doesNotMatch(jobs[job], /fail-fast: false|max-parallel/);
   assert.doesNotMatch(jobs.acceptance, /max-parallel/);
 });

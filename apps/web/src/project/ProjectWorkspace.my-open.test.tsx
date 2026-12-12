@@ -1,15 +1,16 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import {
   act,
+  fireEvent,
   render,
   screen,
   waitFor,
   within,
 } from '../test/render-with-interface-locale';
-import { changeValue } from '../test/select-option';
+
 import { deterministicBrowserIdentity } from '../access-composition';
 import type { ActorContext } from '../access-types';
-import { ProjectWorkspace } from './ProjectWorkspace';
+import { ClarityMissions } from '../clarity/missions/ClarityMissions';
 import { companyGrants } from '../access/company-grants.test-fixture';
 
 const actor: ActorContext = {
@@ -62,8 +63,8 @@ it('chooses the current-user open directory and returns to the unchanged All dir
     }),
   );
   const identity = deterministicBrowserIdentity();
-  render(<ProjectWorkspace actor={actor} identity={identity} />);
-  const directory = await screen.findByRole('list', { name: 'Projects' });
+  render(<ClarityMissions actor={actor} identity={identity} />);
+  const directory = await screen.findByRole('table', { name: 'Projects' });
   expect(
     await within(directory).findByRole('button', {
       name: 'My preparation Client: Synthetic Client',
@@ -74,11 +75,7 @@ it('chooses the current-user open directory and returns to the unchanged All dir
       name: 'Colleague preparation Client: Synthetic Client',
     }),
   ).toBeInTheDocument();
-  // Intended genuine RED: actual readiness above, then missing public view control.
-  changeValue(
-    screen.getByRole('combobox', { name: 'Project view' }),
-    'mine_open',
-  );
+  fireEvent.click(screen.getByRole('button', { name: 'My open Projects' }));
   await waitFor(() =>
     expect(
       requests.filter((row) => row === 'GET /api/projects?view=mine_open'),
@@ -86,21 +83,24 @@ it('chooses the current-user open directory and returns to the unchanged All dir
   );
   await waitFor(() =>
     expect(
-      within(screen.getByRole('list', { name: 'Projects' })).queryByRole(
+      within(screen.getByRole('table', { name: 'Projects' })).queryByRole(
         'button',
         { name: 'Colleague preparation Client: Synthetic Client' },
       ),
     ).toBeNull(),
   );
   expect(
-    within(screen.getByRole('list', { name: 'Projects' })).getByRole('button', {
-      name: 'My preparation Client: Synthetic Client',
-    }),
+    within(screen.getByRole('table', { name: 'Projects' })).getByRole(
+      'button',
+      {
+        name: 'My preparation Client: Synthetic Client',
+      },
+    ),
   ).toBeInTheDocument();
-  changeValue(screen.getByRole('combobox', { name: 'Project view' }), 'all');
+  fireEvent.click(screen.getByRole('button', { name: 'All Projects' }));
   await waitFor(() =>
     expect(
-      within(screen.getByRole('list', { name: 'Projects' })).getByRole(
+      within(screen.getByRole('table', { name: 'Projects' })).getByRole(
         'button',
         { name: 'Colleague preparation Client: Synthetic Client' },
       ),
@@ -142,20 +142,15 @@ it('resumes the held Mine directory after an equivalent Project grant is replace
     },
   );
   const identity = deterministicBrowserIdentity();
-  const mounted = render(
-    <ProjectWorkspace actor={actor} identity={identity} />,
-  );
+  const mounted = render(<ClarityMissions actor={actor} identity={identity} />);
   await screen.findByRole('button', {
     name: 'Colleague preparation Client: Synthetic Client',
   });
-  changeValue(
-    screen.getByRole('combobox', { name: 'Project view' }),
-    'mine_open',
-  );
+  fireEvent.click(screen.getByRole('button', { name: 'My open Projects' }));
   await waitFor(() => expect(mineReads).toBe(1));
 
   mounted.rerender(
-    <ProjectWorkspace
+    <ClarityMissions
       actor={{
         ...actor,
         activeCompany: {
@@ -174,9 +169,9 @@ it('resumes the held Mine directory after an equivalent Project grant is replace
   await waitFor(() => expect(mineReads).toBe(2));
   expect(retiredSignal?.aborted).toBe(true);
   await act(async () => finishMine(new Response(null, { status: 403 })));
-  expect(screen.getByRole('combobox', { name: 'Project view' })).toHaveValue(
-    'mine_open',
-  );
+  expect(
+    screen.getByRole('button', { name: 'My open Projects' }),
+  ).toHaveAttribute('aria-pressed', 'true');
   expect(
     await screen.findByRole('button', {
       name: 'My preparation Client: Synthetic Client',

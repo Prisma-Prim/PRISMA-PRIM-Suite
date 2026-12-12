@@ -10,10 +10,10 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { deterministicBrowserIdentity } from './access-composition';
 import type { ActorContext } from './access-types';
-import { ClientDossierPanel } from './client/ClientDossierPanel';
-import { ClientWorkspace } from './client/ClientWorkspace';
+import { TestClientDossier } from './client/client-dossier.test-fixture';
+import { ClarityClients } from './clarity/clients/ClarityClients';
 import { appInterfaces } from './test/app-interface';
-import { clientScreenOf } from './test/client-interface';
+import { clientScreenOf, showDossierView } from './test/client-interface';
 
 /** U+1F600 is one Unicode code point stored as two UTF-16 code units. */
 const astral = '\u{1F600}';
@@ -115,7 +115,7 @@ function renderDossier({
     }),
   );
   render(
-    <ClientDossierPanel
+    <TestClientDossier
       clientAccountId={dossier.id}
       companyContextId="company-a"
       canUpdate
@@ -129,6 +129,7 @@ function renderDossier({
 }
 async function openCorrection() {
   await screen.findByRole('heading', { name: dossier.displayName });
+  await showDossierView('clarity', 'Contacts');
   fireEvent.click(
     screen.getByRole('button', { name: 'Correct Client dossier' }),
   );
@@ -195,7 +196,7 @@ function renderDuplicateReview({
     }),
   );
   render(
-    <ClientWorkspace
+    <ClarityClients
       actor={directorActor({ resolvesDuplicates: true })}
       identity={deterministicBrowserIdentity()}
       onCompanyContextRejected={vi.fn()}
@@ -235,6 +236,7 @@ describe('Client Contact communication preferences', () => {
       },
     });
     await screen.findByRole('heading', { name: dossier.displayName });
+    await showDossierView('clarity', 'Contacts');
 
     const first = within(contactItem('Ion Demo')).getByText(
       /^Communication preferences:/u,
@@ -246,7 +248,7 @@ describe('Client Contact communication preferences', () => {
     expect(within(second).queryByRole('link')).toBeNull();
     expect(second.querySelector('a')).toBeNull();
     const plain = contactItem('Ana Demo');
-    expect(plain).toHaveTextContent(/^Ana Demoana\.demo@example\.test$/u);
+    expect(plain).toHaveTextContent(/^ADAna Demoana\.demo@example\.test$/u);
   });
 
   it('pre-fills every Contact preference and resubmits it unchanged when another field changes', async () => {
@@ -402,6 +404,7 @@ describe('Client Contact communication preferences', () => {
         nextCursor: null,
       },
     });
+    await showDossierView('clarity', 'History');
     fireEvent.click(
       await screen.findByRole('button', { name: 'Show correction history' }),
     );
@@ -488,7 +491,7 @@ describe('Client Contact communication preferences', () => {
       }),
     );
     const panel = (clientAccountId: string) => (
-      <ClientDossierPanel
+      <TestClientDossier
         clientAccountId={clientAccountId}
         companyContextId="company-a"
         canUpdate
@@ -502,6 +505,7 @@ describe('Client Contact communication preferences', () => {
     await waitFor(() => expect(fetch).toHaveBeenCalled());
     rendered.rerender(panel('client-two'));
     await screen.findByRole('heading', { name: 'Second Demo SRL' });
+    await showDossierView('clarity', 'Contacts');
 
     await act(async () => releaseFirst(respond(dossier)));
 

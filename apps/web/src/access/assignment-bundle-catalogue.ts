@@ -35,7 +35,7 @@ export type AssignmentBundleOption = Readonly<{
 
 /**
  * Every administrable bundle in the order the administration offers them,
- * with its label and stated prerequisites. Both interfaces read this list.
+ * with its label and stated prerequisites.
  */
 export function useAssignmentBundleCatalogue(): readonly AssignmentBundleOption[] {
   const copy = useCompanyAssignmentCopy();

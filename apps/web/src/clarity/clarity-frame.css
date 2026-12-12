@@ -761,6 +761,10 @@
     padding: 16px 16px calc(96px + env(safe-area-inset-bottom));
   }
 
+  .clarity-frame .mission-readiness li > p {
+    overflow-wrap: anywhere;
+  }
+
   .clarity-screen-head h1 {
     font-size: 24px;
   }

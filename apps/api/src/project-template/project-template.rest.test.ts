@@ -385,6 +385,22 @@ describe.skipIf(!databaseUrl)(
         'toStageKey',
       ]);
       expect(JSON.stringify(event)).not.toContain('requiredTasks');
+      async function stageActivity() {
+        return objects((await read('/activity-log')).events).filter(
+          (entry) => entry.action === 'project.stage.changed',
+        );
+      }
+      await harness.pool.query(
+        "UPDATE client_accounts SET status='archived' WHERE id=$1",
+        [clientId],
+      );
+      expect(await stageActivity()).toEqual([]);
+      await harness.pool.query(
+        "UPDATE client_accounts SET status='active' WHERE id=$1",
+        [clientId],
+      );
+      expect(await stageActivity()).toEqual(event);
+
       const anaId = string(
         (await read('/access/current-actor', { subject: 'ana', company: '' }))
           .workspaceMembershipId,

@@ -12,7 +12,7 @@ import type { ActorContext } from '../access-types';
 import { ClarityLocaleSelect } from '../clarity/entry/ClarityLocaleSelect';
 import { assertMessageCoverage } from '../localization/messages';
 import { selectOptionByLabel } from '../test/select-option';
-import { BlockedTasks } from './BlockedTasks';
+import { ClarityBlockedTasks } from '../clarity/tasks/ClarityTaskViews';
 import { blockedTasksMessages } from './blocked-tasks.copy';
 import type { BlockedTask } from './blocked-tasks-response';
 import {
@@ -177,7 +177,10 @@ afterEach(() => {
 it('uses explicit pages and refresh zero, exposes out-of-range recovery and never reads members or writes', async () => {
   const api = server();
   render(
-    <BlockedTasks actor={actor} identity={deterministicBrowserIdentity()} />,
+    <ClarityBlockedTasks
+      actor={actor}
+      identity={deterministicBrowserIdentity()}
+    />,
   );
   await ready();
   expect(within(region()).getAllByRole('listitem')).toHaveLength(25);
@@ -211,7 +214,10 @@ it('uses explicit pages and refresh zero, exposes out-of-range recovery and neve
 it('clears an unavailable later page and retries the same offset before explicit refresh', async () => {
   const api = server();
   render(
-    <BlockedTasks actor={actor} identity={deterministicBrowserIdentity()} />,
+    <ClarityBlockedTasks
+      actor={actor}
+      identity={deterministicBrowserIdentity()}
+    />,
   );
   await ready();
   api.state.status = 503;
@@ -231,7 +237,10 @@ it('clears an unavailable later page and retries the same offset before explicit
 it('handles a denied read separately without exposing prior rows or eligible members', async () => {
   const api = server();
   render(
-    <BlockedTasks actor={actor} identity={deterministicBrowserIdentity()} />,
+    <ClarityBlockedTasks
+      actor={actor}
+      identity={deterministicBrowserIdentity()}
+    />,
   );
   await ready();
   api.state.status = 403;
@@ -250,7 +259,7 @@ it('rejects an expired session and exposes no queue rows', async () => {
     ...deterministicBrowserIdentity(),
     rejectSession: vi.fn(async () => undefined),
   };
-  render(<BlockedTasks actor={actor} identity={identity} />);
+  render(<ClarityBlockedTasks actor={actor} identity={identity} />);
   expect(await screen.findByRole('alert')).toHaveTextContent('current access');
   expect(identity.rejectSession).toHaveBeenCalledOnce();
   expect(screen.queryAllByRole('listitem')).toHaveLength(0);
@@ -333,7 +342,10 @@ it.each([
     api.state.size = 1;
     api.state.transform = transform;
     render(
-      <BlockedTasks actor={actor} identity={deterministicBrowserIdentity()} />,
+      <ClarityBlockedTasks
+        actor={actor}
+        identity={deterministicBrowserIdentity()}
+      />,
     );
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'The list response could not be verified. No Tasks are shown.',
@@ -348,7 +360,10 @@ it('keeps the latest explicit read and suppresses an older reply after refresh',
   api.state.hold = true;
   api.state.size = 1;
   render(
-    <BlockedTasks actor={actor} identity={deterministicBrowserIdentity()} />,
+    <ClarityBlockedTasks
+      actor={actor}
+      identity={deterministicBrowserIdentity()}
+    />,
   );
   await waitFor(() => expect(api.held).toHaveLength(1));
   api.state.transform = (value) => ({
@@ -376,7 +391,9 @@ it.each(['Company', 'membership', 'Task authority', 'identity'] as const)(
     api.state.hold = true;
     api.state.size = 1;
     const identity = deterministicBrowserIdentity();
-    const view = render(<BlockedTasks actor={actor} identity={identity} />);
+    const view = render(
+      <ClarityBlockedTasks actor={actor} identity={identity} />,
+    );
     await waitFor(() => expect(api.held).toHaveLength(1));
     const updated: ActorContext =
       change === 'Company'
@@ -402,7 +419,7 @@ it.each(['Company', 'membership', 'Task authority', 'identity'] as const)(
       tasks: [{ ...task(0), title: 'Replacement row' }],
     });
     view.rerender(
-      <BlockedTasks
+      <ClarityBlockedTasks
         actor={updated}
         identity={
           change === 'identity' ? deterministicBrowserIdentity() : identity
@@ -431,7 +448,10 @@ it('preserves the second page, literal content, focused language control and pen
   render(
     <>
       <ClarityLocaleSelect />
-      <BlockedTasks actor={actor} identity={deterministicBrowserIdentity()} />
+      <ClarityBlockedTasks
+        actor={actor}
+        identity={deterministicBrowserIdentity()}
+      />
     </>,
   );
   await ready();
@@ -506,7 +526,10 @@ it.each([
       tasks: [task(0), invalid(task(1))],
     });
     render(
-      <BlockedTasks actor={actor} identity={deterministicBrowserIdentity()} />,
+      <ClarityBlockedTasks
+        actor={actor}
+        identity={deterministicBrowserIdentity()}
+      />,
     );
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'could not be verified',
@@ -525,7 +548,7 @@ it('renders the full literal reason and native assignee/attribution, accepts add
   });
   const open = vi.fn();
   render(
-    <BlockedTasks
+    <ClarityBlockedTasks
       actor={actor}
       identity={deterministicBrowserIdentity()}
       onOpenTask={open}
@@ -571,7 +594,9 @@ it.each(
       ...deterministicBrowserIdentity(),
       rejectSession: vi.fn(async () => undefined),
     };
-    const view = render(<BlockedTasks actor={actor} identity={original} />);
+    const view = render(
+      <ClarityBlockedTasks actor={actor} identity={original} />,
+    );
     await waitFor(() => expect(api.held).toHaveLength(1));
     const other: ActorContext =
       change === 'Company'
@@ -591,7 +616,7 @@ it.each(
             }
           : actor;
     view.rerender(
-      <BlockedTasks
+      <ClarityBlockedTasks
         actor={other}
         identity={change === 'identity' ? replacement : original}
       />,
@@ -605,7 +630,7 @@ it.each(
       ...value,
       tasks: [{ ...task(0), title: 'Fresh after round trip' }],
     });
-    view.rerender(<BlockedTasks actor={actor} identity={original} />);
+    view.rerender(<ClarityBlockedTasks actor={actor} identity={original} />);
     await screen.findByRole('heading', { name: 'Fresh after round trip' });
     while (api.held.length) await api.release();
     expect(

@@ -8,7 +8,7 @@ import {
   screen,
   waitFor,
 } from '../test/render-with-interface-locale';
-import { ClientWorkspace } from './ClientWorkspace';
+import { ClarityClients } from '../clarity/clients/ClarityClients';
 
 const actor: ActorContext = {
   internalUserId: 'owner-1',
@@ -46,7 +46,7 @@ function openRegistration() {
   fireEvent.click(screen.getByRole('button', { name: 'New Client' }));
 }
 
-describe('ClientWorkspace response contract', () => {
+describe('ClarityClients response contract', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
@@ -75,7 +75,7 @@ describe('ClientWorkspace response contract', () => {
     );
 
     render(
-      <ClientWorkspace
+      <ClarityClients
         actor={actor}
         identity={deterministicBrowserIdentity()}
         onCompanyContextRejected={vi.fn()}
@@ -145,7 +145,7 @@ describe('ClientWorkspace response contract', () => {
           ),
       );
       render(
-        <ClientWorkspace
+        <ClarityClients
           actor={actor}
           identity={deterministicBrowserIdentity()}
           onCompanyContextRejected={vi.fn()}
@@ -212,7 +212,7 @@ describe('ClientWorkspace response contract', () => {
     );
     const recordActivity = vi.fn(async () => undefined);
     render(
-      <ClientWorkspace
+      <ClarityClients
         actor={actor}
         identity={deterministicBrowserIdentity()}
         onCompanyContextRejected={vi.fn()}
@@ -246,6 +246,10 @@ describe('ClientWorkspace response contract', () => {
     expect(
       screen.getByText('Client created and linked to the active Company.'),
     ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
+    );
+    openRegistration();
     expect(screen.getByLabelText('Client display name')).toHaveValue('');
     expect(recordActivity).toHaveBeenCalledOnce();
     expect(listReads).toBe(2);
@@ -298,7 +302,7 @@ describe('ClientWorkspace response contract', () => {
       }),
     );
     render(
-      <ClientWorkspace
+      <ClarityClients
         actor={actor}
         identity={deterministicBrowserIdentity()}
         onCompanyContextRejected={vi.fn()}
@@ -394,7 +398,7 @@ describe('ClientWorkspace response contract', () => {
     );
     const recordActivity = vi.fn(async () => undefined);
     render(
-      <ClientWorkspace
+      <ClarityClients
         actor={actor}
         identity={deterministicBrowserIdentity()}
         onCompanyContextRejected={vi.fn()}
@@ -506,7 +510,7 @@ describe('ClientWorkspace response contract', () => {
     );
     const recordActivity = vi.fn(async () => undefined);
     render(
-      <ClientWorkspace
+      <ClarityClients
         actor={actor}
         identity={deterministicBrowserIdentity()}
         onCompanyContextRejected={vi.fn()}
@@ -551,6 +555,10 @@ describe('ClientWorkspace response contract', () => {
     expect(
       screen.getByText('Client created and linked to the active Company.'),
     ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
+    );
+    openRegistration();
     expect(screen.getByLabelText('Client display name')).toHaveValue('');
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(recordActivity).toHaveBeenCalledTimes(2);

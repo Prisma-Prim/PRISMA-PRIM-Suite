@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
+  repeatAcceptanceConfig,
   repeatCount,
   repeatInvocations,
   runRepeats,
@@ -86,16 +87,25 @@ test('acceptance specs repeat as whole Playwright runs, each with its own fresh 
       project: 'operational-acceptance-desktop',
       files: ['apps/web/e2e/mission-plan.acceptance.spec.ts'],
     }),
-    Array(3).fill({
+    [1, 2, 3].map((repeat) => ({
       command: 'pnpm',
       args: [
         '--filter',
         '@prisma-prim/web',
-        'test:browser:acceptance',
+        ...(repeat === 1
+          ? ['test:browser:acceptance']
+          : [
+              'exec',
+              'playwright',
+              'test',
+              '--config',
+              'playwright.repeat-acceptance.config.mjs',
+            ]),
+        `--output=test-results/acceptance-repeat-${repeat}`,
         '--project=operational-acceptance-desktop',
         'e2e/mission-plan.acceptance.spec.ts',
       ],
-    }),
+    })),
   );
   const calls = [];
   const result = runRepeats({
@@ -108,6 +118,62 @@ test('acceptance specs repeat as whole Playwright runs, each with its own fresh 
     },
   });
   assert.deepEqual(result, { ok: false, failedRepetition: 3, repetitions: 3 });
+});
+
+test('a failed acceptance build or first run blocks all preview-only repetitions', () => {
+  const calls = [];
+  const result = runRepeats({
+    family: 'acceptance',
+    project: 'operational-acceptance-narrow',
+    files: ['apps/web/e2e/mission-plan.acceptance.spec.ts'],
+    run: (_, args) => {
+      calls.push(args);
+      return 1;
+    },
+  });
+  assert.equal(calls.length, 1);
+  assert.ok(calls[0].includes('test:browser:acceptance'));
+  assert.deepEqual(result, { ok: false, failedRepetition: 1, repetitions: 3 });
+});
+
+test('acceptance repetitions reuse only the build while keeping setup, evidence and a fresh server', () => {
+  const preview = 'pnpm preview --host 127.0.0.1 --port 4173';
+  const canonical = readFileSync(
+    new URL('../apps/web/playwright.acceptance.config.ts', import.meta.url),
+    'utf8',
+  );
+  const command = /webServer:\s*\{\s*command:\s*'([^']+)'/u.exec(
+    canonical,
+  )?.[1];
+  assert.ok(command?.endsWith(preview));
+  const base = {
+    globalSetup: './e2e/operational-foundation.global-setup.mjs',
+    use: { trace: 'retain-on-failure', screenshot: 'on' },
+    webServer: {
+      reuseExistingServer: false,
+      timeout: 180_000,
+      command,
+      env: { ACCEPTANCE_API_URL: 'http://127.0.0.1:4174' },
+    },
+  };
+  assert.deepEqual(repeatAcceptanceConfig(base), {
+    ...base,
+    webServer: { ...base.webServer, command: preview },
+  });
+  assert.equal(base.webServer.command, command);
+  for (const change of [{ command: 'other' }, { reuseExistingServer: true }])
+    assert.throws(
+      () =>
+        repeatAcceptanceConfig({
+          ...base,
+          webServer: { ...base.webServer, ...change },
+        }),
+      /acceptance startup/,
+    );
+  assert.throws(
+    () => repeatAcceptanceConfig({ ...base, globalSetup: undefined }),
+    /acceptance startup/,
+  );
 });
 
 test('a file outside the declared family, an empty list or an unknown family is refused', () => {

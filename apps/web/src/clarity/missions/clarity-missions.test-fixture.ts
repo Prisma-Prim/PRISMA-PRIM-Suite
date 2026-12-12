@@ -6,8 +6,8 @@ import { templateFixture } from '../../project/project-template.test-fixtures';
 /**
  * A small stateful Projects API over fictional records, shared by the Clarity
  * Missions App tests and browser journey (#1540). It answers what the Project
- * list, creation, lifecycle, owner, next action and plan read and write; every
- * other request is reported as unhandled and answered 404.
+ * list, creation, lifecycle, owner, next action, plan and linked Client
+ * dossier read and write. Other requests are reported as unhandled.
  */
 
 const id = (n: number) =>
@@ -680,11 +680,44 @@ export function createClarityMissionsApi(
     if (route === 'GET /companies') return ok([missionsCompany]);
     if (route === 'GET /activity-log') return ok({ events: [] });
     if (route === 'GET /clients') return ok(missionsClients.map(clientRow));
+    const clientRoute = /^GET \/clients\/([^/]+)(\/legal-entities)?$/u.exec(
+      route,
+    );
+    if (clientRoute) {
+      const client = missionsClients.find(({ id }) => id === clientRoute[1]);
+      if (client) {
+        const row = clientRow(client);
+        return clientRoute[2]
+          ? ok({ clientVersion: row.version, legalEntities: [] })
+          : ok({
+              ...row,
+              involvedCompanyDisplayNames: [missionsCompany.displayName],
+            });
+      }
+    }
     if (route === 'GET /client-duplicate-reviews')
       return ok({ items: [], next_cursor: null });
     if (route === 'GET /assigned-tasks') return ok({ tasks: [] });
     if (route === 'GET /projects') {
       if (options.listStatus) return { status: options.listStatus };
+      const clientDossierId = request.url.searchParams.get('clientDossierId');
+      if (clientDossierId) {
+        const offset = Number(request.url.searchParams.get('offset') ?? 0);
+        const pageSize = 25;
+        const matching = projects.filter(
+          ({ row }) => row.clientDossierId === clientDossierId,
+        );
+        return ok({
+          companyId: missionsCompany.id,
+          clientDossierId,
+          offset,
+          pageSize,
+          hasMore: matching.length > offset + pageSize,
+          items: matching
+            .slice(offset, offset + pageSize)
+            .map(({ row, responsible }) => ({ ...row, responsible })),
+        });
+      }
       const mine = request.url.searchParams.get('view') === 'mine_open';
       return ok(
         projects

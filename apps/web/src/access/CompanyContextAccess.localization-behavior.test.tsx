@@ -1,4 +1,10 @@
 import {
+  rightSwitch,
+  rightDetails,
+  changeRight,
+  expectRight,
+} from './team-rights.test-fixture';
+import {
   act,
   fireEvent,
   render,
@@ -14,7 +20,7 @@ import {
 } from '../localization/interface-locale';
 import { ClarityLocaleSelect } from '../clarity/entry/ClarityLocaleSelect';
 import { selectOption } from '../test/select-option';
-import { CompanyContextAccess } from './CompanyContextAccess';
+import { ClarityTeamAccess } from '../clarity/settings/ClarityTeamAccess';
 import {
   assignmentAdministration,
   assignmentAdministrator,
@@ -28,12 +34,12 @@ import {
   assignmentMemberReference,
   assignmentOtherCompanyId,
   assignmentOtherCompanyReference,
-  assignmentOtherMemberId,
+  assignmentMemberName,
   assignmentOtherMemberReference,
   type AssignmentLocaleFixture,
 } from './company-assignment-localization.test-fixtures';
 
-type AccessProps = ComponentProps<typeof CompanyContextAccess>;
+type AccessProps = ComponentProps<typeof ClarityTeamAccess>;
 const administrationPath = '/api/company-context-assignments/administration';
 const directorPath = '/api/company-director-client-assignments';
 const directorBundle = assignmentBundleCases.find(
@@ -69,7 +75,7 @@ function accessTree({ props }: { props: AccessProps }) {
   return (
     <InterfaceLocaleProvider>
       <ClarityLocaleSelect />
-      <CompanyContextAccess {...props} />
+      <ClarityTeamAccess {...props} />
     </InterfaceLocaleProvider>
   );
 }
@@ -98,25 +104,23 @@ function switchLocale({ locale }: { locale: AssignmentLocaleFixture }) {
 async function chooseTargets({
   locale,
   bundle = 'director-client',
-  targetMemberId = assignmentMemberId,
 }: {
   locale: AssignmentLocaleFixture;
   bundle?: string;
-  targetMemberId?: string;
 }) {
-  const member = await screen.findByRole('combobox', { name: locale.member });
-  const company = screen.getByRole('combobox', {
-    name: locale.company,
+  const [member] = await screen.findAllByRole('button', {
+    name: assignmentMemberName,
   });
-  const choice = screen.getByRole('combobox', { name: locale.bundle });
-  selectOption(member, targetMemberId);
-  selectOption(company, assignmentCompanyId);
-  selectOption(choice, bundle);
-  return { member, company, bundle: choice };
-}
-
-function currentState({ locale }: { locale: AssignmentLocaleFixture }) {
-  return screen.getByText(new RegExp(`^${locale.state}:`, 'u'));
+  fireEvent.click(member);
+  const company = screen.getByRole('button', {
+    name: `${assignmentCompanyName} — ${locale.reference} ${assignmentCompanyReference}`,
+  });
+  expect(company).toHaveAttribute('aria-pressed', 'true');
+  const label = assignmentBundleCases.find((item) => item.value === bundle)
+    ?.labels[locale.locale];
+  if (!label) throw new Error(`Missing rights fixture: ${bundle}`);
+  const right = screen.getByRole('switch', { name: label });
+  return { member, company, right };
 }
 
 function deferredResponse() {
@@ -170,23 +174,21 @@ it.each(assignmentBundleCases)(
       (item) => item.locale !== 'en',
     )) {
       switchLocale({ locale });
-      const bundleControl = screen.getByRole('combobox', {
-        name: locale.bundle,
-      });
-      expect(bundleControl).toBe(controls.bundle);
-      expect(bundleControl).toHaveAttribute('data-value', bundle.value);
-      expect(bundleControl).toHaveTextContent(bundle.labels[locale.locale]);
-      expect(currentState({ locale })).toHaveTextContent(
-        bundle.version === null
-          ? `${locale.state}: ${locale.grantedState}`
-          : `${locale.state}: ${locale.version} ${bundle.version}`,
-      );
-      expect(screen.getByRole('button', { name: locale.grant })).toBeDisabled();
-      expect(screen.getByRole('button', { name: locale.revoke })).toBeEnabled();
-      expect(controls.member).toHaveAttribute('data-value', assignmentMemberId);
-      expect(controls.company).toHaveAttribute(
-        'data-value',
-        assignmentCompanyId,
+      const control = controls.right;
+      expect(control).toBeVisible();
+      expect(control).toHaveAccessibleName(bundle.labels[locale.locale]);
+      expect(control).toHaveAttribute('aria-checked', 'true');
+      expect(control).toHaveAttribute('aria-disabled', 'false');
+      if (bundle.version === null)
+        expect(control).not.toHaveAttribute('aria-describedby');
+      else
+        expect(control).toHaveAccessibleDescription(
+          `${locale.version} ${bundle.version}`,
+        );
+      expect(controls.member).toBeInTheDocument();
+      expect(controls.company).toHaveAttribute('aria-pressed', 'true');
+      expect(controls.company).toHaveTextContent(
+        `${locale.reference} ${assignmentCompanyReference}`,
       );
       expect(fetch).toHaveBeenCalledOnce();
       expect(props.identity.getToken).toHaveBeenCalledOnce();
@@ -219,50 +221,28 @@ it.each(assignmentLocaleCases)(
     const props = accessProps();
     renderAccess({ props, savedLocale: locale.locale });
     const controls = await chooseTargets({ locale });
-    screen.getByRole('region', { name: locale.title });
-    expect(controls.member).toHaveTextContent(
-      `${assignmentMemberLabel} — ${locale.reference} ${assignmentMemberReference}`,
+    const memberOptions = within(screen.getByRole('table')).getAllByText(
+      new RegExp(` — ${locale.reference} `, 'u'),
     );
-    expect(controls.company).toHaveTextContent(
-      `${assignmentCompanyName} — ${locale.reference} ${assignmentCompanyReference}`,
-    );
-    fireEvent.click(controls.member);
-    const memberOptions = within(screen.getByRole('listbox')).getAllByRole(
-      'option',
-    );
-    expect(
-      memberOptions.map((option) => option.getAttribute('data-value')),
-    ).toEqual(['', assignmentMemberId, assignmentOtherMemberId]);
     expect(memberOptions.map((option) => option.textContent)).toEqual([
-      locale.selectMember,
       `${assignmentMemberLabel} — ${locale.reference} ${assignmentMemberReference}`,
       `${assignmentMemberLabel} — ${locale.reference} ${assignmentOtherMemberReference}`,
     ]);
-    fireEvent.keyDown(controls.member, { key: 'Escape' });
-    fireEvent.click(controls.company);
-    const companyOptions = within(screen.getByRole('listbox')).getAllByRole(
-      'option',
-    );
-    expect(
-      companyOptions.map((option) => option.getAttribute('data-value')),
-    ).toEqual(['', assignmentCompanyId, assignmentOtherCompanyId]);
-    expect(companyOptions.map((option) => option.textContent)).toEqual([
-      locale.selectCompany,
+    const companies = within(
+      screen.getByRole('group', { name: locale.company }),
+    ).getAllByRole('button');
+    expect(companies.map((option) => option.textContent)).toEqual([
       `${assignmentCompanyName} — ${locale.reference} ${assignmentCompanyReference}`,
       `${assignmentCompanyName} — ${locale.reference} ${assignmentOtherCompanyReference}`,
     ]);
-    fireEvent.keyDown(controls.company, { key: 'Escape' });
-    fireEvent.click(screen.getByRole('button', { name: locale.grant }));
+    expect(companies[0]).toBe(controls.company);
+    changeRight(controls.right, 'grant');
     await screen.findByText(locale.granted);
-    expect(currentState({ locale })).toHaveTextContent(
-      `${locale.state}: ${locale.version} v2`,
-    );
+    expect(controls.right).toHaveAccessibleDescription(`${locale.version} v2`);
     expect(screen.getByText(locale.captured)).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: locale.revoke }));
+    changeRight(controls.right, 'revoke');
     await screen.findByText(locale.revoked);
-    expect(currentState({ locale })).toHaveTextContent(
-      `${locale.state}: ${locale.notGranted}`,
-    );
+    expectRight(controls.right, false);
     expect(commands).toEqual([
       {
         path: directorPath,
@@ -294,12 +274,14 @@ it.each([null, 'unsupported'])(
       vi.fn(async () => Response.json(assignmentAdministration())),
     );
     renderAccess({ savedLocale });
-    await screen.findByRole('combobox', {
-      name: 'Membru al spațiului de lucru',
-    });
     expect(
-      screen.getByRole('region', { name: 'Acces la companie' }),
+      await screen.findByRole('region', { name: 'Membri · 2' }),
     ).toBeVisible();
+    expect(
+      screen.getByRole('columnheader', {
+        name: 'Membru al spațiului de lucru',
+      }),
+    ).toBeInTheDocument();
     expect(document.documentElement.lang).toBe('ro');
   },
 );
@@ -325,9 +307,7 @@ it.each(assignmentLocaleCases)(
     fireEvent.click(screen.getByRole('button', { name: locale.retry }));
     await screen.findByText(locale.empty);
     expect(fetch).toHaveBeenCalledTimes(2);
-    expect(
-      screen.queryByRole('combobox', { name: locale.member }),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
   },
 );
 
@@ -354,16 +334,13 @@ it.each(['grant', 'revoke'] as const)(
     const props = accessProps();
     renderAccess({ props });
     const controls = await chooseTargets({ locale: assignmentLocaleCases[0] });
-    fireEvent.click(
-      screen.getByRole('button', {
-        name: assignmentLocaleCases[0][submission],
-      }),
-    );
+    changeRight(controls.right, submission);
     await waitFor(() => expect(commands).toHaveLength(1));
     const french = assignmentLocaleCases[2];
     switchLocale({ locale: french });
-    for (const control of Object.values(controls))
-      expect(control).toBeDisabled();
+    expect(controls.company).toBeDisabled();
+    expect(controls.right).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(controls.right);
     expect(fetch).toHaveBeenCalledTimes(2);
     expect(props.onActivityRecorded).not.toHaveBeenCalled();
     const russian = assignmentLocaleCases[1];
@@ -373,9 +350,16 @@ it.each(['grant', 'revoke'] as const)(
     await screen.findByText(
       submission === 'grant' ? russian.granted : russian.revoked,
     );
-    expect(currentState({ locale: russian })).toHaveTextContent(
-      submission === 'grant' ? `${russian.version} v2` : russian.notGranted,
+    expect(controls.right).toHaveAccessibleName(russian.director);
+    expect(controls.right).toHaveAttribute(
+      'aria-checked',
+      String(submission === 'grant'),
     );
+    if (submission === 'grant')
+      expect(controls.right).toHaveAccessibleDescription(
+        `${russian.version} v2`,
+      );
+    else expect(controls.right).not.toHaveAttribute('aria-describedby');
     expect(commands).toHaveLength(1);
     expect(props.onActivityRecorded).toHaveBeenCalledOnce();
     expect(fetch).toHaveBeenCalledTimes(3);
@@ -394,10 +378,8 @@ it('keeps an uncertain exact command across language changes and retires its key
   );
   vi.stubGlobal('fetch', fetch);
   renderAccess();
-  await chooseTargets({ locale: assignmentLocaleCases[0] });
-  fireEvent.click(
-    screen.getByRole('button', { name: assignmentLocaleCases[0].grant }),
-  );
+  const controls = await chooseTargets({ locale: assignmentLocaleCases[0] });
+  changeRight(controls.right, 'grant');
   await screen.findByRole('alert');
   switchLocale({ locale: assignmentLocaleCases[2] });
   expect(commands).toHaveLength(1);
@@ -405,21 +387,20 @@ it('keeps an uncertain exact command across language changes and retires its key
   // Language selection adds no read and does not retry the command.
   expect(fetch).toHaveBeenCalledTimes(3);
   fireEvent.click(
-    screen.getByRole('button', { name: assignmentLocaleCases[2].grant }),
+    screen.getByRole('button', {
+      name: `Réessayer : ${assignmentLocaleCases[2].grant} — ${assignmentLocaleCases[2].director}`,
+    }),
   );
   await waitFor(() => expect(commands).toHaveLength(2));
   await screen.findByRole('alert');
   expect(commands[1]).toEqual(commands[0]);
-  selectOption(
-    screen.getByRole('combobox', {
-      name: assignmentLocaleCases[2].company,
+  fireEvent.click(
+    screen.getByRole('button', {
+      name: `${assignmentCompanyName} — Référence ${assignmentOtherCompanyReference}`,
     }),
-    assignmentOtherCompanyId,
   );
   switchLocale({ locale: assignmentLocaleCases[1] });
-  fireEvent.click(
-    screen.getByRole('button', { name: assignmentLocaleCases[1].grant }),
-  );
+  changeRight(controls.right, 'grant');
   await waitFor(() => expect(commands).toHaveLength(3));
   expect(commands[2]?.key).not.toBe(commands[0]?.key);
   expect(commands[2]?.body).toBe(
@@ -453,10 +434,8 @@ it('keeps a confirmed command unresolved until an explicit valid administration 
   vi.stubGlobal('fetch', fetch);
   const props = accessProps();
   renderAccess({ props });
-  await chooseTargets({ locale: assignmentLocaleCases[0] });
-  fireEvent.click(
-    screen.getByRole('button', { name: assignmentLocaleCases[0].grant }),
-  );
+  const controls = await chooseTargets({ locale: assignmentLocaleCases[0] });
+  changeRight(controls.right, 'grant');
   await screen.findByRole('button', { name: assignmentLocaleCases[0].retry });
   switchLocale({ locale: assignmentLocaleCases[2] });
   expect(screen.getByRole('alert')).toHaveTextContent(
@@ -471,7 +450,11 @@ it('keeps a confirmed command unresolved until an explicit valid administration 
     screen.getByRole('button', { name: assignmentLocaleCases[2].retry }),
   );
   await screen.findByText(assignmentLocaleCases[2].granted);
-  expect(currentState({ locale: assignmentLocaleCases[2] })).toHaveTextContent(
+  const current = screen.getByRole('switch', {
+    name: assignmentLocaleCases[2].director,
+  });
+  expect(current).toHaveAttribute('aria-checked', 'true');
+  expect(current).toHaveAccessibleDescription(
     `${assignmentLocaleCases[2].version} v2`,
   );
   expect(reads).toBe(3);
@@ -501,10 +484,8 @@ it.each([
     vi.stubGlobal('fetch', fetch);
     const props = accessProps();
     const view = renderAccess({ props });
-    await chooseTargets({ locale: assignmentLocaleCases[0] });
-    fireEvent.click(
-      screen.getByRole('button', { name: assignmentLocaleCases[0].grant }),
-    );
+    const controls = await chooseTargets({ locale: assignmentLocaleCases[0] });
+    changeRight(controls.right, 'grant');
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
     switchLocale({ locale: assignmentLocaleCases[2] });
     let replacement: AccessProps;
@@ -560,9 +541,7 @@ it.each([
       screen.queryByText(assignmentLocaleCases[2].granted),
     ).not.toBeInTheDocument();
     if (boundary === 'permission')
-      expect(
-        screen.queryByRole('region', { name: assignmentLocaleCases[2].title }),
-      ).not.toBeInTheDocument();
+      expect(screen.queryByRole('region')).not.toBeInTheDocument();
   },
 );
 
@@ -585,12 +564,8 @@ it.each(assignmentLocaleCases)(
     renderAccess({ savedLocale: locale.locale });
     await screen.findByRole('alert');
     expect(screen.getByRole('alert')).toHaveTextContent(locale.error);
-    expect(
-      screen.queryByRole('combobox', { name: locale.member }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole('button', { name: locale.grant }),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    expect(screen.queryByRole('switch')).not.toBeInTheDocument();
   },
 );
 
@@ -599,20 +574,22 @@ it('preserves an open sibling suspension review and its selected member through 
   vi.stubGlobal('fetch', fetch);
   const props = accessProps();
   renderAccess({ props });
-  await screen.findByRole('combobox', { name: 'Membru de suspendat' });
-  selectOption(
-    screen.getByRole('combobox', { name: 'Membru de suspendat' }),
-    assignmentMemberId,
+  const [member] = await screen.findAllByRole('button', {
+    name: assignmentMemberName,
+  });
+  fireEvent.click(member);
+  fireEvent.click(
+    screen.getByRole('tab', { name: 'Acces la spațiul de lucru' }),
   );
   fireEvent.click(
     screen.getByRole('button', { name: 'Examinează suspendarea' }),
   );
-  const review = screen.getByRole('region', {
+  const review = screen.getByRole('alertdialog', {
     name: 'Confirmă suspendarea accesului la spațiul de lucru',
   });
   switchLocale({ locale: assignmentLocaleCases[2] });
   expect(
-    screen.getByRole('region', {
+    screen.getByRole('alertdialog', {
       name: 'Confirmer la suspension de l’accès à l’espace de travail',
     }),
   ).toBe(review);
@@ -641,11 +618,9 @@ it.each(assignmentLocaleCases)(
     await screen.findByRole('alert');
     expect(screen.getByRole('alert')).toHaveTextContent(locale.error);
     expect(
-      screen.queryByText(assignmentMemberLabel, { exact: false }),
+      screen.queryByText(assignmentMemberName, { exact: false }),
     ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole('button', { name: locale.grant }),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('switch')).not.toBeInTheDocument();
   },
 );
 
@@ -702,9 +677,7 @@ it('cancels an obsolete initial read before a replacement identity can receive i
     ),
   );
   expect(screen.getByText(assignmentLocaleCases[1].empty)).toBeVisible();
-  expect(
-    screen.queryByRole('combobox', { name: assignmentLocaleCases[1].member }),
-  ).not.toBeInTheDocument();
+  expect(screen.queryByRole('table')).not.toBeInTheDocument();
   expect(fetch).toHaveBeenCalledTimes(2);
   expect(props.onActivityRecorded).not.toHaveBeenCalled();
 });
@@ -759,13 +732,8 @@ it.each(['ok', 'company forbidden', 'session unauthorized'] as const)(
     });
     vi.stubGlobal('fetch', fetch);
     renderAccess({ props: { ...props, actor: selfActor } });
-    await chooseTargets({
-      locale: assignmentLocaleCases[0],
-      targetMemberId: selfActor.workspaceMembershipId,
-    });
-    fireEvent.click(
-      screen.getByRole('button', { name: assignmentLocaleCases[0].grant }),
-    );
+    const controls = await chooseTargets({ locale: assignmentLocaleCases[0] });
+    changeRight(controls.right, 'grant');
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(3));
     switchLocale({ locale: assignmentLocaleCases[2] });
     expect(fetch).toHaveBeenCalledTimes(3);
@@ -811,10 +779,8 @@ it('preserves authenticated mutation rejection after a pending language switch',
   vi.stubGlobal('fetch', fetch);
   const props = accessProps();
   renderAccess({ props });
-  await chooseTargets({ locale: assignmentLocaleCases[0] });
-  fireEvent.click(
-    screen.getByRole('button', { name: assignmentLocaleCases[0].grant }),
-  );
+  const controls = await chooseTargets({ locale: assignmentLocaleCases[0] });
+  changeRight(controls.right, 'grant');
   await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
   switchLocale({ locale: assignmentLocaleCases[2] });
   await act(async () => mutation.resolve(new Response(null, { status: 401 })));
@@ -833,30 +799,22 @@ it('states exactly the approved commercial capabilities and action-specific prer
     vi.fn(async () => Response.json(assignmentAdministration())),
   );
   renderAccess({ savedLocale: 'en' });
-  await chooseTargets({
+  const controls = await chooseTargets({
     locale: assignmentLocaleCases[3],
     bundle: 'offer-preparer',
   });
   expect(
-    screen.getByText(
+    rightDetails(controls.right).getByText(
       'New Company Offer Preparer grants capture v3: Offer read, preparation, exact Pricing Snapshot read, approved-estimate drafts and full approved-model Offers with recorded simulated transmission. Company context, Opportunity/Client read and economic-source read remain separately authorized. Model configuration and Offer approval are separate. Existing v1/v2 grants retain their captured rights; revoke and grant again to enable the full-model journey.',
     ),
   ).toBeVisible();
-  selectOption(
-    screen.getByRole('combobox', { name: 'Access bundle' }),
-    'offer-approver',
-  );
   expect(
-    screen.getByText(
+    rightDetails(rightSwitch('offer-approver')).getByText(
       'New Company Offer Approver grants capture v2: Offer read, decisions and recorded simulated Client responses, including full approved-model Offers. Company context and Opportunity read remain separately authorized. It grants no preparation, Client, Pricing, economic-source or model-configuration access. Existing v1 grants retain their captured rights; revoke and grant again to enable the full-model journey.',
     ),
   ).toBeVisible();
-  selectOption(
-    screen.getByRole('combobox', { name: 'Access bundle' }),
-    'contract-preparer',
-  );
   expect(
-    screen.getByText(
+    rightDetails(rightSwitch('contract-preparer')).getByText(
       'Fresh grants capture v2: the existing v1 permissions plus approved-model selection and model-based Contract preparation. Existing v1 captures remain unchanged until revoked and granted again. Company Contract Preparer v1 grants Contract read, preparation and Project linking. Company context and Opportunity read must be authorized separately. Creating from an Offer requires that Offer’s read; creating a Version and naming an entity for a direct Contract require Client read and an active Client–Company relationship. Choosing a Pricing Snapshot requires its separate read permission. Linking requires Project read; creating a Project additionally requires Project creation and the Project’s Client read. Later Contract reads do not universally require Offer or Client read. The bundle grants no Offer, Client, Pricing or Project authority.',
     ),
   ).toBeVisible();

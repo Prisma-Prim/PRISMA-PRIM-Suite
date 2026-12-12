@@ -13,11 +13,15 @@ const names = [
   'checks',
   'scope',
   'postgres_image',
-  'api (1/3)',
-  'api (2/3)',
-  'api (3/3)',
+  'api (1/6)',
+  'api (2/6)',
+  'api (3/6)',
+  'api (4/6)',
+  'api (5/6)',
+  'api (6/6)',
   'api (serial)',
-  'web_unit',
+  'web_unit (1)',
+  'web_unit (2)',
   'browser (1)',
   'browser (2)',
   'browser (3)',
@@ -25,6 +29,8 @@ const names = [
   'acceptance (2)',
   'acceptance (3)',
   'acceptance (4)',
+  'acceptance (5)',
+  'acceptance (6)',
   'build',
   'packaging',
   'quality',
@@ -314,6 +320,17 @@ for (const [label, alter] of [
       f.run.created_at = '2026-10-18T09:00:00Z';
     },
   ],
+  ...['api (6/6)', 'web_unit (2)', 'acceptance (6)'].map((name) => [
+    `missing ${name}`,
+    (f) => {
+      f.jobs.splice(
+        f.jobs.findIndex((job) => job.name === name),
+        1,
+      );
+      f.data['actions/runs/12/jobs?filter=latest&per_page=100'].total_count =
+        f.jobs.length;
+    },
+  ]),
   [
     'missing Windows job',
     (f) => {
@@ -336,13 +353,14 @@ for (const [label, alter] of [
   [
     'failed browser',
     (f) => {
-      f.jobs[8].conclusion = 'failure';
+      f.jobs.find((job) => job.name === 'browser (1)').conclusion = 'failure';
     },
   ],
   [
     'cancelled acceptance',
     (f) => {
-      f.jobs[12].conclusion = 'cancelled';
+      f.jobs.find((job) => job.name === 'acceptance (6)').conclusion =
+        'cancelled';
     },
   ],
   [
@@ -621,7 +639,7 @@ function apiReuseFixture() {
   apiRun.head_sha = 'f'.repeat(40);
   const apiJobs = structuredClone(f.jobs);
   // Actual GitHub response: the job condition skips the entire matrix before
-  // expansion, so a single unassigned parent replaces all four API children.
+  // expansion, so a single unassigned parent replaces all API children.
   f.data['actions/runs/12/jobs?filter=latest&per_page=100'] = {
     total_count:
       f.jobs.filter((job) => !job.name.startsWith('api (')).length + 1,
@@ -736,7 +754,7 @@ for (const [label, alter] of [
         r.jobs.findIndex((j) => j.name === 'browser (1)'),
         1,
       );
-      r.total_count = 12;
+      r.total_count = r.jobs.length;
     },
   ],
   [
@@ -754,7 +772,7 @@ for (const [label, alter] of [
         runner_name: 'hosted',
         steps: [{ conclusion: 'success' }],
       });
-      r.total_count = 14;
+      r.total_count = r.jobs.length;
     },
   ],
 ]) {

@@ -1,3 +1,7 @@
+import {
+  beginRegistration,
+  backToProjects,
+} from './project-screen.test-fixture';
 import { changeValue } from '../test/select-option';
 import {
   act,
@@ -10,7 +14,7 @@ import {
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { deterministicBrowserIdentity } from '../access-composition';
 import type { ActorContext } from '../access-types';
-import { ProjectWorkspace } from './ProjectWorkspace';
+import { ClarityMissions } from '../clarity/missions/ClarityMissions';
 import type { ProjectNavigationRequest } from './use-project-navigation';
 import {
   isLifecycleRead,
@@ -300,7 +304,7 @@ function renderWorkspace(strict = false) {
   let revision = 0;
   let current: ProjectNavigationRequest | undefined;
   const workspace = () => (
-    <ProjectWorkspace
+    <ClarityMissions
       actor={currentActor}
       identity={identity}
       clientIdentityRevision={revision}
@@ -345,8 +349,10 @@ function renderWorkspace(strict = false) {
   };
 }
 const openedDetail = () => screen.queryByRole('article', { name: sharedTitle });
-const detailClient = () =>
-  openedDetail()?.querySelector('.project-detail-client')?.textContent ?? null;
+function detailClient() {
+  const detail = openedDetail();
+  return detail && within(detail).queryByText(/^Client: /)?.textContent;
+}
 /** The Tasks panel of the opened Project; other Projects' panels are hidden. */
 const tasksPanel = () => screen.getByRole('region', { name: taskCopy.title });
 const settle = () =>
@@ -361,11 +367,11 @@ function openedTask(task: { title: string; dueDate: string }) {
     expect(
       within(tasks).getByRole('heading', { name: task.title }),
     ).toBeVisible();
-    const dueDate = tasks.querySelector(
-      `.task-facts time[datetime="${task.dueDate}"]`,
-    );
+    const dueDate = within(tasks).getByText(dueDateLabel, {
+      selector: ':is(.task-facts, .clarity-task-panel-facts) time',
+    });
     expect(dueDate).toBeVisible();
-    expect(dueDate?.textContent).toBe(dueDateLabel);
+    expect(dueDate).toHaveAttribute('datetime', task.dueDate);
     return tasks;
   });
 }
@@ -377,14 +383,21 @@ async function chooseTask(row: string, task: TaskRow) {
       within(tasksPanel()).getByRole('button', { name: task.title }),
     ),
   );
-  return openedTask(task);
+  const tasks = await openedTask(task);
+  fireEvent.click(
+    await within(tasks).findByRole('button', { name: 'Edit the Task' }),
+  );
+  return tasks;
 }
 async function startRegistration(server: ReturnType<typeof taskServer>) {
   await screen.findByRole('button', { name: betaRow });
+  beginRegistration();
   changeValue(screen.getByLabelText('Project title'), registeredProject.title);
   changeValue(screen.getByLabelText('Client'), beta.id);
   server.hold('POST /api/projects');
-  fireEvent.click(screen.getByRole('button', { name: 'Create Project' }));
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Create preparatory Project' }),
+  );
   return server.requested('POST /api/projects');
 }
 
@@ -410,8 +423,9 @@ describe('Requested Task opens', () => {
       expect(
         within(tasksPanel()).queryByRole('heading', { name: taskTwo.title }),
       ).not.toBeInTheDocument();
-      expect(screen.getByRole('button', { name: betaRow })).toBeInTheDocument();
       expect(screen.queryByText(taskCopy.denied)).not.toBeInTheDocument();
+      backToProjects();
+      expect(screen.getByRole('button', { name: betaRow })).toBeInTheDocument();
     },
   );
 
@@ -457,6 +471,7 @@ describe('Requested Task opens', () => {
         await waitFor(() =>
           within(tasksPanel()).getByRole('button', { name: taskOne.title }),
         );
+        backToProjects();
         fireEvent.click(screen.getByRole('button', { name: atelierRow }));
         await waitFor(() =>
           expect(detailClient()).toBe(`Client: ${atelier.displayName}`),
@@ -771,11 +786,16 @@ describe('Requested Task opens', () => {
         return button;
       });
       fireEvent.click(row);
+      fireEvent.click(
+        await within(tasksPanel()).findByRole('button', {
+          name: 'Edit the Task',
+        }),
+      );
       const returned = await waitFor(() => {
         const panel = tasksPanel();
         expect(
           within(panel).getByText(taskCopy.states.in_progress, {
-            selector: 'p.task-status',
+            selector: '[role=dialog] dd span',
           }),
         ).toBeVisible();
         expect(within(panel).getByLabelText('Task title')).toHaveValue(
@@ -854,11 +874,11 @@ describe('Requested Task opens', () => {
         expect(within(panel).getByLabelText('Task title')).toHaveValue(
           shown.title,
         );
-        const dueDate = panel.querySelector(
-          `.task-facts time[datetime="${shown.dueDate}"]`,
-        );
+        const dueDate = within(panel).getByText('Oct 5, 2026', {
+          selector: ':is(.task-facts, .clarity-task-panel-facts) time',
+        });
         expect(dueDate).toBeVisible();
-        expect(dueDate?.textContent).toBe('Oct 5, 2026');
+        expect(dueDate).toHaveAttribute('datetime', shown.dueDate);
         return panel;
       });
       fireEvent.click(within(opened).getByRole('button', { name: 'New Task' }));

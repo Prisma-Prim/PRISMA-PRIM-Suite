@@ -13,7 +13,7 @@ import {
   interfaceLocaleStorageKey,
 } from '../localization/interface-locale';
 import { ClarityLocaleSelect } from '../clarity/entry/ClarityLocaleSelect';
-import { ClientWorkspace } from './ClientWorkspace';
+import { ClarityClients } from '../clarity/clients/ClarityClients';
 import { selectOption } from '../test/select-option';
 
 const locales = [
@@ -142,7 +142,7 @@ function renderWorkspace(workspaceActor: ActorContext = actor) {
   return render(
     <InterfaceLocaleProvider>
       <ClarityLocaleSelect />
-      <ClientWorkspace
+      <ClarityClients
         actor={workspaceActor}
         identity={deterministicBrowserIdentity()}
         onCompanyContextRejected={vi.fn()}
@@ -174,12 +174,11 @@ it.each(locales)(
     await act(async () => directory.resolve(json([])));
     expect(await screen.findByText(locale.empty)).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: locale.search }));
-    const search = screen.getByRole('textbox', { name: locale.searchLabel });
+    const search = screen.getByRole('searchbox', { name: locale.searchLabel });
     expect(await screen.findByRole('alert')).toHaveTextContent(locale.required);
     expect(search).toHaveAttribute('aria-invalid', 'true');
-    expect(search).toHaveAttribute(
-      'aria-describedby',
-      'client-search-validation',
+    expect(search).toHaveAccessibleDescription(
+      expect.stringContaining(locale.required),
     );
     expect(fetchMock).toHaveBeenCalledTimes(1);
     fireEvent.change(search, { target: { value: 'Căutare {literal} Поиск' } });
@@ -193,7 +192,7 @@ it.each(locales)(
     expect(await screen.findByText(locale.noResults)).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: locale.back }));
     expect(
-      screen.getByRole('textbox', { name: locale.searchLabel }),
+      screen.getByRole('searchbox', { name: locale.searchLabel }),
     ).toHaveValue('');
     expect(screen.getByText(locale.empty)).toBeVisible();
     expect(fetchMock).toHaveBeenCalledTimes(2);
@@ -207,7 +206,7 @@ it('keeps denied and missing-Company feedback safe and reactive in all locales',
   for (const locale of locales) {
     selectOption(screen.getByRole('combobox'), locale.code);
     expect(screen.getByRole('alert')).toHaveTextContent(locale.denied);
-    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalled();
   }
   denied.unmount();
@@ -217,7 +216,7 @@ it('keeps denied and missing-Company feedback safe and reactive in all locales',
   for (const locale of locales) {
     selectOption(screen.getByRole('combobox'), locale.code);
     expect(screen.getByText(locale.missingCompany)).toBeVisible();
-    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalled();
   }
 });
@@ -228,7 +227,7 @@ it('starts Client search in Romanian and accepts a literal mixed-language query'
     vi.fn(async () => new Response(JSON.stringify([]), { status: 200 })),
   );
   renderWorkspace();
-  const search = await screen.findByRole('textbox', {
+  const search = await screen.findByRole('searchbox', {
     name: 'Găsește un Client comun',
   });
   fireEvent.change(search, { target: { value: '  Știință {клиент} & Co  ' } });
@@ -267,7 +266,7 @@ it('preserves the exact search and pending Company link through all locales and 
   renderWorkspace();
   await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
   fireEvent.change(
-    screen.getByRole('textbox', { name: locales[0].searchLabel }),
+    screen.getByRole('searchbox', { name: locales[0].searchLabel }),
     {
       target: { value: query },
     },
@@ -277,7 +276,7 @@ it('preserves the exact search and pending Company link through all locales and 
   for (const locale of locales) {
     selectOption(screen.getByRole('combobox'), locale.code);
     expect(
-      screen.getByRole('textbox', { name: locale.searchLabel }),
+      screen.getByRole('searchbox', { name: locale.searchLabel }),
     ).toHaveValue(query);
     expect(screen.getByRole('heading', { name: locale.results })).toBeVisible();
     expect(
@@ -298,7 +297,7 @@ it('preserves the exact search and pending Company link through all locales and 
     expect(screen.getByRole('button', { name: locale.linking })).toBeDisabled();
     expect(screen.getByRole('button', { name: locale.search })).toBeDisabled();
     expect(
-      screen.getByRole('textbox', { name: locale.searchLabel }),
+      screen.getByRole('searchbox', { name: locale.searchLabel }),
     ).toHaveValue(query);
     expect(fetchMock).toHaveBeenCalledTimes(3);
   }
@@ -309,7 +308,7 @@ it('preserves the exact search and pending Company link through all locales and 
     selectOption(screen.getByRole('combobox'), locale.code);
     expect(await screen.findByText(locale.error)).toBeVisible();
     expect(
-      screen.getByRole('textbox', { name: locale.searchLabel }),
+      screen.getByRole('searchbox', { name: locale.searchLabel }),
     ).toHaveValue(query);
     expect(fetchMock).toHaveBeenCalledTimes(3);
   }

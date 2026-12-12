@@ -1,4 +1,5 @@
-import { act, render, screen, within } from '@testing-library/react';
+import { expectRight } from './team-rights.test-fixture';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { ActorContext } from '../access-types';
 import type { BrowserIdentity } from '../access-composition';
@@ -8,7 +9,7 @@ import {
 } from '../localization/interface-locale';
 import { ClarityLocaleSelect } from '../clarity/entry/ClarityLocaleSelect';
 import { selectOption } from '../test/select-option';
-import { CompanyContextAccess } from './CompanyContextAccess';
+import { ClarityTeamAccess } from '../clarity/settings/ClarityTeamAccess';
 
 const memberId = '11111111-1111-4111-8111-111111111111';
 const otherMemberId = '11111111-1111-4111-8111-111111111112';
@@ -99,40 +100,33 @@ it('translates canonical Director Client v2 from English to Romanian without rep
   render(
     <InterfaceLocaleProvider>
       <ClarityLocaleSelect />
-      <CompanyContextAccess actor={actor} identity={identity} {...callbacks} />
+      <ClarityTeamAccess actor={actor} identity={identity} {...callbacks} />
     </InterfaceLocaleProvider>,
   );
 
-  const member = await screen.findByRole('combobox', {
-    name: 'Workspace member',
-  });
-  const company = screen.getByRole('combobox', {
-    name: 'Company',
-  });
-  const bundle = screen.getByRole('combobox', { name: 'Access bundle' });
-  selectOption(member, memberId);
-  selectOption(company, companyId);
-  selectOption(bundle, 'director-client');
-  const grant = screen.getByRole('button', { name: 'Grant access' });
-  const revoke = screen.getByRole('button', { name: 'Revoke access' });
-  const state = screen.getByRole('status');
-
-  expect(screen.getByRole('heading', { name: 'Company access' })).toBeVisible();
-  expect(member).toHaveTextContent(memberLabel);
-  expect(member).toHaveTextContent('Reference 10DGNSXLJLXOXC3RMYV4E8SNL');
-  expect(company).toHaveTextContent(companyName);
-  expect(company).toHaveTextContent('Reference 20QXBLV736I61189QVFXEPZJ5');
-  expect(bundle).toHaveTextContent('Company Director Client Access');
-  expect(state).toHaveTextContent(
-    'Current server state: Granted — captured version v2',
+  const member = await screen.findByText(
+    `${memberLabel} — Reference 10DGNSXLJLXOXC3RMYV4E8SNL`,
   );
+  const [opener] = screen.getAllByRole('button', { name: memberName });
+  fireEvent.click(opener);
+  const company = screen.getByRole('button', {
+    name: `${companyName} — Reference 20QXBLV736I61189QVFXEPZJ5`,
+  });
+  const right = screen.getByRole('switch', {
+    name: 'Company Director Client Access',
+  });
+  expect(screen.getByRole('heading', { name: 'Members · 2' })).toBeVisible();
+  expect(screen.getByRole('group', { name: 'Company' })).toContainElement(
+    company,
+  );
+  expect(company).toHaveAttribute('aria-pressed', 'true');
+  expectRight(right, 'v2');
+  expect(right).toHaveAttribute('aria-disabled', 'false');
   expect(
     screen.getByText(
       'The version is captured when access is granted. A later version applies only after this access is revoked and granted again.',
     ),
   ).toBeVisible();
-  expect(grant).toBeDisabled();
-  expect(revoke).toBeEnabled();
   expect(requests).toEqual([
     {
       path: '/api/company-context-assignments/administration',
@@ -150,28 +144,31 @@ it('translates canonical Director Client v2 from English to Romanian without rep
   selectOption(locale, 'ro');
   await act(async () => undefined);
 
-  // These invariants precede the missing-translation assertion so the first
-  // RED proves a localization defect at the existing public component seam.
   expect(document.documentElement.lang).toBe('ro');
   expect(localStorage.getItem(interfaceLocaleStorageKey)).toBe('ro');
   expect(screen.getByRole('combobox', { name: 'Limba interfeței' })).toBe(
     locale,
   );
   expect(locale).toHaveFocus();
-  for (const control of [member, company, bundle]) {
-    expect(screen.getAllByRole('combobox')).toContain(control);
-    expect(control).toBeEnabled();
-  }
-  expect(screen.getByRole('status')).toBe(state);
-  expect(member).toHaveTextContent(memberLabel);
-  expect(member).toHaveTextContent('10DGNSXLJLXOXC3RMYV4E8SNL');
-  expect(company).toHaveTextContent(companyName);
-  expect(company).toHaveTextContent('20QXBLV736I61189QVFXEPZJ5');
-  expect(state).toHaveTextContent('v2');
-  expect(grant).toBeInTheDocument();
-  expect(revoke).toBeInTheDocument();
-  expect(grant).toBeDisabled();
-  expect(revoke).toBeEnabled();
+  expect(screen.getAllByRole('button', { name: memberName })[0]).toBe(opener);
+  expect(
+    screen.getByText(`${memberLabel} — Referință 10DGNSXLJLXOXC3RMYV4E8SNL`),
+  ).toBe(member);
+  expect(
+    screen.getByRole('button', {
+      name: `${companyName} — Referință 20QXBLV736I61189QVFXEPZJ5`,
+    }),
+  ).toBe(company);
+  expect(company).toHaveAttribute('aria-pressed', 'true');
+  expect(company).toBeEnabled();
+  expect(
+    screen.getByRole('switch', {
+      name: 'Accesul directorului companiei la clienți',
+    }),
+  ).toBe(right);
+  expect(right).toHaveAttribute('aria-checked', 'true');
+  expect(right).toHaveAttribute('aria-disabled', 'false');
+  expect(right).toHaveAccessibleDescription('Acordat — versiunea capturată v2');
   expect(fetch).toHaveBeenCalledOnce();
   expect(getToken).toHaveBeenCalledOnce();
   expect(requests.filter((request) => request.method !== 'GET')).toEqual([]);
@@ -180,24 +177,12 @@ it('translates canonical Director Client v2 from English to Romanian without rep
   for (const callback of Object.values(callbacks))
     expect(callback).not.toHaveBeenCalled();
 
-  // Independent expected copy: no future catalog or translation helper imports.
-  expect(
-    screen.getByRole('heading', { name: 'Acces la companie' }),
-  ).toBeVisible();
-  expect(
-    screen.getByRole('combobox', { name: 'Membru al spațiului de lucru' }),
-  ).toBe(member);
-  expect(screen.getByRole('combobox', { name: 'Companie' })).toBe(company);
-  expect(screen.getByRole('combobox', { name: 'Pachet de acces' })).toBe(
-    bundle,
-  );
-  expect(screen.getByRole('button', { name: 'Acordă acces' })).toBe(grant);
-  expect(screen.getByRole('button', { name: 'Revocă acces' })).toBe(revoke);
-  expect(state).toHaveTextContent(
-    'Starea curentă a serverului: Acordat — versiunea capturată v2',
+  expect(screen.getByRole('heading', { name: 'Membri · 2' })).toBeVisible();
+  expect(screen.getByRole('group', { name: 'Companie' })).toContainElement(
+    company,
   );
   expect(
-    within(screen.getByRole('region', { name: 'Acces la companie' })).getByText(
+    screen.getByText(
       'Versiunea este capturată la acordarea accesului. O versiune ulterioară se aplică numai după revocarea și acordarea din nou a acestui acces.',
     ),
   ).toBeVisible();

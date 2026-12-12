@@ -1,10 +1,14 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import {
+  openMemberRights,
+  rightSwitch,
+  changeRight,
+} from './team-rights.test-fixture';
+import { render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { deterministicBrowserIdentity } from '../access-composition';
 import type { ActorContext } from '../access-types';
 import { InterfaceLocaleProvider } from '../localization/interface-locale';
-import { selectOption } from '../test/select-option';
-import { CompanyContextAccess } from './CompanyContextAccess';
+import { ClarityTeamAccess } from '../clarity/settings/ClarityTeamAccess';
 import { companyAccessAdministrationResponse } from './company-access-administration-response';
 const memberId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const companyId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
@@ -72,26 +76,21 @@ describe('Independent Contract model opt-in administration', () => {
     window.localStorage.setItem('prisma-prim.interface-locale', 'en');
     render(
       <InterfaceLocaleProvider>
-        <CompanyContextAccess
+        <ClarityTeamAccess
           actor={owner}
           identity={deterministicBrowserIdentity()}
         />
       </InterfaceLocaleProvider>,
     );
-    await screen.findByLabelText('Workspace member');
-    selectOption(screen.getByLabelText('Workspace member'), memberId);
-    selectOption(screen.getByLabelText('Company', { exact: true }), companyId);
+    await openMemberRights('Synthetic member', 'Synthetic Company');
     for (const bundle of ['contract-model-editor', 'contract-model-approver']) {
-      selectOption(screen.getByLabelText('Access bundle'), bundle);
-      fireEvent.click(screen.getByRole('button', { name: 'Grant access' }));
+      const right = rightSwitch(bundle);
+      changeRight(right, 'grant');
       await screen.findByText('Access granted. Server state refreshed.');
     }
     expect(grants.size).toBe(2);
-    selectOption(
-      screen.getByLabelText('Access bundle'),
-      'contract-model-editor',
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'Revoke access' }));
+    const right = rightSwitch('contract-model-editor');
+    changeRight(right, 'revoke');
     await screen.findByText('Access revoked. Server state refreshed.');
     expect(grants).toEqual(new Set(['Company Contract Model Approver']));
     expect(commands.map((item) => item.method)).toEqual([

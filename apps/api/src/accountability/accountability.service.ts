@@ -4,6 +4,7 @@ import { projectNextActionEvents } from '../database/schema/project-next-action.
 import { missionApplicabilityEvents } from '../database/schema/mission-applicability.js';
 import type { missionApplicabilityFacts } from '../database/schema/mission-applicability.js';
 import { knowledgeSourceEvents } from '../database/schema/index.js';
+import { canReadProjectTargets } from '../project/project.read-predicate.js';
 import { activityReadableDocuments } from './activity-readable-documents.js';
 import { missionPlanVersions } from '../database/schema/mission-plan.js';
 import { readMemberAuthority } from '../access/member-authority.js';
@@ -2266,29 +2267,20 @@ export class AccountabilityService {
     });
   }
 
-  private async projectEvents(
-    actor: ActorContext,
-  ): Promise<ProjectCreatedActivityEvent[]> {
-    if (
-      !actor.activeCompany?.projectPermissions?.includes('project.read') ||
-      (!actor.workspacePermissions.includes('client.manage') &&
-        !actor.activeCompany.clientPermissions.includes('client.read'))
-    )
-      return [];
-    const rows = await this.databaseContext.connection
+  // Each source joins the full Project key before its page limit. Keep the
+  // original Client relationship live even when the Client is superseded.
+  private readableProjects(actor: ActorContext) {
+    const company = actor.activeCompany;
+    if (!company || !canReadProjectTargets(actor)) return undefined;
+
+    return this.databaseContext.connection
       .select({
-        event: projectCreationEvents,
-        actorName: internalUsers.displayName,
-        projectTitle: projects.title,
+        workspaceId: projects.workspaceId,
+        companyId: projects.companyId,
+        id: projects.id,
+        title: projects.title,
       })
-      .from(projectCreationEvents)
-      .innerJoin(
-        projects,
-        and(
-          eq(projects.workspaceId, projectCreationEvents.workspaceId),
-          eq(projects.id, projectCreationEvents.projectId),
-        ),
-      )
+      .from(projects)
       .innerJoin(
         clientAccounts,
         and(
@@ -2298,26 +2290,49 @@ export class AccountabilityService {
         ),
       )
       .innerJoin(
-        internalUsers,
-        eq(internalUsers.id, projectCreationEvents.actorInternalUserId),
-      )
-      .innerJoin(
         clientCompanyRelationships,
         and(
           eq(clientCompanyRelationships.workspaceId, projects.workspaceId),
+          eq(clientCompanyRelationships.companyId, projects.companyId),
           eq(
             clientCompanyRelationships.clientAccountId,
             projects.clientAccountId,
           ),
-          eq(clientCompanyRelationships.companyId, projects.companyId),
           eq(clientCompanyRelationships.status, 'active'),
         ),
       )
       .where(
         and(
-          eq(projectCreationEvents.workspaceId, actor.workspaceId),
-          eq(projectCreationEvents.companyId, actor.activeCompany.id),
+          eq(projects.workspaceId, actor.workspaceId),
+          eq(projects.companyId, company.id),
         ),
+      )
+      .as('activity_readable_projects');
+  }
+
+  private async projectEvents(
+    actor: ActorContext,
+  ): Promise<ProjectCreatedActivityEvent[]> {
+    const readable = this.readableProjects(actor);
+    if (!readable) return [];
+    const rows = await this.databaseContext.connection
+      .select({
+        event: projectCreationEvents,
+        actorName: internalUsers.displayName,
+        projectTitle: readable.title,
+      })
+      .from(projectCreationEvents)
+      .innerJoin(
+        readable,
+        and(
+          eq(readable.workspaceId, projectCreationEvents.workspaceId),
+          eq(readable.companyId, projectCreationEvents.companyId),
+          eq(readable.id, projectCreationEvents.projectId),
+        ),
+      )
+      .innerJoin(
+        internalUsers,
+        eq(internalUsers.id, projectCreationEvents.actorInternalUserId),
       )
       .orderBy(
         desc(projectCreationEvents.occurredAt),
@@ -2348,56 +2363,26 @@ export class AccountabilityService {
   private async projectResponsibilityEvents(
     actor: ActorContext,
   ): Promise<ProjectResponsibleChangedActivityEvent[]> {
-    if (
-      !actor.activeCompany?.projectPermissions?.includes('project.read') ||
-      (!actor.workspacePermissions.includes('client.manage') &&
-        !actor.activeCompany.clientPermissions.includes('client.read'))
-    )
-      return [];
+    const readable = this.readableProjects(actor);
+    if (!readable) return [];
     const rows = await this.databaseContext.connection
       .select({
         event: projectResponsibilityEvents,
         actorName: internalUsers.displayName,
-        projectTitle: projects.title,
+        projectTitle: readable.title,
       })
       .from(projectResponsibilityEvents)
       .innerJoin(
-        projects,
+        readable,
         and(
-          eq(projects.workspaceId, projectResponsibilityEvents.workspaceId),
-          eq(projects.companyId, projectResponsibilityEvents.companyId),
-          eq(projects.id, projectResponsibilityEvents.projectId),
-        ),
-      )
-      .innerJoin(
-        clientAccounts,
-        and(
-          eq(clientAccounts.workspaceId, projects.workspaceId),
-          eq(clientAccounts.id, projects.clientAccountId),
-          inArray(clientAccounts.status, ['active', 'superseded']),
+          eq(readable.workspaceId, projectResponsibilityEvents.workspaceId),
+          eq(readable.companyId, projectResponsibilityEvents.companyId),
+          eq(readable.id, projectResponsibilityEvents.projectId),
         ),
       )
       .innerJoin(
         internalUsers,
         eq(internalUsers.id, projectResponsibilityEvents.actorInternalUserId),
-      )
-      .innerJoin(
-        clientCompanyRelationships,
-        and(
-          eq(clientCompanyRelationships.workspaceId, projects.workspaceId),
-          eq(
-            clientCompanyRelationships.clientAccountId,
-            projects.clientAccountId,
-          ),
-          eq(clientCompanyRelationships.companyId, projects.companyId),
-          eq(clientCompanyRelationships.status, 'active'),
-        ),
-      )
-      .where(
-        and(
-          eq(projectResponsibilityEvents.workspaceId, actor.workspaceId),
-          eq(projectResponsibilityEvents.companyId, actor.activeCompany.id),
-        ),
       )
       .orderBy(
         desc(projectResponsibilityEvents.occurredAt),
@@ -2435,52 +2420,28 @@ export class AccountabilityService {
   private async projectLifecycleEvents(
     actor: ActorContext,
   ): Promise<ProjectLifecycleChangedActivityEvent[]> {
-    if (
-      !actor.activeCompany?.projectPermissions?.includes('project.read') ||
-      (!actor.workspacePermissions.includes('client.manage') &&
-        !actor.activeCompany.clientPermissions.includes('client.read'))
-    )
-      return [];
+    const readable = this.readableProjects(actor);
+    if (!readable) return [];
     const rows = await this.databaseContext.connection
       .select({
         event: projectLifecycleTransitions,
         actorName: internalUsers.displayName,
-        projectTitle: projects.title,
+        projectTitle: readable.title,
         startDeclared: projectStartDeclarations.id,
         startException: projectStartDeclarations.exceptionReason,
       })
       .from(projectLifecycleTransitions)
       .innerJoin(
-        projects,
+        readable,
         and(
-          eq(projects.workspaceId, projectLifecycleTransitions.workspaceId),
-          eq(projects.companyId, projectLifecycleTransitions.companyId),
-          eq(projects.id, projectLifecycleTransitions.projectId),
-        ),
-      )
-      .innerJoin(
-        clientAccounts,
-        and(
-          eq(clientAccounts.workspaceId, projects.workspaceId),
-          eq(clientAccounts.id, projects.clientAccountId),
-          inArray(clientAccounts.status, ['active', 'superseded']),
+          eq(readable.workspaceId, projectLifecycleTransitions.workspaceId),
+          eq(readable.companyId, projectLifecycleTransitions.companyId),
+          eq(readable.id, projectLifecycleTransitions.projectId),
         ),
       )
       .innerJoin(
         internalUsers,
         eq(internalUsers.id, projectLifecycleTransitions.actorInternalUserId),
-      )
-      .innerJoin(
-        clientCompanyRelationships,
-        and(
-          eq(clientCompanyRelationships.workspaceId, projects.workspaceId),
-          eq(
-            clientCompanyRelationships.clientAccountId,
-            projects.clientAccountId,
-          ),
-          eq(clientCompanyRelationships.companyId, projects.companyId),
-          eq(clientCompanyRelationships.status, 'active'),
-        ),
       )
       .leftJoin(
         projectStartDeclarations,
@@ -2493,12 +2454,6 @@ export class AccountabilityService {
             projectStartDeclarations.projectId,
             projectLifecycleTransitions.projectId,
           ),
-        ),
-      )
-      .where(
-        and(
-          eq(projectLifecycleTransitions.workspaceId, actor.workspaceId),
-          eq(projectLifecycleTransitions.companyId, actor.activeCompany.id),
         ),
       )
       .orderBy(
@@ -2539,15 +2494,15 @@ export class AccountabilityService {
     actor: ActorContext,
   ): Promise<ProjectStageChangedActivityEvent[]> {
     const company = actor.activeCompany;
+    const readable = this.readableProjects(actor);
     if (
-      !company?.projectPermissions?.includes('project.read') ||
+      !company ||
+      !readable ||
       (company.projectTemplatePermissionSetVersion !== 'v1' &&
         company.projectTemplatePermissionSetVersion !== 'v2') ||
       !company.projectTemplatePermissionAssignmentId ||
       !company.projectTemplatePermissions?.includes('project.template.read') ||
-      !company.taskPermissions?.includes('task.read') ||
-      (!actor.workspacePermissions.includes('client.manage') &&
-        !company.clientPermissions.includes('client.read'))
+      !company.taskPermissions?.includes('task.read')
     )
       return [];
     const rows = await this.databaseContext.connection
@@ -2561,41 +2516,15 @@ export class AccountabilityService {
         occurredAt: projectStageTransitions.occurredAt,
         actorInternalUserId: projectStageTransitions.actorInternalUserId,
         actorDisplayName: projectStageTransitions.actorDisplayName,
-        projectTitle: projects.title,
+        projectTitle: readable.title,
       })
       .from(projectStageTransitions)
       .innerJoin(
-        projects,
+        readable,
         and(
-          eq(projects.workspaceId, projectStageTransitions.workspaceId),
-          eq(projects.companyId, projectStageTransitions.companyId),
-          eq(projects.id, projectStageTransitions.projectId),
-        ),
-      )
-      .innerJoin(
-        clientAccounts,
-        and(
-          eq(clientAccounts.workspaceId, projects.workspaceId),
-          eq(clientAccounts.id, projects.clientAccountId),
-          inArray(clientAccounts.status, ['active', 'superseded']),
-        ),
-      )
-      .innerJoin(
-        clientCompanyRelationships,
-        and(
-          eq(clientCompanyRelationships.workspaceId, projects.workspaceId),
-          eq(clientCompanyRelationships.companyId, projects.companyId),
-          eq(
-            clientCompanyRelationships.clientAccountId,
-            projects.clientAccountId,
-          ),
-          eq(clientCompanyRelationships.status, 'active'),
-        ),
-      )
-      .where(
-        and(
-          eq(projectStageTransitions.workspaceId, actor.workspaceId),
-          eq(projectStageTransitions.companyId, company.id),
+          eq(readable.workspaceId, projectStageTransitions.workspaceId),
+          eq(readable.companyId, projectStageTransitions.companyId),
+          eq(readable.id, projectStageTransitions.projectId),
         ),
       )
       .orderBy(

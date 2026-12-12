@@ -37,11 +37,3 @@
 .team-task-criteria [role='alert'] {
   color: #9b2434;
 }
-.team-task-applied {
-  margin: 1.5rem;
-  line-height: 1.6;
-  overflow-wrap: anywhere;
-}
-.team-task-completion {
-  grid-column: 1/-1;
-}

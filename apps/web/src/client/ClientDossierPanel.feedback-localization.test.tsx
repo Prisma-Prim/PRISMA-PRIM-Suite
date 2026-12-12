@@ -16,7 +16,7 @@ import {
   useInterfaceLocale,
   type InterfaceLocale,
 } from '../localization/interface-locale';
-import { ClientDossierPanel } from './ClientDossierPanel';
+import { TestClientDossier } from './client-dossier.test-fixture';
 
 const locales = [
   {
@@ -242,7 +242,7 @@ function mount({
   render(
     <InterfaceLocaleProvider>
       <LocaleButtons />
-      <ClientDossierPanel
+      <TestClientDossier
         clientAccountId={dossier.id}
         companyContextId="company-feedback"
         canUpdate={canUpdate}
@@ -561,6 +561,8 @@ it('localizes absent values, empty Contacts and version numbers while preserving
   });
   await screen.findByRole('heading', { name: dossier.displayName });
   await waitFor(() => expect(view.fetcher).toHaveBeenCalledTimes(3));
+  const overview = screen.getByRole('tab', { name: 'Overview' });
+  const contacts = screen.getByRole('tab', { name: 'Contacts' });
   const versions = [
     'Versiunea 12.345',
     'Версия 12\u00a0345',
@@ -584,7 +586,11 @@ it('localizes absent values, empty Contacts and version numbers while preserving
     expect(
       screen.getByText(version, { normalizer: (text) => text }),
     ).toBeVisible();
-    expect(screen.getAllByText(missing)).toHaveLength(5);
+    fireEvent.click(overview);
+    const missingValues = screen.getAllByText(missing);
+    expect(missingValues).toHaveLength(5);
+    for (const value of missingValues) expect(value).toBeVisible();
+    fireEvent.click(contacts);
     expect(screen.getByText(empty)).toBeVisible();
     expect(
       screen.getByRole('heading', { name: dossier.displayName }),

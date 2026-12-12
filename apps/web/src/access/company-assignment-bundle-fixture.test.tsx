@@ -1,16 +1,17 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, renderHook, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import {
   InterfaceLocaleProvider,
   interfaceLocaleStorageKey,
 } from '../localization/interface-locale';
-import { CompanyContextAccess } from './CompanyContextAccess';
+import { useAssignmentBundleCatalogue } from './assignment-bundle-catalogue';
+import { ClarityTeamAccess } from '../clarity/settings/ClarityTeamAccess';
 import { companyAccessAdministrationResponse } from './company-access-administration-response';
 import {
   assignmentAdministration,
   assignmentAdministrator,
   assignmentBundleCases,
-  assignmentLocaleCases,
+  assignmentMemberName,
 } from './company-assignment-localization.test-fixtures';
 
 // The browser spec e2e/company-assignment-localization.spec.ts compares the
@@ -157,24 +158,19 @@ function outOfSyncMessage(problems: readonly string[]): string {
   ].join('\n');
 }
 
-const english = assignmentLocaleCases.find((item) => item.locale === 'en');
-if (!english) throw new Error('Missing independent English fixture');
-const englishLocale = english.locale;
-const englishBundleLabel = english.bundle;
-
 afterEach(() => {
   vi.unstubAllGlobals();
 });
 
 async function bundlesOfferedByTheScreen(): Promise<OfferedBundle[]> {
-  localStorage.setItem(interfaceLocaleStorageKey, englishLocale);
+  localStorage.setItem(interfaceLocaleStorageKey, 'en');
   vi.stubGlobal(
     'fetch',
     vi.fn(async () => Response.json(assignmentAdministration())),
   );
   render(
     <InterfaceLocaleProvider>
-      <CompanyContextAccess
+      <ClarityTeamAccess
         actor={assignmentAdministrator}
         identity={{
           loaded: true,
@@ -192,17 +188,25 @@ async function bundlesOfferedByTheScreen(): Promise<OfferedBundle[]> {
       />
     </InterfaceLocaleProvider>,
   );
-  const control = await screen.findByRole('combobox', {
-    name: englishBundleLabel,
+  const [member] = await screen.findAllByRole('button', {
+    name: assignmentMemberName,
   });
-  fireEvent.click(control);
-  return within(screen.getByRole('listbox'))
-    .getAllByRole('option')
-    .map((option) => {
-      const value = option.getAttribute('data-value');
-      if (value === null) throw new Error('A bundle option has no data-value.');
-      return { value, label: option.textContent ?? '' };
-    });
+  fireEvent.click(member);
+  // Clarity groups the same ordered catalogue across seven rights sections.
+  // Check every visible label and preserve the catalogue order guard below.
+  const { result } = renderHook(useAssignmentBundleCatalogue, {
+    wrapper: InterfaceLocaleProvider,
+  });
+  const offered = result.current.map(({ bundle: value, label }) => ({
+    value,
+    label,
+  }));
+  const switches = screen.getAllByRole('switch');
+  expect(
+    switches.map((item) => item.getAttribute('aria-label')).sort(),
+  ).toEqual(offered.map((item) => item.label).sort());
+  expect(new Set(offered.map((item) => item.label)).size).toBe(offered.length);
+  return offered;
 }
 
 it('keeps assignmentBundleCases in step with the bundles the Company access screen offers and with COMPANY_ROLE_BUNDLES', async () => {
