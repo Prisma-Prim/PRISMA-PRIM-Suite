@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { expect as baseExpect, test } from '@playwright/test';
 import {
   citeLine,
@@ -110,12 +110,11 @@ test('current MCP preparation brief leads to a human-reviewed Clarity Word draft
   await expect(draft.getByText('Decision recorded.')).toBeVisible();
 
   const word = draft.getByRole('button', { name: label, exact: true });
-  await expect(
-    draft.getByRole('button', {
-      name: 'Export for review (non-official)',
-      exact: true,
-    }),
-  ).toBeVisible();
+  const reviewButton = draft.getByRole('button', {
+    name: 'Export for review (non-official)',
+    exact: true,
+  });
+  await expect(reviewButton).toBeVisible();
   const download = page.waitForEvent('download');
   await word.focus();
   await word.press('Enter');
@@ -125,8 +124,39 @@ test('current MCP preparation brief leads to a human-reviewed Clarity Word draft
   );
   const file = info.outputPath('fictional-current-main-word-draft.docx');
   await saved.saveAs(file);
+  // Keep the two exports of this same fictional draft together for review.
+  const pdfDownload = page.waitForEvent('download');
+  await reviewButton.click();
+  const savedPdf = await pdfDownload;
+  expect(savedPdf.suggestedFilename()).toBe(
+    `agent-proposal-${draftId.slice(0, 8)}.pdf`,
+  );
+  const pdfFile = info.outputPath('fictional-current-main-review.pdf');
+  await savedPdf.saveAs(pdfFile);
   const { extractDocumentText } =
     await import('../../api/dist/document-text-extraction/index.js');
+  const pdf = await extractDocumentText({
+    bytes: new Uint8Array(await readFile(pdfFile)),
+    kind: 'pdf',
+  });
+  // The register draws rules and wraps table cells. Check every page's
+  // native text and reject any issue beyond those layout warnings.
+  expect(pdf.unitsTotal).toBeGreaterThan(0);
+  expect(pdf.unitsReadable).toBe(pdf.unitsTotal);
+  for (const issue of pdf.issues)
+    expect(['vector_content', 'table_continuation']).toContain(issue.code);
+  const review = pdf.passages
+    .map((passage) => passage.text)
+    .join(' ')
+    .replace(/\s+/gu, ' ');
+  for (const expected of [
+    'Non-official draft for review — not a certification body document',
+    draftId,
+    `Legal name Proposed value ${legalName}`,
+    quote,
+    'Full-time equivalent Proposed value The agent left this field to complete.',
+  ])
+    expect(review).toContain(expected);
   const extracted = await extractDocumentText({
     bytes: new Uint8Array(await readFile(file)),
     kind: 'docx',
@@ -145,6 +175,13 @@ test('current MCP preparation brief leads to a human-reviewed Clarity Word draft
   );
   const digest = createHash('sha256').update(preserved).digest('hex');
   expect(digest).toBe(attachment.sha256);
+  await writeFile(
+    info.outputPath('fictional-current-main-questionnaire.pdf'),
+    preserved,
+  );
+  expect(body).toContainEqual(
+    expect.stringContaining(`Draft identifier: ${draftId} ·`),
+  );
   for (const paragraph of [
     'Non-official draft for review — not a certification body document',
     `Legal name: ${legalName}`,
