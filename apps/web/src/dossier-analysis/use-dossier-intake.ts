@@ -7,6 +7,7 @@ import {
 } from '../api/authenticated-api-client';
 import { useScopedOperationGroup } from '../api/use-scoped-operation';
 import {
+  IntakeTotalTooLarge,
   intakeBatch,
   intakePage,
   intakeProject,
@@ -218,8 +219,13 @@ export function useDossierIntake(props: IntakePanelProps) {
         ),
       );
       setSelection(next);
-    } catch {
-      if (!op.signal.aborted) setError(c('error'));
+    } catch (error) {
+      if (op.signal.aborted) return;
+      originals.current.clear();
+      setSelection([]);
+      setError(
+        c(error instanceof IntakeTotalTooLarge ? 'batchTooLarge' : 'error'),
+      );
     } finally {
       if (!op.signal.aborted) setBusy(false);
       op.release();

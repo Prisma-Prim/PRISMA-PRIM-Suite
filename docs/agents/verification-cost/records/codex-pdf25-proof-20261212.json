@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "runId": "codex-pdf25-proof-20261212",
+  "date": "2026-12-12",
+  "runType": "pull-request-proof",
+  "issue": "not reported",
+  "pullRequest": "not reported",
+  "harness": "codex-cloud",
+  "figuresSource": "self-reported",
+  "time": {
+    "start": "2026-12-12T20:36:24.000Z",
+    "end": "2026-12-12T20:57:11.000Z",
+    "durationSeconds": 1247
+  },
+  "tokens": {
+    "input": "not reported",
+    "output": "not reported",
+    "cacheCreation": "not reported",
+    "cacheRead": "not reported"
+  },
+  "models": [],
+  "price": {
+    "estimatedUsd": "not reported",
+    "priceTable": "2026-11-11"
+  },
+  "outcome": {
+    "result": "pass",
+    "findings": "not reported",
+    "notes": "Fictional PDF boundary checks in PostgreSQL and Chromium. Four tests timed out on a busy machine and passed in series. Native package qualification and CI are separate."
+  }
+}

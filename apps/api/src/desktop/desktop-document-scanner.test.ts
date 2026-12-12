@@ -12,6 +12,18 @@ import { MAXIMUM_DOCUMENT_PDF_BYTES } from '../documents/document-pdf.types.js';
 import { DesktopDocumentScanner } from './desktop-document-scanner.js';
 
 const delayedReply = 'setTimeout(() => console.log("stdin: OK"), 500)';
+const largePdfBytes = 25 * 1024 * 1024;
+
+function originalBytes(size: number) {
+  const bytes = Buffer.alloc(size, 0xab);
+  bytes.write('%PDF-1.7\n');
+  bytes.write('%%EOF', bytes.length - 5);
+  return bytes;
+}
+
+function sha256(bytes: Buffer) {
+  return createHash('sha256').update(bytes).digest('hex');
+}
 
 // Substitute a Node program for ClamAV, keeping real pipes and exit codes.
 // Only the delayed reply uses a shorter process deadline.
@@ -53,24 +65,37 @@ describe('Desktop document scanner', () => {
     vi.mocked(execFile).mockClear();
   });
 
-  it('delivers all 10 MiB to the process before accepting its clean verdict', async () => {
-    const bytes = Buffer.alloc(MAXIMUM_DOCUMENT_PDF_BYTES, 0xab);
-    expect(bytes.length).toBe(10 * 1024 * 1024);
-    bytes.write('%PDF-1.7\n');
-    bytes.write('%%EOF', bytes.length - 5);
-    const expected = createHash('sha256').update(bytes).digest('hex');
-    const local = await scanner(`
+  it.each([...new Set([MAXIMUM_DOCUMENT_PDF_BYTES, largePdfBytes])])(
+    'delivers exactly the original %i bytes to the scanner before accepting its clean verdict',
+    async (size) => {
+      const bytes = originalBytes(size);
+      const expected = sha256(bytes);
+      const local = await scanner(`
       const digest = require('node:crypto').createHash('sha256');
       process.stdin.on('data', chunk => digest.update(chunk));
       process.stdin.on('end', () => {
         if (digest.digest('hex') === '${expected}') console.log('stdin: OK');
       });
     `);
-    await expect(local.scan(bytes)).resolves.toEqual({
-      outcome: 'clean',
-      engine: 'ClamAV (local)',
-      scannedAt: expect.any(Date),
-    });
+      await expect(local.scan(bytes)).resolves.toEqual({
+        outcome: 'clean',
+        engine: 'ClamAV (local)',
+        scannedAt: expect.any(Date),
+      });
+      expect(execFile).toHaveBeenCalledTimes(1);
+      expect(sha256(bytes)).toBe(expected);
+    },
+  );
+
+  it('refuses a failed scan of a 25 MiB original without retrying or mutating it', async () => {
+    const bytes = originalBytes(largePdfBytes);
+    const expected = sha256(bytes);
+    const local = await scanner(`
+      process.stdin.once('data', () => process.exit(2));
+    `);
+    await expect(local.scan(bytes)).resolves.toBe('unavailable');
+    expect(execFile).toHaveBeenCalledTimes(1);
+    expect(sha256(bytes)).toBe(expected);
   });
 
   it.each([

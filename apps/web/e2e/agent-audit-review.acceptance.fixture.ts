@@ -1,5 +1,5 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -220,33 +220,24 @@ export async function fictionalPdf(piece: FictionalPiece): Promise<Buffer> {
   return Buffer.from(await pdf.save({ useObjectStreams: false }));
 }
 
-const MEBIBYTE = 1024 * 1024;
-export const OVERSIZED_SOURCE = {
+export const PAGE_LIMITED_SOURCE = {
   title: 'Fictional supplementary questionnaire',
   legalName: 'Fictional Conflicting Dairy SRL',
 };
 
-/** A valid PDF with a conflicting text layer and an embedded opaque size fixture. */
-async function oversizedSupplement(): Promise<Buffer> {
+/** Only page 201 contains the conflicting text, beyond the reader's 200-page limit. */
+async function pageLimitedSupplement(): Promise<Buffer> {
   const pdf = await PDFDocument.create();
-  pdf.setTitle(OVERSIZED_SOURCE.title);
-  const page = pdf.addPage([595, 842]);
+  pdf.setTitle(PAGE_LIMITED_SOURCE.title);
   const font = await fixtureFont(pdf);
-  page.drawText(`Legal name: ${OVERSIZED_SOURCE.legalName}`, {
-    x: 48,
-    y: 780,
-    size: 11,
-    font,
-  });
-  // Incompressible attachment bytes cross the analysis limit without
-  // constructing thousands of pages or mislabelling a non-PDF payload.
-  await pdf.attach(randomBytes(5 * MEBIBYTE), 'synthetic-padding.bin', {
-    mimeType: 'application/octet-stream',
-  });
-  const bytes = Buffer.from(await pdf.save());
-  expect(bytes.byteLength).toBeGreaterThan(5 * MEBIBYTE);
-  expect(bytes.byteLength).toBeLessThan(10 * MEBIBYTE);
-  return bytes;
+  const position = { x: 48, y: 780, size: 11, font };
+  for (let page = 1; page <= 200; page++) {
+    pdf.addPage([595, 842]).drawText('Fictional supplement', position);
+  }
+  pdf
+    .addPage([595, 842])
+    .drawText(`Legal name: ${PAGE_LIMITED_SOURCE.legalName}`, position);
+  return Buffer.from(await pdf.save());
 }
 
 /**
@@ -254,7 +245,7 @@ async function oversizedSupplement(): Promise<Buffer> {
  * a fictional questionnaire and Stage 1 plan. Both modes include the
  * image-only registration scan. The full review adds the invoice, delivery
  * note and generated register; the mixed-coverage caller can add and verify
- * the preserved oversized supplement.
+ * the preserved supplement past the page limit.
  */
 export async function prepareAgentAuditCase(
   request: APIRequestContext,
@@ -387,10 +378,10 @@ export async function prepareAgentAuditCase(
       bytes: await fictionalPdf(piece),
     });
 
-  async function addOversizedSource() {
-    const original = await oversizedSupplement();
+  async function addPageLimitedSource() {
+    const original = await pageLimitedSupplement();
     const url = await projectSource({
-      title: OVERSIZED_SOURCE.title,
+      title: PAGE_LIMITED_SOURCE.title,
       fileName: 'fictional-supplement.pdf',
       bytes: original,
     });
@@ -400,14 +391,14 @@ export async function prepareAgentAuditCase(
     expect(download.status()).toBe(200);
     expect(download.headers()['content-type']).toContain('application/pdf');
     const preserved = await download.body();
-    // Boolean on purpose: a failure must not dump a 5 MiB Buffer.
+    // Boolean on purpose: a failure must not dump the entire PDF.
     expect(preserved.equals(original), 'preserved PDF byte identity').toBe(
       true,
     );
     return preserved;
   }
 
-  return { ...journey, projectId, clientId, addOversizedSource };
+  return { ...journey, projectId, clientId, addPageLimitedSource };
 }
 
 /**

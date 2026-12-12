@@ -723,8 +723,8 @@ describe('Certification signed originals and agreement parsers', () => {
       { caseId, items: [attachmentRow({ fileName: 'agreement.exe' })] },
     ],
     [
-      'a size above ten mebibytes',
-      { caseId, items: [attachmentRow({ sizeBytes: 10 * 1024 * 1024 + 1 })] },
+      'a size above 25 MiB',
+      { caseId, items: [attachmentRow({ sizeBytes: 25 * 1024 * 1024 + 1 })] },
     ],
     [
       'an attachment at the opening revision',

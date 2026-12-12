@@ -1,6 +1,7 @@
 import { resolve } from 'node:path';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
+import type { Pool } from 'pg';
 import { expect, it } from 'vitest';
 import { createIsolatedPostgresTestDatabase } from '../database/isolated-postgres-test-database.js';
 
@@ -28,7 +29,7 @@ const UNIQUE_VIOLATION = '23505';
 const RAISED = 'P0001';
 
 it.skipIf(!databaseUrl)(
-  'enforces the Version, bundle and frozen-row invariants on a database migrated from empty',
+  'enforces Version, analysis source size, bundle and frozen-row invariants on a database migrated from empty',
   async () => {
     if (!databaseUrl) throw new Error('TEST_DATABASE_URL is required.');
     const database = await createIsolatedPostgresTestDatabase({
@@ -96,6 +97,7 @@ it.skipIf(!databaseUrl)(
          VALUES ($1, $2, $3, $4, 'https://example.test/questionnaire', $5)`,
         [REFERENCE, WORKSPACE, COMPANY, VERSION, CREATOR],
       );
+      await checkAnalysisSourceSizes(database.targetPool);
 
       // The permission-set rule accepts Registrar v3 and Approver v1 only,
       // and fails closed.
@@ -324,6 +326,57 @@ it.skipIf(!databaseUrl)(
   },
   60_000,
 );
+
+/** Keep the actual Version, PDF, Project and membership foreign keys active. */
+async function checkAnalysisSourceSizes(pool: Pool) {
+  const project = '00000000-0000-4000-8000-000000004017';
+  const pdfLimit = 25 * 1024 * 1024;
+  const docxLimit = 5 * 1024 * 1024;
+  await pool.query(
+    `INSERT INTO projects (id, workspace_id, company_id, client_account_id, title,
+       created_by_internal_user_id, created_by_workspace_membership_id, idempotency_key)
+     VALUES ($1, $2, $3, $4, 'Analysis sources', $5, $6, 'analysis-project')`,
+    [project, WORKSPACE, COMPANY, CLIENT, USER, MEMBERSHIP],
+  );
+  await pool.query(
+    `INSERT INTO document_pdfs (workspace_id, company_id, document_id, version_id,
+       upload_revision, content, file_name, size, sha256, scan_engine, scanned_at, stored_by_membership_id)
+     SELECT $1, $2, $3, $4, 3, bytes, 'source.pdf', octet_length(bytes),
+            encode(sha256(bytes), 'hex'), 'test', now(), $5
+     FROM (SELECT repeat('x', $6)::bytea AS bytes) original`,
+    [WORKSPACE, COMPANY, DOCUMENT, VERSION, CREATOR, pdfLimit],
+  );
+  const addPdf = (size: number) =>
+    pool.query(
+      `INSERT INTO dossier_analysis_sources (id, workspace_id, company_id, project_id, document_id,
+         version_id, representation_id, kind, file_name, language, sha256, size, created_by_membership_id, created_at)
+       SELECT gen_random_uuid(), workspace_id, company_id, $1, document_id, version_id,
+              id, 'pdf', file_name, 'ro', sha256, $2, stored_by_membership_id, now()
+         FROM document_pdfs WHERE version_id = $3`,
+      [project, size, VERSION],
+    );
+  const addDocx = (size: number) =>
+    pool.query(
+      `INSERT INTO dossier_analysis_sources (id, workspace_id, company_id, project_id, document_id,
+         version_id, kind, file_name, language, sha256, size, original, scan_engine, scanned_at,
+         created_by_membership_id, created_at)
+       SELECT gen_random_uuid(), $1, $2, $3, $4, $5, 'docx', 'source.docx', 'ro',
+              encode(sha256(bytes), 'hex'), octet_length(bytes), bytes, 'test', now(), $6, now()
+         FROM (SELECT repeat('x', $7)::bytea AS bytes) original`,
+      [WORKSPACE, COMPANY, project, DOCUMENT, VERSION, CREATOR, size],
+    );
+  for (const [insert, limit] of [
+    [addPdf, pdfLimit],
+    [addDocx, docxLimit],
+  ] as const) {
+    expect((await insert(limit)).rowCount).toBe(1);
+    for (const invalid of [0, limit + 1])
+      await expect(insert(invalid)).rejects.toMatchObject({
+        code: CHECK_VIOLATION,
+        constraint: 'dossier_analysis_sources_identity_check',
+      });
+  }
+}
 
 it.skipIf(!databaseUrl)(
   'freezes official and superseded references and only soft-removes draft references on a database migrated from empty',
