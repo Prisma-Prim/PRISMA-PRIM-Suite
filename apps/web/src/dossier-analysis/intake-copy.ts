@@ -1,9 +1,11 @@
+import { sourceMebibytes } from './source-limits';
 import { defineMessages, useMessages } from '../localization/messages';
 
 const keys = [
   'open',
   'title',
   'boundary',
+  'batchTooLarge',
   'files',
   'language',
   'metadata',
@@ -56,8 +58,7 @@ const messages = defineMessages(keys, {
   en: {
     open: 'Import PDF / Word files',
     title: 'Recoverable file intake',
-    boundary:
-      'Up to 25 files, 5 MiB each and 20 MiB total. Working originals remain drafts. Stay on this page while importing; after closing it, reopen the batch and resume. Text recognition is checked separately.',
+    boundary: `Up to 25 files, ${sourceMebibytes.pdf} MiB per PDF, ${sourceMebibytes.docx} MiB per DOCX and ${sourceMebibytes.total} MiB total. Working originals remain drafts. Stay on this page while importing; after closing it, reopen the batch and resume. Text recognition is checked separately.`,
     files: 'Choose PDF / Word files',
     language: 'Document language',
     metadata: 'Document title',
@@ -96,12 +97,13 @@ const messages = defineMessages(keys, {
     duplicate: 'Duplicate bytes: review before leaving aside',
     skipped: 'Left aside; earlier preserved originals remain',
     unsupported_type: 'Unsupported file type',
-    too_large: 'File exceeds 5 MiB',
+    too_large: `File too large. Maximum ${sourceMebibytes.pdf} MiB per PDF or ${sourceMebibytes.docx} MiB per DOCX.`,
+    batchTooLarge: `The batch exceeds ${sourceMebibytes.total} MiB. Choose fewer files.`,
     empty_file: 'Empty file',
     invalid_name: 'Invalid filename',
     unreadable_file: 'File could not be read in this browser',
     invalid_file: 'Original refused or unreadable',
-    size_limit: 'Size limit reached',
+    size_limit: `Size limit reached. Check the file size and the ${sourceMebibytes.total} MiB limit for all selected sources.`,
     stale_target: 'Project or Document changed; review required',
     unavailable: 'Preservation could not be confirmed',
     pending:
@@ -113,8 +115,7 @@ const messages = defineMessages(keys, {
   ro: {
     open: 'Importă fișiere PDF / Word',
     title: 'Import de fișiere cu reluare',
-    boundary:
-      'Cel mult 25 de fișiere, 5 MiB fiecare și 20 MiB în total. Originalele de lucru rămân ciorne. Păstrați această pagină deschisă în timpul importului; după închidere, redeschideți lotul și reluați. Recunoașterea textului se verifică separat.',
+    boundary: `Cel mult 25 de fișiere, ${sourceMebibytes.pdf} MiB per PDF, ${sourceMebibytes.docx} MiB per DOCX și ${sourceMebibytes.total} MiB în total. Originalele de lucru rămân ciorne. Păstrați această pagină deschisă în timpul importului; după închidere, redeschideți lotul și reluați. Recunoașterea textului se verifică separat.`,
     files: 'Alege fișiere PDF / Word',
     language: 'Limba documentelor',
     metadata: 'Titlul documentului',
@@ -153,12 +154,13 @@ const messages = defineMessages(keys, {
     duplicate: 'Conținut identic: verificați înainte de a lăsa deoparte',
     skipped: 'Lăsat deoparte; originalele păstrate anterior rămân',
     unsupported_type: 'Tip de fișier neacceptat',
-    too_large: 'Fișierul depășește 5 MiB',
+    too_large: `Fișier prea mare. Cel mult ${sourceMebibytes.pdf} MiB per PDF sau ${sourceMebibytes.docx} MiB per DOCX.`,
+    batchTooLarge: `Lotul depășește ${sourceMebibytes.total} MiB. Alegeți mai puține fișiere.`,
     empty_file: 'Fișier gol',
     invalid_name: 'Nume de fișier nevalid',
     unreadable_file: 'Fișierul nu a putut fi citit în acest browser',
     invalid_file: 'Original refuzat sau ilizibil',
-    size_limit: 'Limită de dimensiune atinsă',
+    size_limit: `Limită de dimensiune atinsă. Verificați dimensiunea fișierului și limita de ${sourceMebibytes.total} MiB pentru toate sursele selectate.`,
     stale_target: 'Proiectul sau documentul s-a schimbat; verificați',
     unavailable: 'Păstrarea nu a putut fi confirmată',
     pending:
@@ -170,8 +172,7 @@ const messages = defineMessages(keys, {
   ru: {
     open: 'Импортировать PDF / Word',
     title: 'Импорт файлов с возобновлением',
-    boundary:
-      'До 25 файлов, до 5 МиБ каждый и 20 МиБ всего. Рабочие оригиналы остаются черновиками. Держите страницу открытой во время импорта; после закрытия откройте пакет и возобновите работу. Распознавание текста проверяется отдельно.',
+    boundary: `До 25 файлов, до ${sourceMebibytes.pdf} МиБ на PDF, до ${sourceMebibytes.docx} МиБ на DOCX и ${sourceMebibytes.total} МиБ всего. Рабочие оригиналы остаются черновиками. Держите страницу открытой во время импорта; после закрытия откройте пакет и возобновите работу. Распознавание текста проверяется отдельно.`,
     files: 'Выбрать файлы PDF / Word',
     language: 'Язык документов',
     metadata: 'Название документа',
@@ -210,12 +211,13 @@ const messages = defineMessages(keys, {
     duplicate: 'Одинаковое содержимое: проверьте перед откладыванием',
     skipped: 'Отложено; ранее сохранённые оригиналы остаются',
     unsupported_type: 'Неподдерживаемый тип файла',
-    too_large: 'Файл превышает 5 МиБ',
+    too_large: `Файл слишком большой. Максимум ${sourceMebibytes.pdf} МиБ на PDF или ${sourceMebibytes.docx} МиБ на DOCX.`,
+    batchTooLarge: `Объём пакета превышает ${sourceMebibytes.total} МиБ. Выберите меньше файлов.`,
     empty_file: 'Пустой файл',
     invalid_name: 'Недопустимое имя файла',
     unreadable_file: 'Браузер не смог прочитать файл',
     invalid_file: 'Оригинал отклонён или не читается',
-    size_limit: 'Достигнут предел размера',
+    size_limit: `Достигнут предел размера. Проверьте размер файла и общий объём выбранных источников. Максимум ${sourceMebibytes.total} МиБ.`,
     stale_target: 'Проект или документ изменён; требуется проверка',
     unavailable: 'Сохранение не удалось подтвердить',
     pending:
@@ -227,8 +229,7 @@ const messages = defineMessages(keys, {
   fr: {
     open: 'Importer des fichiers PDF / Word',
     title: 'Import de fichiers avec reprise',
-    boundary:
-      '25 fichiers maximum, 5 Mio chacun et 20 Mio au total. Les originaux de travail restent des brouillons. Gardez cette page ouverte pendant l’import ; après fermeture, rouvrez le lot et reprenez. La reconnaissance du texte se vérifie séparément.',
+    boundary: `25 fichiers maximum, ${sourceMebibytes.pdf} Mio par PDF, ${sourceMebibytes.docx} Mio par DOCX et ${sourceMebibytes.total} Mio au total. Les originaux de travail restent des brouillons. Gardez cette page ouverte pendant l’import ; après fermeture, rouvrez le lot et reprenez. La reconnaissance du texte se vérifie séparément.`,
     files: 'Choisir des fichiers PDF / Word',
     language: 'Langue des documents',
     metadata: 'Titre du document',
@@ -269,12 +270,13 @@ const messages = defineMessages(keys, {
     duplicate: 'Contenu identique : vérifier avant de laisser de côté',
     skipped: 'Laissé de côté ; les originaux déjà conservés restent',
     unsupported_type: 'Type de fichier non pris en charge',
-    too_large: 'Fichier supérieur à 5 Mio',
+    too_large: `Fichier trop volumineux. Maximum ${sourceMebibytes.pdf} Mio par PDF ou ${sourceMebibytes.docx} Mio par DOCX.`,
+    batchTooLarge: `Le lot dépasse ${sourceMebibytes.total} Mio. Sélectionnez moins de fichiers.`,
     empty_file: 'Fichier vide',
     invalid_name: 'Nom de fichier invalide',
     unreadable_file: 'Ce navigateur n’a pas pu lire le fichier',
     invalid_file: 'Original refusé ou illisible',
-    size_limit: 'Limite de taille atteinte',
+    size_limit: `Limite de taille atteinte. Vérifiez la taille du fichier et la limite de ${sourceMebibytes.total} Mio pour l’ensemble des sources sélectionnées.`,
     stale_target: 'Projet ou document modifié ; vérification requise',
     unavailable: 'Conservation non confirmée',
     pending:

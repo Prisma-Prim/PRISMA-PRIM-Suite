@@ -1,6 +1,6 @@
 import { FOREIGN_DOCUMENT_WORKSPACE_ID } from './mission-document.test-support.js';
 import { ClientOperationalReferenceService } from '../client/client-operational-reference.service.js';
-import { PDFDocument, PDFName, PDFRawStream } from 'pdf-lib';
+import { pdfAtSize } from '../document-text-extraction/pdf-size.test-support.js';
 import { receivedContractEffects } from './received-contract.test-support.js';
 import { DocumentPdfStorage } from './document-pdf-storage.js';
 import { createHash } from 'node:crypto';
@@ -268,33 +268,12 @@ describe.skipIf(!databaseUrl)('Selected Project PDF bundle REST', () => {
     ).toBe(400);
     expect(await receivedContractEffects(fixture.pool)).toEqual(before);
   });
-  it('accepts exactly 20 MiB of real preserved PDFs and refuses one additional original', async () => {
-    const pdf = await PDFDocument.load(PDF_A);
-    const page = pdf.getPages()[0];
-    if (!page) throw new Error('Expected page');
-    const stream = pdf.context.register(
-      PDFRawStream.of(pdf.context.obj({}), new Uint8Array()),
-    );
-    page.node.set(PDFName.of('Contents'), stream);
-    let large = Buffer.from(await pdf.save({ useObjectStreams: false }));
-    for (let n = 0; n < 3; n++) {
-      const length = 5 * 1024 * 1024 - large.length;
-      const current = pdf.context.lookup(stream);
-      if (!(current instanceof PDFRawStream))
-        throw new Error('Expected raw stream');
-      pdf.context.assign(
-        stream,
-        PDFRawStream.of(
-          pdf.context.obj({}),
-          Buffer.alloc(current.contents.length + length, 32),
-        ),
-      );
-      large = Buffer.from(await pdf.save({ useObjectStreams: false }));
-    }
-    expect(large.length).toBe(5 * 1024 * 1024);
+  it('accepts exactly 100 MiB of real preserved PDFs and refuses one additional original', async () => {
+    const large = pdfAtSize(PDF_A, 25 * 1024 * 1024);
+    expect(large.length).toBe(25 * 1024 * 1024);
     const items = [];
     for (let n = 0; n < 4; n++)
-      items.push(await stored(`Five MiB original ${n} DEMO`, large));
+      items.push(await stored(`25 MiB original ${n} DEMO`, large));
     const extra = await stored('Over bound DEMO', PDF_B);
     const accepted = await fixture.call(`/projects/${projectId}/pdf-bundle`, {
       method: 'POST',
@@ -302,7 +281,11 @@ describe.skipIf(!databaseUrl)('Selected Project PDF bundle REST', () => {
     });
     expect(accepted.status).toBe(200);
     const bytes = new Uint8Array(await accepted.arrayBuffer());
-    expect(bytes.byteLength).toBeLessThanOrEqual(21 * 1024 * 1024);
+    expect(Number(accepted.headers.get('content-length'))).toBe(
+      bytes.byteLength,
+    );
+    expect(bytes.byteLength).toBeGreaterThan(100 * 1024 * 1024);
+    expect(bytes.byteLength).toBeLessThanOrEqual(101 * 1024 * 1024);
     const archive = unzipSync(bytes);
     const pdfs = Object.entries(archive).filter(([path]) =>
       path.endsWith('.pdf'),
@@ -320,7 +303,7 @@ describe.skipIf(!databaseUrl)('Selected Project PDF bundle REST', () => {
     });
     expect(refused.status).toBe(413);
     expect(refused.headers.get('content-type')).not.toBe('application/zip');
-  });
+  }, 60_000);
   it('keeps an earlier draft upload and historical Version exact after later upload/designation', async () => {
     const first = await stored('Historical original DEMO', PDF_A);
     await fixture.grant('/company-document-approver-assignments');

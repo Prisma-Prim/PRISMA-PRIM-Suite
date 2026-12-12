@@ -19,6 +19,11 @@ export interface TextExtraction {
 export const DOCUMENT_TEXT_PARSER_VERSION = 'native-text.v3';
 /** The longest, and default, time one extraction may run before its worker is terminated. */
 export const DOCUMENT_TEXT_MAX_TIMEOUT_MS = 20_000;
+/** Input limits are independent of the extracted text and archive limits. */
+export const DOCUMENT_TEXT_MAX_SOURCE_BYTES = {
+  pdf: 25 * 1024 * 1024,
+  docx: 5 * 1024 * 1024,
+} as const;
 /**
  * The most bytes an extraction's passages take once stored as JSON, measured
  * as {@link passagesJsonBytes} measures them. The agent reading table holds
@@ -118,7 +123,10 @@ export function openTextExtractionSession(): TextExtractionSession {
         timeoutMs > DOCUMENT_TEXT_MAX_TIMEOUT_MS
       )
         return Promise.resolve(failure('time_limit'));
-      if (!input.bytes.byteLength || input.bytes.byteLength > 5 * 1024 * 1024)
+      if (
+        !input.bytes.byteLength ||
+        input.bytes.byteLength > DOCUMENT_TEXT_MAX_SOURCE_BYTES[input.kind]
+      )
         return Promise.resolve(failure('source_size_limit'));
       if (closed)
         return Promise.reject(new Error('The extraction session is closed.'));
@@ -154,11 +162,10 @@ export function openTextExtractionSession(): TextExtractionSession {
         current.on('message', onMessage);
         current.once('error', onFailure);
         current.once('exit', onFailure);
-        current.postMessage({
-          job,
-          bytes: new Uint8Array(input.bytes),
-          kind: input.kind,
-        });
+        // Transfer one exact copy. The caller still owns the original and may
+        // have supplied a view into a much larger pooled buffer.
+        const bytes = new Uint8Array(input.bytes);
+        current.postMessage({ job, bytes, kind: input.kind }, [bytes.buffer]);
       });
     },
     async close() {
@@ -318,7 +325,7 @@ function pdfText(items, locator) {
 }
 async function pdf() {
   const { getDocument, OPS } = await import(pathToFileURL(workerData.pdf).href);
-  const task = getDocument({ data: new Uint8Array(workerData.bytes), useSystemFonts: false, disableFontFace: true, isEvalSupported: false, useWorkerFetch: false });
+  const task = getDocument({ data: workerData.bytes, useSystemFonts: false, disableFontFace: true, isEvalSupported: false, useWorkerFetch: false });
   try {
     const document = await task.promise;
     result.unitsTotal = document.numPages;

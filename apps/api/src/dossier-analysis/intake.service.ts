@@ -13,7 +13,6 @@ import { DocumentContentService } from '../documents/document-content.service.js
 import { DocumentProjectsService } from '../documents/document-projects.service.js';
 import { DocumentsService } from '../documents/documents.service.js';
 import {
-  INTAKE_LIMITS,
   intakeRevision,
   intakeUploadRevision,
   type IntakeFile,
@@ -21,6 +20,7 @@ import {
 } from './intake-contract.js';
 import { DossierIntakeStore } from './intake-store.service.js';
 import { DossierSourceService } from './source.service.js';
+import { DOSSIER_LIMITS, DossierSelectionTooLarge } from './source-limits.js';
 
 type Location = {
   actor: ActorContext;
@@ -54,7 +54,7 @@ export class DossierIntakeService {
     const code =
       status === 400
         ? 'invalid_file'
-        : status === 413
+        : status === 413 || error instanceof DossierSelectionTooLarge
           ? 'size_limit'
           : status === 409
             ? 'stale_target'
@@ -221,6 +221,13 @@ export class DossierIntakeService {
   }
 }
 
+const MINIMUM_UPLOAD_BYTES_PER_SECOND = 512 * 1024;
+function mismatchedOriginal() {
+  return new BadRequestException(
+    'The original bytes do not match this batch. Reselect the admitted file.',
+  );
+}
+
 async function readOriginal(request: IncomingMessage, file: IntakeFile) {
   const mime =
     file.kind === 'pdf'
@@ -229,36 +236,38 @@ async function readOriginal(request: IncomingMessage, file: IntakeFile) {
   if (request.headers['content-type'] !== mime)
     throw new BadRequestException('Choose the admitted original.');
   const declared = request.headers['content-length'];
+  const maximum = DOSSIER_LIMITS.fileBytes[file.kind];
   if (
     declared !== undefined &&
-    (!/^\d+$/u.test(declared) || Number(declared) > INTAKE_LIMITS.fileBytes)
+    (!/^\d+$/u.test(declared) || Number(declared) > maximum)
   )
     throw new PayloadTooLargeException();
-  const parts: Buffer[] = [];
+  if (declared !== undefined && Number(declared) !== file.size)
+    throw mismatchedOriginal();
+  // The admitted size is bounded by the stored manifest parser. Fill that
+  // buffer once without retaining chunks for a second, full-size copy.
+  const bytes = Buffer.alloc(file.size);
   let size = 0;
   const timer = setTimeout(
     () => request.destroy(new Error('Upload expired.')),
-    10_000,
+    (maximum / MINIMUM_UPLOAD_BYTES_PER_SECOND) * 1000,
   );
   try {
     for await (const chunk of request) {
       const part: unknown = chunk;
       if (!Buffer.isBuffer(part))
         throw new BadRequestException('Invalid original.');
-      size += part.length;
-      if (size > INTAKE_LIMITS.fileBytes) throw new PayloadTooLargeException();
-      parts.push(part);
+      if (size + part.length > maximum) throw new PayloadTooLargeException();
+      if (size + part.length > file.size) throw mismatchedOriginal();
+      size += part.copy(bytes, size);
     }
   } finally {
     clearTimeout(timer);
   }
-  const bytes = Buffer.concat(parts);
   if (
     size !== file.size ||
     createHash('sha256').update(bytes).digest('hex') !== file.sha256
   )
-    throw new BadRequestException(
-      'The original bytes do not match this batch. Reselect the admitted file.',
-    );
+    throw mismatchedOriginal();
   return bytes;
 }
