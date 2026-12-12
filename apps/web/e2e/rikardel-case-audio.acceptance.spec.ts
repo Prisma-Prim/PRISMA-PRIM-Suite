@@ -132,13 +132,30 @@ test('Clarity plays only the checked interval, then rejects a stale version and 
       'content-type': 'audio/wav',
       'cache-control': 'private, no-store',
     });
-    const excerpt = await response.body();
+    const player = panel.locator('audio');
+    await expect(player).toHaveAttribute('src', /^blob:/u);
+    // Inspect the exact blob consumed by the player. Chromium can evict
+    // response bodies from its DevTools history during a long shared shard.
+    const excerpt = await player.evaluate(async (el) => {
+      if (!(el instanceof HTMLAudioElement) || !el.src.startsWith('blob:'))
+        throw new Error('Expected the checked audio blob.');
+      const bytes = await (await fetch(el.src)).arrayBuffer();
+      const sha256 = async (data: ArrayBuffer) =>
+        Array.from(
+          new Uint8Array(await crypto.subtle.digest('SHA-256', data)),
+          (value) => value.toString(16).padStart(2, '0'),
+        ).join('');
+      return {
+        length: bytes.byteLength,
+        sha256: await sha256(bytes),
+        pcmSha256: await sha256(bytes.slice(44)),
+      };
+    });
     expect(excerpt.length).toBe(112044);
-    expect(digest(excerpt.subarray(44))).toBe(
+    expect(excerpt.pcmSha256).toBe(
       digest(source.wav.subarray(44 + 1_030_000 * 8, 44 + 1_044_000 * 8)),
     );
-    expect(digest(excerpt.subarray(44))).toBe(source.receipt.pcmSha256);
-    const player = panel.locator('audio');
+    expect(excerpt.pcmSha256).toBe(source.receipt.pcmSha256);
     await expect
       .poll(() =>
         player.evaluate(
@@ -175,7 +192,7 @@ test('Clarity plays only the checked interval, then rejects a stale version and 
       slot: source.slot,
       version: source.version,
       original: digest(source.wav),
-      fragment: digest(excerpt),
+      fragment: excerpt.sha256,
       frames: excerpt.length - 44,
       position,
       playback: source.slot === 'A' ? 'stopped' : 'ended',
