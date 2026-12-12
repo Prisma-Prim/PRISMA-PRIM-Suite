@@ -6,9 +6,7 @@ import {
 import { useInterfaceLocale } from '../localization/interface-locale';
 
 const keys = [
-  'eyebrow',
   'title',
-  'navDescription',
   'viewLabel',
   'allProjects',
   'myOpenProjects',
@@ -19,7 +17,6 @@ const keys = [
   'projectTitle',
   'client',
   'selectClient',
-  'create',
   'searchLabel',
   'searchPlaceholder',
   'empty',
@@ -39,7 +36,6 @@ const keys = [
   'noClients',
   'closedCompleted',
   'closedCancelled',
-  'closedRefusal',
 ] as const;
 type Key = (typeof keys)[number];
 
@@ -52,15 +48,12 @@ export const projectMessages = defineMessages(keys, {
     viewUnavailable:
       'Această vizualizare nu a putut fi încărcată. Reîncercați.',
     retryView: 'Reîncărcați această vizualizare',
-    eyebrow: 'Operațiuni',
     title: 'Proiecte',
-    navDescription: 'Înregistrați și redeschideți Proiecte.',
     warning:
       'Doar pentru pregătire. Această înregistrare nu autorizează începerea lucrului.',
     projectTitle: 'Titlul Proiectului',
     client: 'Client',
     selectClient: 'Selectați un Client',
-    create: 'Creați Proiectul',
     searchLabel: 'Găsiți Proiecte',
     searchPlaceholder: 'Căutați după Proiect sau Client',
     empty: 'Nu există încă Proiecte pentru această Companie.',
@@ -87,8 +80,6 @@ export const projectMessages = defineMessages(keys, {
       'Acest Proiect este finalizat. Sarcinile, Documentele și membrul responsabil sunt doar pentru citire; istoricul rămâne disponibil.',
     closedCancelled:
       'Acest Proiect este anulat. Sarcinile, Documentele și membrul responsabil sunt doar pentru citire; istoricul rămâne disponibil.',
-    closedRefusal:
-      'Acest Proiect a fost închis. Reîncărcați pentru a vedea starea actuală.',
   },
   ru: {
     viewLabel: 'Представление Проектов',
@@ -98,14 +89,11 @@ export const projectMessages = defineMessages(keys, {
     viewUnavailable:
       'Не удалось загрузить это представление. Повторите попытку.',
     retryView: 'Перезагрузить это представление',
-    eyebrow: 'Операции',
     title: 'Проекты',
-    navDescription: 'Регистрируйте и повторно открывайте Проекты.',
     warning: 'Только для подготовки. Эта запись не разрешает начинать работу.',
     projectTitle: 'Название Проекта',
     client: 'Клиент',
     selectClient: 'Выберите Клиента',
-    create: 'Создать Проект',
     searchLabel: 'Найти Проекты',
     searchPlaceholder: 'Поиск по Проекту или Клиенту',
     empty: 'Для этой Компании пока нет Проектов.',
@@ -131,8 +119,6 @@ export const projectMessages = defineMessages(keys, {
       'Этот Проект завершён. Задачи, Документы и ответственный участник доступны только для чтения; история сохранена.',
     closedCancelled:
       'Этот Проект отменён. Задачи, Документы и ответственный участник доступны только для чтения; история сохранена.',
-    closedRefusal:
-      'Этот Проект был закрыт. Перезагрузите данные, чтобы увидеть текущее состояние.',
   },
   fr: {
     viewLabel: 'Vue des Projets',
@@ -141,15 +127,12 @@ export const projectMessages = defineMessages(keys, {
     mineEmpty: 'Aucun Projet ouvert ne vous désigne comme responsable.',
     viewUnavailable: 'Cette vue n’a pas pu être chargée. Réessayez.',
     retryView: 'Recharger cette vue',
-    eyebrow: 'Opérations',
     title: 'Projets',
-    navDescription: 'Enregistrer et rouvrir des Projets.',
     warning:
       'Préparation uniquement. Cet enregistrement n’autorise pas le début du travail.',
     projectTitle: 'Titre du Projet',
     client: 'Client',
     selectClient: 'Sélectionnez un Client',
-    create: 'Créer le Projet',
     searchLabel: 'Rechercher des Projets',
     searchPlaceholder: 'Rechercher par Projet ou Client',
     empty: 'Aucun Projet pour cette Entreprise.',
@@ -177,7 +160,6 @@ export const projectMessages = defineMessages(keys, {
       'Ce Projet est terminé. Ses Tâches, Documents et son membre responsable sont en lecture seule ; son historique reste disponible.',
     closedCancelled:
       'Ce Projet est annulé. Ses Tâches, Documents et son membre responsable sont en lecture seule ; son historique reste disponible.',
-    closedRefusal: 'Ce Projet a été clos. Rechargez pour voir son état actuel.',
   },
   en: {
     viewLabel: 'Project view',
@@ -186,14 +168,11 @@ export const projectMessages = defineMessages(keys, {
     mineEmpty: 'No open Projects currently list you as responsible.',
     viewUnavailable: 'This view could not be loaded. Please try again.',
     retryView: 'Reload this view',
-    eyebrow: 'Operations',
     title: 'Projects',
-    navDescription: 'Register and reopen Projects.',
     warning: 'Preparation only. This record does not authorize work to start.',
     projectTitle: 'Project title',
     client: 'Client',
     selectClient: 'Select a Client',
-    create: 'Create Project',
     searchLabel: 'Find Projects',
     searchPlaceholder: 'Search by Project or Client',
     empty: 'No Projects for this Company yet.',
@@ -219,7 +198,6 @@ export const projectMessages = defineMessages(keys, {
       'This Project is completed. Its Tasks, Documents and responsible member are read-only; its history remains available.',
     closedCancelled:
       'This Project is cancelled. Its Tasks, Documents and responsible member are read-only; its history remains available.',
-    closedRefusal: 'This Project was closed. Reload to see its current state.',
   },
 });
 
@@ -231,9 +209,7 @@ export function useProjectCopy() {
     values: Readonly<Record<string, string | number>>,
   ) => formatMessage(message(key), values);
   return {
-    eyebrow: message('eyebrow'),
     title: message('title'),
-    navDescription: message('navDescription'),
     viewLabel: message('viewLabel'),
     allProjects: message('allProjects'),
     myOpenProjects: message('myOpenProjects'),
@@ -244,7 +220,6 @@ export function useProjectCopy() {
     projectTitle: message('projectTitle'),
     client: message('client'),
     selectClient: message('selectClient'),
-    create: message('create'),
     searchLabel: message('searchLabel'),
     searchPlaceholder: message('searchPlaceholder'),
     empty: message('empty'),
@@ -267,6 +242,5 @@ export function useProjectCopy() {
     noClients: message('noClients'),
     closedNotice: (status: 'completed' | 'cancelled') =>
       message(status === 'completed' ? 'closedCompleted' : 'closedCancelled'),
-    closedRefusal: message('closedRefusal'),
   };
 }

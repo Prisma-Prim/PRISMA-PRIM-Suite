@@ -1,3 +1,8 @@
+import {
+  openRegistration,
+  beginRegistration,
+  closePanel,
+} from './project-screen.test-fixture';
 import { withoutCompanyGrants } from '../access/company-grants.test-fixture';
 import {
   act,
@@ -16,7 +21,7 @@ import {
 } from '../localization/interface-locale';
 import { ClarityLocaleSelect } from '../clarity/entry/ClarityLocaleSelect';
 import { changeValue } from '../test/select-option';
-import { ProjectWorkspace } from './ProjectWorkspace';
+import { ClarityMissions } from '../clarity/missions/ClarityMissions';
 import {
   copiedPlanFixture,
   templateFixture,
@@ -92,7 +97,7 @@ function workspaceElement(
   return (
     <InterfaceLocaleProvider>
       <ClarityLocaleSelect />
-      <ProjectWorkspace actor={givenActor} identity={identity} />
+      <ClarityMissions actor={givenActor} identity={identity} />
     </InterfaceLocaleProvider>
   );
 }
@@ -140,7 +145,7 @@ it('preserves the exact model creation command and entered business content thro
     }),
   );
   view();
-  await screen.findByRole('textbox', { name: 'Project title' });
+  await openRegistration('template');
   const control = await screen.findByRole('combobox', {
     name: 'Project template',
   });
@@ -192,14 +197,19 @@ it('preserves the exact model creation command and entered business content thro
   fireEvent.click(
     screen.getByRole('button', { name: 'Créer le Projet depuis le modèle' }),
   );
+  expect(
+    await screen.findByRole('heading', { name: project.title }),
+  ).toBeVisible();
   const plan = await screen.findByRole('region', {
-    name: 'Plan copié depuis le modèle',
+    name: 'Plan issu du modèle « Préparation d’une mission de conseil » — version 1',
   });
   expect(
-    await within(plan).findByText('Clarifier la demande — Obligatoire'),
+    await within(plan).findByRole('row', {
+      name: /Clarifier la demande Obligatoire/,
+    }),
   ).toBeVisible();
   expect(
-    within(plan).getByText('Préparer le plan — Obligatoire'),
+    within(plan).getByRole('row', { name: /Préparer le plan Obligatoire/ }),
   ).toBeVisible();
   expect(writes).toHaveLength(2);
   expect(writes[1]).toEqual(writes[0]);
@@ -225,13 +235,18 @@ it('keeps the ordinary manual creation payload unchanged when no model is select
     }),
   );
   view();
-  await screen.findByRole('combobox', { name: 'Project template' });
+  await openRegistration();
+  expect(
+    screen.queryByRole('combobox', { name: 'Project template' }),
+  ).toBeNull();
   changeValue(
     screen.getByRole('textbox', { name: 'Project title' }),
     project.title,
   );
   changeValue(screen.getByRole('combobox', { name: 'Client' }), clientId);
-  fireEvent.click(screen.getByRole('button', { name: 'Create Project' }));
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Create preparatory Project' }),
+  );
   await waitFor(() =>
     expect(writes).toEqual([
       {
@@ -265,27 +280,36 @@ it('preserves an independently authorized manual creation draft and its exact un
   );
   const identity = deterministicBrowserIdentity();
   const mounted = view(actor, identity);
-  await screen.findByRole('combobox', { name: 'Project template' });
+  await openRegistration();
+  expect(
+    screen.queryByRole('combobox', { name: 'Project template' }),
+  ).toBeNull();
   changeValue(
     screen.getByRole('textbox', { name: 'Project title' }),
     project.title,
   );
   changeValue(screen.getByRole('combobox', { name: 'Client' }), clientId);
-  fireEvent.click(screen.getByRole('button', { name: 'Create Project' }));
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Create preparatory Project' }),
+  );
   await screen.findByText(
     'The Project could not be loaded or saved. Please try again.',
   );
   expect(writes).toHaveLength(1);
 
   mounted.rerender(workspaceElement(replacedTemplateGrant(), identity));
-  await screen.findByRole('combobox', { name: 'Project template' });
+  expect(
+    screen.queryByRole('combobox', { name: 'Project template' }),
+  ).toBeNull();
   expect(screen.getByRole('textbox', { name: 'Project title' })).toHaveValue(
     project.title,
   );
   expect(screen.getByRole('combobox', { name: 'Client' })).toHaveTextContent(
     project.clientDisplayName,
   );
-  fireEvent.click(screen.getByRole('button', { name: 'Create Project' }));
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Create preparatory Project' }),
+  );
   await screen.findByRole('heading', { name: project.title });
   expect(writes).toHaveLength(2);
   expect(writes[1]).toEqual(writes[0]);
@@ -319,7 +343,10 @@ it('preserves the selected Project and independently authorized Task draft when 
     }),
   );
   const opened = await screen.findByRole('article', { name: project.title });
-  await screen.findByRole('region', { name: 'Plan copied from template' });
+  await screen.findByRole('region', {
+    name: 'Plan copied from Préparation d’une mission de conseil — version 1',
+  });
+  fireEvent.click(within(opened).getByRole('tab', { name: 'Tasks' }));
   const tasks = await screen.findByRole('region', { name: 'Tasks' });
   await waitFor(() => expect(readTasks).toHaveBeenCalledOnce());
   expect(
@@ -341,11 +368,11 @@ it('preserves the selected Project and independently authorized Task draft when 
     'Keep this independently authorized Task draft',
   );
   expect(taskTitle).toBeInTheDocument();
+  expect(screen.queryByRole('tab', { name: 'Plan' })).toBeNull();
   expect(
-    screen.queryByRole('combobox', { name: 'Project template' }),
-  ).not.toBeInTheDocument();
-  expect(
-    screen.queryByRole('region', { name: 'Plan copied from template' }),
+    screen.queryByRole('region', {
+      name: 'Plan copied from Préparation d’une mission de conseil — version 1',
+    }),
   ).not.toBeInTheDocument();
 });
 
@@ -369,6 +396,7 @@ it('retires Template selection and an in-flight Template reply when its captured
   );
   const identity = deterministicBrowserIdentity();
   const mounted = view(actor, identity);
+  await openRegistration('template');
   const selector = await screen.findByRole('combobox', {
     name: 'Project template',
   });
@@ -400,7 +428,9 @@ it('retires Template selection and an in-flight Template reply when its captured
     screen.queryByRole('heading', { name: project.title }),
   ).not.toBeInTheDocument();
   expect(
-    screen.queryByRole('region', { name: 'Plan copied from template' }),
+    screen.queryByRole('region', {
+      name: 'Plan copied from Préparation d’une mission de conseil — version 1',
+    }),
   ).not.toBeInTheDocument();
   expect(writes).toHaveLength(1);
 });
@@ -448,6 +478,7 @@ it.each([true, false])(
     await screen.findByRole('button', {
       name: `${project.title} Client: ${project.clientDisplayName}`,
     });
+    await openRegistration('template');
     const selector = await screen.findByRole('combobox', {
       name: 'Project template',
     });
@@ -468,7 +499,10 @@ it.each([true, false])(
       respondToCommand(new Response(null, { status: 403 }));
       await commandReply;
     });
-    await screen.findByText('Explicit Project template access is required.');
+    expect(
+      await screen.findByText('Explicit Project template access is required.'),
+    ).toBeVisible();
+    expect(screen.queryByRole('dialog')).toBeNull();
     await waitFor(() => expect(projectReads).toBe(2));
     expect(
       screen.queryByRole('button', {
@@ -476,7 +510,7 @@ it.each([true, false])(
       }),
     ).not.toBeInTheDocument();
     expect(
-      screen.queryByRole('button', { name: 'Create Project' }),
+      screen.queryByRole('button', { name: 'Create preparatory Project' }),
     ).not.toBeInTheDocument();
     expect(
       screen.queryByRole('combobox', { name: 'Project template' }),
@@ -494,17 +528,20 @@ it.each([true, false])(
       name: `${project.title} Client: ${project.clientDisplayName}`,
     });
     expect(open).toBeEnabled();
+    expect(screen.queryByRole('dialog')).toBeNull();
     expect(
       screen.queryByRole('combobox', { name: 'Project template' }),
     ).not.toBeInTheDocument();
     if (!refreshDuringRecovery)
       mounted.rerender(workspaceElement(withoutTemplateGrant(), identity));
+    beginRegistration();
     expect(
-      screen.getByRole('button', { name: 'Create Project' }),
+      screen.getByRole('button', { name: 'Create preparatory Project' }),
     ).toBeEnabled();
     expect(screen.getByRole('textbox', { name: 'Project title' })).toHaveValue(
       'Denied Template intention',
     );
+    closePanel();
     fireEvent.click(open);
     const tasks = await screen.findByRole('region', { name: 'Tasks' });
     const taskTitle = await within(tasks).findByRole('textbox', {
@@ -512,7 +549,10 @@ it.each([true, false])(
     });
     changeValue(taskTitle, 'Independent Task draft');
     expect(taskTitle).toHaveValue('Independent Task draft');
-    fireEvent.click(screen.getByRole('button', { name: 'Create Project' }));
+    beginRegistration();
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Create preparatory Project' }),
+    );
     await waitFor(() => expect(writes).toHaveLength(2));
     expect(writes[0]?.path).toBe('/api/projects/from-template');
     expect(writes[1]?.path).toBe('/api/projects');
@@ -576,6 +616,7 @@ it.each([
     await screen.findByRole('button', {
       name: `${project.title} Client: ${project.clientDisplayName}`,
     });
+    await openRegistration('template');
     const selector = await screen.findByRole('combobox', {
       name: 'Project template',
     });
@@ -640,6 +681,7 @@ it.each(['Company', 'identity'])(
     await screen.findByRole('button', {
       name: `${project.title} Client: ${project.clientDisplayName}`,
     });
+    await openRegistration('template');
     const selector = await screen.findByRole('combobox', {
       name: 'Project template',
     });
@@ -652,7 +694,10 @@ it.each(['Company', 'identity'])(
     fireEvent.click(
       screen.getByRole('button', { name: 'Create Project from template' }),
     );
-    await screen.findByText('Explicit Project template access is required.');
+    expect(
+      await screen.findByText('Explicit Project template access is required.'),
+    ).toBeVisible();
+    expect(screen.queryByRole('dialog')).toBeNull();
     await waitFor(() => expect(recoverySignal).toBeDefined());
     const company = actor.activeCompany;
     if (!company) throw new Error('The fixture requires an active Company.');
@@ -686,6 +731,7 @@ it.each(['Company', 'identity'])(
         name: `${project.title} Client: ${project.clientDisplayName}`,
       }),
     ).not.toBeInTheDocument();
+    beginRegistration();
     expect(screen.getByRole('textbox', { name: 'Project title' })).toHaveValue(
       '',
     );
@@ -771,6 +817,7 @@ it.each([
       }),
     );
     view();
+    await openRegistration('template');
     const selector = await screen.findByRole('combobox', {
       name: 'Project template',
     });
@@ -821,6 +868,7 @@ it.each(['server failure', 'network failure', 'malformed confirmation'])(
       }),
     );
     view();
+    await openRegistration('template');
     const selector = await screen.findByRole('combobox', {
       name: 'Project template',
     });
@@ -869,6 +917,7 @@ it('reports unavailable preparation without claiming that an undispatched creati
     }),
   );
   view(actor, identity);
+  await openRegistration('template');
   const selector = await screen.findByRole('combobox', {
     name: 'Project template',
   });

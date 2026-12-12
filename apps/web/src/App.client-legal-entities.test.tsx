@@ -13,7 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 import { deterministicBrowserIdentity } from './access-composition';
 import type { ActorContext } from './access-types';
-import { ClientDossierPanel } from './client/ClientDossierPanel';
+import { TestClientDossier } from './client/client-dossier.test-fixture';
 import {
   InterfaceLocaleProvider,
   interfaceLocaleStorageKey,
@@ -249,7 +249,7 @@ interface EntityRequest {
 }
 type Route = (
   request: EntityRequest,
-) => Response | Promise<Response> | undefined;
+) => Response | Promise<Response | undefined> | undefined;
 
 /**
  * Serves one dossier through a small in-memory API. `route` may answer any
@@ -457,7 +457,7 @@ function renderDossier({
     application ? (
       <App identity={deterministicBrowserIdentity()} />
     ) : (
-      <ClientDossierPanel
+      <TestClientDossier
         clientAccountId={clientAccountId}
         companyContextId={companyA.id}
         canUpdate={canUpdate}
@@ -487,8 +487,10 @@ function renderDossier({
   };
 }
 
-async function section() {
-  return screen.findByRole('region', { name: 'Legal entities and branches' });
+async function section(name = 'Legal entities and branches') {
+  const tab = await screen.findByRole('tab', { name });
+  if (tab.getAttribute('aria-selected') !== 'true') fireEvent.click(tab);
+  return screen.findByRole('region', { name });
 }
 function mutations(requests: EntityRequest[]) {
   return requests.filter((request) => request.method !== 'GET');
@@ -546,9 +548,7 @@ describe('Client legal entities and branches', () => {
 
   it('starts the public legal-entity panel in Romanian without an explicit choice', async () => {
     renderDossier({ locale: null });
-    const region = await screen.findByRole('region', {
-      name: 'Entități juridice și sucursale',
-    });
+    const region = await section('Entități juridice și sucursale');
     expect(
       await within(region).findByText(
         'Nu sunt înregistrate entități juridice sau sucursale suplimentare. Identitatea din dosarul de mai sus este organizația principală.',
@@ -572,8 +572,13 @@ describe('Client legal entities and branches', () => {
     expect(
       screen.getAllByRole('region', { name: 'Legal entities and branches' }),
     ).toHaveLength(1);
+    await showDossierView('clarity', 'Overview');
     const shared = screen.getByRole('heading', { name: 'Shared details' });
+    await showDossierView('clarity', 'Contacts');
     const contacts = screen.getByRole('heading', { name: 'Contacts' });
+    expect(
+      screen.queryByRole('region', { name: 'Legal entities and branches' }),
+    ).not.toBeInTheDocument();
     expect(
       shared.compareDocumentPosition(region) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
@@ -818,11 +823,14 @@ describe('Client legal entities and branches', () => {
       fireEvent.click(
         screen.getByRole('button', { name: 'Correct Client dossier' }),
       );
-      expect(within(correction).getByLabelText('Telephone')).toHaveValue(
+      const reopened = screen.getByRole('form', {
+        name: 'Correct Client dossier',
+      });
+      expect(within(reopened).getByLabelText('Telephone')).toHaveValue(
         '+373 22 000 393',
       );
       fireEvent.click(
-        within(correction).getByRole('button', { name: 'Save correction' }),
+        within(reopened).getByRole('button', { name: 'Save correction' }),
       );
       await waitFor(() =>
         expect(
@@ -848,18 +856,12 @@ describe('Client legal entities and branches', () => {
   );
 
   it('records an entity after field validation, refreshes the displayed version and never rebases an open correction draft', async () => {
-    const { requests, dossierCorrections, activity } = renderDossier();
+    const completion = deferred<undefined>();
+    const { requests, dossierCorrections, activity } = renderDossier({
+      route: (request) =>
+        request.method === 'POST' ? completion.promise : undefined,
+    });
     await screen.findByText('Version 3');
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Correct Client dossier' }),
-    );
-    const correction = screen.getByRole('form', {
-      name: 'Correct Client dossier',
-    });
-    fireEvent.change(within(correction).getByLabelText('Telephone'), {
-      target: { value: '+373 22 000 393' },
-    });
-
     const form = await openAdd();
     const legalName = within(form).getByLabelText('Exact legal name');
     await waitFor(() => expect(legalName).toHaveFocus());
@@ -876,6 +878,19 @@ describe('Client legal entities and branches', () => {
       'Legal address': '   ',
     });
     save(form);
+    // Submit before opening the modal. The response arrives while editing.
+    await waitFor(() => expect(mutations(requests)).toHaveLength(1));
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Correct Client dossier' }),
+    );
+    const correction = screen.getByRole('form', {
+      name: 'Correct Client dossier',
+    });
+    fireEvent.change(within(correction).getByLabelText('Telephone'), {
+      target: { value: '+373 22 000 393' },
+    });
+
+    completion.resolve(undefined);
     const region = await section();
     expect(
       await within(region).findByText('Legal entity or branch recorded.'),
@@ -1080,6 +1095,7 @@ describe('Client legal entities and branches', () => {
       ).toHaveLength(2),
     );
 
+    fireEvent.click(screen.getByRole('button', { name: 'Close correction' }));
     const form = await openAdd();
     fill(form, { 'Exact legal name': logistic.legalName });
     save(form);
@@ -1119,6 +1135,7 @@ describe('Client legal entities and branches', () => {
       within(correction).getByRole('button', { name: 'Save correction' }),
     );
     expect(await screen.findByText('Version 4')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Close correction' }));
     expect(within(form).getByLabelText('Exact legal name')).toHaveValue(
       logistic.legalName,
     );
@@ -1176,7 +1193,7 @@ describe('Client legal entities and branches', () => {
     });
     await section();
     view.rerender(
-      <ClientDossierPanel
+      <TestClientDossier
         clientAccountId="client-two"
         companyContextId={companyA.id}
         canUpdate
@@ -1186,6 +1203,7 @@ describe('Client legal entities and branches', () => {
         onClientsChanged={async () => undefined}
       />,
     );
+    await section();
     expect(await screen.findByText('Other Demo — Filiala')).toBeVisible();
     late.resolve(respond({ clientVersion: 3, legalEntities: [branch] }));
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -1206,7 +1224,7 @@ describe('Client legal entities and branches', () => {
               ? pending.promise
               : undefined,
         });
-      const region = await screen.findByRole('region', { name: locale.title });
+      const region = await section(locale.title);
       await within(region).findByText(logistic.legalName);
       const names = () =>
         within(region)
@@ -1351,7 +1369,7 @@ describe('Client legal entities and branches', () => {
         route: (request) =>
           request.method === 'POST' ? respond({}, 503) : undefined,
       });
-      const region = await screen.findByRole('region', { name: locale.title });
+      const region = await section(locale.title);
       fireEvent.click(
         await within(region).findByRole('button', { name: locale.add }),
       );
@@ -1421,7 +1439,7 @@ describe('Client legal entities and branches', () => {
         locale: locale.code,
         entities: [branch],
       });
-      const region = await screen.findByRole('region', { name: locale.title });
+      const region = await section(locale.title);
       fireEvent.click(
         await within(region).findByRole('button', {
           name: `${locale.correct} ${branch.legalName}`,
@@ -1495,7 +1513,7 @@ describe('Client legal entities and branches', () => {
               : respond({ message: 'Server {message} Кириллица' }, 400);
         },
       });
-      const region = await screen.findByRole('region', { name: locale.title });
+      const region = await section(locale.title);
       fireEvent.click(
         await within(region).findByRole('button', { name: locale.add }),
       );
@@ -1550,7 +1568,7 @@ describe('Client legal entities and branches', () => {
           return reads === 1 ? pending.promise : respond({}, 404);
         },
       });
-      const region = await screen.findByRole('region', { name: locale.title });
+      const region = await section(locale.title);
       expect(within(region).getByRole('status')).toHaveTextContent(
         locale.loading,
       );
@@ -1594,9 +1612,7 @@ describe('Client legal entities and branches', () => {
             )
           : undefined,
     });
-    const region = await screen.findByRole('region', {
-      name: 'Entități juridice și sucursale',
-    });
+    const region = await section('Entități juridice și sucursale');
     fireEvent.click(
       await within(region).findByRole('button', {
         name: 'Adaugă o entitate juridică sau sucursală',

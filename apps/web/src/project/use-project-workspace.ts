@@ -31,11 +31,7 @@ import { isProject, type ProjectView } from './project-directory';
 import { useProjectDirectory } from './use-project-directory';
 import type { ProjectNavigationRequest } from './use-project-navigation';
 
-/**
- * The opened Project's views. The current interface offers the first five as
- * its detail tabs; the Clarity mission space also offers the plan, its
- * applicability, current work, review and Contracts as views.
- */
+/** Views for the opened Project in the Clarity mission space. */
 export type ProjectDetailPanel =
   | 'tasks'
   | 'documents'
@@ -132,12 +128,7 @@ export type ProjectWorkspaceProps = {
   onWorkspaceAccessRejected?: () => void | Promise<void>;
 };
 
-/**
- * The Projects session both interfaces render: the directory and its search,
- * registration drafts and commands, the opened Project and its requested
- * Task, and every lifetime that retires them. The current interface and the
- * Clarity mission space differ only in markup.
- */
+/** Manages the Projects directory, registration drafts, commands and navigation in Clarity. */
 export function useProjectWorkspace(
   {
     actor,
@@ -147,11 +138,11 @@ export function useProjectWorkspace(
     navigation,
   }: ProjectWorkspaceProps,
   {
-    landingPanel = 'tasks',
+    landingPanel,
   }: Readonly<{
     /** The view a Project opens on when no Task was requested. */
-    landingPanel?: ProjectDetailPanel;
-  }> = {},
+    landingPanel: ProjectDetailPanel;
+  }>,
 ) {
   const evidenceAuthority = workingEvidenceAuthority(actor);
   const certificationReader = certificationAuthority(actor).read;
@@ -872,9 +863,6 @@ export function useProjectWorkspace(
   return {
     authorized,
     canCreate,
-    evidenceAuthority,
-    certificationReader,
-    analysisReader,
     templateAuthority,
     /** The Template authority whose creation the server refused, if any. */
     templateDenied: deniedTemplateAuthority === templateAuthority,

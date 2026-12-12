@@ -1,13 +1,15 @@
 import {
-  fireEvent,
-  render,
-  screen,
-} from '../test/render-with-interface-locale';
+  openMemberRights,
+  rightSwitch,
+  rightDetails,
+  changeRight,
+  expectRight,
+} from './team-rights.test-fixture';
+import { render, screen } from '../test/render-with-interface-locale';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { deterministicBrowserIdentity } from '../access-composition';
 import type { ActorContext } from '../access-types';
-import { selectOption } from '../test/select-option';
-import { CompanyContextAccess } from './CompanyContextAccess';
+import { ClarityTeamAccess } from '../clarity/settings/ClarityTeamAccess';
 import {
   assertMessageCoverage,
   resolveMessage,
@@ -84,29 +86,22 @@ describe('External invoice explicit admin bundles', () => {
         }),
       );
       render(
-        <CompanyContextAccess
+        <ClarityTeamAccess
           actor={owner}
           identity={deterministicBrowserIdentity()}
         />,
       );
-      await screen.findByLabelText('Workspace member');
-      selectOption(screen.getByLabelText('Workspace member'), memberId);
-      selectOption(
-        screen.getByLabelText('Company', { exact: true }),
-        companyId,
-      );
-      selectOption(screen.getByLabelText('Access bundle'), bundle.value);
-      expect(screen.getByText(/Explicit v1 assignment/u)).toBeInTheDocument();
-      fireEvent.click(screen.getByRole('button', { name: 'Grant access' }));
+      await openMemberRights('Synthetic Recorder', 'Synthetic Company');
+      const right = rightSwitch(bundle.value);
+      expect(
+        rightDetails(right).getByText(/Explicit v1 assignment/u),
+      ).toBeInTheDocument();
+      changeRight(right, 'grant');
       await screen.findByText('Access granted. Server state refreshed.');
-      expect(screen.getByText(/Current server state:/u)).toHaveTextContent(
-        'Granted — captured version v1',
-      );
-      fireEvent.click(screen.getByRole('button', { name: 'Revoke access' }));
+      expectRight(right, 'v1');
+      changeRight(right, 'revoke');
       await screen.findByText('Access revoked. Server state refreshed.');
-      expect(screen.getByText(/Current server state:/u)).toHaveTextContent(
-        'Not granted',
-      );
+      expectRight(right, false);
       expect(commands).toEqual([
         {
           method: 'POST',

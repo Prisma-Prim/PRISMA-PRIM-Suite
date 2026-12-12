@@ -68,9 +68,8 @@ function readsTemplatePlan(actor: ProjectWorkspaceProps['actor']) {
 
 /**
  * Missions and audits in the Clarity interface: the active Company's Project
- * list, its creation panels and the mission space of the opened Project. It
- * renders the same Projects session as the current interface; NestJS decides
- * every read, creation and command.
+ * list, its creation panels and the mission space of the opened Project.
+ * NestJS decides every read, creation and command.
  */
 export function ClarityMissions({
   onOpenLinkedContract,
@@ -131,9 +130,8 @@ export function ClarityMissions({
     ? session.detailPanel
     : 'tasks';
   // A directory intent (a Client dossier's or Today's Project list) shows the
-  // list over the opened Project, as the current interface shows both. The
-  // Project stays mounted with its drafts until the member returns to it or
-  // another opens; each intent applies once.
+  // list over the opened Project. Its drafts stay mounted until the member
+  // returns to it or opens another Project. Each intent applies once.
   const navigation = props.navigation;
   const [directory, setDirectory] = useState<{
     requestId: number | undefined;
@@ -302,6 +300,9 @@ function ProjectList({
     canCreatePreparatory &&
     canInstantiateProjectTemplate(actor) &&
     !session.templateDenied;
+  // Retire a refused Template panel while the directory revalidates. Its
+  // denial must stay visible and its form must not reopen on recovery.
+  if (panel === 'template' && session.templateDenied) setPanel(null);
   const canUseMissionPlans =
     load.kind !== 'denied' && missionPlanAuthority(actor, 'create') !== null;
   const sources = [

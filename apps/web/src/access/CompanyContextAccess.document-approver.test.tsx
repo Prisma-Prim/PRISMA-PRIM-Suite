@@ -1,13 +1,14 @@
 import {
-  fireEvent,
-  render,
-  screen,
-} from '../test/render-with-interface-locale';
+  openMemberRights,
+  rightSwitch,
+  changeRight,
+  expectRight,
+} from './team-rights.test-fixture';
+import { render, screen } from '../test/render-with-interface-locale';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { deterministicBrowserIdentity } from '../access-composition';
 import type { ActorContext } from '../access-types';
-import { selectOption } from '../test/select-option';
-import { CompanyContextAccess } from './CompanyContextAccess';
+import { ClarityTeamAccess } from '../clarity/settings/ClarityTeamAccess';
 
 const memberId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const companyId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
@@ -42,12 +43,6 @@ function administration(
     })),
   };
 }
-function chooseTargetsAndBundle(bundle: string) {
-  selectOption(screen.getByLabelText('Workspace member'), memberId);
-  selectOption(screen.getByLabelText('Company', { exact: true }), companyId);
-  selectOption(screen.getByLabelText('Access bundle'), bundle);
-}
-
 describe('Company Document Approver administration', () => {
   afterEach(() => vi.unstubAllGlobals());
 
@@ -93,35 +88,27 @@ describe('Company Document Approver administration', () => {
       }),
     );
     render(
-      <CompanyContextAccess
+      <ClarityTeamAccess
         actor={ownerActor}
         identity={deterministicBrowserIdentity()}
       />,
     );
-    await screen.findByLabelText('Workspace member');
-    chooseTargetsAndBundle('document-approver');
-    expect(screen.getByLabelText('Access bundle')).toHaveTextContent(
-      'Company Document Approver',
-    );
+    await openMemberRights('Document Approver', 'PRISMA-PRIM');
+    const right = rightSwitch('document-approver');
+    expect(right).toHaveAccessibleName('Company Document Approver');
     expect(
       screen.getByText(
         /Company Document Approver v1 grants only the designation of a draft Document Version as official/u,
       ),
     ).toBeInTheDocument();
-    expect(screen.getByText(/Current server state:/u)).toHaveTextContent(
-      /^Current server state: Not granted$/u,
-    );
+    expectRight(right, false);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Grant access' }));
+    changeRight(right, 'grant');
     await screen.findByText('Access granted. Server state refreshed.');
-    expect(screen.getByText(/Current server state:/u)).toHaveTextContent(
-      /^Current server state: Granted — captured version v1$/u,
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'Revoke access' }));
+    expectRight(right, 'v1');
+    changeRight(right, 'revoke');
     await screen.findByText('Access revoked. Server state refreshed.');
-    expect(screen.getByText(/Current server state:/u)).toHaveTextContent(
-      /^Current server state: Not granted$/u,
-    );
+    expectRight(right, false);
     expect(commands).toEqual([
       {
         method: 'POST',
@@ -152,16 +139,14 @@ describe('Company Document Approver administration', () => {
       ),
     );
     render(
-      <CompanyContextAccess
+      <ClarityTeamAccess
         actor={ownerActor}
         identity={deterministicBrowserIdentity()}
       />,
     );
-    await screen.findByLabelText('Workspace member');
-    chooseTargetsAndBundle('document-registrar');
-    expect(screen.getByText(/Current server state:/u)).toHaveTextContent(
-      /^Current server state: Granted — captured version v3$/u,
-    );
+    await openMemberRights('Document Approver', 'PRISMA-PRIM');
+    const right = rightSwitch('document-registrar');
+    expectRight(right, 'v3');
   });
 
   it.each([
@@ -174,7 +159,7 @@ describe('Company Document Approver administration', () => {
       vi.fn(async () => Response.json(administration([assignment]))),
     );
     render(
-      <CompanyContextAccess
+      <ClarityTeamAccess
         actor={ownerActor}
         identity={deterministicBrowserIdentity()}
       />,
@@ -182,6 +167,6 @@ describe('Company Document Approver administration', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'The access state could not be loaded or changed.',
     );
-    expect(screen.queryByLabelText('Workspace member')).not.toBeInTheDocument();
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
   });
 });

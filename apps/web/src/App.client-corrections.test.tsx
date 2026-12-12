@@ -13,11 +13,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 import { deterministicBrowserIdentity } from './access-composition';
 import type { ActorContext } from './access-types';
-import { ClientDossierPanel } from './client/ClientDossierPanel';
+import { TestClientDossier } from './client/client-dossier.test-fixture';
 import {
   clientScreenOf,
   openClientDossierInInterface,
   showClientDirectory,
+  showDossierView,
 } from './test/client-interface';
 
 /** The interface the running parameterized test renders. */
@@ -425,7 +426,7 @@ describe('Client dossier panel without update permission', () => {
     );
     vi.stubGlobal('fetch', fetchMock);
     render(
-      <ClientDossierPanel
+      <TestClientDossier
         clientAccountId={dossier.id}
         companyContextId={companyA.id}
         canUpdate={false}
@@ -443,7 +444,8 @@ describe('Client dossier panel without update permission', () => {
       screen.queryByRole('form', { name: 'Correct Client dossier' }),
     ).not.toBeInTheDocument();
     // The legal entities stay readable without add or correct forms.
-    expect(await screen.findByText('Exemplu Filiala SRL')).toBeInTheDocument();
+    await showDossierView('clarity', 'Legal entities and branches');
+    expect(await screen.findByText('Exemplu Filiala SRL')).toBeVisible();
     expect(
       screen.queryByRole('button', { name: 'Add legal entity or branch' }),
     ).not.toBeInTheDocument();

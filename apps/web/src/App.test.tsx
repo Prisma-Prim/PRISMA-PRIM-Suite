@@ -12,9 +12,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 import { appInterfaces, renderInInterface } from './test/app-interface';
 import { deterministicBrowserIdentity } from './access-composition';
-import { companyContextAccessCopy } from './access/company-context-access.copy';
+import { activityLogMessages } from './production-shell/activity-log.copy';
 import { clientLegalEntitiesCopy } from './client/client-legal-entities.copy';
-import { workspaceMembershipSuspensionCopy } from './access/workspace-membership-suspension.copy';
 import { InterfaceLocaleProvider } from './localization/interface-locale';
 
 describe.each(appInterfaces)('App (%s)', (appInterface) => {
@@ -519,7 +518,7 @@ describe.each(appInterfaces)('App (%s)', (appInterface) => {
   );
 
   it('keeps access-administration Activity Log labels in copy resources', () => {
-    expect(companyContextAccessCopy.activityActionLabels).toEqual({
+    expect(activityLogMessages.translations.en).toMatchObject({
       'company_task_manager_assignment.granted': 'granted Company Task Manager',
       'company_task_manager_assignment.revoked': 'revoked Company Task Manager',
       'company_document_project_organizer_assignment.granted':
@@ -592,8 +591,6 @@ describe.each(appInterfaces)('App (%s)', (appInterface) => {
         'granted Company Director Client Access',
       'company_director_client_assignment.revoked':
         'revoked Company Director Client Access',
-    });
-    expect(workspaceMembershipSuspensionCopy.activityActionLabels).toEqual({
       'workspace_sessions.revoked': 'revoked existing provider sessions for',
       'workspace_sessions.revocation_retry_required':
         'recorded a required provider-session retry for',

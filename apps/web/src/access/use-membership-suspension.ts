@@ -32,7 +32,7 @@ export type MembershipSuspensionOptions = Readonly<{
 /**
  * Suspends one active member after review and confirmation, keeping the
  * identity, assignments and history, with the exact retry of an unconfirmed
- * command. Both interfaces present it.
+ * command.
  */
 export function useMembershipSuspension({
   actor,
@@ -105,7 +105,9 @@ export function useMembershipSuspension({
     ) {
       setWorkspaceMembershipId('');
       retryCommand.current = undefined;
-      setState({ status: 'idle' });
+      // A denied suspension may reload a list without its target. Keep the
+      // failure visible after the member panel disappears.
+      if (state.status !== 'error') setState({ status: 'idle' });
     }
   }, [members, workspaceMembershipId, state.status]);
 
@@ -177,11 +179,11 @@ export function useMembershipSuspension({
         await callbacks.current.onWorkspaceAccessRejected();
         return;
       }
+      setState({
+        status: 'refreshing',
+        workspaceMembershipId: command.workspaceMembershipId,
+      });
       if (confirmed) {
-        setState({
-          status: 'refreshing',
-          workspaceMembershipId: command.workspaceMembershipId,
-        });
         await callbacks.current.onActivityRecorded();
         if (!current()) return;
       }
@@ -208,9 +210,7 @@ export function useMembershipSuspension({
   }
 
   return {
-    allowed,
     workspaceMembershipId,
-    selectedMember,
     state,
     pending,
     /** Chooses the member to suspend; any earlier review or retry ends. */
