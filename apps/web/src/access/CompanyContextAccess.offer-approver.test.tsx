@@ -1,13 +1,14 @@
 import {
-  fireEvent,
-  render,
-  screen,
-} from '../test/render-with-interface-locale';
+  openMemberRights,
+  rightSwitch,
+  changeRight,
+  expectRight,
+} from './team-rights.test-fixture';
+import { render, screen } from '../test/render-with-interface-locale';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { deterministicBrowserIdentity } from '../access-composition';
 import type { ActorContext } from '../access-types';
-import { selectOption } from '../test/select-option';
-import { CompanyContextAccess } from './CompanyContextAccess';
+import { ClarityTeamAccess } from '../clarity/settings/ClarityTeamAccess';
 
 const membershipId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const companyId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
@@ -78,30 +79,24 @@ describe('Company Offer Approver administration', () => {
       }),
     );
     render(
-      <CompanyContextAccess
+      <ClarityTeamAccess
         actor={actor}
         identity={deterministicBrowserIdentity()}
       />,
     );
-    await screen.findByLabelText('Workspace member');
-    selectOption(screen.getByLabelText('Workspace member'), membershipId);
-    selectOption(screen.getByLabelText('Company', { exact: true }), companyId);
-    selectOption(screen.getByLabelText('Access bundle'), 'offer-approver');
+    await openMemberRights('Synthetic approver', 'Synthetic Company');
+    const right = rightSwitch('offer-approver');
     expect(
       screen.getByText(
         'New Company Offer Approver grants capture v2: Offer read, decisions and recorded simulated Client responses, including full approved-model Offers. Company context and Opportunity read remain separately authorized. It grants no preparation, Client, Pricing, economic-source or model-configuration access. Existing v1 grants retain their captured rights; revoke and grant again to enable the full-model journey.',
       ),
     ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Grant access' }));
+    changeRight(right, 'grant');
     await screen.findByText('Access granted. Server state refreshed.');
-    expect(screen.getByText(/Current server state:/u)).toHaveTextContent(
-      'Granted — captured version v2',
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'Revoke access' }));
+    expectRight(right, 'v2');
+    changeRight(right, 'revoke');
     await screen.findByText('Access revoked. Server state refreshed.');
-    expect(screen.getByText(/Current server state:/u)).toHaveTextContent(
-      'Not granted',
-    );
+    expectRight(right, false);
     expect(commands.map((command) => command.method)).toEqual([
       'POST',
       'DELETE',
@@ -117,7 +112,7 @@ describe('Company Offer Approver administration', () => {
         vi.fn(async () => Response.json(administration(true, version))),
       );
       render(
-        <CompanyContextAccess
+        <ClarityTeamAccess
           actor={actor}
           identity={deterministicBrowserIdentity()}
         />,
@@ -125,9 +120,7 @@ describe('Company Offer Approver administration', () => {
       expect(await screen.findByRole('alert')).toHaveTextContent(
         'The access state could not be loaded or changed.',
       );
-      expect(
-        screen.queryByLabelText('Workspace member'),
-      ).not.toBeInTheDocument();
+      expect(screen.queryByRole('table')).not.toBeInTheDocument();
     },
   );
 });

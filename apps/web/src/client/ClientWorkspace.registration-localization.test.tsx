@@ -18,7 +18,7 @@ import {
   interfaceLocaleStorageKey,
 } from '../localization/interface-locale';
 import { ClarityLocaleSelect } from '../clarity/entry/ClarityLocaleSelect';
-import { ClientWorkspace } from './ClientWorkspace';
+import { ClarityClients } from '../clarity/clients/ClarityClients';
 import { selectOption } from '../test/select-option';
 
 const actor: ActorContext = {
@@ -45,7 +45,7 @@ function renderWorkspace(workspaceActor: ActorContext = actor) {
   const content = (nextActor: ActorContext) => (
     <InterfaceLocaleProvider>
       <ClarityLocaleSelect />
-      <ClientWorkspace
+      <ClarityClients
         actor={nextActor}
         identity={identity}
         onCompanyContextRejected={onCompanyContextRejected}
@@ -506,7 +506,9 @@ it.each(locales)(
     vi.stubGlobal('fetch', fetchMock);
     const view = renderWorkspace(enrichedActor);
     await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
-    fireEvent.click(screen.getByRole('button', { name: initialLocale.launch }));
+    const trigger = screen.getByRole('button', { name: initialLocale.launch });
+    trigger.focus();
+    fireEvent.click(trigger);
     enterEnrichedDraft(initialLocale);
     for (const locale of locales) {
       selectOption(screen.getByRole('combobox'), locale.code);
@@ -939,10 +941,7 @@ it.each(fixedServerValidationCases)(
       expect(
         screen.getByLabelText(locale.preferences),
       ).toHaveAccessibleDescription(locale.help);
-      expect(screen.getByLabelText(locale.name)).toHaveAttribute(
-        'aria-invalid',
-        'false',
-      );
+      expect(screen.getByLabelText(locale.name)).toBeValid();
       expect(screen.getByLabelText(locale.contactName)).not.toHaveAttribute(
         'aria-invalid',
         'true',
@@ -984,10 +983,7 @@ it('translates fixed server registration validation reactively without changing 
     expect(screen.getByLabelText(locale.email)).toHaveValue(
       'Invalid {email} Кириллица',
     );
-    expect(screen.getByLabelText(locale.name)).toHaveAttribute(
-      'aria-invalid',
-      'false',
-    );
+    expect(screen.getByLabelText(locale.name)).toBeValid();
     expect(fetchMock).toHaveBeenCalledTimes(2);
   }
   const command = fetchMock.mock.calls[1]?.[1];

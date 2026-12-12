@@ -14,7 +14,7 @@ import {
   interfaceLocaleStorageKey,
   useInterfaceLocale,
 } from '../localization/interface-locale';
-import { ClientWorkspace } from './ClientWorkspace';
+import { ClarityClients } from '../clarity/clients/ClarityClients';
 
 const reviewReference = '70900000-0000-4000-8000-000000000001';
 const actor: ActorContext = {
@@ -115,7 +115,7 @@ it('translates an open exact-ID review from English to Romanian while retaining 
   render(
     <InterfaceLocaleProvider>
       <LocaleSwitch />
-      <ClientWorkspace
+      <ClarityClients
         actor={actor}
         identity={identity}
         onCompanyContextRejected={onCompanyContextRejected}

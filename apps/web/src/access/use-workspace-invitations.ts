@@ -35,9 +35,8 @@ export const noInvitationValidationErrors = {
 } satisfies InvitationValidationErrors;
 
 /**
- * Workspace invitations as both interfaces present them: the paged list, the
- * invitation draft, and the invite, provider check and revoke commands with
- * the exact retry of an unconfirmed command.
+ * Owns the invitation list, draft and commands to invite, check and revoke.
+ * Retrying an unconfirmed command repeats it exactly.
  */
 export function useWorkspaceInvitations({
   actor,

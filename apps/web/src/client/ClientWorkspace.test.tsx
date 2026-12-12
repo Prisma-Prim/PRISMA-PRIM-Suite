@@ -14,7 +14,7 @@ import {
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { deterministicBrowserIdentity } from '../access-composition';
 import type { ActorContext } from '../access-types';
-import { ClientWorkspace } from './ClientWorkspace';
+import { ClarityClients } from '../clarity/clients/ClarityClients';
 
 const actor: ActorContext = {
   internalUserId: 'owner-1',
@@ -56,7 +56,7 @@ async function openCorrection() {
   return screen.findByRole('form', { name: 'Correct Client dossier' });
 }
 
-describe('ClientWorkspace', () => {
+describe('ClarityClients', () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
@@ -94,7 +94,7 @@ describe('ClientWorkspace', () => {
     );
 
     render(
-      <ClientWorkspace
+      <ClarityClients
         actor={actor}
         identity={deterministicBrowserIdentity()}
         onCompanyContextRejected={vi.fn()}
@@ -164,7 +164,7 @@ describe('ClientWorkspace', () => {
         ),
     );
     render(
-      <ClientWorkspace
+      <ClarityClients
         actor={actor}
         identity={deterministicBrowserIdentity()}
         onCompanyContextRejected={vi.fn()}
@@ -238,7 +238,7 @@ describe('ClientWorkspace', () => {
         ),
     );
     render(
-      <ClientWorkspace
+      <ClarityClients
         actor={actor}
         identity={deterministicBrowserIdentity()}
         onCompanyContextRejected={vi.fn()}
@@ -296,7 +296,7 @@ describe('ClientWorkspace', () => {
     );
 
     render(
-      <ClientWorkspace
+      <ClarityClients
         actor={actor}
         identity={deterministicBrowserIdentity()}
         onCompanyContextRejected={vi.fn()}
@@ -386,7 +386,7 @@ describe('ClientWorkspace', () => {
     );
     const refreshActivity = vi.fn(async () => undefined);
     render(
-      <ClientWorkspace
+      <ClarityClients
         actor={actor}
         identity={deterministicBrowserIdentity()}
         onCompanyContextRejected={vi.fn()}
@@ -466,7 +466,7 @@ describe('ClientWorkspace', () => {
     );
     const openDocuments = vi.fn();
     const withoutAction = render(
-      <ClientWorkspace
+      <ClarityClients
         actor={actor}
         identity={deterministicBrowserIdentity()}
         onCompanyContextRejected={vi.fn()}
@@ -484,7 +484,7 @@ describe('ClientWorkspace', () => {
     withoutAction.unmount();
 
     render(
-      <ClientWorkspace
+      <ClarityClients
         actor={actor}
         identity={deterministicBrowserIdentity()}
         onCompanyContextRejected={vi.fn()}
@@ -541,7 +541,7 @@ describe('ClientWorkspace', () => {
     );
     const openRequests = vi.fn();
     const withoutAction = render(
-      <ClientWorkspace
+      <ClarityClients
         actor={actor}
         identity={deterministicBrowserIdentity()}
         onCompanyContextRejected={vi.fn()}
@@ -557,7 +557,7 @@ describe('ClientWorkspace', () => {
     withoutAction.unmount();
 
     render(
-      <ClientWorkspace
+      <ClarityClients
         actor={actor}
         identity={deterministicBrowserIdentity()}
         onCompanyContextRejected={vi.fn()}
@@ -595,7 +595,7 @@ describe('ClientWorkspace', () => {
     if (!activeCompany)
       throw new Error('Expected a Company in the Client fixture.');
     render(
-      <ClientWorkspace
+      <ClarityClients
         actor={{
           ...actor,
           activeCompany: {
@@ -619,7 +619,7 @@ describe('ClientWorkspace', () => {
       screen.getByRole('textbox', { name: 'Client display name' }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole('textbox', { name: 'Find a shared Client' }),
+      screen.getByRole('searchbox', { name: 'Find a shared Client' }),
     ).toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: 'Open dossier' }),
@@ -683,7 +683,7 @@ describe('ClientWorkspace', () => {
         ),
     );
     render(
-      <ClientWorkspace
+      <ClarityClients
         actor={actor}
         identity={deterministicBrowserIdentity()}
         onCompanyContextRejected={vi.fn()}
@@ -759,7 +759,7 @@ describe('ClientWorkspace', () => {
       );
     vi.stubGlobal('fetch', fetchMock);
     render(
-      <ClientWorkspace
+      <ClarityClients
         actor={actor}
         identity={deterministicBrowserIdentity()}
         onCompanyContextRejected={vi.fn()}
@@ -838,7 +838,7 @@ describe('ClientWorkspace', () => {
     );
 
     render(
-      <ClientWorkspace
+      <ClarityClients
         actor={actor}
         identity={deterministicBrowserIdentity()}
         onCompanyContextRejected={vi.fn()}
@@ -934,7 +934,7 @@ describe('ClientWorkspace', () => {
     };
 
     render(
-      <ClientWorkspace
+      <ClarityClients
         actor={bicActor}
         identity={deterministicBrowserIdentity()}
         onCompanyContextRejected={vi.fn()}
@@ -975,7 +975,7 @@ describe('ClientWorkspace', () => {
     );
 
     render(
-      <ClientWorkspace
+      <ClarityClients
         actor={actor}
         identity={deterministicBrowserIdentity()}
         onCompanyContextRejected={vi.fn()}
@@ -989,6 +989,7 @@ describe('ClientWorkspace', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(
       'Client display name is required.',
     );
+    fireEvent.click(screen.getByRole('button', { name: 'Close registration' }));
     fireEvent.click(screen.getByRole('button', { name: 'Search Clients' }));
     expect(screen.getAllByRole('alert')).toHaveLength(2);
     expect(
@@ -1006,7 +1007,7 @@ describe('ClientWorkspace', () => {
     const rejectWorkspace = vi.fn();
 
     render(
-      <ClientWorkspace
+      <ClarityClients
         actor={actor}
         identity={deterministicBrowserIdentity()}
         onCompanyContextRejected={rejectCompany}
@@ -1049,7 +1050,7 @@ describe('ClientWorkspace', () => {
     const acceptActor = vi.fn();
 
     render(
-      <ClientWorkspace
+      <ClarityClients
         actor={actor}
         identity={deterministicBrowserIdentity()}
         onCompanyContextRejected={rejectCompany}
@@ -1099,7 +1100,7 @@ describe('ClientWorkspace', () => {
     );
     const identity = deterministicBrowserIdentity();
     const { rerender } = render(
-      <ClientWorkspace
+      <ClarityClients
         actor={actor}
         identity={identity}
         onCompanyContextRejected={vi.fn()}
@@ -1109,7 +1110,7 @@ describe('ClientWorkspace', () => {
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
 
     rerender(
-      <ClientWorkspace
+      <ClarityClients
         actor={{
           ...actor,
           activeCompany: {
@@ -1160,7 +1161,7 @@ describe('ClientWorkspace', () => {
     const identity = deterministicBrowserIdentity();
     const refreshActivity = vi.fn(async () => undefined);
     const { rerender } = render(
-      <ClientWorkspace
+      <ClarityClients
         actor={actor}
         identity={identity}
         onCompanyContextRejected={vi.fn()}
@@ -1177,7 +1178,7 @@ describe('ClientWorkspace', () => {
     const registrationSignal = vi.mocked(fetch).mock.calls[1]?.[1]?.signal;
 
     rerender(
-      <ClientWorkspace
+      <ClarityClients
         actor={{
           ...actor,
           activeCompany: {
@@ -1236,7 +1237,7 @@ describe('ClientWorkspace', () => {
     );
     const identity = deterministicBrowserIdentity();
     const { rerender } = render(
-      <ClientWorkspace
+      <ClarityClients
         actor={actor}
         identity={identity}
         onCompanyContextRejected={vi.fn()}
@@ -1253,7 +1254,7 @@ describe('ClientWorkspace', () => {
     const registrationSignal = vi.mocked(fetch).mock.calls[1]?.[1]?.signal;
 
     rerender(
-      <ClientWorkspace
+      <ClarityClients
         actor={actor}
         identity={identity}
         onCompanyContextRejected={vi.fn()}
@@ -1283,7 +1284,7 @@ describe('ClientWorkspace', () => {
     const identity = deterministicBrowserIdentity();
     const refreshActivity = vi.fn(async () => undefined);
     const workspace = (current: ActorContext) => (
-      <ClientWorkspace
+      <ClarityClients
         actor={current}
         identity={identity}
         onCompanyContextRejected={vi.fn()}
@@ -1332,7 +1333,7 @@ describe('ClientWorkspace', () => {
     const identity = deterministicBrowserIdentity();
     const refreshActivity = vi.fn(async () => undefined);
     const workspace = (current: ActorContext) => (
-      <ClientWorkspace
+      <ClarityClients
         actor={current}
         identity={identity}
         onCompanyContextRejected={vi.fn()}
@@ -1454,7 +1455,7 @@ describe('ClientWorkspace', () => {
       const identity = deterministicBrowserIdentity();
       const refreshActivity = vi.fn(async () => undefined);
       const { rerender } = render(
-        <ClientWorkspace
+        <ClarityClients
           actor={assignedActor()}
           identity={identity}
           onCompanyContextRejected={vi.fn()}
@@ -1470,7 +1471,7 @@ describe('ClientWorkspace', () => {
       await waitFor(() => expect(api.registrations).toHaveLength(1));
 
       rerender(
-        <ClientWorkspace
+        <ClarityClients
           actor={changedActor}
           identity={
             replacesIdentity ? deterministicBrowserIdentity() : identity
@@ -1517,7 +1518,7 @@ describe('ClientWorkspace', () => {
       onActivityRecorded: vi.fn(async () => undefined),
     };
     const { rerender } = render(
-      <ClientWorkspace {...props} actor={assignedActor()} />,
+      <ClarityClients {...props} actor={assignedActor()} />,
     );
     await screen.findByText('No Clients for PRISMA-PRIM yet.');
     openRegistration();
@@ -1527,7 +1528,7 @@ describe('ClientWorkspace', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Create Client' }));
     await waitFor(() => expect(api.registrations).toHaveLength(1));
     rerender(
-      <ClientWorkspace
+      <ClarityClients
         {...props}
         actor={{
           ...assignedActor(),
@@ -1553,7 +1554,7 @@ describe('ClientWorkspace', () => {
       ++lists === 2 ? refresh.promise : Response.json(clients),
     );
     render(
-      <ClientWorkspace
+      <ClarityClients
         actor={assignedActor()}
         identity={deterministicBrowserIdentity()}
         onCompanyContextRejected={vi.fn()}
@@ -1580,9 +1581,16 @@ describe('ClientWorkspace', () => {
       );
     });
     await waitFor(() => expect(lists).toBe(2));
-    expect(create).toBeEnabled();
-    fireEvent.change(name, { target: { value: 'Fictional second Client' } });
-    fireEvent.click(create);
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
+    );
+    openRegistration();
+    const secondCreate = screen.getByRole('button', { name: 'Create Client' });
+    expect(secondCreate).toBeEnabled();
+    fireEvent.change(screen.getByLabelText('Client display name'), {
+      target: { value: 'Fictional second Client' },
+    });
+    fireEvent.click(secondCreate);
     await waitFor(() => expect(api.registrations).toHaveLength(2));
     await act(async () => refresh.resolve(Response.json([])));
   });
@@ -1670,7 +1678,7 @@ describe('ClientWorkspace', () => {
         });
       const identity = deterministicBrowserIdentity();
       const workspace = (current: ActorContext) => (
-        <ClientWorkspace
+        <ClarityClients
           actor={current}
           identity={identity}
           onCompanyContextRejected={vi.fn()}
@@ -1741,7 +1749,7 @@ describe('ClientWorkspace', () => {
     vi.stubGlobal('fetch', vi.fn());
 
     render(
-      <ClientWorkspace
+      <ClarityClients
         actor={actor}
         identity={identity}
         onCompanyContextRejected={vi.fn()}
@@ -1790,7 +1798,7 @@ describe('ClientWorkspace', () => {
     );
     const refreshActivity = vi.fn(async () => undefined);
     render(
-      <ClientWorkspace
+      <ClarityClients
         actor={actor}
         identity={deterministicBrowserIdentity()}
         onCompanyContextRejected={vi.fn()}
@@ -1856,7 +1864,7 @@ describe('ClientWorkspace', () => {
     );
     const refreshActivity = vi.fn(async () => undefined);
     render(
-      <ClientWorkspace
+      <ClarityClients
         actor={actor}
         identity={deterministicBrowserIdentity()}
         onCompanyContextRejected={vi.fn()}
@@ -1918,7 +1926,7 @@ describe('ClientWorkspace', () => {
     );
 
     render(
-      <ClientWorkspace
+      <ClarityClients
         actor={actor}
         identity={deterministicBrowserIdentity()}
         onCompanyContextRejected={vi.fn()}
@@ -2018,7 +2026,7 @@ describe('ClientWorkspace', () => {
     const refreshActivity = vi.fn(async () => undefined);
 
     render(
-      <ClientWorkspace
+      <ClarityClients
         actor={resolverActor('assignment-v2')}
         identity={deterministicBrowserIdentity()}
         onCompanyContextRejected={vi.fn()}
@@ -2088,7 +2096,7 @@ describe('ClientWorkspace', () => {
     vi.stubGlobal('fetch', fetchMock);
 
     render(
-      <ClientWorkspace
+      <ClarityClients
         actor={resolverActor('assignment-pagination')}
         identity={deterministicBrowserIdentity()}
         onCompanyContextRejected={vi.fn()}
@@ -2153,7 +2161,7 @@ describe('ClientWorkspace', () => {
     );
 
     render(
-      <ClientWorkspace
+      <ClarityClients
         actor={resolverActor('assignment-malformed-page')}
         identity={deterministicBrowserIdentity()}
         onCompanyContextRejected={vi.fn()}
@@ -2203,7 +2211,7 @@ describe('ClientWorkspace', () => {
     );
 
     render(
-      <ClientWorkspace
+      <ClarityClients
         actor={resolverActor('assignment-multiple')}
         identity={deterministicBrowserIdentity()}
         onCompanyContextRejected={vi.fn()}
@@ -2245,7 +2253,7 @@ describe('ClientWorkspace', () => {
     );
     const identity = deterministicBrowserIdentity();
     const { rerender } = render(
-      <ClientWorkspace
+      <ClarityClients
         actor={resolverActor('assignment-before')}
         identity={identity}
         onCompanyContextRejected={vi.fn()}
@@ -2260,7 +2268,7 @@ describe('ClientWorkspace', () => {
       )?.[1]?.signal;
 
     rerender(
-      <ClientWorkspace
+      <ClarityClients
         actor={resolverActor('assignment-after')}
         identity={identity}
         onCompanyContextRejected={vi.fn()}

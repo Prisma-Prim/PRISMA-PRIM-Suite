@@ -52,6 +52,7 @@ function server() {
     hold: ((resolve: (r: Response) => void) => void) | null;
     pages: Map<number, unknown>;
     currentTask: typeof f.task;
+    missingTask: boolean;
     writes: { path: string; body: string; key: string | null }[];
     writeStatus: number;
     actorHold: ((resolve: (r: Response) => void) => void) | null;
@@ -62,6 +63,7 @@ function server() {
     hold: null,
     pages: new Map(),
     currentTask: f.task,
+    missingTask: false,
     writes: [],
     writeStatus: 503,
     actorHold: null,
@@ -113,6 +115,7 @@ function server() {
             { status: state.writeStatus },
           );
         }
+        if (state.missingTask) return new Response(null, { status: 404 });
         return Response.json({ mutable: true, task: state.currentTask });
       }
       if (u.pathname === '/api/assigned-tasks')
@@ -187,6 +190,20 @@ describe.each(appInterfaces)(
         await screen.findByRole('region', { name: 'Team Tasks' }),
       ).findAllByRole('heading', { name: f.task.title });
     }
+    it('drops the listed title from the Team Task panel when the Task is missing', async () => {
+      const api = server();
+      render(<App identity={deterministicBrowserIdentity()} />);
+      await ready();
+      api.state.missingTask = true;
+      fireEvent.click(
+        within(region()).getByRole('button', { name: f.task.title }),
+      );
+      const panel = await screen.findByRole('dialog');
+      await within(panel).findByText(/This Task could not be found/);
+      expect(panel).toHaveAccessibleName('Tasks');
+      expect(within(panel).queryByText(f.task.title)).toBeNull();
+    });
+
     it('retains literal draft/applied criteria/page through actual hidden panels and reads freshly on return', async () => {
       window.history.replaceState(null, '', '/#team-tasks');
       const api = server();

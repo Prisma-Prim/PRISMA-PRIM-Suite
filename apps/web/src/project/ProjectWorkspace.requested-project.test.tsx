@@ -1,3 +1,7 @@
+import {
+  beginRegistration,
+  backToProjects,
+} from './project-screen.test-fixture';
 import { changeValue } from '../test/select-option';
 import {
   act,
@@ -13,7 +17,7 @@ import {
   type BrowserIdentity,
 } from '../access-composition';
 import type { ActorContext } from '../access-types';
-import { ProjectWorkspace } from './ProjectWorkspace';
+import { ClarityMissions } from '../clarity/missions/ClarityMissions';
 import type { ProjectNavigationRequest } from './use-project-navigation';
 import {
   isLifecycleRead,
@@ -192,7 +196,7 @@ function renderWorkspace(
     revision: number,
     navigation?: ProjectNavigationRequest,
   ) => (
-    <ProjectWorkspace
+    <ClarityMissions
       actor={actor}
       identity={identity}
       clientIdentityRevision={revision}
@@ -228,20 +232,25 @@ function renderWorkspace(
   };
 }
 const openedDetail = () => screen.queryByRole('article', { name: sharedTitle });
-const detailClient = () =>
-  openedDetail()?.querySelector('.project-detail-client')?.textContent ?? null;
+function detailClient() {
+  const detail = openedDetail();
+  return detail && within(detail).queryByText(/^Client: /)?.textContent;
+}
 const listedRows = () =>
-  within(screen.getByRole('list', { name: 'Projects' }))
+  within(screen.getByRole('table', { name: 'Projects' }))
     .queryAllByRole('button')
     .map((button) => button.textContent);
 const settle = () =>
   act(async () => await new Promise((resolve) => setTimeout(resolve)));
 async function startRegistration(server: ReturnType<typeof projectServer>) {
   await screen.findByRole('button', { name: betaRow });
+  beginRegistration();
   changeValue(screen.getByLabelText('Project title'), registeredProject.title);
   changeValue(screen.getByLabelText('Client'), beta.id);
   server.hold('POST /api/projects');
-  fireEvent.click(screen.getByRole('button', { name: 'Create Project' }));
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Create preparatory Project' }),
+  );
   return server.requested('POST /api/projects');
 }
 
@@ -263,7 +272,11 @@ describe('Requested Project opens', () => {
         clientDisplayName: 'Foreign confidential Client',
       }),
     );
-    await screen.findByText(loadOrSaveError);
+    await waitFor(() =>
+      expect(
+        screen.getAllByRole('alert').map((alert) => alert.textContent),
+      ).toContain(loadOrSaveError),
+    );
     expect(detailClient()).toBe(`Client: ${beta.displayName}`);
     expect(
       screen.queryByText('Foreign confidential Client'),
@@ -315,7 +328,9 @@ describe('Requested Project opens', () => {
         registeredProject.title,
       );
       expect(screen.getByLabelText('Client')).toHaveValue(beta.id);
-      fireEvent.click(screen.getByRole('button', { name: 'Create Project' }));
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Create preparatory Project' }),
+      );
       await waitFor(() => expect(server.count('POST /api/projects')).toBe(2));
       const [first, retry] = server.requests('POST /api/projects');
       expect(first?.key).toBeTruthy();
@@ -344,6 +359,7 @@ describe('Requested Project opens', () => {
     expect(
       await within(detail).findByText('All agreed outcomes were delivered.'),
     ).toBeInTheDocument();
+    backToProjects();
     expect(screen.getByLabelText('Include closed Projects')).not.toBeChecked();
     expect(
       screen.queryByRole('button', {
@@ -355,13 +371,15 @@ describe('Requested Project opens', () => {
   it('opens the requested one of two same-titled Projects on its Tasks panel, updating its row and keeping the search', async () => {
     const server = projectServer();
     const workspace = renderWorkspace();
+    const search = await screen.findByRole('searchbox', {
+      name: 'Find Projects',
+    });
+    changeValue(search, 'demo');
     fireEvent.click(await screen.findByRole('button', { name: betaRow }));
     await waitFor(() =>
       expect(detailClient()).toBe(`Client: ${beta.displayName}`),
     );
     fireEvent.click(screen.getByRole('tab', { name: 'Working Documents' }));
-    const search = screen.getByRole('searchbox', { name: 'Find Projects' });
-    changeValue(search, 'demo');
 
     const renamedClient = 'Atelier Demo SRL (current name)';
     server.hold(atelierDetail);
@@ -376,6 +394,7 @@ describe('Requested Project opens', () => {
       'aria-selected',
       'true',
     );
+    backToProjects();
     expect(listedRows()).toEqual([
       betaRow,
       `${sharedTitle} Client: ${renamedClient}`,
@@ -407,12 +426,15 @@ describe('Requested Project opens', () => {
       expect(detailClient()).toBe(`Client: ${atelier.displayName}`),
     );
     expect(server.count(atelierDetail)).toBe(1);
+    beginRegistration();
     expect(screen.getByLabelText('Project title')).toHaveValue(
       registeredProject.title,
     );
     expect(screen.getByLabelText('Client')).toHaveValue(beta.id);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Create Project' }));
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Create preparatory Project' }),
+    );
     await waitFor(() => expect(server.count('POST /api/projects')).toBe(2));
     const [first, retried] = server.requests('POST /api/projects');
     expect(first?.key).toBeTruthy();
@@ -439,6 +461,7 @@ describe('Requested Project opens', () => {
       expect(detailClient()).toBe(`Client: ${atelier.displayName}`),
     );
     expect(server.count(atelierDetail)).toBe(1);
+    backToProjects();
     expect(
       screen.getByRole('searchbox', { name: 'Find Projects' }),
     ).toHaveValue(beta.displayName);
@@ -467,6 +490,7 @@ describe('Requested Project opens', () => {
     expect(listRead.signal?.aborted).toBe(false);
 
     await server.release('GET /api/projects');
+    backToProjects();
     expect(listedRows()).toEqual([betaRow, atelierRow]);
     expect(screen.queryByText('Loading Projects…')).not.toBeInTheDocument();
     expect(server.count(atelierDetail)).toBe(1);
@@ -555,7 +579,7 @@ describe('Requested Project opens', () => {
 
       expect(screen.getByRole('alert')).toHaveTextContent(message);
       expect(openedDetail()).not.toBeInTheDocument();
-      expect(screen.queryByRole('list', { name: 'Projects' }) !== null).toBe(
+      expect(screen.queryByRole('table', { name: 'Projects' }) !== null).toBe(
         rowsKept,
       );
       expect(server.count(atelierDetail)).toBe(1);

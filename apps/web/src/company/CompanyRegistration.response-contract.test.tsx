@@ -8,7 +8,7 @@ import {
   screen,
   waitFor,
 } from '../test/render-with-interface-locale';
-import { CompanyRegistration } from './CompanyRegistration';
+import { ClarityCompanies } from '../clarity/settings/ClarityCompanies';
 
 const actor: ActorContext = {
   internalUserId: 'user',
@@ -38,7 +38,7 @@ function mount() {
     onCompanyContextRejected: vi.fn(),
     onCompanyRegistered: vi.fn(),
   };
-  const view = render(<CompanyRegistration {...props} />);
+  const view = render(<ClarityCompanies {...props} />);
   fireEvent.change(screen.getByLabelText('Company display name'), {
     target: { value: 'New Provider' },
   });

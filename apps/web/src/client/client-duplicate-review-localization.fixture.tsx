@@ -11,7 +11,7 @@ import {
   type InterfaceLocale,
 } from '../localization/interface-locale';
 import { ClientDuplicateReviewPanel } from './ClientDuplicateReviewPanel';
-import { ClientWorkspace } from './ClientWorkspace';
+import { ClarityClients } from '../clarity/clients/ClarityClients';
 
 export const reference = '70900000-0000-4000-8000-000000000011';
 export const nextReference = '70900000-0000-4000-8000-000000000012';
@@ -194,7 +194,7 @@ export function renderReview({
       <InterfaceLocaleProvider>
         <LocaleControls />
         {subject === 'workspace' ? (
-          <ClientWorkspace
+          <ClarityClients
             actor={state.actor}
             identity={identity}
             onCompanyContextRejected={onCompanyContextRejected}

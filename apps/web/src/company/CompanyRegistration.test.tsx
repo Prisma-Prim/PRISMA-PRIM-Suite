@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { BrowserIdentity } from '../access-composition';
 import type { ActorContext } from '../access-types';
 import { useInterfaceLocale } from '../localization/interface-locale';
-import { CompanyRegistration } from './CompanyRegistration';
+import { ClarityCompanies } from '../clarity/settings/ClarityCompanies';
 
 const actor = {
   internalUserId: 'user',
@@ -113,7 +113,7 @@ describe('Company registration presentation', () => {
       .mockResolvedValueOnce(new Response(null, { status: 400 }));
     vi.stubGlobal('fetch', fetchMock);
     const view = render(
-      <CompanyRegistration actor={actor} identity={identity} {...callbacks} />,
+      <ClarityCompanies actor={actor} identity={identity} {...callbacks} />,
     );
     fireEvent.change(screen.getByLabelText('Company display name'), {
       target: { value: 'Draft Company' },
@@ -122,7 +122,7 @@ describe('Company registration presentation', () => {
     await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
 
     view.rerender(
-      <CompanyRegistration
+      <ClarityCompanies
         actor={actor}
         identity={{ ...identity }}
         {...callbacks}
@@ -148,7 +148,7 @@ function RegistrationWithFrenchSwitch() {
       <button type="button" onClick={() => changeLocale('fr')}>
         Use French
       </button>
-      <CompanyRegistration actor={actor} identity={identity} {...callbacks} />
+      <ClarityCompanies actor={actor} identity={identity} {...callbacks} />
     </>
   );
 }

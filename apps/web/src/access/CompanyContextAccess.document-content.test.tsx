@@ -1,13 +1,14 @@
 import {
-  fireEvent,
-  render,
-  screen,
-} from '../test/render-with-interface-locale';
+  openMemberRights,
+  rightSwitch,
+  changeRight,
+  expectRight,
+} from './team-rights.test-fixture';
+import { render, screen } from '../test/render-with-interface-locale';
 import { afterEach, expect, it, vi } from 'vitest';
 import { deterministicBrowserIdentity } from '../access-composition';
 import type { ActorContext } from '../access-types';
-import { selectOption } from '../test/select-option';
-import { CompanyContextAccess } from './CompanyContextAccess';
+import { ClarityTeamAccess } from '../clarity/settings/ClarityTeamAccess';
 
 const companyId = 'company';
 const memberId = 'member';
@@ -140,26 +141,20 @@ it.each([
       }),
     );
     render(
-      <CompanyContextAccess
+      <ClarityTeamAccess
         actor={owner}
         identity={deterministicBrowserIdentity()}
       />,
     );
-    await screen.findByLabelText('Workspace member');
-    selectOption(screen.getByLabelText('Workspace member'), memberId);
-    selectOption(screen.getByLabelText('Company', { exact: true }), companyId);
-    selectOption(screen.getByLabelText('Access bundle'), value);
-    expect(screen.getByLabelText('Access bundle')).toHaveTextContent(option);
-    fireEvent.click(screen.getByRole('button', { name: 'Grant access' }));
+    await openMemberRights('PDF Member DEMO', 'Company DEMO');
+    const right = rightSwitch(value);
+    expect(right).toHaveAccessibleName(option);
+    changeRight(right, 'grant');
     await screen.findByText('Access granted. Server state refreshed.');
-    expect(screen.getByText(/Current server state:/u)).toHaveTextContent(
-      'Granted — captured version v1',
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'Revoke access' }));
+    expectRight(right, 'v1');
+    changeRight(right, 'revoke');
     await screen.findByText('Access revoked. Server state refreshed.');
-    expect(screen.getByText(/Current server state:/u)).toHaveTextContent(
-      'Not granted',
-    );
+    expectRight(right, false);
     expect(commands).toEqual([
       {
         path: `/api/company-${route}-assignments`,
@@ -206,7 +201,7 @@ it.each([
     ),
   );
   render(
-    <CompanyContextAccess
+    <ClarityTeamAccess
       actor={owner}
       identity={deterministicBrowserIdentity()}
     />,
@@ -214,5 +209,5 @@ it.each([
   expect(await screen.findByRole('alert')).toHaveTextContent(
     'The access state could not be loaded or changed.',
   );
-  expect(screen.queryByLabelText('Workspace member')).not.toBeInTheDocument();
+  expect(screen.queryByRole('table')).not.toBeInTheDocument();
 });

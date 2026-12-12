@@ -606,7 +606,7 @@ it.each(['Owner only', 'legacy v1', 'partial scope'] as const)(
       actor: { ...resolver, activeCompany },
       list: () => Response.json({ items: [], next_cursor: null }),
     });
-    await screen.findByRole('heading', { name: 'Clients' });
+    await screen.findByRole('heading', { name: 'Clients in Companie {Я}' });
     if (authority === 'partial scope')
       await screen.findByText(
         'No possible duplicate review is currently available.',

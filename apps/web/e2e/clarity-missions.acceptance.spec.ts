@@ -10,7 +10,7 @@ import { isPhoneLayout, openClarity } from './clarity.fixture';
 import { selectOption } from './select-option';
 import { showCopiedMissionPlan } from './task-interface';
 
-const [lumen] = missionsClients;
+const [lumen, valea] = missionsClients;
 const [ana, ion] = missionsMembers;
 const certification = 'Fictional ISO 9001 certification support';
 const diagnosis = 'Fictional HACCP preparatory diagnosis';
@@ -309,6 +309,16 @@ test('lists Projects, creates one from a template, opens its mission space and r
   // Navigate to the Client dossier.
   await prepared.getByRole('button', { name: 'Open Client dossier' }).click();
   await expect(page).toHaveURL(/#clients$/u);
+  const dossier = page.getByRole('region', { name: valea.displayName });
+  await expect(dossier.getByText('No additional legal entity')).toBeVisible();
+  const overview = dossier.getByRole('region', { name: 'Client missions' });
+  await expect(
+    overview.getByRole('heading', { name: diagnosis }),
+  ).toBeVisible();
+  await expect(overview.getByRole('listitem')).toHaveCount(1);
+  await expect(overview.getByText(ana.displayLabel)).toBeVisible();
+  await noHorizontalScroll(page);
+  await screenshot(page, 'clarity-missions-dossier');
   const diagnosisPath = `/projects/${missionsSeededProjects.diagnosis}`;
   expect(api.writes).toEqual([
     'POST /projects/from-template',

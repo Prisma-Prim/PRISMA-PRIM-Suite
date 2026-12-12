@@ -150,7 +150,9 @@ export function ClarityTaskPanelView({
     tabbed ? { selected: part === name, tabId: `${id}-${name}-tab` } : null;
   const title = showCreate
     ? text('newTaskTitle')
-    : (current?.task.title ?? target.title);
+    : detail?.kind === 'missing'
+      ? copy.title
+      : (current?.task.title ?? target.title);
   // The panel owns its commands: it stays open, and keeps the Task it shows,
   // while a Task command, a result command or the grouped planning is
   // pending or uncertain, so each exact retry is kept.
