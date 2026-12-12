@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "runId": "codex-1768-proof-20261212",
+  "date": "2026-12-12",
+  "runType": "pull-request-proof",
+  "issue": 1768,
+  "pullRequest": 1773,
+  "harness": "codex-cloud",
+  "figuresSource": "self-reported",
+  "time": {
+    "start": "not reported",
+    "end": "not reported",
+    "durationSeconds": "not reported"
+  },
+  "tokens": {
+    "input": "not reported",
+    "output": "not reported",
+    "cacheCreation": "not reported",
+    "cacheRead": "not reported"
+  },
+  "models": [],
+  "price": {
+    "estimatedUsd": "not reported",
+    "priceTable": "2026-11-11"
+  },
+  "outcome": {
+    "result": "pass",
+    "findings": "not reported",
+    "notes": "Clarity, PostgreSQL and desktop and narrow audit preparation checks after separating fixture setup. Shared session usage not reported."
+  }
+}
