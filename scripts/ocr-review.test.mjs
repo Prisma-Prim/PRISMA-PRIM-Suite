@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
+  appendFileSync,
   existsSync,
   mkdtempSync,
   readFileSync,
@@ -84,6 +85,41 @@ test('local OCR skips native text and identifies the missing model for each imag
     });
   }
   assert.deepEqual(readFileSync(path), Buffer.from(bytes));
+  assert.equal(existsSync(join(dir, 'review.html')), false);
+});
+
+test('local OCR accepts a 25 MiB PDF and rejects one extra byte', async (t) => {
+  const dir = workspace(t);
+  const pdf = await PDFDocument.create();
+  pdf.addPage().drawText('Readable first page');
+  pdf
+    .addPage()
+    .drawImage(await pdf.embedPng(pixel), { width: 100, height: 100 });
+  const bytes = Buffer.from(await pdf.save());
+  // Whitespace before startxref preserves every object and cross-reference offset.
+  const trailer = bytes.lastIndexOf('startxref');
+  assert.ok(trailer > 0);
+  const source = Buffer.alloc(25 * 1024 * 1024, 0x20);
+  bytes.copy(source, 0, 0, trailer);
+  bytes.copy(source, source.length - (bytes.length - trailer), trailer);
+  const path = join(dir, 'limit.PDF');
+  writeFileSync(path, source);
+  const sourceSha256 = createHash('sha256').update(source).digest('hex');
+  assert.deepEqual(review(dir, 'limit.PDF', 1, 'ro', 0), {
+    status: 'skipped_native_text',
+    page: 1,
+    language: 'ro',
+    sourceSha256,
+  });
+  assert.deepEqual(review(dir, 'limit.PDF', 2, 'ru', 2), {
+    status: 'model_missing',
+    page: 2,
+    language: 'ru',
+    model: 'rus',
+    sourceSha256,
+  });
+  appendFileSync(path, '\n');
+  assert.equal(review(dir, 'limit.PDF', 1, 'ro', 2).status, 'invalid_source');
   assert.equal(existsSync(join(dir, 'review.html')), false);
 });
 

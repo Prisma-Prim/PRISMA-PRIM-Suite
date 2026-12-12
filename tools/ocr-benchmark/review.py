@@ -26,6 +26,7 @@ from metrics import parse_tsv
 
 HERE = Path(__file__).resolve().parent
 LANGUAGES = {'ro': 'ron', 'ru': 'rus'}
+MAX_PDF_BYTES = 25 * 1024 * 1024
 
 
 class InvalidInput(Exception):
@@ -167,8 +168,9 @@ def review(options, temporary):
         raise InvalidInput('html_output_required')
     if options.output.exists():
         raise InvalidInput('output_exists')
+    source_limit = MAX_PDF_BYTES if options.source.suffix.lower() == '.pdf' else MAX_FILE_BYTES
     try:
-        data = read_bounded(options.source, MAX_FILE_BYTES)
+        data = read_bounded(options.source, source_limit)
     except (OSError, ValueError) as error:
         raise InvalidInput('invalid_source') from error
     if not data:
