@@ -1,5 +1,7 @@
 # Offline RU/RO OCR comparison
 
+To compare one prepared scan with editable suggested text, use the [offline review companion](review.md).
+
 Neither tested configuration is ready to supply unattended audit facts. Both recover only 10 of the 20 independently labelled critical values across these ten prepared pages per repetition. Rotated/noisy pages and Russian table cells fail visibly. `best` improves some literal text and Romanian cells, but that is a reason to retain it for the next private evaluation, not to activate production OCR.
 
 This is #1446's separate local inference/evaluation worker. It changes no application extraction, Certification authority or source facts. Authorities: [Dossier Analysis PRD on the pinned #1435 input](https://github.com/Prisma-Prim/PRISMA-PRIM-Suite/blob/e48a4b430e712be124a6e2d9e6d0fe9ac48fcd95/docs/product/dossier-analysis-prd.md), deferred OCR boundary #1434 and the Processing Efficiency PRD. No main merge, provider, paid API, document upload, subscription or deployment is authorized.
