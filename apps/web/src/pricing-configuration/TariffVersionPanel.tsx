@@ -1,19 +1,16 @@
-import { useRequestLifetime } from '../api/use-actor-requests';
 import { useScopedOperationGroup } from '../api/use-scoped-operation';
-import { useCapturedAccessRejection } from '../api/use-captured-access-rejection';
+import { useCallback, useEffect, useId, useState, type FormEvent } from 'react';
 import {
-  useCallback,
-  useEffect,
-  useId,
-  useRef,
-  useLayoutEffect,
-  useState,
-  type FormEvent,
-} from 'react';
-import type { BrowserIdentity } from '../access-composition';
-import type { ActorContext } from '../access-types';
-import { holds, grantOf } from '../access/company-grants';
-import { selectedWorkspaceId } from '../access/workspace-selection';
+  usePricingRequests,
+  type PricingResponse,
+  type PricingWorkspaceProps,
+} from './use-pricing-requests';
+import {
+  publicationRejections,
+  readPricingVersions,
+  type PricingView,
+  type ValidationKey,
+} from './pricing-versions';
 import { useInterfaceLocale } from '../localization/interface-locale';
 import { Select } from '../presentation/Select';
 import { localInstant } from './local-instant';
@@ -79,34 +76,7 @@ type OfferingsState =
       morePage: 'idle' | 'loading' | 'error';
     };
 
-// One pass over the offering's scope, the first page and the pages that
-// complete its schedule. `listed` holds every version those pages returned.
-type TariffsPass =
-  | {
-      kind: 'read';
-      scope: TariffScope;
-      firstPage: TariffVersionPage;
-      listed: TariffVersion[];
-    }
-  | { kind: 'failed' }
-  | { kind: 'refused' };
-
-type ViewState =
-  | { kind: 'loading' }
-  | { kind: 'error' }
-  // Every bounded pass met a publication, or a start or end passing, between
-  // its reads.
-  | { kind: 'changing' }
-  | {
-      kind: 'ready';
-      scope: TariffScope;
-      // Every scheduled successor, in takeover order, whatever the history
-      // pages loaded so far.
-      scheduled: TariffVersion[];
-      versions: TariffVersion[];
-      nextCursor?: string;
-      olderPage: 'idle' | 'loading' | 'error';
-    };
+type ViewState = PricingView<TariffVersion, TariffScope>;
 
 type Draft = {
   unit: string;
@@ -138,14 +108,6 @@ type PublicationCommand = {
   expectedActiveVersionNumber: number | null;
 };
 
-type ValidationKey =
-  | 'validation'
-  | 'effectiveFromPast'
-  | 'effectiveFromNotAdvancing'
-  | 'windowGap'
-  | 'versionExhausted'
-  | 'idempotencyConflict';
-
 type ValidationField = keyof Draft;
 
 type ValidationFailure =
@@ -171,14 +133,8 @@ type Feedback =
 
 type PublicationOutcome = Feedback | { kind: 'uncertain' };
 
-type HttpResult = (
-  { status: number; body: unknown } | { status: 'network' }
-) & { recover?: ReturnType<typeof useCapturedAccessRejection> };
-
 const offeringsPath = '/commercial-catalogue/offerings';
 const listPageSize = 25;
-// The most passes one load makes while its reads disagree.
-const loadPasses = 3;
 const unitMaximum = 24;
 const taxLabelMaximum = 60;
 // The API grammars (pricing PRD section 8.1), applied inline so an invalid
@@ -197,36 +153,8 @@ const emptyDraft: Draft = {
   effectiveTo: '',
 };
 
-export type TariffPanelProps = {
-  actor: ActorContext;
-  identity: BrowserIdentity;
-  onCompanyContextRejected: (companyContextId: string) => void;
-  onActorRevalidated?: (actor: ActorContext) => Promise<void> | void;
-  onWorkspaceAccessRejected?: () => Promise<void> | void;
-};
-
-/** The screen's reads, draft and publication, shared by both interfaces. */
-export function useTariffVersions({
-  actor,
-  identity,
-  onCompanyContextRejected,
-  onActorRevalidated = () => undefined,
-  onWorkspaceAccessRejected = () => undefined,
-}: TariffPanelProps) {
-  const lifetime = useRequestLifetime(
-    identity,
-    JSON.stringify([
-      actor.active,
-      actor.workspaceId,
-      actor.internalUserId,
-      actor.workspaceMembershipId,
-      actor.activeCompany?.id,
-      identity.loaded,
-      identity.signedIn,
-      grantOf(actor.activeCompany, 'company_pricing_configuration') ?? null,
-      grantOf(actor.activeCompany, 'company_pricing_user') ?? null,
-    ]),
-  );
+export function useTariffVersions(props: PricingWorkspaceProps) {
+  const { actor } = props;
   const [denied, setDenied] = useState(false);
   const [offerings, setOfferings] = useState<OfferingsState>({
     kind: 'loading',
@@ -239,95 +167,15 @@ export function useTariffVersions({
   // A publication whose commit is unknown. Until a definite answer, only its
   // explicit retry is sent, unchanged, and no other publication replaces it.
   const [unresolved, setUnresolved] = useState<Publication>();
+  const { request, lifetime, companyId, companyName, canPublish } =
+    usePricingRequests(props, clearForbidden);
   const offeringsRequest = useScopedOperationGroup(
     `${lifetime}:offeringsRequest`,
   );
   const loadRequest = useScopedOperationGroup(`${lifetime}:loadRequest`);
   const olderRequest = useScopedOperationGroup(`${lifetime}:olderRequest`);
   const commandRequest = useScopedOperationGroup(`${lifetime}:commandRequest`);
-  const capturedAccess = useCapturedAccessRejection({
-    actor,
-    identity,
-    companyContextId: actor.activeCompany?.id,
-    scope: String(lifetime),
-    onCompanyContextRejected,
-    onActorRevalidated,
-    onWorkspaceAccessRejected,
-  });
-  const rejection = useRef(capturedAccess);
-  useLayoutEffect(() => {
-    rejection.current = capturedAccess;
-  });
-
-  const companyId = actor.activeCompany?.id;
-  const companyName = actor.activeCompany?.displayName ?? actor.workspaceName;
-  const canPublish = holds(
-    actor.activeCompany,
-    'company_pricing_configuration',
-    'commercial.pricing.configuration.manage',
-  );
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-
-  const request = useCallback(
-    async ({
-      path,
-      companyContextId,
-      signal,
-      method = 'GET',
-      body,
-      idempotencyKey,
-    }: {
-      path: string;
-      companyContextId: string;
-      signal: AbortSignal;
-      method?: 'GET' | 'POST';
-      body?: string;
-      idempotencyKey?: string;
-    }): Promise<HttpResult> => {
-      const recover = rejection.current;
-      try {
-        const token = identity.requestHeaders
-          ? null
-          : await identity.getToken();
-        if (signal.aborted)
-          throw new DOMException('Retired request', 'AbortError');
-        const workspaceId = selectedWorkspaceId();
-        const response = await fetch(
-          `${import.meta.env.VITE_API_URL ?? '/api'}${path}`,
-          {
-            method,
-            credentials: 'include',
-            headers: {
-              ...(identity.requestHeaders ??
-                (token ? { Authorization: `Bearer ${token}` } : {})),
-              ...(workspaceId ? { 'x-workspace-context-id': workspaceId } : {}),
-              'x-company-context-id': companyContextId,
-              ...(body ? { 'content-type': 'application/json' } : {}),
-              ...(idempotencyKey ? { 'idempotency-key': idempotencyKey } : {}),
-            },
-            body,
-            signal,
-          },
-        );
-        if (signal.aborted)
-          throw new DOMException('Retired request', 'AbortError');
-        let responseBody: unknown;
-        try {
-          responseBody = await response.json();
-        } catch {
-          responseBody = undefined;
-        }
-        if (signal.aborted)
-          throw new DOMException('Retired request', 'AbortError');
-        return { status: response.status, body: responseBody, recover };
-      } catch (error: unknown) {
-        if (error instanceof DOMException && error.name === 'AbortError')
-          throw error;
-        return { status: 'network' };
-      }
-    },
-    [identity, lifetime],
-  );
 
   const abortAll = useCallback(() => {
     offeringsRequest.retire();
@@ -336,38 +184,16 @@ export function useTariffVersions({
     commandRequest.retire();
   }, [offeringsRequest, loadRequest, olderRequest, commandRequest]);
 
-  const handleAccess = useCallback(
-    async (
-      result: HttpResult,
-      companyContextId: string,
-      signal: AbortSignal,
-    ): Promise<boolean> => {
-      if (signal.aborted) return true;
-      if (result.status === 401) {
-        await result.recover?.({ status: 'unauthorized' }, signal);
-        return true;
-      }
-      if (result.status !== 403) return false;
-      try {
-        await result.recover?.({ status: 'forbidden' }, signal);
-      } finally {
-        if (!signal.aborted) {
-          // A refusal drops everything this screen held, including an
-          // unresolved publication.
-          setDenied(true);
-          setOfferings({ kind: 'loading' });
-          setOfferingId(undefined);
-          setView({ kind: 'loading' });
-          setDraft(emptyDraft);
-          setFeedback(undefined);
-          setUnresolved(undefined);
-          abortAll();
-        }
-      }
-      return true;
-    },
-    [abortAll, identity],
-  );
+  function clearForbidden() {
+    setDenied(true);
+    setOfferings({ kind: 'loading' });
+    setOfferingId(undefined);
+    setView({ kind: 'loading' });
+    setDraft(emptyDraft);
+    setFeedback(undefined);
+    setUnresolved(undefined);
+    abortAll();
+  }
 
   const loadOfferings = useCallback(
     async (companyContextId: string, cursor?: string): Promise<void> => {
@@ -387,8 +213,7 @@ export function useTariffVersions({
           companyContextId,
           signal: controller.signal,
         });
-        if (await handleAccess(result, companyContextId, controller.signal))
-          return;
+        if (!result || controller.signal.aborted) return;
         const page =
           result.status === 200 && isOfferingPage(result.body)
             ? result.body
@@ -425,91 +250,9 @@ export function useTariffVersions({
         controller.release();
       }
     },
-    [handleAccess, request],
+    [request],
   );
 
-  const readTariffs = useCallback(
-    async (
-      companyContextId: string,
-      selectedOfferingId: string,
-      signal: AbortSignal,
-    ): Promise<TariffsPass> => {
-      const belongs = (version: TariffVersion) =>
-        version.offeringId === selectedOfferingId;
-      const scopeResult = await request({
-        path: scopePath(selectedOfferingId),
-        companyContextId,
-        signal,
-      });
-      if (await handleAccess(scopeResult, companyContextId, signal))
-        return { kind: 'refused' };
-      const pageResult = await request({
-        path: versionsPagePath(selectedOfferingId),
-        companyContextId,
-        signal,
-      });
-      if (await handleAccess(pageResult, companyContextId, signal))
-        return { kind: 'refused' };
-      const scope =
-        scopeResult.status === 200 &&
-        isTariffScope(scopeResult.body) &&
-        scopeResult.body.offeringId === selectedOfferingId &&
-        (scopeResult.body.current === null || belongs(scopeResult.body.current))
-          ? scopeResult.body
-          : undefined;
-      const page =
-        pageResult.status === 200 &&
-        isTariffVersionPage(pageResult.body) &&
-        pageResult.body.items.every(belongs)
-          ? pageResult.body
-          : undefined;
-      if (!scope || !page) return { kind: 'failed' };
-      // Each successor starts strictly later than its predecessor, so the
-      // scheduled versions are the newest ones: the schedule is complete
-      // once a page reaches a version that is not scheduled, or the list
-      // ends. These pages complete the schedule; the history keeps its own.
-      const listed = [...page.items];
-      let oldest = page.items.at(-1);
-      let cursor = page.nextCursor;
-      while (cursor && oldest?.state === 'SCHEDULED') {
-        const olderThan = oldest.versionNumber;
-        const nextResult = await request({
-          path: versionsPagePath(selectedOfferingId, cursor),
-          companyContextId,
-          signal,
-        });
-        if (await handleAccess(nextResult, companyContextId, signal))
-          return { kind: 'refused' };
-        const next =
-          nextResult.status === 200 &&
-          isTariffVersionPage(nextResult.body) &&
-          nextResult.body.items.every(belongs)
-            ? nextResult.body
-            : undefined;
-        // A page that does not move strictly older could repeat versions,
-        // loop or end the schedule early, so it fails the whole reload.
-        if (
-          !next ||
-          next.items.length === 0 ||
-          !next.items.every((version) => version.versionNumber < olderThan)
-        )
-          return { kind: 'failed' };
-        listed.push(...next.items);
-        oldest = next.items.at(-1);
-        cursor = next.nextCursor;
-      }
-      return { kind: 'read', scope, firstPage: page, listed };
-    },
-    [handleAccess, request],
-  );
-
-  // The offering's scope, first page and every scheduled successor load
-  // together, so the displayed head, schedule and list always come from one
-  // reload and a partial schedule is never shown as complete. Each is a
-  // separate read, so a publication, or a start or end passing, between two
-  // of them can make them disagree: the panel is not a pricing authority. A
-  // pass whose reads disagree is never shown; the load makes at most
-  // `loadPasses` passes in all, then asks the owner to reload.
   const load = useCallback(
     async (
       companyContextId: string,
@@ -521,44 +264,25 @@ export function useTariffVersions({
       if (!controller) return;
       setView({ kind: 'loading' });
       try {
-        for (let pass = 1; pass <= loadPasses; pass += 1) {
-          const tariffs = await readTariffs(
-            companyContextId,
-            selectedOfferingId,
-            controller.signal,
-          );
-          if (tariffs.kind === 'refused') return;
-          if (tariffs.kind === 'failed') {
-            setView({ kind: 'error' });
-            return;
-          }
-          if (readsAgree(tariffs)) {
-            const { scope, firstPage, listed } = tariffs;
-            setView({
-              kind: 'ready',
-              scope,
-              scheduled: listed
-                .filter(isScheduled)
-                .sort(
-                  (left, right) => left.versionNumber - right.versionNumber,
-                ),
-              versions: firstPage.items,
-              olderPage: 'idle',
-              ...(firstPage.nextCursor
-                ? { nextCursor: firstPage.nextCursor }
-                : {}),
-            });
-            return;
-          }
-        }
-        setView({ kind: 'changing' });
+        const { signal } = controller;
+        const read = (path: string) =>
+          request({ path, companyContextId, signal });
+        const versions = await readPricingVersions({
+          signal,
+          readScope: () => read(scopePath(selectedOfferingId)),
+          readPage: (cursor) =>
+            read(versionsPagePath(selectedOfferingId, cursor)),
+          isScope: (value) => isTariffScope(value, selectedOfferingId),
+          isPage: (value) => isTariffVersionPage(value, selectedOfferingId),
+        });
+        if (versions && !signal.aborted) setView(versions);
       } catch {
         if (!controller.signal.aborted) setView({ kind: 'error' });
       } finally {
         controller.release();
       }
     },
-    [readTariffs],
+    [request, loadRequest, olderRequest],
   );
 
   useEffect(() => {
@@ -623,13 +347,10 @@ export function useTariffVersions({
         companyContextId: companyId,
         signal: controller.signal,
       });
-      if (await handleAccess(result, companyId, controller.signal)) return;
+      if (!result || controller.signal.aborted) return;
       const page =
         result.status === 200 &&
-        isTariffVersionPage(result.body) &&
-        result.body.items.every(
-          (version) => version.offeringId === selectedOfferingId,
-        )
+        isTariffVersionPage(result.body, selectedOfferingId)
           ? result.body
           : undefined;
       setView((current) => {
@@ -704,7 +425,7 @@ export function useTariffVersions({
         body: publication.payload,
         idempotencyKey: publication.idempotencyKey,
       });
-      if (await handleAccess(result, companyId, controller.signal)) return;
+      if (!result || controller.signal.aborted) return;
       const outcome = publicationOutcome(result, publication.offeringId);
       // An uncertain outcome keeps the exact payload and key for an explicit
       // retry; every definite outcome is final for this publication.
@@ -749,7 +470,7 @@ export function useTariffVersions({
   };
 }
 
-export function TariffVersionPanel(props: TariffPanelProps) {
+export function TariffVersionPanel(props: PricingWorkspaceProps) {
   const fieldId = useId();
   const {
     denied,
@@ -1285,28 +1006,6 @@ function offeringsPagePath(cursor?: string): string {
     : `${offeringsPath}?limit=${listPageSize}&cursor=${encodeURIComponent(cursor)}`;
 }
 
-function isScheduled(version: TariffVersion): boolean {
-  return version.state === 'SCHEDULED';
-}
-
-// Reads made at one instant agree: the newest version listed is the head the
-// scope names, and a listed version is CURRENT exactly when the scope names
-// it current. A publication between the reads lists a newer head, and a
-// start or end passing between them moves the CURRENT version.
-function readsAgree({
-  scope,
-  firstPage,
-  listed,
-}: Extract<TariffsPass, { kind: 'read' }>): boolean {
-  return (
-    (firstPage.items[0]?.versionNumber ?? null) === scope.headVersionNumber &&
-    listed.every(
-      (version) =>
-        (version.state === 'CURRENT') === (version.id === scope.current?.id),
-    )
-  );
-}
-
 export function readCurrency(value: string): Draft['currency'] {
   return currencies.find((currency) => currency === value) ?? '';
 }
@@ -1409,20 +1108,6 @@ function isText(value: string, maximum: number): boolean {
   );
 }
 
-// The publication endpoint's named refusals besides the stale head, by status
-// and code. Each commits nothing, so it is a definite answer: it resolves an
-// unresolved publication, and the kept draft is published again under a new
-// key. An idempotency conflict is one of them, since repeating its key could
-// only repeat it. Any answer not named here stays uncertain.
-const publicationRejections: ReadonlyMap<string, ValidationKey> = new Map([
-  ['400:VALIDATION_ERROR', 'validation'],
-  ['400:EFFECTIVE_FROM_PAST', 'effectiveFromPast'],
-  ['400:EFFECTIVE_FROM_NOT_ADVANCING', 'effectiveFromNotAdvancing'],
-  ['409:EFFECTIVE_WINDOW_GAP', 'windowGap'],
-  ['409:VERSION_EXHAUSTED', 'versionExhausted'],
-  ['409:IDEMPOTENCY_CONFLICT', 'idempotencyConflict'],
-]);
-
 // A field-specific validation refusal names the field the owner must change.
 const validationFields: ReadonlyMap<string, ValidationField> = new Map([
   ['unit', 'unit'],
@@ -1435,7 +1120,7 @@ const validationFields: ReadonlyMap<string, ValidationField> = new Map([
 ]);
 
 function publicationOutcome(
-  result: HttpResult,
+  result: PricingResponse,
   offeringId: string,
 ): PublicationOutcome {
   if (result.status === 'network') return { kind: 'uncertain' };
@@ -1498,23 +1183,34 @@ function isOffering(value: unknown): value is Offering {
   );
 }
 
-function isTariffScope(value: unknown): value is TariffScope {
+function isTariffScope(
+  value: unknown,
+  offeringId: string,
+): value is TariffScope {
   return (
     isRecord(value) &&
     value.provisional === true &&
-    typeof value.offeringId === 'string' &&
-    (value.current === null || isTariffVersion(value.current)) &&
+    value.offeringId === offeringId &&
+    (value.current === null ||
+      (isTariffVersion(value.current) &&
+        value.current.offeringId === offeringId)) &&
     (value.headVersionNumber === null ||
       isVersionNumber(value.headVersionNumber))
   );
 }
 
-function isTariffVersionPage(value: unknown): value is TariffVersionPage {
+function isTariffVersionPage(
+  value: unknown,
+  offeringId: string,
+): value is TariffVersionPage {
   return (
     isRecord(value) &&
     value.provisional === true &&
     Array.isArray(value.items) &&
-    value.items.every(isTariffVersion) &&
+    value.items.every(
+      (item: unknown) =>
+        isTariffVersion(item) && item.offeringId === offeringId,
+    ) &&
     (value.nextCursor === undefined || typeof value.nextCursor === 'string')
   );
 }
