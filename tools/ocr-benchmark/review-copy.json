@@ -1,0 +1,50 @@
+{
+  "en": {
+    "title": "Review scan text",
+    "state": "Unverified",
+    "pageLabel": "Page",
+    "source": "Source image",
+    "zoom": "Actual size",
+    "editor": "Correct the suggested text",
+    "warning": "Check numbers, accents and table cells against the image. Unreadable text cannot establish that information is missing.",
+    "raw": "Original OCR suggestion",
+    "save": "Download review (.json)",
+    "hint": "Download before closing. Both readings stay unverified. Nothing is sent to PRISMA."
+  },
+  "fr": {
+    "title": "Relire le texte du scan",
+    "state": "Non vérifié",
+    "pageLabel": "Page",
+    "source": "Image source",
+    "zoom": "Taille réelle",
+    "editor": "Corriger le texte proposé",
+    "warning": "Vérifiez les chiffres, les accents et les cellules des tableaux sur l’image. Un passage illisible ne prouve aucune absence.",
+    "raw": "Suggestion OCR initiale",
+    "save": "Télécharger la relecture (.json)",
+    "hint": "Téléchargez avant de fermer. Les deux versions restent non vérifiées. Rien n’est envoyé à PRISMA."
+  },
+  "ro": {
+    "title": "Verificarea textului scanat",
+    "state": "Neverificat",
+    "pageLabel": "Pagina",
+    "source": "Imagine sursă",
+    "zoom": "Dimensiune reală",
+    "editor": "Corectați textul sugerat",
+    "warning": "Comparați cifrele, diacriticele și celulele tabelelor cu imaginea. Un text ilizibil nu dovedește lipsa informațiilor.",
+    "raw": "Sugestia OCR inițială",
+    "save": "Descărcați revizuirea (.json)",
+    "hint": "Descărcați înainte de închidere. Ambele versiuni rămân neverificate. Nimic nu se trimite către PRISMA."
+  },
+  "ru": {
+    "title": "Проверка текста скана",
+    "state": "Не проверено",
+    "pageLabel": "Страница",
+    "source": "Исходное изображение",
+    "zoom": "Исходный размер",
+    "editor": "Исправьте предложенный текст",
+    "warning": "Сверьте с изображением числа, диакритические знаки и ячейки таблиц. Нечитаемый текст не доказывает отсутствие сведений.",
+    "raw": "Исходный результат OCR",
+    "save": "Скачать результат проверки (.json)",
+    "hint": "Скачайте файл перед закрытием. Обе версии останутся непроверенными. Ничего не отправляется в PRISMA."
+  }
+}

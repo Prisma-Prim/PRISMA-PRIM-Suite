@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="$ui">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'nonce-$nonce'; style-src 'nonce-$nonce'; img-src data:; form-action 'none'; base-uri 'none'"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>$title · $pageLabel $page</title>
+    <style nonce="$nonce">
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0 auto;
+        padding: clamp(16px, 4vw, 48px);
+        max-width: 1420px;
+        background: #f3f5fa;
+        color: #192843;
+        font:
+          16px/1.5 system-ui,
+          sans-serif;
+      }
+      header,
+      .bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.6rem;
+        flex-wrap: wrap;
+      }
+      h1,
+      h2,
+      p {
+        margin: 0;
+      }
+      h1 {
+        font-size: clamp(1.45rem, 3vw, 2rem);
+        letter-spacing: -0.03em;
+      }
+      h2 {
+        font-size: 1.13rem;
+      }
+      .badge {
+        color: #82430b;
+        background: #fff0d6;
+        border: 1px solid #e8c98b;
+        padding: 0.3rem 0.8rem;
+        border-radius: 1rem;
+        font-weight: 600;
+        font-size: 0.9rem;
+      }
+      .meta {
+        font-size: 0.875rem;
+        color: #43536d;
+        margin: 0.6rem 0 1.4rem;
+        overflow-wrap: anywhere;
+      }
+      .meta strong {
+        margin-right: 1rem;
+        text-transform: uppercase;
+      }
+      main {
+        display: grid;
+        grid-template-columns: 1.2fr 1fr;
+        gap: 1.25rem;
+      }
+      section {
+        background: white;
+        border: 1px solid #d5dce7;
+        padding: clamp(14px, 2vw, 24px);
+        border-radius: 14px;
+        min-width: 0;
+      }
+      .bar label,
+      summary {
+        cursor: pointer;
+        color: #284db5;
+        font-weight: 600;
+      }
+      .bar label {
+        font-size: 0.9rem;
+      }
+      .image {
+        margin-top: 1rem;
+        max-height: 63vh;
+        overflow: auto;
+        border: 1px solid #d5dce7;
+      }
+      img {
+        display: block;
+        width: 100%;
+      }
+      section:has(input:checked) img {
+        width: auto;
+      }
+      p {
+        font-size: 0.95rem;
+        color: #475972;
+        margin: 0.65rem 0 1rem;
+      }
+      textarea {
+        display: block;
+        width: 100%;
+        min-height: 15rem;
+        resize: vertical;
+        padding: 1rem;
+        font:
+          1rem/1.65 system-ui,
+          sans-serif;
+        color: inherit;
+        border: 1px solid #93a2b8;
+        border-radius: 8px;
+      }
+      details {
+        margin: 1rem 0 1.5rem;
+        font-size: 0.95rem;
+      }
+      pre {
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        max-height: 15rem;
+        overflow: auto;
+      }
+      button {
+        font: inherit;
+        font-weight: 600;
+        background: #284db5;
+        color: white;
+        border: 0;
+        border-radius: 8px;
+        padding: 0.8rem 1rem;
+        cursor: pointer;
+      }
+      button:hover {
+        background: #17398f;
+      }
+      :focus-visible {
+        outline: 3px solid #5174d5;
+        outline-offset: 3px;
+      }
+      @media (max-width: 800px) {
+        main {
+          grid-template-columns: 100%;
+          gap: 1rem;
+        }
+        .image {
+          max-height: 30vh;
+        }
+        textarea {
+          min-height: 12rem;
+        }
+        button {
+          width: 100%;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>$title</h1>
+      <span class="badge">$state</span>
+    </header>
+    <p class="meta">
+      <strong>$pageLabel $page · $language</strong> SHA-256
+      <code>$sourceSha256</code>
+    </p>
+    <main>
+      <section>
+        <div class="bar">
+          <h2>$source</h2>
+          <label><input type="checkbox" /> $zoom</label>
+        </div>
+        <div class="image" tabindex="0" role="region" aria-label="$source">
+          <img
+            alt="$source · $pageLabel $page"
+            src="data:image/png;base64,$pixels"
+          />
+        </div>
+      </section>
+      <section>
+        <h2><label for="review">$editor</label></h2>
+        <p id="warning">$warning</p>
+        <textarea
+          id="review"
+          aria-describedby="warning"
+          spellcheck="false"
+          autocomplete="off"
+          lang="$language"
+          maxlength="16000"
+        >
+$suggestion</textarea>
+        <details>
+          <summary>$raw</summary>
+          <pre lang="$language"></pre>
+        </details>
+        <button type="button" aria-describedby="hint">$save</button>
+        <p id="hint">$hint</p>
+      </section>
+    </main>
+    <script nonce="$nonce">
+      const editor = document.querySelector('textarea');
+      const suggestion = editor.defaultValue;
+      document.querySelector('pre').textContent = suggestion;
+      document.querySelector('button').addEventListener('click', () => {
+        const record = {
+          schema: 'local-ocr-review/v1',
+          status: 'unverified',
+          sourceSha256: '$sourceSha256',
+          page: Number('$page'),
+          language: '$language',
+          suggestion,
+          reviewText: editor.value,
+        };
+        const file = document.createElement('a');
+        file.download = 'ocr-$language-$page-unverified.json';
+        file.href =
+          'data:application/json;charset=utf-8,' +
+          encodeURIComponent(JSON.stringify(record, null, 2));
+        file.click();
+      });
+    </script>
+  </body>
+</html>
