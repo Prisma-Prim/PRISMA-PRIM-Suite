@@ -113,6 +113,30 @@ it('decodes the native checkpoint and refuses an unknown execution phase', () =>
     intakeBatch({ ...batch(), phase: 'background-running' }),
   ).toThrow();
 });
+it('explains both file and selected source limits when a batch reopens after a size refusal', async () => {
+  const state = batch();
+  state.items[0].lastAttempt.code = 'size_limit';
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (path: RequestInfo | URL) =>
+      Response.json(
+        String(path).endsWith('/intake-batches')
+          ? { items: [state], nextBefore: null }
+          : String(path).endsWith(batchId)
+            ? state
+            : project(),
+      ),
+    ),
+  );
+  render(<DossierIntakePanel {...props} />);
+  fireEvent.click(await screen.findByRole('button', { name: /Reopen batch/ }));
+  expect(
+    await screen.findByText(
+      /Check the file size and the 100 MiB limit for all selected sources/,
+    ),
+  ).toBeVisible();
+});
+
 it('retains a failed item on refresh failure and requires exact reselected bytes before deliberate resume', async () => {
   vi.stubGlobal('crypto', webcrypto);
   let state = batch(),
@@ -406,6 +430,46 @@ it('shows native Project and Client ownership before admitting files, without st
   ).toBeDisabled();
   fireEvent.click(screen.getByRole('button', { name: 'Refresh progress' }));
   expect(fetcher.mock.calls.every(([, init]) => !init?.method)).toBe(true);
+});
+
+it('explains the batch limit and discards a previous selection after an oversized replacement', async () => {
+  vi.stubGlobal('crypto', webcrypto);
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (path: RequestInfo | URL) =>
+      Response.json(
+        String(path).endsWith('/intake-batches')
+          ? { items: [], nextBefore: null }
+          : project(),
+      ),
+    ),
+  );
+  render(<DossierIntakePanel {...props} />);
+  await screen.findByText('Fictional audit · Fictional Client');
+  expect(
+    screen.getByText(
+      /Up to 25 files, 25 MiB per PDF, 5 MiB per DOCX and 100 MiB total/,
+    ),
+  ).toBeVisible();
+  const chooser = screen.getByLabelText('Choose PDF / Word files');
+  fireEvent.change(chooser, { target: { files: [selectedFile()] } });
+  await screen.findByText(original.fileName);
+  const files = Array.from({ length: 5 }, (_, index) => {
+    const file = selectedFile(new Uint8Array([index]));
+    Object.defineProperties(file, {
+      name: { value: 'file-' + index + '.pdf' },
+      size: { value: 25 * 1024 ** 2 },
+    });
+    return file;
+  });
+  fireEvent.change(chooser, { target: { files } });
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'The batch exceeds 100 MiB. Choose fewer files.',
+  );
+  expect(screen.queryByText(original.fileName)).toBeNull();
+  expect(
+    screen.getByRole('button', { name: 'Register reviewed batch' }),
+  ).toBeDisabled();
 });
 
 it('keeps an unreadable selected file counted while later exact originals remain available for admission', async () => {

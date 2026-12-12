@@ -156,7 +156,7 @@ export const dossierAnalysisSources = pgTable(
     }),
     check(
       'dossier_analysis_sources_identity_check',
-      sql`${t.sha256} ~ '^[a-f0-9]{64}$' AND ${t.size} BETWEEN 1 AND 5242880 AND length(${t.fileName}) BETWEEN 1 AND 120 AND ${t.language} IN ('ro','ru','fr','en') AND ((${t.caseId} IS NULL AND ${t.attachmentId} IS NULL) OR (${t.caseId} IS NOT NULL AND ${t.attachmentId} IS NOT NULL)) AND ((${t.kind} = 'pdf' AND ${t.representationId} IS NOT NULL AND ${t.original} IS NULL AND ${t.scanEngine} IS NULL AND ${t.scannedAt} IS NULL) OR (${t.kind} = 'docx' AND ${t.representationId} IS NULL AND ${t.original} IS NOT NULL AND octet_length(${t.original}) = ${t.size} AND ${t.scanEngine} IS NOT NULL AND ${t.scannedAt} IS NOT NULL))`,
+      sql`${t.sha256} ~ '^[a-f0-9]{64}$' AND length(${t.fileName}) BETWEEN 1 AND 120 AND ${t.language} IN ('ro','ru','fr','en') AND ((${t.caseId} IS NULL AND ${t.attachmentId} IS NULL) OR (${t.caseId} IS NOT NULL AND ${t.attachmentId} IS NOT NULL)) AND ((${t.kind} = 'pdf' AND ${t.size} BETWEEN 1 AND 26214400 AND ${t.representationId} IS NOT NULL AND ${t.original} IS NULL AND ${t.scanEngine} IS NULL AND ${t.scannedAt} IS NULL) OR (${t.kind} = 'docx' AND ${t.size} BETWEEN 1 AND 5242880 AND ${t.representationId} IS NULL AND ${t.original} IS NOT NULL AND octet_length(${t.original}) = ${t.size} AND ${t.scanEngine} IS NOT NULL AND ${t.scannedAt} IS NOT NULL))`,
     ),
   ],
 );

@@ -9,7 +9,7 @@ import {
   citeLine,
   fictionalLine,
   fictionalPiece,
-  OVERSIZED_SOURCE,
+  PAGE_LIMITED_SOURCE,
   pieceTitled,
   prepareAgentAuditCase,
   selectAndReadDossier,
@@ -46,11 +46,10 @@ test('mixed dossier coverage stays unknown while a separate Clarity reviewer app
     `mixed-${randomUUID().slice(0, 8)}`,
     'mixed-coverage',
   );
-  const incompleteSource = await journey.addOversizedSource();
-  // Check for a genuine, conflicting native value in the retrieved original,
-  // not in a hand-built MCP response or an unreadable padding-only artifact.
+  const incompleteSource = await journey.addPageLimitedSource();
+  // Independent inspection includes the conflicting value on the final page.
   expect(await pdfText(incompleteSource)).toContain(
-    compactPdfText(`Legal name: ${OVERSIZED_SOURCE.legalName}`),
+    compactPdfText(`Legal name: ${PAGE_LIMITED_SOURCE.legalName}`),
   );
 
   const before = await journey.read(manager, journey.base);
@@ -61,14 +60,15 @@ test('mixed dossier coverage stays unknown while a separate Clarity reviewer app
       journey.caseId,
     );
     const readable = pieceTitled(pieces, questionnaire.title);
-    const oversized = pieceTitled(pieces, OVERSIZED_SOURCE.title);
+    const pageLimited = pieceTitled(pieces, PAGE_LIMITED_SOURCE.title);
     const imageOnly = pieceTitled(pieces, scan.title);
 
     expect(readable).toMatchObject({ state: 'readable', reason: null });
-    expect(oversized).toMatchObject({
-      state: 'failed',
-      reason: 'source_size_limit',
-      unitsReadable: 0,
+    expect(pageLimited).toMatchObject({
+      state: 'partial',
+      reason: 'partially_readable',
+      unitsReadable: 200,
+      unitsTotal: 201,
     });
     expect(imageOnly).toMatchObject({
       state: 'unreadable',
@@ -111,10 +111,10 @@ test('mixed dossier coverage stays unknown while a separate Clarity reviewer app
       }),
     );
     expect(candidates.map((candidate) => candidate.value)).not.toContain(
-      OVERSIZED_SOURCE.legalName,
+      PAGE_LIMITED_SOURCE.legalName,
     );
     expect(candidates.map((candidate) => candidate.pieceId)).not.toContain(
-      oversized.pieceId,
+      pageLimited.pieceId,
     );
 
     const submitted = await submitDraft(
@@ -149,19 +149,21 @@ test('mixed dossier coverage stays unknown while a separate Clarity reviewer app
     section: 'Dossier pieces',
   });
   const register = article.getByRole('region', { name: 'Dossier pieces' });
-  const oversizedPiece = register.getByRole('article', {
-    name: OVERSIZED_SOURCE.title,
+  const pageLimitedPiece = register.getByRole('article', {
+    name: PAGE_LIMITED_SOURCE.title,
     exact: true,
   });
-  await expect(oversizedPiece).toContainText('Reading failed');
-  await expect(oversizedPiece).toContainText(
+  await expect(pageLimitedPiece).toContainText(
+    'Partly readable: 200 of 201 parts',
+  );
+  await expect(pageLimitedPiece).toContainText(
     'never proves that a fact is absent',
   );
   await expect(
     register.getByRole('article', { name: scan.title }),
   ).toContainText('Unreadable: no text layer');
-  await oversizedPiece.screenshot({
-    path: info.outputPath('oversized-piece.png'),
+  await pageLimitedPiece.screenshot({
+    path: info.outputPath('page-limited-piece.png'),
   });
 
   // Reopen with the separate human identity and review the exact passage.
@@ -226,7 +228,7 @@ test('mixed dossier coverage stays unknown while a separate Clarity reviewer app
   ])
     expect(exportedText).toContain(compactPdfText(value));
   expect(exportedText).not.toContain(
-    compactPdfText(OVERSIZED_SOURCE.legalName),
+    compactPdfText(PAGE_LIMITED_SOURCE.legalName),
   );
   await name.screenshot({ path: info.outputPath('reviewed-source.png') });
 });

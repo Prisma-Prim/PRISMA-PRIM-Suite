@@ -1,3 +1,4 @@
+import { MAX_ANALYSIS_BYTES, MAX_SOURCE_BYTES } from './source-limits';
 import { uuid } from '../knowledge-evidence/knowledge-response';
 
 function record(value: unknown) {
@@ -70,14 +71,14 @@ function file(value: unknown): AdmissionFile {
         'unreadable_file',
       ] as const),
     };
+  const kind = choice(row.kind, ['pdf', 'docx'] as const);
   if (
     typeof row.sha256 !== 'string' ||
     !/^[a-f0-9]{64}$/u.test(row.sha256) ||
     size < 1 ||
-    size > 5 * 1024 * 1024
+    size > MAX_SOURCE_BYTES[kind]
   )
     throw new Error('Invalid original identity.');
-  const kind = choice(row.kind, ['pdf', 'docx'] as const);
   if (!fileName.toLowerCase().endsWith(`.${kind}`))
     throw new Error('Invalid original type.');
   return {
@@ -190,6 +191,11 @@ export function intakeBatch(value: unknown) {
     throw new Error('Invalid intake batch.');
   const raw: unknown[] = row.items,
     items = raw.map(item);
+  const total = items.reduce(
+    (sum, entry) => (entry.kind === 'file' ? sum + entry.file.size : sum),
+    0,
+  );
+  if (total > MAX_ANALYSIS_BYTES) throw new Error('Invalid intake batch size.');
   if (new Set(items.map((i) => i.id)).size !== items.length)
     throw new Error('Repeated intake item.');
   return {
@@ -229,6 +235,8 @@ export function intakeProject(value: unknown) {
   };
 }
 
+export class IntakeTotalTooLarge extends Error {}
+
 export async function selectIntakeFiles(
   files: File[],
   language: 'ro' | 'ru' | 'fr' | 'en',
@@ -254,7 +262,7 @@ export async function selectIntakeFiles(
         ? 'unsupported_type'
         : original.size === 0
           ? 'empty_file'
-          : original.size > 5 * 1024 * 1024
+          : original.size > MAX_SOURCE_BYTES[kind]
             ? 'too_large'
             : null;
     if (reason || !kind) {
@@ -292,7 +300,7 @@ export async function selectIntakeFiles(
       continue;
     }
     total += original.size;
-    if (total > 20 * 1024 * 1024) throw new Error('The batch exceeds 20 MiB.');
+    if (total > MAX_ANALYSIS_BYTES) throw new IntakeTotalTooLarge();
     selected.push({
       file: {
         kind,
