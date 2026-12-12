@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { previewBudget } from './ci-preview-budget.mjs';
 import { acceptanceDemoEnvironment } from '../apps/web/e2e/acceptance-servers.mjs';
 
 const web = new URL('../apps/web/', import.meta.url);
@@ -66,13 +67,17 @@ export async function verifyAcceptancePair(lanes, execute, load = readFile) {
 }
 
 async function main() {
-  if (process.argv.length !== 3) throw new Error('Expected only a job number.');
+  const prebuilt = process.argv.length === 4 && process.argv[3] === '--built';
+  if (!prebuilt && process.argv.length !== 3)
+    throw new Error('Expected a job number and optional --built.');
   const lanes = acceptancePair(
     Number(process.argv[2]),
     process.env.CI_TEST_RESULTS_FILE,
   );
   // The canonical preview startup budget includes compilation.
-  const deadline = Date.now() + 180_000;
+  const deadline =
+    Date.now() +
+    (prebuilt ? previewBudget(process.env.PLAYWRIGHT_STARTUP_MS) : 180_000);
   const buildOptions = {
     get timeout() {
       const remaining = deadline - Date.now();
@@ -82,8 +87,10 @@ async function main() {
     cwd: web,
     env: { ...process.env, ...acceptanceDemoEnvironment },
   };
-  await run('pnpm', ['--filter', '@prisma-prim/api', 'build'], buildOptions);
-  await run('pnpm', ['build', '--mode', 'local-demo'], buildOptions);
+  if (!prebuilt) {
+    await run('pnpm', ['--filter', '@prisma-prim/api', 'build'], buildOptions);
+    await run('pnpm', ['build', '--mode', 'local-demo'], buildOptions);
+  }
   const playwright = requireWeb.resolve('@playwright/test/cli');
   // Playwright writes transformed modules directly into its per-user cache.
   // Two independent processes can race while reading the same cold file.

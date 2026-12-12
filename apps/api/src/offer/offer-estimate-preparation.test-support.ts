@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { expect } from 'vitest';
+import { expect, inject } from 'vitest';
 import { createIsolatedPostgresTestDatabase } from '../database/isolated-postgres-test-database.js';
 import { createPostgresRestTestHarness } from '../database/postgres-rest-test-harness.js';
 import type { ServerClock } from '../clock/server-clock.js';
@@ -28,6 +28,7 @@ export async function openEstimateOfferFixture(
   if (!baseDatabaseUrl) throw new Error('TEST_DATABASE_URL is required.');
   const database = await createIsolatedPostgresTestDatabase({
     baseDatabaseUrl,
+    restTemplate: inject('ciRestTemplate'),
     namePrefix: 'estimate_offer',
   });
   const startHarness = () =>

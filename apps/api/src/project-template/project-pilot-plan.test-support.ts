@@ -1,6 +1,6 @@
 import type { ServerClock } from '../clock/server-clock.js';
 import { randomUUID } from 'node:crypto';
-import { expect } from 'vitest';
+import { expect, inject } from 'vitest';
 import { createIsolatedPostgresTestDatabase } from '../database/isolated-postgres-test-database.js';
 import { createPostgresRestTestHarness } from '../database/postgres-rest-test-harness.js';
 
@@ -39,6 +39,7 @@ export async function createPilotPlanFixture(
   const workspaceId = '00000000-0000-4000-8000-000000000838';
   const database = await createIsolatedPostgresTestDatabase({
     baseDatabaseUrl,
+    restTemplate: inject('ciRestTemplate'),
     namePrefix: 'pilot_plan',
   });
   const harness = await createPostgresRestTestHarness({

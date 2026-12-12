@@ -232,15 +232,15 @@ test('acceptance starts after its image is ready while quality still requires al
     /^ {4}if: \$\{\{ needs\.scope\.outputs\.docs_only != 'true' \}\}$/m,
   );
   // Start test families as soon as their own prerequisites are ready.
-  for (const job of ['api', 'acceptance'])
+  for (const job of ['api', 'packaging'])
     assert.match(jobs[job], /^ {4}needs: \[scope, postgres_image\]$/m);
-  for (const job of ['web_unit', 'browser'])
+  for (const job of ['web_unit', 'build'])
     assert.match(jobs[job], /^ {4}needs: scope$/m);
-  assert.match(jobs.build, /^ {4}needs: \[checks, scope\]$/m);
   assert.match(
-    jobs.packaging,
-    /^ {4}needs: \[checks, scope, postgres_image\]$/m,
+    jobs.acceptance,
+    /^ {4}needs: \[scope, postgres_image, build\]$/m,
   );
+  assert.match(jobs.browser, /^ {4}needs: \[scope, build\]$/m);
   // Packaging loads the run's cached image instead of pulling it again.
   assert.match(
     stepBody(jobs.packaging, 'Restore PostgreSQL image'),
@@ -536,7 +536,7 @@ test('every test family records its results for the acceptance-proof check on pu
     );
     // Failed tests are results too: the check names them.
     const trigger =
-      job === 'acceptance'
+      job !== 'checks'
         ? "(github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch')"
         : "github.event_name == 'pull_request'";
     assert.ok(body.includes(`if: \${{ always() && ${trigger} }}`));
@@ -607,6 +607,63 @@ test('quality verifies the acceptance proof after every result, and no workflow 
     );
 });
 
+test('one required build supplies both Playwright families with a checked run-local archive', async () => {
+  const jobs = jobsIn(await readWorkflow());
+  const upload = stepBody(jobs.build, 'Upload Playwright build');
+  assert.match(
+    jobs.build,
+    /PLAYWRIGHT_BUILD_STARTED_MS=.*[\s\S]*run: pnpm build/u,
+  );
+  assert.ok(
+    jobs.build.includes(
+      'playwright_startup_ms: ${{ steps.preview.outputs.startup_ms }}',
+    ),
+  );
+  assert.match(upload, /uses: actions\/upload-artifact@v4/u);
+  assert.match(upload, /if-no-files-found: error/u);
+  assert.ok(
+    jobs.build.indexOf('run: pnpm build') <
+      jobs.build.indexOf('run: node scripts/ci-playwright-build.mjs demo'),
+  );
+  assert.ok(
+    jobs.build.indexOf('run: node scripts/ci-playwright-build.mjs demo') <
+      jobs.build.indexOf('run: node scripts/ci-playwright-build.mjs pack'),
+  );
+  for (const job of ['browser', 'acceptance']) {
+    const download = stepBody(jobs[job], 'Download Playwright build');
+    const testStep = stepBody(jobs[job], 'Test ' + job);
+    assert.ok(
+      testStep.includes(
+        'PLAYWRIGHT_STARTUP_MS: ${{ needs.build.outputs.playwright_startup_ms }}',
+      ),
+    );
+    assert.match(download, /uses: actions\/download-artifact@v4/u);
+    for (const body of [upload, download])
+      assert.ok(
+        body.includes(
+          'name: playwright-build-${{ github.run_id }}-${{ github.sha }}',
+        ),
+      );
+    const check = stepBody(jobs[job], 'Verify and unpack Playwright build');
+    assert.ok(
+      check.includes(
+        'PLAYWRIGHT_BUILD_DIGEST: ${{ needs.build.outputs.playwright_digest }}',
+      ),
+    );
+    assert.ok(
+      check.includes('run: node scripts/ci-playwright-build.mjs restore'),
+    );
+    assert.ok(
+      jobs[job].indexOf('Download Playwright build') <
+        jobs[job].indexOf('Verify and unpack Playwright build'),
+    );
+    assert.ok(
+      jobs[job].indexOf('Verify and unpack Playwright build') <
+        jobs[job].indexOf('- name: Test '),
+    );
+  }
+});
+
 test('every test family, host build and production packaging remains unconditional', async () => {
   const jobs = jobsIn(await readWorkflow());
   for (const [job, step, command] of [
@@ -618,12 +675,12 @@ test('every test family, host build and production packaging remains uncondition
     [
       'browser',
       'Test browser',
-      'pnpm --filter @prisma-prim/web test:browser --shard=${{ matrix.shard }}/3',
+      'pnpm --filter @prisma-prim/web test:browser --config playwright.ci-browser.config.mjs --shard=${{ matrix.shard }}/3',
     ],
     [
       'acceptance',
       'Test acceptance',
-      'node scripts/run-acceptance-pair.mjs ${{ matrix.shard }}',
+      'node scripts/run-acceptance-pair.mjs ${{ matrix.shard }} --built',
     ],
     ['build', 'Build', 'pnpm build'],
     [

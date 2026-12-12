@@ -51,5 +51,8 @@ class ApiSequencer extends BaseSequencer {
 }
 
 export default mergeConfig(base, {
-  test: { sequence: { sequencer: ApiSequencer } },
+  test: {
+    globalSetup: ['./test-support/ci-rest-template.ts'],
+    sequence: { sequencer: ApiSequencer },
+  },
 });

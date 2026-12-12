@@ -23,13 +23,21 @@ export interface IsolatedPostgresTestDatabase {
 export interface CreateIsolatedPostgresTestDatabaseOptions {
   readonly baseDatabaseUrl: string;
   readonly namePrefix: string;
+  readonly restTemplate?: string;
 }
 
 export async function createIsolatedPostgresTestDatabase({
   baseDatabaseUrl,
   namePrefix,
+  restTemplate,
 }: CreateIsolatedPostgresTestDatabaseOptions): Promise<IsolatedPostgresTestDatabase> {
   assertLocalTestDatabaseUrl(baseDatabaseUrl);
+  if (
+    restTemplate !== undefined &&
+    !/^ci_rest_[a-f0-9]{32}_test$/u.test(restTemplate)
+  ) {
+    throw new Error('Invalid CI REST template name.');
+  }
   const databaseName = isolatedDatabaseName(namePrefix);
   const administrationPool = new Pool({ connectionString: baseDatabaseUrl });
   let targetDatabaseCreated = false;
@@ -74,7 +82,10 @@ export async function createIsolatedPostgresTestDatabase({
       name: 'isolated target database',
       cleanup: forceDropTargetDatabase,
     });
-    await administrationPool.query(`CREATE DATABASE "${databaseName}"`);
+    const source = restTemplate ? ` TEMPLATE "${restTemplate}"` : '';
+    await administrationPool.query(
+      `CREATE DATABASE "${databaseName}"${source}`,
+    );
     const target = new URL(baseDatabaseUrl);
     target.pathname = `/${databaseName}`;
     const targetUrl = target.toString();
