@@ -7,6 +7,7 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import resource
 import secrets
 import shutil
@@ -47,7 +48,8 @@ def prepare_page(source, data, page, image):
         return data
     if source.suffix.lower() != '.pdf' or not data.startswith(b'%PDF-'):
         raise InvalidInput('unsupported_input')
-    if not data.rstrip().endswith(b'%%EOF'):
+    # Incremental updates may repeat %%EOF. A fresh header after it starts another PDF.
+    if not data.rstrip().endswith(b'%%EOF') or re.search(rb'[\r\n]%%EOF\s*%PDF-\d\.\d', data):
         raise InvalidInput('unreadable_pdf_page')
     native = subprocess.run(
         ['node', '--max-old-space-size=256', '--disable-wasm-trap-handler',
@@ -59,6 +61,19 @@ def prepare_page(source, data, page, image):
     if native.returncode != 3:
         raise InvalidInput('unreadable_pdf_page')
     return read_bounded(image, MAX_FILE_BYTES)
+
+
+def check_png_end(data):
+    # Pillow stops at the first IEND without verifying that chunk or trailing bytes.
+    offset = 8  # PNG signature
+    while offset + 12 <= len(data):
+        length, kind = struct.unpack_from('>I4s', data, offset)
+        if kind == b'IEND':
+            if data[offset:] == bytes.fromhex('00000000 49454e44 ae426082'):
+                return
+            break
+        offset += length + 12  # length, type, payload and CRC
+    raise InvalidInput('invalid_image')
 
 
 def validate_image(data):
@@ -165,9 +180,7 @@ def review(options, temporary):
     if pixels is None:
         return 0, dict(identity, status='skipped_native_text')
 
-    # Pillow's verify stops at IEND without verifying that final chunk.
-    if not pixels.endswith(bytes.fromhex('00000000 49454e44 ae426082')):
-        raise InvalidInput('invalid_image')
+    check_png_end(pixels)
     model = LANGUAGES[options.language]
     try:
         binary, reader = prepare_tesseract(options.models, model, temporary, options.variant)

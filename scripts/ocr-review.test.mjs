@@ -92,6 +92,9 @@ test('local OCR rejects unsupported, oversized, malformed and unreadable pages w
   const pdf = await PDFDocument.create();
   pdf.addPage();
   const blank = await pdf.save();
+  const native = await PDFDocument.create();
+  native.addPage().drawText('Readable page');
+  const readable = await native.save();
   for (const [file, bytes, page, status] of [
     ['wrong.jpg', pixel, 1, 'unsupported_input'],
     ['large.png', Buffer.alloc(5 * 1024 * 1024 + 1), 1, 'invalid_source'],
@@ -104,10 +107,17 @@ test('local OCR rejects unsupported, oversized, malformed and unreadable pages w
     ['blank.pdf', blank, 1, 'unreadable_pdf_page'],
     ['blank.pdf', blank, 2, 'unreadable_pdf_page'],
     ['blank.pdf', blank, 0, 'invalid_page'],
+    [
+      'concatenated.pdf',
+      Buffer.concat([readable, readable]),
+      1,
+      'unreadable_pdf_page',
+    ],
     ['source.png', pixel, 2, 'invalid_page'],
     ['empty.png', Buffer.alloc(0), 1, 'invalid_source'],
     ['other.png', blank, 1, 'unsupported_input'],
     ['truncated.png', pixel.subarray(0, -1), 1, 'invalid_image'],
+    ['concatenated.png', Buffer.concat([pixel, pixel]), 1, 'invalid_image'],
   ]) {
     writeFileSync(join(dir, file), bytes);
     assert.equal(review(dir, file, page, 'ru', 2).status, status, file);

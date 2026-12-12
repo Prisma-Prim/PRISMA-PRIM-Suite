@@ -29,6 +29,12 @@ python3 "$tool" prepare --pages "$work/pages" --directory "$work/requests"
 python3 -m unittest discover -s tools/ocr-benchmark -p test_review_priority.py
 ```
 
+Set `OCR_REVIEW_PAGES` to include the optional NumPy and OpenCV test. It runs the local command on all 500 PNGs, checks that the image warning catches s035 and verifies the review totals above. The standard-library suite skips this test when the variable is unset.
+
+```sh
+OCR_REVIEW_PAGES="$work/pages" python3 -m unittest discover -s tools/ocr-benchmark -p test_review_priority.py
+```
+
 Preparation writes one System One input per page for [Clef 2](https://developers.cloudflare.com/ai/models/@cf/cloudflare/clef-2/) and a private comparison manifest. Each input contains only a fictional PNG, a task description and five binary questions about blur, coverage, layout, similar characters and incomplete fields. Keep the manifest separate. No OCR suggestion, page ID, answer key or account information is in the request body. The tool has no network client.
 
 ## Evaluate a future authorized trial

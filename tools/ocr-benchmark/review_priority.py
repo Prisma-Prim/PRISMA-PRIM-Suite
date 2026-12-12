@@ -4,9 +4,9 @@ import base64
 import hashlib
 import json
 from pathlib import Path
+from typing import NamedTuple
 
 from sol_checks import RECORD, validate
-from sol_stress import score
 from vision_trial import unique
 
 QUESTIONS = {
@@ -65,8 +65,16 @@ def page_status(first, second, signals):
     return 'unverified'
 
 
-def assess(alerts, first, second):
-    if set(alerts) != set(first) or set(alerts) != set(second):
+class Trial(NamedTuple):
+    medium: dict[str, list[str | None]]
+    ultra: dict[str, list[str | None]]
+    hashes: dict[str, str]
+    error_pages: dict[str, set[str]]
+
+
+def assess(alerts, trial):
+    first, second = trial.medium, trial.ultra
+    if set(alerts) != set(trial.hashes):
         raise ValueError('incomplete_trial')
     marked = {k for k in alerts if alerts[k]}
     mandatory = {k for k in alerts if page_status(first[k], second[k], alerts[k]) == 'human_review_required'}
@@ -75,8 +83,7 @@ def assess(alerts, first, second):
                   visualOrDisagreement=len(marked | disagreements),
                   mandatory=sorted(mandatory), mandatoryCount=len(mandatory))
     all_errors = set()
-    for name, readings in [('medium', first), ('ultra', second)]:
-        errors = {e['page'] for e in score(readings)['errors']}
+    for name, errors in trial.error_pages.items():
         all_errors.update(errors)
         report[name] = dict(affectedPages=len(errors), visualCaught=len(errors & marked),
                             visualMissed=sorted(errors - marked), visualExtra=len(marked - errors),
@@ -89,8 +96,9 @@ def assess(alerts, first, second):
 def record_set():
     record = json.loads(RECORD.read_text(), object_pairs_hook=unique)
     extra = json.loads(RECORD.with_name('sol-checks.json').read_text(), object_pairs_hook=unique)
-    validate(record, extra)
-    return record['responses'], extra['solUltra'], record['sha256']
+    scores = validate(record, extra)
+    error_pages = {name: {e['page'] for e in result['errors']} for name, result in scores.items()}
+    return Trial(record['responses'], extra['solUltra'], record['sha256'], error_pages)
 
 
 def digest(data):
@@ -98,12 +106,12 @@ def digest(data):
 
 
 def run(args):
-    first, second, hashes = record_set()
+    trial = record_set()
     alerts = {}
     manifest = {}
     if args.action == 'prepare':
         args.directory.mkdir(exist_ok=False)
-    for key, expected in hashes.items():
+    for key, expected in trial.hashes.items():
         data = (args.pages / (key + '.png')).read_bytes()
         if digest(data) != expected:
             raise ValueError('fixture_mismatch')
@@ -123,7 +131,7 @@ def run(args):
     if args.action == 'prepare':
         (args.directory / 'manifest.json').write_text(json.dumps(manifest, indent=2))
         return dict(prepared=len(manifest), submitted=0)
-    return dict(source=args.action, **assess(alerts, first, second))
+    return dict(source=args.action, **assess(alerts, trial))
 
 
 if __name__ == '__main__':

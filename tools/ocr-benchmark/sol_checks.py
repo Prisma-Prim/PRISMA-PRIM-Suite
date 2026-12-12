@@ -130,8 +130,7 @@ def validate(record, extra):
                 or any(not isinstance(text, str) or len(text) > 16000 for text in readings.values())):
             raise ValueError('incomplete_coverage')
     from sol_stress import summarize
-    summarize(record)
-    score(extra.get('solUltra'))
+    return {'medium': summarize(record), 'ultra': score(extra.get('solUltra'))}
 
 
 def inspect(record, extra, key, effort):
@@ -231,7 +230,7 @@ def visual_review(directory, record, extra):
     from PIL import Image, ImageChops
     from metrics import critical_metrics
     from sol_stress import FIELDS, outcome
-    validate(record, extra)
+    scores = validate(record, extra)
     flags = {}
     for key, digest in record['sha256'].items():
         data = (directory / (key + '.png')).read_bytes()
@@ -246,7 +245,7 @@ def visual_review(directory, record, extra):
                 flags[key] = signals
     result = dict(flaggedPages=len(flags), alerts=flags)
     for effort, readings in [('medium', record['responses']), ('ultra', extra['solUltra'])]:
-        errors = score(readings)['errors']
+        errors = scores[effort]['errors']
         catches = [e for e in errors if e['page'] in flags]
         agreement = [(p['id'], field, value, outcome(truth, value))
                      for p in cases() for field, truth, value in zip(FIELDS, p['truth'], readings[p['id']])
