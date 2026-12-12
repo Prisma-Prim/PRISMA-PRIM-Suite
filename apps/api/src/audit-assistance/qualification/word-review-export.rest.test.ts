@@ -610,6 +610,32 @@ describe.skipIf(!databaseUrl)(
       ).toBe(true);
     });
 
+    it('labels a PDF declared a technical copy after acceptance in each Word language without its private note', async () => {
+      vi.stubEnv('AUDIT_REVIEW_WORD_ENABLED', 'true');
+      const { caseId, draftId, pieceId } = await selectedDraft();
+      await accept(draftId);
+      const note = 'Private conversion note for the fictional dossier';
+      await json(
+        await world.human(`/cases/${caseId}/pieces/${pieceId}/provenance`, {
+          method: 'POST',
+          body: { kind: 'declared_technical_copy', note },
+        }),
+        201,
+      );
+      for (const language of ['en', 'fr', 'ro', 'ru'] as const) {
+        const { paragraphs } = await readWord(
+          await world.human(
+            `/drafts/${draftId}/export?format=docx&language=${language}`,
+          ),
+        );
+        const labels = REVIEW_EXPORT_LABELS[language];
+        expect(paragraphs).toContain(`${labels.field.totalHeadcount}: 131`);
+        expect(paragraphs).toContain(quote);
+        expect(paragraphs).toContain(labels.provenance.declared_technical_copy);
+        expect(paragraphs.join('\n')).not.toContain(note);
+      }
+    });
+
     it('withholds old evidence after a new native Case revision even if the preserved bytes are intact', async () => {
       vi.stubEnv('AUDIT_REVIEW_WORD_ENABLED', 'true');
       const { caseId, draftId } = await selectedDraft();
