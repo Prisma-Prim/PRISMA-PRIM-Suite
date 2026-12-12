@@ -26,15 +26,6 @@ import type { FieldName } from '../dossier-analysis-engine/index.js';
  */
 export { AUDIT_FORM_FAMILIES, type AuditFormFamily };
 
-export type FormFieldType =
-  | 'text'
-  | 'multiline'
-  | 'date'
-  | 'integer'
-  | 'decimal'
-  | 'enum'
-  | 'language_list';
-
 export type ConcordanceKey =
   'client.legalName' | 'client.address' | 'case.scope';
 

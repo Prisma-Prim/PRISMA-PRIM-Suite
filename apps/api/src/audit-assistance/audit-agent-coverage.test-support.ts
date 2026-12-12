@@ -21,9 +21,6 @@ import type { ReadingRuntime } from './reading-runtime.js';
  */
 
 export { CERTIFICATION_OWNER, record, text };
-export type CertificationFixture = Awaited<
-  ReturnType<typeof openCertificationFixture>
->;
 
 export function rows(value: unknown): Record<string, unknown>[] {
   if (!Array.isArray(value)) throw new Error('Expected a public array.');

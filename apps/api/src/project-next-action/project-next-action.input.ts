@@ -65,4 +65,3 @@ export function nextActionQuery(query: unknown) {
 }
 // The keyed command module bounds keys as every other keyed receipt store does.
 export const NEXT_ACTION_KEY_MAX_LENGTH = 200;
-export type NextActionInput = ReturnType<typeof nextActionInput>;

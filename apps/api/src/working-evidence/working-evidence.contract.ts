@@ -150,7 +150,6 @@ export function command(value: unknown, action: 'RECORD' | 'CORRECT') {
         reason: literal(v.reason, 2000),
       };
 }
-export type CaseCommand = ReturnType<typeof command>;
 export function readIntent(value: unknown) {
   return persisted(() => {
     const v = object(value, [
