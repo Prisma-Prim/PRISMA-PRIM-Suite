@@ -22,16 +22,16 @@ const { launchDesktop } = await import(
 const { initialSignatureUpdateTimeout } = await import(
   pathToFileURL(join(root, 'desktop', 'scanner.mjs'))
 );
+const { DesktopDocumentScanner, desktopVirusDefinitionsPresent } = await import(
+  pathToFileURL(
+    join(root, 'api', 'dist', 'desktop', 'desktop-document-scanner.js'),
+  )
+);
 const temporary = await mkdtemp(join(tmpdir(), 'PRISMA installation smoke '));
 const profile = join(temporary, 'original');
+const signatures = join(profile, 'scanner-signatures');
 
 async function waitForLocalSignatures() {
-  const signatures = join(profile, 'scanner-signatures');
-  const { desktopVirusDefinitionsPresent } = await import(
-    pathToFileURL(
-      join(root, 'api', 'dist', 'desktop', 'desktop-document-scanner.js'),
-    )
-  );
   const deadline = Date.now() + initialSignatureUpdateTimeout;
   while (
     Date.now() < deadline &&
@@ -53,6 +53,49 @@ async function waitForLocalSignatures() {
       `The bundled scanner did not obtain its official definitions. ${diagnostic}`,
     );
   }
+}
+
+// Exercise the installed scanner independently of the API upload limit.
+async function verifyLargeScan(original) {
+  // Whitespace before startxref preserves every object and cross-reference offset.
+  const trailer = original.lastIndexOf('startxref');
+  assert.ok(trailer > 0);
+  const bytes = Buffer.concat([
+    original.subarray(0, trailer),
+    Buffer.alloc(25 * 1024 * 1024 - original.length, 0x20),
+    original.subarray(trailer),
+  ]);
+  const file = join(temporary, 'large-original.pdf');
+  await writeFile(file, bytes);
+  const scanner = new DesktopDocumentScanner({
+    executable: join(
+      root,
+      'scanner',
+      process.platform === 'win32' ? 'clamscan.exe' : 'bin/clamscan',
+    ),
+    signatures,
+  });
+  const previous = process.env.CVD_CERTS_DIR;
+  try {
+    process.env.CVD_CERTS_DIR = join(root, 'scanner', 'certs');
+    const verdict = await scanner.scan(await readFile(file));
+    assert.equal(
+      verdict.outcome,
+      'clean',
+      'ClamAV must accept the 25 MiB PDF.',
+    );
+    assert.equal(verdict.engine, 'ClamAV (local)');
+    assert.ok(
+      (await readFile(file)).equals(bytes),
+      'The original PDF changed.',
+    );
+  } finally {
+    if (previous === undefined) delete process.env.CVD_CERTS_DIR;
+    else process.env.CVD_CERTS_DIR = previous;
+  }
+  console.log(
+    'The installed ClamAV scanned a 25 MiB PDF and left its bytes unchanged.',
+  );
 }
 
 async function inApp(profile, useApplication) {
@@ -193,6 +236,7 @@ try {
     );
     assert.equal(preserved.pdfContent.scan.engine, 'ClamAV (local)');
     assert.deepEqual(await readFile(sourceFile), documentBytes);
+    await verifyLargeScan(documentBytes);
   });
   async function checkRestoredContent(request, headers, actor) {
     assert.equal(actor.internalUserId, ownerId);
