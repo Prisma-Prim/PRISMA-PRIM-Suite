@@ -92,7 +92,7 @@ export interface AuthenticatedApiClient {
     request?: Pick<
       ApiRequest,
       'headers' | 'companyContextId' | 'signal' | 'cache'
-    > & { maximumBytes?: number },
+    > & { maximumBytes?: number; jsonBody?: string },
   ): Promise<ApiResult<Blob>>;
 }
 
@@ -256,9 +256,19 @@ export async function createAuthenticatedApiClient(
     },
     async download(path, request = {}) {
       try {
+        const { jsonBody, ...options } = request;
         const response = await authenticatedFetch(path, {
-          ...request,
-          method: 'GET',
+          ...options,
+          ...(jsonBody === undefined
+            ? { method: 'GET' }
+            : {
+                method: 'POST',
+                headers: {
+                  ...options.headers,
+                  'content-type': 'application/json',
+                },
+                body: jsonBody,
+              }),
         });
         const rejection = accessFailure(response);
         if (rejection) return rejection;

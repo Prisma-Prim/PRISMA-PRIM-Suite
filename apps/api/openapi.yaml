@@ -10849,6 +10849,152 @@ paths:
           description: An audit agent audience credential was presented.
         '404':
           description: Case missing, hidden or without current Certification read; one identical refusal.
+  /api/audit-assistance/cases/{caseId}/audio:
+    get:
+      operationId: getCaseAudio
+      tags: [Agent Audit Assistance]
+      summary: Read the current pilot recording and this member's 25 latest PCM observations
+      description: Human only. Requires current Certification, Project, dossier and received-audit-source content rights. A byte observation neither attests that a human listened nor establishes a finding or approval.
+      parameters:
+        - in: path
+          name: caseId
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/RequiredCompanyContextId'
+      responses:
+        '200':
+          description: Private no-store. Only this Case, version and member. No audio bytes.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    additionalProperties: false
+                    required: [current]
+                    properties:
+                      current: { type: 'null' }
+                  - type: object
+                    additionalProperties: false
+                    required: [current, inspections, truncated]
+                    properties:
+                      current: { $ref: '#/components/schemas/CaseAudioVersion' }
+                      inspections:
+                        type: array
+                        maxItems: 25
+                        items:
+                          { $ref: '#/components/schemas/CaseAudioInspection' }
+                      truncated: { type: boolean }
+        '401': { description: No verified identity. }
+        '403': { description: Agent audience refused on this human channel. }
+        '404':
+          description: Pilot disabled, Case closed, hidden, missing, unauthorized or source unavailable.
+    post:
+      operationId: preserveCaseAudio
+      tags: [Agent Audit Assistance]
+      summary: Append a separate audio working source, not a Certification PDF
+      description: Default off. One track per open Case, at most three versions. Human programme manager and dossier upload, version and family rights. Canonical RIFF WAV only, 8 kHz mono unsigned 8-bit PCM, 44-byte header, integral milliseconds, at most 20 minutes. Mandatory local scanner. The submitted original is not transcoded.
+      parameters:
+        - in: path
+          name: caseId
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/RequiredCompanyContextId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - in: header
+          name: X-Audio-Previous-Version
+          required: true
+          schema:
+            oneOf:
+              - { const: none }
+              - { type: string, format: uuid }
+        - in: header
+          name: X-Audio-Sha256
+          required: true
+          schema: { type: string, pattern: '^[a-f0-9]{64}$' }
+      requestBody:
+        required: true
+        content:
+          audio/wav:
+            schema: { type: string, format: binary, maxLength: 9600044 }
+      responses:
+        '201':
+          description: Preserved version or exact command receipt. Re-read inventory for the current version.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CaseAudioVersion' }
+        '400':
+          description: Invalid key, malformed PCM, digest mismatch or scanner threat.
+        '409':
+          description: Reused key, stale predecessor, duplicate content or version limit.
+        '413': { description: Original exceeds 9600044 bytes. }
+        '415': { description: Only audio/wav with no content encoding. }
+        '503': { description: No trusted loopback scanner verdict. }
+        '401': { description: No verified identity. }
+        '403': { description: Agent audience refused on this human channel. }
+        '404':
+          description: Pilot disabled, Case closed, hidden, missing, unauthorized or source unavailable.
+  /api/audit-assistance/cases/{caseId}/audio/inspections:
+    post:
+      operationId: inspectCaseAudio
+      tags: [Agent Audit Assistance]
+      summary: Measure a bounded range of the current original
+      description: Only the authenticated member can replay this receipt. Server reads and fingerprints PCM frames, not a client assertion. The half-open interval must fit the clip and recording; at most 30 seconds. No interpretation is made.
+      parameters:
+        - in: path
+          name: caseId
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/RequiredCompanyContextId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CaseAudioWindow' }
+      responses:
+        '201':
+          description: Observed frames bound to this member, Case and immutable recording.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CaseAudioInspection' }
+        '400':
+          description: Invalid key, window or interval.
+        '409': { description: Key names a different inspection. }
+        '401': { description: No verified identity. }
+        '403': { description: Agent audience refused on this human channel. }
+        '404':
+          description: Pilot disabled, Case closed, hidden, missing, unauthorized or source unavailable.
+  /api/audit-assistance/cases/{caseId}/audio/playback:
+    post:
+      operationId: playCaseAudio
+      tags: [Agent Audit Assistance]
+      summary: Return only observed PCM frames for an exact locator
+      description: A read. Re-checks live grants, latest version, whole-source and span hashes. Times are clip-relative milliseconds in the request, absolute in response headers. A missing receipt is never proof of absence.
+      parameters:
+        - in: path
+          name: caseId
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/RequiredCompanyContextId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CaseAudioLocator' }
+      responses:
+        '200':
+          description: Private no-store WAV, with original frame bytes and a new 44-byte header.
+          headers:
+            X-Audio-Start-Ms: { schema: { type: integer, minimum: 0 } }
+            X-Audio-End-Ms: { schema: { type: integer, minimum: 1 } }
+          content:
+            audio/wav:
+              schema: { type: string, format: binary, maxLength: 240044 }
+        '422': { description: Part of the proposed interval was not observed. }
+        '401': { description: No verified identity. }
+        '403': { description: Agent audience refused on this human channel. }
+        '404':
+          description: Pilot disabled, Case closed, hidden, missing, unauthorized or source unavailable.
   /api/audit-assistance/cases/{caseId}/pieces:
     get:
       operationId: listAuditAssistanceCasePieces
@@ -10933,8 +11079,8 @@ paths:
       operationId: exportAuditAssistanceDraft
       tags:
         - Agent Audit Assistance
-      summary: A draft as a non-official review export (PDF)
-      description: Human channel for the ordinary web actor; a request presenting the audit agent audience is refused with 403 before any read. Same authority and Company scope as the Case's drafts (Case Certification read and the native authority of the draft's family). A deterministic PDF in the asked language, marked on every page "Non-official draft for review — not a certification body document", with the family, model version, Case order reference, draft identifier, submission time and native step, and for each field its label, proposed value or "to complete", current value, validation outcome and codes, and each citation with piece title, place, exact quote, provenance, origin and approval. No signature block, certificate number or certification body layout. Records no event.
+      summary: A draft as a non-official review export
+      description: Human channel for the ordinary web actor; a request presenting the audit agent audience is refused with 403 before any read. Same authority and Company scope as the Case's drafts (Case Certification read and the native authority of the draft's family). A deterministic PDF in the asked language, marked on every page "Non-official draft for review — not a certification body document", with the family, model version, Case order reference, draft identifier, submission time and native step, and for each field its label, proposed value or "to complete", current value, validation outcome and codes, and each citation with piece title, place, exact quote, provenance, origin and approval. No signature block, certificate number or certification body layout. Optional DOCX with AUDIT_REVIEW_WORD_ENABLED=true supports only an in-review Certification Application v2; human-accepted supported fields with exact preserved PDF citations are separated from missing, omitted and unproven fields. Records no event.
       parameters:
         - in: path
           name: draftId
@@ -10947,10 +11093,15 @@ paths:
             type: string
             enum: [en, fr, ro, ru]
             default: en
+        - in: query
+          name: format
+          required: false
+          description: Omit for PDF; docx is a default-off pilot.
+          schema: { type: string, enum: [docx] }
         - $ref: '#/components/parameters/RequiredCompanyContextId'
       responses:
         '200':
-          description: The review export, private no-store, as an attachment named agent-proposal-<first 8 characters of the draft id>.pdf.
+          description: The review export, private no-store, as a PDF or pilot DOCX attachment.
           headers:
             Cache-Control:
               schema:
@@ -10963,14 +11114,18 @@ paths:
               schema:
                 type: string
                 format: binary
+            application/vnd.openxmlformats-officedocument.wordprocessingml.document:
+              schema:
+                type: string
+                format: binary
         '400':
-          description: '`invalid_export`: a query other than language=en, fr, ro or ru.'
+          description: '`invalid_export`: invalid language or unsupported format or filter.'
         '401':
           description: No verified identity.
         '403':
           description: An audit agent audience credential was presented.
         '404':
-          description: Draft missing, of another Company, or without the current authority; one identical refusal.
+          description: Draft missing, of another Company, without the current authority or not eligible for the requested pilot format; one identical refusal.
         '422':
           description: The draft's text or layout cannot be rendered with the bundled fonts.
         '503':
@@ -11334,6 +11489,88 @@ components:
               - $ref: '#/components/schemas/ProjectClosedConflict'
               - $ref: '#/components/schemas/GenericConflict'
   schemas:
+    CaseAudioVersion:
+      type: object
+      additionalProperties: false
+      required: [documentId, versionId, sha256, caseId, revision, durationMs]
+      properties:
+        documentId: { type: string, format: uuid }
+        versionId: { type: string, format: uuid }
+        sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+        caseId: { type: string, format: uuid }
+        revision: { type: integer, minimum: 1, maximum: 3 }
+        durationMs: { type: integer, minimum: 1, maximum: 1200000 }
+    CaseAudioWindow:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          documentId,
+          versionId,
+          sha256,
+          clipStartMs,
+          clipDurationMs,
+          startMs,
+          endMs,
+        ]
+      properties:
+        documentId: { type: string, format: uuid }
+        versionId: { type: string, format: uuid }
+        sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+        clipStartMs: { type: integer, minimum: 0, maximum: 1199999 }
+        clipDurationMs: { type: integer, minimum: 1, maximum: 180000 }
+        startMs: { type: integer, minimum: 0, maximum: 179999 }
+        endMs: { type: integer, minimum: 1, maximum: 180000 }
+    CaseAudioInspection:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          documentId,
+          versionId,
+          sha256,
+          caseId,
+          clipId,
+          clipStartMs,
+          clipDurationMs,
+          startMs,
+          endMs,
+          frames,
+          pcmSha256,
+          scope,
+          original,
+        ]
+      properties:
+        documentId: { type: string, format: uuid }
+        versionId: { type: string, format: uuid }
+        sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+        caseId: { type: string, format: uuid }
+        clipId: { type: string, format: uuid }
+        clipStartMs: { type: integer, minimum: 0, maximum: 1199999 }
+        clipDurationMs: { type: integer, minimum: 1, maximum: 180000 }
+        startMs: { type: integer, minimum: 0, maximum: 179999 }
+        endMs: { type: integer, minimum: 1, maximum: 180000 }
+        frames: { type: integer, minimum: 8, maximum: 240000 }
+        pcmSha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+        scope: { const: pcm_bytes_only }
+        original:
+          type: object
+          additionalProperties: false
+          required: [startMs, endMs]
+          properties:
+            startMs: { type: integer, minimum: 0, maximum: 1199999 }
+            endMs: { type: integer, minimum: 1, maximum: 1200000 }
+    CaseAudioLocator:
+      type: object
+      additionalProperties: false
+      required: [documentId, versionId, sha256, clipId, startMs, endMs]
+      properties:
+        documentId: { type: string, format: uuid }
+        versionId: { type: string, format: uuid }
+        sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+        clipId: { type: string, format: uuid }
+        startMs: { type: integer, minimum: 0, maximum: 179999 }
+        endMs: { type: integer, minimum: 1, maximum: 180000 }
     AuditFormFamily:
       type: string
       enum:
@@ -25140,6 +25377,9 @@ components:
                   by: { $ref: '#/components/schemas/AuditAssistancePerson' }
               nativeStep:
                 $ref: '#/components/schemas/AuditAssistanceNativeStep'
+              wordReviewExportAvailable:
+                const: true
+                description: Optional hint for the authorized in-review draft when the Word pilot is enabled. The download checks this and the actor's current authority again.
               fields:
                 type: array
                 items:

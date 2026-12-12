@@ -1074,6 +1074,25 @@ function itemRecord(
   return unexpected(item);
 }
 
+/**
+ * The native checklist at the selected Case revision. The existence of a
+ * record is not a finding, an exact source citation, or review approval.
+ */
+export function recordedDossierChecklist(snapshot: ConsistencySnapshot) {
+  const facts = new Facts(snapshot);
+  const review = facts.latest('dossier_review');
+  return {
+    reviewVersion: review?.version ?? null,
+    items: DOSSIER_ITEMS.map((item) => ({
+      item,
+      recordState: itemRecord(facts, item, Number.POSITIVE_INFINITY)
+        ? ('recorded' as const)
+        : ('not_recorded' as const),
+      recordedAnswer: review?.value.items[item].answer ?? null,
+    })),
+  };
+}
+
 /** R08 and R09: each answer of the latest review against its record then. */
 function dossierItems(facts: Facts): RuleDiscrepancy[] {
   const review = facts.latest('dossier_review');

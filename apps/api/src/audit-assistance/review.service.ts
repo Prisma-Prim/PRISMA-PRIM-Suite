@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import {
+  ForbiddenException,
   Inject,
   Injectable,
   InternalServerErrorException,
   NotFoundException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import type { ActorContext } from '../access/access.types.js';
@@ -12,6 +14,8 @@ import { SERVER_CLOCK, type ServerClock } from '../clock/server-clock.js';
 import { commandFingerprint } from '../command/idempotent-command.js';
 import { DatabaseContext } from '../database/database-context.js';
 import { certificationStepVersions } from '../database/schema/certification.js';
+import type { RegisterLanguage } from '../certification/certification-register.labels.js';
+import { DossierSourceAccess } from '../dossier-analysis/source-access.js';
 import {
   auditDraftFieldReviews,
   auditFormDraftFields,
@@ -30,6 +34,11 @@ import {
   nativeFormValue,
   type FieldDecision,
 } from './apply-payload.js';
+import {
+  AuditDossierPieces,
+  STATE_LISTING,
+  type DossierPiece,
+} from './dossier-pieces.js';
 import { groundingQuoteStart, normalizeValue } from './draft-validation.js';
 import {
   AUDIT_FORM_FAMILIES,
@@ -69,8 +78,26 @@ import {
   type StandingPiece,
 } from './review-provenance.service.js';
 import { AuditAssistanceReceipts } from './review-receipts.js';
+import {
+  REVIEW_WORD_MIME,
+  renderReviewWord,
+  reviewWordFields,
+  wordExportLanguage,
+  wordPdfCandidates,
+  wordReviewAvailable,
+  wordReviewEnabled,
+} from './review-word-export.js';
+import { AuditRuleSet } from './rule-set.js';
 
 const DRAFT_LIST_LIMIT = 50;
+// Each native content read is bounded independently. A preview must not read
+// every PDF in a large dossier; beyond this cap fields stay pending.
+const WORD_PDF_PROOF_LIMIT = 4;
+type ReviewExport = {
+  bytes: Uint8Array;
+  fileName: string;
+  contentType: 'application/pdf' | typeof REVIEW_WORD_MIME;
+};
 const RULE_CODE = /^rule_(violation|flag):([0-9a-f-]{36})\/v(\d{1,9})$/u;
 /** The most characters of a passage shown on each side of a quote. */
 const PASSAGE_MARGIN = 2000;
@@ -231,6 +258,9 @@ export class AuditDraftReviews {
     private readonly provenance: AuditPieceProvenance,
     private readonly receipts: AuditAssistanceReceipts,
     private readonly suggestions: AuditRuleSuggestions,
+    private readonly dossierPieces: AuditDossierPieces,
+    private readonly sources: DossierSourceAccess,
+    private readonly ruleSet: AuditRuleSet,
     @Inject(SERVER_CLOCK) private readonly clock: ServerClock,
   ) {}
 
@@ -429,8 +459,13 @@ export class AuditDraftReviews {
     actor: ActorContext,
     draftIdValue: unknown,
     query: unknown,
-  ): Promise<{ bytes: Uint8Array; fileName: string }> {
+  ): Promise<ReviewExport> {
     const draftId = pathId(draftIdValue);
+    const wordLanguage = wordExportLanguage(query);
+    if (wordLanguage !== null) {
+      if (!wordReviewEnabled()) throw new NotFoundException();
+      return this.exportWord(actor, draftId, wordLanguage);
+    }
     const language = reviewExportLanguage(query);
     const { view, orderReference } = await this.database.transaction(
       async () => {
@@ -453,7 +488,134 @@ export class AuditDraftReviews {
         AGENT_REVIEW_EXPORT_PDF,
       ),
       fileName: `agent-proposal-${draftId.slice(0, 8)}.pdf`,
+      contentType: 'application/pdf',
     };
+  }
+
+  private async exportWord(
+    actor: ActorContext,
+    draftId: string,
+    language: RegisterLanguage,
+  ): Promise<ReviewExport> {
+    const snapshot = await this.database.transaction(
+      async () => {
+        const companyId = await this.companyWithinTransaction(actor, false);
+        const { draft, model, scope } = await this.draftWithinTransaction(
+          actor,
+          {
+            companyId,
+            draftId,
+            lock: false,
+            lockDraft: false,
+          },
+        );
+        if (!wordReviewAvailable(draft.status, model))
+          throw new NotFoundException();
+        const { fields, reviews } = await this.fieldsWithinTransaction(actor, {
+          companyId,
+          draftIds: [draftId],
+        });
+        const dossier = await this.dossierPieces.listWithinTransaction(
+          actor,
+          scope,
+          false,
+          STATE_LISTING,
+        );
+        const rules = await this.ruleSet.forFamilyWithinTransaction(actor, {
+          companyId,
+          family: draft.family,
+        });
+        const basisMatches =
+          draft.caseRevision === scope.caseRow.revision &&
+          draft.readingSnapshotHash === dossier.readingSnapshotHash &&
+          draft.ruleSetFingerprint === rules.fingerprint;
+        const latest = latestReviews(reviews);
+        const candidates = basisMatches
+          ? wordPdfCandidates({
+              model,
+              fields,
+              latest,
+              pieces: new Map(
+                dossier.pieces.map((piece) => [piece.pieceId, piece]),
+              ),
+              maxPieces: WORD_PDF_PROOF_LIMIT,
+            })
+          : new Set<string>();
+        const scoped = candidates.size
+          ? await this.dossierPieces.withReadingsWithinTransaction(
+              actor,
+              scope,
+              dossier,
+              candidates,
+              { passages: true },
+            )
+          : dossier;
+        const proved = new Map<string, boolean>();
+        const output = await reviewWordFields({
+          model,
+          fields,
+          latest,
+          basisMatches,
+          pieces: new Map(scoped.pieces.map((piece) => [piece.pieceId, piece])),
+          verifyPreservedPdf: async (piece) => {
+            const known = proved.get(piece.pieceId);
+            if (known !== undefined) return known;
+            if (proved.size >= WORD_PDF_PROOF_LIMIT) return false;
+            const matches = await this.currentReviewPdf(actor, scope, piece);
+            proved.set(piece.pieceId, matches);
+            return matches;
+          },
+        });
+        return {
+          fields: output,
+          language,
+          orderReference: scope.caseRow.orderReference,
+          draftId,
+          draftRevision: draft.revision,
+          caseRevision: draft.caseRevision,
+        };
+      },
+      { isolationLevel: 'repeatable read', accessMode: 'read only' },
+    );
+    return {
+      bytes: renderReviewWord(snapshot),
+      fileName: `agent-proposal-${draftId.slice(0, 8)}.docx`,
+      contentType: REVIEW_WORD_MIME,
+    };
+  }
+
+  /** Reuse the native content check and never substitute a newer representation. */
+  private async currentReviewPdf(
+    actor: ActorContext,
+    scope: CaseScope,
+    piece: DossierPiece,
+  ): Promise<boolean> {
+    const { source } = piece;
+    if (
+      source.kind !== 'pdf' ||
+      (source.caseId !== null && source.caseId !== scope.caseRow.id)
+    )
+      return false;
+    try {
+      const live = await this.sources.direct(actor, {
+        projectId: scope.project.id,
+        documentId: piece.documentId,
+        versionId: piece.versionId,
+        representationId: source.representationId,
+        caseId: source.caseId,
+        attachmentId: source.attachmentId,
+        write: false,
+      });
+      return live.pdf?.sha256 === source.sha256;
+    } catch (error) {
+      if (
+        error instanceof NotFoundException ||
+        error instanceof ForbiddenException ||
+        error instanceof ServiceUnavailableException
+      )
+        return false;
+      throw error;
+    }
   }
 
   /**
@@ -709,6 +871,9 @@ function draftView(input: {
     currentCaseRevision: input.currentCaseRevision,
     applied,
     nativeStep: input.nativeStep,
+    ...(wordReviewAvailable(draft.status, model)
+      ? { wordReviewExportAvailable: true }
+      : {}),
     fields: inModelOrder(model, input.fields).map((row) =>
       fieldView({
         row,

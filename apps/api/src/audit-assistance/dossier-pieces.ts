@@ -873,6 +873,7 @@ export class AuditDossierPieces {
     scope: CaseScope,
     view: DossierView,
     pieceIds: ReadonlySet<string>,
+    detail: Pick<ListingDetail, 'passages'> = STATE_LISTING,
   ): Promise<DossierView> {
     const parserVersion = this.runtime.parserVersion();
     const touched = view.pieces.filter((piece) => pieceIds.has(piece.pieceId));
@@ -880,7 +881,7 @@ export class AuditDossierPieces {
       actor,
       scope,
       touched.flatMap((piece) => piece.readingId ?? []),
-      false,
+      detail.passages,
     );
     return dossierView(
       view.pieces.map((piece) =>

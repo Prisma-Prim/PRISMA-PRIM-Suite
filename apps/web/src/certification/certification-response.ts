@@ -29,6 +29,7 @@ import {
   type CertificateText,
   type CertificationDecision,
   type DossierAnswer,
+  type DossierAnswerValue,
   type DossierItem,
   type DossierReview,
   type Recommendation,
@@ -368,6 +369,8 @@ export interface CaseDetail extends CaseSummary {
   /** The latest version of each closing step, when recorded. */
   recommendation: RecommendationVersion | null;
   dossierReview: DossierReviewVersion | null;
+  /** Null if the optional checklist was not supplied by an earlier Case reader. */
+  dossierChecklist: DossierChecklist | null;
   /** The latest version; a correction keeps the decided outcome. */
   decision: DecisionVersion | null;
   certificateData: CertificateDataVersion | null;
@@ -543,6 +546,10 @@ function caseDetail(
   summary: CaseSummary,
   findings: Finding[],
 ): CaseDetail {
+  const dossierReview =
+    body.dossierReview === null
+      ? null
+      : dossierReviewVersion(body.dossierReview);
   const detail: CaseDetail = {
     ...summary,
     companyId: scope.companyId,
@@ -567,10 +574,11 @@ function caseDetail(
       body.recommendation === null
         ? null
         : recommendationVersion(body.recommendation),
-    dossierReview:
-      body.dossierReview === null
-        ? null
-        : dossierReviewVersion(body.dossierReview),
+    dossierReview,
+    dossierChecklist: parseDossierChecklist(
+      body.dossierChecklist,
+      dossierReview,
+    ),
     decision: body.decision === null ? null : decisionVersion(body.decision),
     certificateData:
       body.certificateData === null
@@ -584,6 +592,46 @@ function caseDetail(
   };
   if (!consistent(detail)) invalid();
   return detail;
+}
+
+export interface DossierChecklist {
+  reviewVersion: number | null;
+  items: {
+    item: DossierItem;
+    recordState: 'recorded' | 'not_recorded';
+    recordedAnswer: DossierAnswerValue | null;
+  }[];
+}
+
+/** On an older Case reader, no checklist is known: do not infer missing rows. */
+function parseDossierChecklist(
+  value: unknown,
+  review: DossierReviewVersion | null,
+): DossierChecklist | null {
+  if (value === undefined) return null;
+  const section = object(value);
+  const reviewVersion = review?.version ?? null;
+  if (section.reviewVersion !== reviewVersion) invalid();
+  const supplied = list(
+    section.items,
+    DOSSIER_ITEMS.length,
+    DOSSIER_ITEMS.length,
+  );
+  const items = DOSSIER_ITEMS.map<DossierChecklist['items'][number]>(
+    (item, index) => {
+      const row = object(supplied[index]);
+      const recordedAnswer = review?.value.items[item].answer ?? null;
+      const recordState = row.recordState;
+      if (
+        row.item !== item ||
+        row.recordedAnswer !== recordedAnswer ||
+        (recordState !== 'recorded' && recordState !== 'not_recorded')
+      )
+        invalid();
+      return { item, recordState, recordedAnswer };
+    },
+  );
+  return { reviewVersion, items };
 }
 
 /**

@@ -349,6 +349,11 @@ jobs:
         id: repository_tests
         env:
           CI_TEST_RESULTS_FILE: ${{ runner.temp }}/ci-test-results/acceptance-${{ matrix.shard }}.json
+          # Exercise both default-off pilots only against the disposable
+          # acceptance API and browser build with fictional Cases.
+          AUDIT_CASE_AUDIO_ENABLED: 'true'
+          VITE_AUDIT_CASE_AUDIO_ENABLED: 'true'
+          AUDIT_REVIEW_WORD_ENABLED: 'true'
         run: node scripts/run-ci-acceptance.mjs ${{ matrix.shard }} 6
 
       - name: Upload acceptance test results
@@ -514,6 +519,10 @@ jobs:
           REPEAT_FAMILY: ${{ matrix.family }}
           REPEAT_FILES: ${{ toJSON(matrix.files) }}
           REPEAT_PROJECT: ${{ matrix.project }}
+          # Repeat the same opt-in journeys as the full acceptance suite.
+          AUDIT_CASE_AUDIO_ENABLED: ${{ matrix.family == 'acceptance' }}
+          VITE_AUDIT_CASE_AUDIO_ENABLED: ${{ matrix.family == 'acceptance' }}
+          AUDIT_REVIEW_WORD_ENABLED: ${{ matrix.family == 'acceptance' }}
         run: node scripts/ci-repeat-tests.mjs
 
   quality:
