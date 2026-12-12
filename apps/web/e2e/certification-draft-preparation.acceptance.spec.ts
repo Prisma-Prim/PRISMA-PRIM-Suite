@@ -1,3 +1,4 @@
+import { acceptanceApiOrigin } from './acceptance-servers.mjs';
 import { randomUUID } from 'node:crypto';
 import { strToU8, zipSync } from 'fflate';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
@@ -44,7 +45,7 @@ async function runDraftPreparation(
     page.request,
     `Draft ${randomUUID().slice(0, 8)}`,
   );
-  const api = 'http://127.0.0.1:4174/api';
+  const api = `${acceptanceApiOrigin}/api`;
   const headers = {
     ...certificationMembers.manager,
     'x-company-context-id': f.companyId,

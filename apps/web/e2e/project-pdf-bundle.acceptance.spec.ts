@@ -1,3 +1,4 @@
+import { acceptanceApiOrigin } from './acceptance-servers.mjs';
 import {
   chooseMissionCompany,
   missionInterfaces,
@@ -11,7 +12,7 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { unzipSync, strFromU8 } from 'fflate';
 import { expect, test } from '@playwright/test';
-const origin = 'http://127.0.0.1:4174';
+const origin = acceptanceApiOrigin;
 const ada = {
   'x-test-external-provider': 'local-demo',
   'x-test-external-subject': 'local-demonstration-user',

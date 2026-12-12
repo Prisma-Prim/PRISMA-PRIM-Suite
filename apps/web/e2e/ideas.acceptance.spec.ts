@@ -1,3 +1,4 @@
+import { acceptanceApiOrigin } from './acceptance-servers.mjs';
 import { randomUUID } from 'node:crypto';
 import {
   expect,
@@ -11,7 +12,7 @@ import {
   improvementView,
 } from './improvement-browser.fixture';
 
-const apiOrigin = 'http://127.0.0.1:4174';
+const apiOrigin = acceptanceApiOrigin;
 const owner = {
   'x-test-external-provider': 'local-demo',
   'x-test-external-subject': 'workspace-owner',

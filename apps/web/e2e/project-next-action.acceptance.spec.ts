@@ -1,3 +1,4 @@
+import { acceptanceApiOrigin } from './acceptance-servers.mjs';
 import {
   changeMissionLocale,
   chooseMissionCompany,
@@ -15,7 +16,7 @@ import { projectNextActionMessages } from '../src/project/project-next-action.co
 import { projectTaskMessages } from '../src/project/task.copy';
 import { resolveMessage } from '../src/localization/messages';
 
-const origin = 'http://127.0.0.1:4174/api';
+const origin = `${acceptanceApiOrigin}/api`;
 const ada = {
   'x-test-external-provider': 'local-demo',
   'x-test-external-subject': 'local-demonstration-user',

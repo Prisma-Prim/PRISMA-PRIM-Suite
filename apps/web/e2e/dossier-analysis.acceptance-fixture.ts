@@ -1,9 +1,10 @@
+import { acceptanceApiOrigin } from './acceptance-servers.mjs';
 import { randomUUID } from 'node:crypto';
 import { PDFDocument } from 'pdf-lib';
 import { strToU8, zipSync } from 'fflate';
 import { expect, type APIRequestContext } from '@playwright/test';
 
-const origin = 'http://127.0.0.1:4174/api';
+const origin = `${acceptanceApiOrigin}/api`;
 const owner = {
   'x-test-external-provider': 'local-demo',
   'x-test-external-subject': 'workspace-owner',

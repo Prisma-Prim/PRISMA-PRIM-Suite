@@ -1,3 +1,4 @@
+import { acceptanceApiOrigin } from './acceptance-servers.mjs';
 import {
   documentBrowser,
   selectDocumentCompany,
@@ -7,7 +8,7 @@ import { removeRoute } from './route-removal';
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { expect, request, type Page, type TestInfo } from '@playwright/test';
-const origin = 'http://127.0.0.1:4174';
+const origin = acceptanceApiOrigin;
 const person = {
   'x-test-external-provider': 'local-demo',
   'x-test-external-subject': 'local-demonstration-user',

@@ -1,3 +1,4 @@
+import { acceptanceApiOrigin } from './acceptance-servers.mjs';
 import {
   changeDocumentLocale,
   documentBrowser,
@@ -221,7 +222,7 @@ for (const browserInterface of documentInterfaces) {
         'x-test-email': 'ada@example.test',
         'x-company-context-id': fixture.companyId,
       };
-      const base = `http://127.0.0.1:4174/api/projects/${fixture.projectId}/dossier-analysis`;
+      const base = `${acceptanceApiOrigin}/api/projects/${fixture.projectId}/dossier-analysis`;
       const list = await page.request.get(`${base}/intake-batches`, {
         headers,
       });
@@ -258,7 +259,7 @@ for (const browserInterface of documentInterfaces) {
         expect(downloaded.status()).toBe(200);
         expect(await downloaded.body()).toEqual(expected);
         const native = await page.request.get(
-          `http://127.0.0.1:4174/api/documents/${string(target.documentId)}`,
+          `${acceptanceApiOrigin}/api/documents/${string(target.documentId)}`,
           { headers },
         );
         expect(object(object(await native.json()).version).status).toBe(
@@ -266,7 +267,7 @@ for (const browserInterface of documentInterfaces) {
         );
         if (file.kind === 'pdf') {
           const history = await page.request.get(
-            `http://127.0.0.1:4174/api/documents/${string(target.documentId)}/versions/${string(target.versionId)}/content/history`,
+            `${acceptanceApiOrigin}/api/documents/${string(target.documentId)}/versions/${string(target.versionId)}/content/history`,
             { headers },
           );
           expect(records(object(await history.json()).uploads)).toHaveLength(1);

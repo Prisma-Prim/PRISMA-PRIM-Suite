@@ -1,3 +1,4 @@
+import { acceptanceApiOrigin } from './acceptance-servers.mjs';
 import { expect, type APIRequestContext } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { strToU8, zipSync } from 'fflate';
@@ -74,7 +75,7 @@ export async function prepareCombinedAudit(
     data: unknown,
     key = randomUUID(),
   ) {
-    const response = await request.post(`http://127.0.0.1:4174/api${path}`, {
+    const response = await request.post(`${acceptanceApiOrigin}/api${path}`, {
       headers: { ...headers(member), 'idempotency-key': key },
       data,
     });

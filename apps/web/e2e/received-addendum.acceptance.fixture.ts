@@ -1,3 +1,4 @@
+import { acceptanceApiOrigin } from './acceptance-servers.mjs';
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { expect, type Page } from '@playwright/test';
@@ -8,7 +9,7 @@ import {
   text,
 } from './received-contract.acceptance.fixture';
 export { modelContractIdentities, object, text };
-const origin = 'http://127.0.0.1:4174/api';
+const origin = `${acceptanceApiOrigin}/api`;
 /** Genuine Company-model V1→V2 before reported execution; all business setup uses native HTTP. */
 export async function prepareReceivedAddendumCase(page: Page, suffix: string) {
   const ready = await prepareReceivedContractCase(page, 'addendum-' + suffix);

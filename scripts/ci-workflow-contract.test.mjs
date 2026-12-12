@@ -535,10 +535,11 @@ test('every test family records its results for the acceptance-proof check on pu
         jobs[job].indexOf(`- name: ${upload}\n`),
     );
     // Failed tests are results too: the check names them.
-    assert.match(
-      body,
-      /if: \$\{\{ always\(\) && github\.event_name == 'pull_request' \}\}/u,
-    );
+    const trigger =
+      job === 'acceptance'
+        ? "(github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch')"
+        : "github.event_name == 'pull_request'";
+    assert.ok(body.includes(`if: \${{ always() && ${trigger} }}`));
     assert.match(body, /uses: actions\/upload-artifact@v4/u);
     assert.ok(
       body.includes(
@@ -622,7 +623,7 @@ test('every test family, host build and production packaging remains uncondition
     [
       'acceptance',
       'Test acceptance',
-      'node scripts/run-ci-acceptance.mjs ${{ matrix.shard }} 6',
+      'node scripts/run-acceptance-pair.mjs ${{ matrix.shard }}',
     ],
     ['build', 'Build', 'pnpm build'],
     [

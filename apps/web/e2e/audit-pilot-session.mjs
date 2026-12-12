@@ -1,3 +1,4 @@
+import { acceptanceApiOrigin } from './acceptance-servers.mjs';
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath, URL } from 'node:url';
@@ -36,7 +37,7 @@ export async function createAuditPilotSession({ port = 4173 } = {}) {
     );
     preview = await startPilotPreview({
       port,
-      apiOrigin: 'http://127.0.0.1:4174',
+      apiOrigin: acceptanceApiOrigin,
       webRoot,
       specimen,
       inputs,

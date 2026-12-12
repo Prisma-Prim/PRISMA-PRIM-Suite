@@ -1,3 +1,4 @@
+import { acceptanceApiOrigin } from './acceptance-servers.mjs';
 import {
   contractInterfaces,
   openInInterface,
@@ -20,7 +21,7 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
     const narrow = info.project.name.endsWith('narrow'),
       suffix = (narrow ? 'Narrow' : 'Desktop') + '-clarity';
     const f = await prepareContractDecisionQueue(page, suffix);
-    const origin = 'http://127.0.0.1:4174/api';
+    const origin = `${acceptanceApiOrigin}/api`;
     expect(
       (
         await page.request.get(`${origin}/clients/${f.clientId}`, {

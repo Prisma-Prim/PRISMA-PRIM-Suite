@@ -1,3 +1,4 @@
+import { acceptanceApiOrigin } from './acceptance-servers.mjs';
 import { randomUUID } from 'node:crypto';
 import { expect, type Page } from '@playwright/test';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
@@ -9,7 +10,7 @@ import {
   text,
 } from './model-contract.acceptance.fixture';
 export { modelContractIdentities, object, text };
-export const invoiceApiOrigin = 'http://127.0.0.1:4174/api';
+export const invoiceApiOrigin = `${acceptanceApiOrigin}/api`;
 const origin = invoiceApiOrigin;
 function integer(value: unknown): number {
   if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 1)

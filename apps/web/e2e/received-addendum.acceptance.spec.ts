@@ -1,3 +1,4 @@
+import { acceptanceApiOrigin } from './acceptance-servers.mjs';
 import {
   contractInterfaces,
   selectContractLanguage,
@@ -70,7 +71,7 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
     await ready.executeParent();
     // Executed Contracts keep their native refusal to create a successor.
     const successorRefusal = await page.request.post(
-      `http://127.0.0.1:4174/api/contracts/opportunities/${ready.opportunityId}/versions/from-approved-model`,
+      `${acceptanceApiOrigin}/api/contracts/opportunities/${ready.opportunityId}/versions/from-approved-model`,
       {
         headers: { ...ready.headers, 'idempotency-key': crypto.randomUUID() },
         data: { ...ready.intent, expectedContractRevision: 4 },
@@ -321,7 +322,7 @@ for (const { mode, suffix: interfaceSuffix } of contractInterfaces) {
       fullPage: true,
     });
     const native = await page.request.get(
-      `http://127.0.0.1:4174/api/documents/${documentId}`,
+      `${acceptanceApiOrigin}/api/documents/${documentId}`,
       { headers: ready.headers },
     );
     expect(native.status()).toBe(200);

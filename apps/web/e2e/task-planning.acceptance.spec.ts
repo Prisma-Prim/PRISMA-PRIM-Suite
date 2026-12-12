@@ -1,3 +1,4 @@
+import { acceptanceApiOrigin } from './acceptance-servers.mjs';
 import {
   taskInterfaces,
   openTaskApp,
@@ -12,7 +13,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
 import { selectOption } from './select-option';
 
-const api = 'http://127.0.0.1:4174/api';
+const api = `${acceptanceApiOrigin}/api`;
 const owner = {
   'x-test-external-provider': 'local-demo',
   'x-test-external-subject': 'workspace-owner',

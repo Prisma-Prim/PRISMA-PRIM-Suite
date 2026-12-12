@@ -1,8 +1,9 @@
+import { acceptanceApiOrigin } from './acceptance-servers.mjs';
 import { randomUUID } from 'node:crypto';
 import { expect, type Page } from '@playwright/test';
 import { syntheticContent as offerContent } from '../src/offer-model/offer-model.fixture';
 import { syntheticContent as contractContent } from '../src/contract-model/contract-model.fixture';
-const origin = 'http://127.0.0.1:4174/api';
+const origin = `${acceptanceApiOrigin}/api`;
 function headers(subject: string, name: string) {
   return {
     'x-test-external-provider': 'local-demo',

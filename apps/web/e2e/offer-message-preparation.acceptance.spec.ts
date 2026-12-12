@@ -1,3 +1,4 @@
+import { acceptanceApiOrigin } from './acceptance-servers.mjs';
 import type { InterfaceLocale } from '../src/localization/interface-locale';
 import {
   commercialInterfaces,
@@ -51,7 +52,7 @@ for (const mode of commercialInterfaces) {
         .digest('hex');
       expect(representation.sha256).toBe(digest);
       const pdf = await page.request.get(
-        `http://127.0.0.1:4174/api${base}/versions/${ready.offerVersionId}/pdf?sourceHtmlSha256=${digest}`,
+        `${acceptanceApiOrigin}/api${base}/versions/${ready.offerVersionId}/pdf?sourceHtmlSha256=${digest}`,
         {
           headers: {
             ...offerMessageIdentities.preparer,

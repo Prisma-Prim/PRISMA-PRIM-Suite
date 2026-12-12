@@ -112,7 +112,11 @@ async function hostedReports(t) {
     ['api', 'web_unit.json', [0, 1, 2, 3, 4, 5, 6]],
     ['web_unit', 'web_unit.json', [1, 2]],
     ['browser', 'browser-1.json', [1, 2, 3]],
-    ['acceptance', 'acceptance-1.json', [1, 2, 3, 4, 5, 6]],
+    [
+      'acceptance',
+      'acceptance-1.json',
+      [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+    ],
   ]) {
     jobs[family === 'scripts' ? 'checks' : family] = { result: 'success' };
     const report = await readFile(
@@ -209,6 +213,7 @@ test('PR proof checks both acceptance projects against the checked-out specs, in
 
 test('PR proof requires every result of every successful test family, including the serial API part', async (t) => {
   const run = await hostedReports(t);
+  assert.equal(run.reports.size, 25);
   assert.equal((await run.read()).families.length, 5);
   for (const [name, content] of run.reports) {
     await run.remove(name);
@@ -255,7 +260,8 @@ test('PR proof rejects malformed, empty, misplaced, duplicate and unexpected res
     ['web_unit-2.json', run.reports.get('api-0.json')],
     ['web_unit-2.json', run.reports.get('web_unit-1.json')],
     ['browser-3.json', run.reports.get('browser-1.json')],
-    ['acceptance-7.json', run.reports.get('acceptance-6.json')],
+    ['acceptance-12.json', run.reports.get('acceptance-6.json')],
+    ['acceptance-13.json', run.reports.get('acceptance-12.json')],
   ]) {
     await run.write(name, content);
     await assert.rejects(

@@ -1,3 +1,7 @@
+import {
+  acceptanceApiOrigin,
+  acceptancePilotPort,
+} from './acceptance-servers.mjs';
 import { certificationCaseName } from './certification-case-name';
 import {
   chooseMissionCompany,
@@ -39,8 +43,8 @@ for (const mode of missionInterfaces) {
         `Pilot-${locale}-${Date.now()}`,
       );
       const pilot = await startPilotPreview({
-        port: 4175,
-        apiOrigin: 'http://127.0.0.1:4174',
+        port: acceptancePilotPort,
+        apiOrigin: acceptanceApiOrigin,
         webRoot: fileURLToPath(new URL('..', import.meta.url)),
         specimen,
         certificate: (role: keyof typeof certificationMembers) =>
@@ -102,7 +106,7 @@ for (const mode of missionInterfaces) {
           );
           if (!role) throw new Error('Unknown seeded fictional participant.');
           const independent = await activePage.request.get(
-            'http://127.0.0.1:4174/api/access/current-actor',
+            `${acceptanceApiOrigin}/api/access/current-actor`,
             { headers: member },
           );
           expect(independent.status()).toBe(200);

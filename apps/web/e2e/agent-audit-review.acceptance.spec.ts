@@ -1,3 +1,4 @@
+import { acceptanceApiOrigin } from './acceptance-servers.mjs';
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import {
@@ -53,7 +54,7 @@ import {
 const expect = baseExpect.configure({ timeout: 15_000 });
 
 const { manager, approver: owner } = certificationMembers;
-const api = 'http://127.0.0.1:4174/api';
+const api = `${acceptanceApiOrigin}/api`;
 const MCP_TOOLS = [
   'list_audit_dossiers',
   'select_audit_dossier',

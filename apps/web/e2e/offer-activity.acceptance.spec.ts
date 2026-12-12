@@ -1,3 +1,4 @@
+import { acceptanceApiOrigin } from './acceptance-servers.mjs';
 import {
   commercialInterfaces,
   openCommercialApp,
@@ -12,7 +13,7 @@ import {
 } from '@playwright/test';
 
 // Synthetic data only. Every Offer here is illustrative and provisional.
-const api = 'http://127.0.0.1:4174/api';
+const api = `${acceptanceApiOrigin}/api`;
 const owner = {
   'x-test-external-provider': 'local-demo',
   'x-test-external-subject': 'workspace-owner',

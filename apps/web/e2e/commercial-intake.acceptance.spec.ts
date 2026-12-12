@@ -1,3 +1,4 @@
+import { acceptanceApiOrigin } from './acceptance-servers.mjs';
 import {
   changeCommercialLocale,
   commercialInterfaces,
@@ -433,7 +434,7 @@ for (const mode of commercialInterfaces) {
         // A closed Opportunity refuses a new Offer.
         const opportunityId = await findOpportunityId(page, subject);
         const offer = await page.request.post(
-          `http://127.0.0.1:4174/api/offers/opportunities/${opportunityId}`,
+          `${acceptanceApiOrigin}/api/offers/opportunities/${opportunityId}`,
           {
             headers: {
               ...apiIdentityHeaders,
@@ -953,7 +954,7 @@ for (const mode of commercialInterfaces) {
           intake.getByText('Version: 2', { exact: true }),
         ).toBeVisible();
         const reloaded = await page.request.get(
-          `http://127.0.0.1:4174/api/commercial-intake/requests/${target.id}`,
+          `${acceptanceApiOrigin}/api/commercial-intake/requests/${target.id}`,
           {
             headers: {
               ...apiIdentityHeaders,
@@ -1009,7 +1010,7 @@ for (const mode of commercialInterfaces) {
         'x-test-email': 'commercial-reader@example.test',
       };
       const context = await page.request.post(
-        'http://127.0.0.1:4174/api/company-context-assignments',
+        `${acceptanceApiOrigin}/api/company-context-assignments`,
         {
           headers: {
             ...apiAdministratorHeaders,
@@ -1023,7 +1024,7 @@ for (const mode of commercialInterfaces) {
         const subject = `Read-only personal case ${suffix}`;
         const target = await seedOpenCase(page, { subject, headers });
         const actorResponse = await page.request.get(
-          'http://127.0.0.1:4174/api/access/current-actor',
+          `${acceptanceApiOrigin}/api/access/current-actor`,
           {
             headers: { ...headers, 'x-company-context-id': companyId },
           },
@@ -1062,7 +1063,7 @@ for (const mode of commercialInterfaces) {
           page.getByRole('button', { name: 'Change the next action' }),
         ).toHaveCount(0);
         const denied = await page.request.post(
-          `http://127.0.0.1:4174/api/commercial-intake/opportunities/${target.opportunityId}/next-action`,
+          `${acceptanceApiOrigin}/api/commercial-intake/opportunities/${target.opportunityId}/next-action`,
           {
             headers: {
               ...headers,
@@ -1086,7 +1087,7 @@ for (const mode of commercialInterfaces) {
           intake.getByText('Version: 1', { exact: true }),
         ).toBeVisible();
         const reloaded = await page.request.get(
-          `http://127.0.0.1:4174/api/commercial-intake/requests/${target.id}`,
+          `${acceptanceApiOrigin}/api/commercial-intake/requests/${target.id}`,
           {
             headers: { ...headers, 'x-company-context-id': companyId },
           },
@@ -1105,7 +1106,7 @@ for (const mode of commercialInterfaces) {
       } finally {
         await removeRoute(page, '**/api/**');
         const revoked = await page.request.delete(
-          `http://127.0.0.1:4174/api/company-context-assignments/${membershipId}/${companyId}`,
+          `${acceptanceApiOrigin}/api/company-context-assignments/${membershipId}/${companyId}`,
           {
             headers: {
               ...apiAdministratorHeaders,
@@ -1124,7 +1125,7 @@ async function seedOpenCase(
   input: { subject: string; headers: Readonly<Record<string, string>> },
 ): Promise<{ id: string; opportunityId: string }> {
   const response = await page.request.post(
-    'http://127.0.0.1:4174/api/commercial-intake/requests',
+    `${acceptanceApiOrigin}/api/commercial-intake/requests`,
     {
       headers: {
         ...input.headers,
@@ -1156,7 +1157,7 @@ async function seedOpenCase(
 
 async function grantSalesStageConfiguration(page: Page): Promise<void> {
   const response = await page.request.post(
-    'http://127.0.0.1:4174/api/company-sales-stage-configuration-assignments',
+    `${acceptanceApiOrigin}/api/company-sales-stage-configuration-assignments`,
     {
       headers: {
         ...apiAdministratorHeaders,
@@ -1176,7 +1177,7 @@ async function grantSalesStageConfiguration(page: Page): Promise<void> {
 
 async function revokeSalesStageConfiguration(page: Page): Promise<void> {
   const response = await page.request.delete(
-    `http://127.0.0.1:4174/api/company-sales-stage-configuration-assignments/${requiredEnvironment('ACCEPTANCE_PRIMARY_MEMBERSHIP_ID')}/${requiredEnvironment('ACCEPTANCE_PRIMARY_COMPANY_ID')}`,
+    `${acceptanceApiOrigin}/api/company-sales-stage-configuration-assignments/${requiredEnvironment('ACCEPTANCE_PRIMARY_MEMBERSHIP_ID')}/${requiredEnvironment('ACCEPTANCE_PRIMARY_COMPANY_ID')}`,
     {
       headers: {
         ...apiAdministratorHeaders,
@@ -1189,7 +1190,7 @@ async function revokeSalesStageConfiguration(page: Page): Promise<void> {
 
 async function grantOfferPreparer(page: Page): Promise<void> {
   const response = await page.request.post(
-    'http://127.0.0.1:4174/api/company-offer-preparer-assignments',
+    `${acceptanceApiOrigin}/api/company-offer-preparer-assignments`,
     {
       headers: {
         ...apiAdministratorHeaders,
@@ -1209,7 +1210,7 @@ async function grantOfferPreparer(page: Page): Promise<void> {
 
 async function revokeOfferPreparer(page: Page): Promise<void> {
   const response = await page.request.delete(
-    `http://127.0.0.1:4174/api/company-offer-preparer-assignments/${requiredEnvironment('ACCEPTANCE_PRIMARY_MEMBERSHIP_ID')}/${requiredEnvironment('ACCEPTANCE_PRIMARY_COMPANY_ID')}`,
+    `${acceptanceApiOrigin}/api/company-offer-preparer-assignments/${requiredEnvironment('ACCEPTANCE_PRIMARY_MEMBERSHIP_ID')}/${requiredEnvironment('ACCEPTANCE_PRIMARY_COMPANY_ID')}`,
     {
       headers: {
         ...apiAdministratorHeaders,
@@ -1229,7 +1230,7 @@ const colleagueIdentityHeaders = {
 
 async function colleagueMembershipId(page: Page): Promise<string> {
   const response = await page.request.get(
-    'http://127.0.0.1:4174/api/access/current-actor',
+    `${acceptanceApiOrigin}/api/access/current-actor`,
     { headers: colleagueIdentityHeaders },
   );
   expect(response.status()).toBe(200);
@@ -1241,7 +1242,7 @@ async function colleagueMembershipId(page: Page): Promise<string> {
 
 async function grantOpportunityManager(page: Page): Promise<void> {
   const response = await page.request.post(
-    'http://127.0.0.1:4174/api/company-opportunity-manager-assignments',
+    `${acceptanceApiOrigin}/api/company-opportunity-manager-assignments`,
     {
       headers: {
         ...apiAdministratorHeaders,
@@ -1261,7 +1262,7 @@ async function grantOpportunityManager(page: Page): Promise<void> {
 
 async function revokeOpportunityManager(page: Page): Promise<void> {
   const response = await page.request.delete(
-    `http://127.0.0.1:4174/api/company-opportunity-manager-assignments/${requiredEnvironment('ACCEPTANCE_PRIMARY_MEMBERSHIP_ID')}/${requiredEnvironment('ACCEPTANCE_PRIMARY_COMPANY_ID')}`,
+    `${acceptanceApiOrigin}/api/company-opportunity-manager-assignments/${requiredEnvironment('ACCEPTANCE_PRIMARY_MEMBERSHIP_ID')}/${requiredEnvironment('ACCEPTANCE_PRIMARY_COMPANY_ID')}`,
     {
       headers: {
         ...apiAdministratorHeaders,
@@ -1277,7 +1278,7 @@ async function grantColleagueIntake(
   workspaceMembershipId: string,
 ): Promise<void> {
   const response = await page.request.post(
-    'http://127.0.0.1:4174/api/company-commercial-intake-assignments',
+    `${acceptanceApiOrigin}/api/company-commercial-intake-assignments`,
     {
       headers: {
         ...apiAdministratorHeaders,
@@ -1298,7 +1299,7 @@ async function revokeColleagueIntake(
   workspaceMembershipId: string,
 ): Promise<void> {
   const response = await page.request.delete(
-    `http://127.0.0.1:4174/api/company-commercial-intake-assignments/${workspaceMembershipId}/${requiredEnvironment('ACCEPTANCE_PRIMARY_COMPANY_ID')}`,
+    `${acceptanceApiOrigin}/api/company-commercial-intake-assignments/${workspaceMembershipId}/${requiredEnvironment('ACCEPTANCE_PRIMARY_COMPANY_ID')}`,
     {
       headers: {
         ...apiAdministratorHeaders,
@@ -1321,7 +1322,7 @@ async function seed(
   path: string,
   data: Record<string, unknown>,
 ): Promise<string> {
-  const response = await page.request.post(`http://127.0.0.1:4174${path}`, {
+  const response = await page.request.post(`${acceptanceApiOrigin}${path}`, {
     headers: {
       ...apiIdentityHeaders,
       'x-company-context-id': requiredEnvironment(
@@ -1365,7 +1366,7 @@ async function registerEmptyCommercialCompany(
   page: Page,
   suffix: string,
 ): Promise<{ displayName: string; revoke: () => Promise<void> }> {
-  const api = 'http://127.0.0.1:4174/api';
+  const api = `${acceptanceApiOrigin}/api`;
   const membershipId = requiredEnvironment('ACCEPTANCE_PRIMARY_MEMBERSHIP_ID');
   const displayName = `Empty deals ${suffix} ${crypto.randomUUID().slice(0, 8)}`;
   const registered = await page.request.post(`${api}/companies`, {
@@ -1423,7 +1424,7 @@ async function seedRequestsPastListBound(
   const responses = await Promise.all(
     Array.from({ length: 24 }, async (_, index) =>
       page.request.post(
-        'http://127.0.0.1:4174/api/commercial-intake/requests',
+        `${acceptanceApiOrigin}/api/commercial-intake/requests`,
         {
           headers: {
             ...apiIdentityHeaders,
@@ -1454,7 +1455,7 @@ async function findOpportunityId(page: Page, subject: string): Promise<string> {
     ),
   };
   const list = await page.request.get(
-    'http://127.0.0.1:4174/api/commercial-intake/requests?limit=25',
+    `${acceptanceApiOrigin}/api/commercial-intake/requests?limit=25`,
     { headers },
   );
   expect(list.status()).toBe(200);
@@ -1468,7 +1469,7 @@ async function findOpportunityId(page: Page, subject: string): Promise<string> {
   if (!isRecord(item) || typeof item.id !== 'string')
     throw new Error(`Expected the Request "${subject}".`);
   const detail = await page.request.get(
-    `http://127.0.0.1:4174/api/commercial-intake/requests/${item.id}`,
+    `${acceptanceApiOrigin}/api/commercial-intake/requests/${item.id}`,
     { headers },
   );
   expect(detail.status()).toBe(200);
@@ -1488,7 +1489,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 async function revokeCommercialIntake(page: Page): Promise<void> {
   const response = await page.request.delete(
-    `http://127.0.0.1:4174/api/company-commercial-intake-assignments/${requiredEnvironment('ACCEPTANCE_PRIMARY_MEMBERSHIP_ID')}/${requiredEnvironment('ACCEPTANCE_PRIMARY_COMPANY_ID')}`,
+    `${acceptanceApiOrigin}/api/company-commercial-intake-assignments/${requiredEnvironment('ACCEPTANCE_PRIMARY_MEMBERSHIP_ID')}/${requiredEnvironment('ACCEPTANCE_PRIMARY_COMPANY_ID')}`,
     {
       headers: {
         ...apiAdministratorHeaders,
@@ -1501,7 +1502,7 @@ async function revokeCommercialIntake(page: Page): Promise<void> {
 
 async function grantCommercialIntake(page: Page): Promise<void> {
   const response = await page.request.post(
-    'http://127.0.0.1:4174/api/company-commercial-intake-assignments',
+    `${acceptanceApiOrigin}/api/company-commercial-intake-assignments`,
     {
       headers: {
         ...apiAdministratorHeaders,
@@ -1521,7 +1522,7 @@ async function grantCommercialIntake(page: Page): Promise<void> {
 
 async function grantCommercialActivityReader(page: Page): Promise<void> {
   const response = await page.request.post(
-    'http://127.0.0.1:4174/api/company-commercial-activity-reader-assignments',
+    `${acceptanceApiOrigin}/api/company-commercial-activity-reader-assignments`,
     {
       headers: {
         ...apiAdministratorHeaders,
@@ -1541,7 +1542,7 @@ async function grantCommercialActivityReader(page: Page): Promise<void> {
 
 async function revokeCommercialActivityReader(page: Page): Promise<void> {
   const response = await page.request.delete(
-    `http://127.0.0.1:4174/api/company-commercial-activity-reader-assignments/${requiredEnvironment('ACCEPTANCE_PRIMARY_MEMBERSHIP_ID')}/${requiredEnvironment('ACCEPTANCE_PRIMARY_COMPANY_ID')}`,
+    `${acceptanceApiOrigin}/api/company-commercial-activity-reader-assignments/${requiredEnvironment('ACCEPTANCE_PRIMARY_MEMBERSHIP_ID')}/${requiredEnvironment('ACCEPTANCE_PRIMARY_COMPANY_ID')}`,
     {
       headers: {
         ...apiAdministratorHeaders,
@@ -1554,7 +1555,7 @@ async function revokeCommercialActivityReader(page: Page): Promise<void> {
 
 async function revokeClientAccess(page: Page): Promise<void> {
   const response = await page.request.delete(
-    `http://127.0.0.1:4174/api/company-director-client-assignments/${requiredEnvironment('ACCEPTANCE_PRIMARY_MEMBERSHIP_ID')}/${requiredEnvironment('ACCEPTANCE_PRIMARY_COMPANY_ID')}`,
+    `${acceptanceApiOrigin}/api/company-director-client-assignments/${requiredEnvironment('ACCEPTANCE_PRIMARY_MEMBERSHIP_ID')}/${requiredEnvironment('ACCEPTANCE_PRIMARY_COMPANY_ID')}`,
     {
       headers: {
         ...apiAdministratorHeaders,
@@ -1567,7 +1568,7 @@ async function revokeClientAccess(page: Page): Promise<void> {
 
 async function grantClientAccess(page: Page): Promise<void> {
   const response = await page.request.post(
-    'http://127.0.0.1:4174/api/company-director-client-assignments',
+    `${acceptanceApiOrigin}/api/company-director-client-assignments`,
     {
       headers: {
         ...apiAdministratorHeaders,
@@ -2010,7 +2011,7 @@ async function clarityCaptureJourney(
 
   const opportunityId = await findOpportunityId(page, requestSubject);
   const concurrentUpdate = await page.request.post(
-    `http://127.0.0.1:4174/api/commercial-intake/opportunities/${opportunityId}/next-action`,
+    `${acceptanceApiOrigin}/api/commercial-intake/opportunities/${opportunityId}/next-action`,
     {
       headers: {
         ...apiIdentityHeaders,

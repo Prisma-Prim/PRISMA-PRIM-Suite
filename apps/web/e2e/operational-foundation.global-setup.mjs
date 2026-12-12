@@ -1,3 +1,7 @@
+import {
+  acceptanceWebOrigin,
+  acceptanceApiPort,
+} from './acceptance-servers.mjs';
 import { startDocumentAcceptanceScanner } from './document-content-scanner.mjs';
 /* global URL, fetch, process, Buffer */
 
@@ -7,7 +11,6 @@ import { readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 
-const apiPort = 4174;
 const workspaceId = '00000000-0000-4000-8000-000000000281';
 const administratorIdentity = {
   provider: 'local-demo',
@@ -101,9 +104,9 @@ export async function startOperationalAcceptance({
         NODE_ENV: 'test',
         DOSSIER_HARNESS_ENABLED: dossierHarnessEnabled ? 'true' : 'false',
         CHATGPT_PLAN_CLIENT_ID: 'fictional-client',
-        CHATGPT_PLAN_REDIRECT_URI: 'http://127.0.0.1:4173/chatgpt/callback',
+        CHATGPT_PLAN_REDIRECT_URI: `${acceptanceWebOrigin}/chatgpt/callback`,
         DOSSIER_HARNESS_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString('base64'),
-        WEB_ORIGIN: 'http://127.0.0.1:4173',
+        WEB_ORIGIN: acceptanceWebOrigin,
         ACCESS_IDENTITY_MODE: 'test',
         KNOWLEDGE_EVIDENCE_ENABLED: 'true',
         // The agent channel of agent audit assistance, off by default; the
@@ -139,7 +142,7 @@ export async function startOperationalAcceptance({
           },
         ]),
       },
-      listenPort: apiPort,
+      listenPort: acceptanceApiPort,
       migrationsFolder: fileURLToPath(
         new URL('../../api/drizzle', import.meta.url),
       ),

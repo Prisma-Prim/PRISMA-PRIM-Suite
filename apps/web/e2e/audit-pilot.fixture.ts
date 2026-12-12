@@ -1,3 +1,4 @@
+import { acceptanceApiOrigin } from './acceptance-servers.mjs';
 import type { APIRequestContext } from '@playwright/test';
 import { strToU8, zipSync } from 'fflate';
 import { prepareCombinedAudit } from './combined-audit-qualification.fixture';
@@ -80,7 +81,7 @@ export async function pilotCertificate(
   role: keyof typeof certificationMembers,
 ) {
   const response = await request.get(
-    `http://127.0.0.1:4174/api${specimen.base}`,
+    `${acceptanceApiOrigin}/api${specimen.base}`,
     {
       headers: {
         ...certificationMembers[role],

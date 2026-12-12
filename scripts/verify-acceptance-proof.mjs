@@ -192,7 +192,8 @@ function requiredReports(jobs, names) {
     ['api', [0, 1, 2, 3, 4, 5, 6]],
     ['web_unit', [1, 2]],
     ['browser', [1, 2, 3]],
-    ['acceptance', [1, 2, 3, 4, 5, 6]],
+    // Each of the six acceptance jobs runs two isolated Playwright processes.
+    ['acceptance', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]],
   ]) {
     const job = family === 'scripts' ? 'checks' : family;
     const result = jobs?.[job]?.result;
@@ -212,6 +213,28 @@ function requiredReports(jobs, names) {
     if (!names.includes(name))
       throw new Error(`Missing CI result file ${name}.`);
   return required;
+}
+
+// A manual diagnostic has no PR proof step. Apply the same result checks
+// inside each process pair before accepting either report.
+export function checkAcceptanceProcess(report, name, project) {
+  const records = report.suites.flatMap((suite) =>
+    [...playwrightTests(suite, [])].map(({ file, titlePath, test }) => ({
+      file: `apps/web/e2e/${file}`,
+      titlePath,
+      project: test.projectName,
+      status: playwrightStatus(test),
+    })),
+  );
+  checkReport({
+    name,
+    family: 'acceptance',
+    report,
+    records,
+    owners: new Map(),
+  });
+  if (records.some((record) => record.project !== project))
+    throw new Error(`Unexpected viewport in ${name}.`);
 }
 
 function checkReport({ name, family, report, records, owners }) {

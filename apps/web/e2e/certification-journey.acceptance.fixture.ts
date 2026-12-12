@@ -1,10 +1,11 @@
+import { acceptanceApiOrigin } from './acceptance-servers.mjs';
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { expect, type APIRequestContext } from '@playwright/test';
 import { roundToHundredths } from '../src/certification/certification-duration';
 
-const api = 'http://127.0.0.1:4174/api';
+const api = `${acceptanceApiOrigin}/api`;
 
 function identity(subject: string, displayName: string, email: string) {
   return {

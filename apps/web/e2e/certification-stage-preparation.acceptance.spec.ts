@@ -1,3 +1,4 @@
+import { acceptanceApiOrigin } from './acceptance-servers.mjs';
 import { randomUUID, createHash } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import { strToU8, zipSync } from 'fflate';
@@ -100,7 +101,7 @@ async function runStagePreparation(
     language: 'ro',
   });
   const upload = await page.request.post(
-    `http://127.0.0.1:4174/api${prefix}/sources/docx?${query}`,
+    `${acceptanceApiOrigin}/api${prefix}/sources/docx?${query}`,
     {
       headers: {
         ...manager,

@@ -348,10 +348,10 @@ jobs:
         id: repository_tests
         env:
           CI_TEST_RESULTS_FILE: ${{ runner.temp }}/ci-test-results/acceptance-${{ matrix.shard }}.json
-        run: node scripts/run-ci-acceptance.mjs ${{ matrix.shard }} 6
+        run: node scripts/run-acceptance-pair.mjs ${{ matrix.shard }}
 
       - name: Upload acceptance test results
-        if: ${{ always() && github.event_name == 'pull_request' }}
+        if: ${{ always() && (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch') }}
         uses: actions/upload-artifact@v4
         with:
           name: ci-test-results-acceptance-${{ matrix.shard }}-${{ github.run_id }}
@@ -368,13 +368,13 @@ jobs:
 
       - name: Namespace acceptance run metadata
         if: ${{ always() && (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch') }}
-        # Every shard writes Playwright's acceptance/.last-run.json; keep one visible
-        # per shard so the merged evidence does not keep only the last writer.
+        # The two processes retain separate metadata and screenshot paths.
         run: |
-          if [ -f apps/web/test-results/acceptance/.last-run.json ]; then
-            mv apps/web/test-results/acceptance/.last-run.json \
-              "apps/web/test-results/acceptance/last-run-shard-${{ matrix.shard }}.json"
-          fi
+          for directory in apps/web/test-results/acceptance/shard-*; do
+            if [ -f "$directory/.last-run.json" ]; then
+              mv "$directory/.last-run.json" "$directory/last-run.json"
+            fi
+          done
 
       - name: Upload acceptance evidence
         if: ${{ always() && (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch') }}

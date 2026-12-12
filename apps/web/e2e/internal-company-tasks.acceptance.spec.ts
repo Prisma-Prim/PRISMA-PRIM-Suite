@@ -1,3 +1,4 @@
+import { acceptanceApiOrigin } from './acceptance-servers.mjs';
 import {
   taskInterfaces,
   openTaskApp,
@@ -17,7 +18,7 @@ const closeLabels = {
   fr: 'Fermer',
   ru: 'Закрыть',
 };
-const origin = 'http://127.0.0.1:4174/api';
+const origin = `${acceptanceApiOrigin}/api`;
 const user = {
   'x-test-external-provider': 'local-demo',
   'x-test-external-subject': 'local-demonstration-user',

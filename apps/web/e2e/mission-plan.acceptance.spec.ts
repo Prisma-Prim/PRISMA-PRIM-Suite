@@ -1,3 +1,4 @@
+import { acceptanceApiOrigin } from './acceptance-servers.mjs';
 import {
   chooseMissionCompany,
   missionProjectRows,
@@ -33,7 +34,7 @@ async function command(
   body: unknown,
   companyId?: string,
 ) {
-  const r = await page.request.post('http://127.0.0.1:4174/api' + path, {
+  const r = await page.request.post(`${acceptanceApiOrigin}/api` + path, {
     headers: {
       ...owner,
       'idempotency-key': randomUUID(),
@@ -136,7 +137,7 @@ for (const mode of missionInterfaces) {
       // The administrator has explicit Client management; the new Company is selected by header.
       const clientName = 'Mission-plan Client DEMO ' + suffix;
       const adminResponse = await page.request.get(
-        'http://127.0.0.1:4174/api/access/current-actor',
+        `${acceptanceApiOrigin}/api/access/current-actor`,
         { headers: owner },
       );
       expect(adminResponse.status()).toBe(200);
@@ -362,7 +363,7 @@ for (const mode of missionInterfaces) {
         .fill('Independent native draft DEMO');
       async function revoke(path: string) {
         const r = await page.request.delete(
-          `http://127.0.0.1:4174/api/${path}-assignments/${member}/${companyId}`,
+          `${acceptanceApiOrigin}/api/${path}-assignments/${member}/${companyId}`,
           { headers: { ...owner, 'idempotency-key': randomUUID() } },
         );
         expect(r.status()).toBe(200);

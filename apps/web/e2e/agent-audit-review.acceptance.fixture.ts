@@ -1,3 +1,4 @@
+import { acceptanceApiOrigin } from './acceptance-servers.mjs';
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -15,8 +16,8 @@ import {
   type Identity,
 } from './certification-journey.acceptance.fixture';
 
-const api = 'http://127.0.0.1:4174/api';
-const apiOrigin = 'http://127.0.0.1:4174';
+const api = `${acceptanceApiOrigin}/api`;
+const apiOrigin = acceptanceApiOrigin;
 const workspaceId = '00000000-0000-4000-8000-000000000281';
 
 /*

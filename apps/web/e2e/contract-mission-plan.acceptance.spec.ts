@@ -1,3 +1,4 @@
+import { acceptanceApiOrigin } from './acceptance-servers.mjs';
 import { removeRoute } from './route-removal';
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
@@ -9,7 +10,7 @@ import {
   text,
   selectReceivedCompany,
 } from './received-contract.acceptance.fixture';
-const api = 'http://127.0.0.1:4174/api';
+const api = `${acceptanceApiOrigin}/api`;
 const missionJourney =
   'creates a configured mission from the eligible Contract, recovers after real candidate refresh and preserves native Tasks and exact source';
 // Only Clarity since the switch-over (#1548).

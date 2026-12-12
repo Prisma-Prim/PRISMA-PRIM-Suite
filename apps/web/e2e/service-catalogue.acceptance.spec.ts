@@ -1,3 +1,4 @@
+import { acceptanceApiOrigin } from './acceptance-servers.mjs';
 import {
   commercialInterfaces,
   openCommercialApp,
@@ -278,7 +279,7 @@ const apiAdministratorHeaders = {
 
 async function revokeServiceCatalogue(page: Page): Promise<void> {
   const response = await page.request.delete(
-    `http://127.0.0.1:4174/api/company-service-catalogue-assignments/${requiredEnvironment('ACCEPTANCE_PRIMARY_MEMBERSHIP_ID')}/${requiredEnvironment('ACCEPTANCE_PRIMARY_COMPANY_ID')}`,
+    `${acceptanceApiOrigin}/api/company-service-catalogue-assignments/${requiredEnvironment('ACCEPTANCE_PRIMARY_MEMBERSHIP_ID')}/${requiredEnvironment('ACCEPTANCE_PRIMARY_COMPANY_ID')}`,
     {
       headers: {
         ...apiAdministratorHeaders,
@@ -291,7 +292,7 @@ async function revokeServiceCatalogue(page: Page): Promise<void> {
 
 async function grantServiceCatalogue(page: Page): Promise<void> {
   const response = await page.request.post(
-    'http://127.0.0.1:4174/api/company-service-catalogue-assignments',
+    `${acceptanceApiOrigin}/api/company-service-catalogue-assignments`,
     {
       headers: {
         ...apiAdministratorHeaders,

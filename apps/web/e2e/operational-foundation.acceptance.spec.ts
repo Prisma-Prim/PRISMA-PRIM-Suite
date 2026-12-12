@@ -1,3 +1,4 @@
+import { acceptanceApiOrigin } from './acceptance-servers.mjs';
 import { companyAccessAdministrationResponse } from '../src/access/company-access-administration-response';
 import { openClarityEntry } from './clarity.fixture';
 import {
@@ -875,7 +876,7 @@ async function regrantProjectAccess(page: Page): Promise<void> {
   // The template journeys grant the same fixture member Plan access. This
   // journey verifies the default Tasks view for a member without that grant.
   const administration = await page.request.get(
-    'http://127.0.0.1:4174/api/company-context-assignments/administration',
+    `${acceptanceApiOrigin}/api/company-context-assignments/administration`,
     { headers: apiAdministratorHeaders },
   );
   expect(administration.status()).toBe(200);
@@ -891,7 +892,7 @@ async function regrantProjectAccess(page: Page): Promise<void> {
   );
   if (templateAccess) {
     const revokedTemplate = await page.request.delete(
-      `http://127.0.0.1:4174/api/company-project-template-user-assignments/${membershipId}/${companyId}`,
+      `${acceptanceApiOrigin}/api/company-project-template-user-assignments/${membershipId}/${companyId}`,
       {
         headers: {
           ...apiAdministratorHeaders,
@@ -906,7 +907,7 @@ async function regrantProjectAccess(page: Page): Promise<void> {
     });
   }
   const revoked = await page.request.delete(
-    `http://127.0.0.1:4174/api/company-project-assignments/${membershipId}/${companyId}`,
+    `${acceptanceApiOrigin}/api/company-project-assignments/${membershipId}/${companyId}`,
     {
       headers: {
         ...apiAdministratorHeaders,
@@ -916,7 +917,7 @@ async function regrantProjectAccess(page: Page): Promise<void> {
   );
   expect(revoked.status()).toBe(200);
   const granted = await page.request.post(
-    'http://127.0.0.1:4174/api/company-project-assignments',
+    `${acceptanceApiOrigin}/api/company-project-assignments`,
     {
       headers: {
         ...apiAdministratorHeaders,

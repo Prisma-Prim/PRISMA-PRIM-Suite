@@ -1,3 +1,4 @@
+import { acceptanceApiOrigin } from './acceptance-servers.mjs';
 import {
   changeDocumentLocale,
   documentBrowser,
@@ -18,7 +19,7 @@ import {
 import { selectOption } from './select-option';
 import { workingEvidenceMessages } from '../src/working-evidence/working-evidence.copy';
 import { resolveMessage } from '../src/localization/messages';
-const origin = 'http://127.0.0.1:4174';
+const origin = acceptanceApiOrigin;
 const owner = {
   'x-test-external-provider': 'local-demo',
   'x-test-external-subject': 'workspace-owner',
