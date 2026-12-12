@@ -1,3 +1,4 @@
+import { sourceMebibytes } from './source-limits';
 import { useInterfaceLocale } from '../localization/interface-locale';
 
 const translations = {
@@ -453,21 +454,32 @@ export function useAnalysisTruncation() {
   return truncation[locale];
 }
 
-/**
- * The server's bound on one analysis source, in MiB (ADR 0008). No language
- * writes the number itself, so none can state another.
- */
-const sourceMebibytes = 5;
 /** Cause, what stays true, then what the user chooses instead. */
 const pdfTooLarge = {
-  en: `This PDF is larger than ${sourceMebibytes} MiB, the largest size the analysis accepts for one source. It stays preserved, but it was not added to the analysis. Choose a smaller copy of this PDF, or another document.`,
-  fr: `Ce PDF dépasse ${sourceMebibytes} Mio, la taille maximale acceptée par l’analyse pour une source. Il reste conservé, mais il n’a pas été ajouté à l’analyse. Choisissez une copie plus légère de ce PDF, ou un autre document.`,
-  ro: `Acest PDF depășește ${sourceMebibytes} MiB, dimensiunea maximă acceptată de analiză pentru o sursă. Rămâne păstrat, dar nu a fost adăugat la analiză. Alegeți o copie mai mică a acestui PDF sau un alt document.`,
-  ru: `Этот PDF больше ${sourceMebibytes} МиБ, максимального размера одного источника анализа. Он остаётся сохранённым, но в анализ не добавлен. Выберите копию этого PDF меньшего размера или другой документ.`,
+  en: `This PDF is larger than ${sourceMebibytes.pdf} MiB, the largest size the analysis accepts for one source. It stays preserved, but it was not added to the analysis. Choose a smaller copy of this PDF, or another document.`,
+  fr: `Ce PDF dépasse ${sourceMebibytes.pdf} Mio, la taille maximale acceptée par l’analyse pour une source. Il reste conservé, mais il n’a pas été ajouté à l’analyse. Choisissez une copie plus légère de ce PDF, ou un autre document.`,
+  ro: `Acest PDF depășește ${sourceMebibytes.pdf} MiB, dimensiunea maximă acceptată de analiză pentru o sursă. Rămâne păstrat, dar nu a fost adăugat la analiză. Alegeți o copie mai mică a acestui PDF sau un alt document.`,
+  ru: `Этот PDF больше ${sourceMebibytes.pdf} МиБ, максимального размера одного источника анализа. Он остаётся сохранённым, но в анализ не добавлен. Выберите копию этого PDF меньшего размера или другой документ.`,
 };
-export function useAnalysisPdfTooLarge() {
+const docxTooLarge = {
+  en: `Choose a DOCX file up to ${sourceMebibytes.docx} MiB.`,
+  fr: `Choisissez un fichier DOCX de ${sourceMebibytes.docx} Mio maximum.`,
+  ro: `Alegeți un fișier DOCX de cel mult ${sourceMebibytes.docx} MiB.`,
+  ru: `Выберите файл DOCX размером до ${sourceMebibytes.docx} МиБ.`,
+};
+const totalTooLarge = {
+  en: `Adding this file would exceed ${sourceMebibytes.total} MiB. Remove a selected source or choose a smaller file.`,
+  fr: `L’ajout de ce fichier dépasserait ${sourceMebibytes.total} Mio. Retirez une source sélectionnée ou choisissez un fichier plus léger.`,
+  ro: `Adăugarea acestui fișier ar depăși ${sourceMebibytes.total} MiB. Eliminați o sursă selectată sau alegeți un fișier mai mic.`,
+  ru: `С этим файлом общий размер превысит ${sourceMebibytes.total} МиБ. Удалите один из выбранных источников или выберите файл меньшего размера.`,
+};
+export function useAnalysisSourceLimits() {
   const { locale } = useInterfaceLocale();
-  return pdfTooLarge[locale];
+  return {
+    pdf: pdfTooLarge[locale],
+    docx: docxTooLarge[locale],
+    total: totalTooLarge[locale],
+  };
 }
 const issueCopy = {
   en: {

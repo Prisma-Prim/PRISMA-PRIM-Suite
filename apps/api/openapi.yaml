@@ -496,7 +496,7 @@ paths:
             schema:
               type: string
               format: binary
-              maxLength: 5242880
+              maxLength: 26214400
           application/vnd.openxmlformats-officedocument.wordprocessingml.document:
             schema:
               type: string
@@ -1399,7 +1399,7 @@ paths:
                 },
               '409':
                 {
-                  'description': 'Idempotency, source limit, stale run or expected revision conflict.',
+                  'description': 'Idempotency, source limit, stale run or expected revision conflict. A selection over 100 MiB returns dossier_analysis_total_too_large.',
                   'content':
                     {
                       'application/json':
@@ -1413,7 +1413,7 @@ paths:
                 },
               '413':
                 {
-                  'description': 'The preserved PDF exceeds the 5 MiB analysis source bound. The body states the code dossier_analysis_pdf_too_large.',
+                  'description': 'The preserved PDF exceeds the 25 MiB analysis source bound. The body states the code dossier_analysis_pdf_too_large.',
                   'content':
                     {
                       'application/json':
@@ -1600,7 +1600,7 @@ paths:
                 },
               '409':
                 {
-                  'description': 'Idempotency or selected-source limit conflict.',
+                  'description': 'Idempotency or selected-source limit conflict. A selection over 100 MiB returns dossier_analysis_total_too_large.',
                   'content':
                     {
                       'application/json':
@@ -7449,7 +7449,7 @@ paths:
         companyId, clientId and ordered entries (path, documentId, current title, versionId,
         versionNumber, native versionStatus, representationId, originalFileName, byteSize, sha256).
         Server ASCII paths combine position and exact Document/Version identities. Stored entries,
-        at most 20 MiB PDF sum and 21 MiB complete ZIP. No partial success, persistence,
+        at most 100 MiB PDF sum and 101 MiB complete ZIP. No partial success, persistence,
         new scan, external fetch, sending, approval or dossier-completeness assertion.
       tags: [Document]
       parameters:
@@ -7516,7 +7516,7 @@ paths:
         '409':
           description: An authorized association revision changed; explicitly reload and reselect.
         '413':
-          description: PDF sum exceeds 20 MiB or complete ZIP exceeds 21 MiB.
+          description: PDF sum exceeds 100 MiB or complete ZIP exceeds 101 MiB.
         '503':
           description: Preserved content is damaged or unavailable; no partial archive.
   /api/documents/{documentId}/versions/{versionId}/content:
@@ -7546,7 +7546,7 @@ paths:
         Payment Evidence requires its independent Recorder/Evidence/native/reference and
         Content Reader/Uploader captures, including original-Client/new-use/revision checks
         after scanning. No fresh payer copy is made by a content upload.
-        The unchanged 10 MiB adapter conserves original bytes and distinct equal-byte identities.
+        The 25 MiB adapter conserves original bytes and distinct equal-byte identities.
         An exact successful replay returns its original receipt without a new
         scan, revision, Activity event or change to the current PDF.
       tags: [Documents]
@@ -7566,7 +7566,7 @@ paths:
         required: true
         content:
           application/pdf:
-            schema: { type: string, format: binary, maxLength: 10485760 }
+            schema: { type: string, format: binary, maxLength: 26214400 }
       responses:
         '201':
           description: Durable representation_added receipt; original receipt on exact replay.
@@ -7588,7 +7588,7 @@ paths:
           { description: Document or Version is not visible in this scope. }
         '409':
           description: Stale revision, conflicting replay or non-draft Version.
-        '413': { description: Actual bytes or Content-Length exceed 10 MiB. }
+        '413': { description: Actual bytes or Content-Length exceed 25 MiB. }
         '503':
           description: Scanner is unconfigured, unavailable or did not prove clean content.
     get:
@@ -11793,7 +11793,7 @@ components:
                 type: integer
                 minimum: 0
                 maximum: 2
-                description: Readings a later step may still start; a piece is read at most twice, the second time only after a transient failure.
+                description: Readings a later step may still start; a piece is read at most twice, the second time only after a transient failure or a previous source_size_limit refusal of a PDF above 5 MiB now within 25 MiB.
         blockers:
           type: array
           maxItems: 200
@@ -11814,8 +11814,9 @@ components:
                 type: integer
                 minimum: 0
                 maximum: 2
-                description: Readings a later step may still start; a piece is read at most twice, the second time only after a transient failure.
+                description: Readings a later step may still start; a piece is read at most twice, the second time only after a transient failure or a previous source_size_limit refusal of a PDF above 5 MiB now within 25 MiB.
     AuditAgentReadingStepRequest:
+      description: Each step reads up to 5 pieces and 100 MiB in order. Remaining pieces wait for the next step.
       type: object
       additionalProperties: false
       required: [maxPieces]
@@ -11854,7 +11855,7 @@ components:
                 type: integer
                 minimum: 0
                 maximum: 2
-                description: Readings a later step may still start; a piece is read at most twice, the second time only after a transient failure.
+                description: Readings a later step may still start; a piece is read at most twice, the second time only after a transient failure or a previous source_size_limit refusal of a PDF above 5 MiB now within 25 MiB.
         timeBudgetReached: { type: boolean }
         nextAction: { type: string, enum: [continue_reading, reading_finished] }
         remaining: { type: integer, minimum: 0 }
@@ -13063,6 +13064,12 @@ components:
             - unreadable_file
     DossierIntakeOriginal:
       type: object
+      if:
+        properties:
+          kind: { const: docx }
+      then:
+        properties:
+          size: { type: integer, maximum: 5242880 }
       additionalProperties: false
       required:
         - kind
@@ -13086,7 +13093,7 @@ components:
         size:
           type: integer
           minimum: 1
-          maximum: 5242880
+          maximum: 26214400
         sha256:
           type: string
           pattern: ^[a-f0-9]{64}$
@@ -13121,7 +13128,8 @@ components:
               - $ref: '#/components/schemas/DossierIntakeOriginal'
               - $ref: '#/components/schemas/DossierIntakeInvalidFile'
       description:
-        Review Project/Client, metadata and language before admission. At most 20 MiB of valid
+        Review Project/Client, metadata and language before admission. Allow at most 25 MiB per PDF,
+        5 MiB per DOCX and 100 MiB of valid
         bytes in total; each safe original filename must match its PDF/DOCX kind. Invalid files remain counted.
     DossierIntakeTarget:
       type: object
@@ -13742,6 +13750,12 @@ components:
     DossierAnalysisSource:
       {
         'type': 'object',
+        'if': { 'properties': { 'kind': { 'const': 'docx' } } },
+        'then':
+          {
+            'properties':
+              { 'sizeBytes': { 'type': 'integer', 'maximum': 5242880 } },
+          },
         'properties':
           {
             'id': { 'type': 'string', 'format': 'uuid' },
@@ -13760,7 +13774,7 @@ components:
               { '$ref': '#/components/schemas/DossierAnalysisLanguage' },
             'kind': { 'type': 'string', 'enum': ['pdf', 'docx'] },
             'sizeBytes':
-              { 'type': 'integer', 'minimum': 1, 'maximum': 5242880 },
+              { 'type': 'integer', 'minimum': 1, 'maximum': 26214400 },
             'mediaType':
               {
                 'type': 'string',
@@ -14780,7 +14794,7 @@ components:
                   {
                     '$ref': '#/components/schemas/WorkingEvidenceSupportInput',
                   },
-                'description': 'Ordered, distinct exact native Document/Version/Representation tuples. Only independently preserved clean final PDFs of at most 10 MiB qualify, and together they must fit the 16 MiB annex; a selection that cannot is refused as invalid_request.',
+                'description': 'Ordered, distinct exact native Document/Version/Representation tuples. Only independently preserved clean final PDFs of at most 25 MiB qualify, and together they must fit the 16 MiB annex; a selection that cannot is refused as invalid_request.',
               },
           },
       }
@@ -14937,7 +14951,7 @@ components:
             'filename': { 'type': 'string', 'minLength': 1, 'maxLength': 120 },
             'mediaType': { 'type': 'string', 'const': 'application/pdf' },
             'sizeBytes':
-              { 'type': 'integer', 'minimum': 1, 'maximum': 10485760 },
+              { 'type': 'integer', 'minimum': 1, 'maximum': 26214400 },
             'sha256': { 'type': 'string', 'pattern': '^[a-f0-9]{64}$' },
             'locator':
               {
@@ -20614,7 +20628,7 @@ components:
         revision: { type: integer, minimum: 2, maximum: 2147483647 }
         fileName: { type: string, minLength: 5, maxLength: 120 }
         mediaType: { type: string, const: application/pdf }
-        size: { type: integer, minimum: 1, maximum: 10485760 }
+        size: { type: integer, minimum: 1, maximum: 26214400 }
         sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
         storedAt: { type: string, format: date-time }
         storedBy: { $ref: '#/components/schemas/DocumentActorLabel' }
@@ -24124,7 +24138,7 @@ components:
                                   {
                                     'type': 'integer',
                                     'minimum': 1,
-                                    'maximum': 10485760,
+                                    'maximum': 26214400,
                                   },
                                 'sha256':
                                   {
@@ -24368,7 +24382,7 @@ components:
             'versionState': { 'enum': ['official', 'superseded'] },
             'fileName': { 'type': 'string' },
             'byteLength':
-              { 'type': 'integer', 'minimum': 1, 'maximum': 10485760 },
+              { 'type': 'integer', 'minimum': 1, 'maximum': 26214400 },
             'sha256': { 'type': 'string', 'pattern': '^[a-f0-9]{64}$' },
             'copiedContext':
               { '$ref': '#/components/schemas/InvoiceRecordCopiedContext' },
@@ -24923,7 +24937,7 @@ components:
                         byteLength:
                           type: integer
                           minimum: 1
-                          maximum: 10485760
+                          maximum: 26214400
                         sha256:
                           type: string
                           pattern: ^[a-f0-9]{64}$
@@ -24982,7 +24996,7 @@ components:
         byteLength:
           type: integer
           minimum: 1
-          maximum: 10485760
+          maximum: 26214400
         sha256:
           type: string
           pattern: ^[a-f0-9]{64}$

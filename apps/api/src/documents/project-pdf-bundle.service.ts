@@ -7,7 +7,8 @@ import {
   NotFoundException,
   PayloadTooLargeException,
 } from '@nestjs/common';
-import { zipSync, strToU8 } from 'fflate';
+import { strToU8 } from 'fflate';
+import { storedZip } from './stored-zip.js';
 import type { ActorContext } from '../access/access.types.js';
 import { requireUuid } from '../access/access-command-validation.js';
 import { DatabaseContext } from '../database/database-context.js';
@@ -16,8 +17,8 @@ import { DocumentReadBoundary } from './document-read-boundary.js';
 import { DocumentContentService } from './document-content.service.js';
 import { DocumentVersionsService } from './document-versions.service.js';
 
-const MAXIMUM_PDF_BYTES = 20 * 1024 * 1024;
-const MAXIMUM_ZIP_BYTES = 21 * 1024 * 1024;
+const MAXIMUM_PDF_BYTES = 100 * 1024 * 1024;
+const MAXIMUM_ZIP_BYTES = MAXIMUM_PDF_BYTES + 1024 * 1024;
 
 /** One bounded, read-only snapshot of existing exact originals and their native authorities. */
 @Injectable()
@@ -97,14 +98,13 @@ export class ProjectPdfBundleService {
           entries,
         };
         files['manifest.json'] = strToU8(JSON.stringify(manifest, null, 2));
-        const archive = zipSync(files, { level: 0 });
-        if (archive.byteLength > MAXIMUM_ZIP_BYTES) throw tooLarge();
-        return archive;
+        return storedZip(files, MAXIMUM_ZIP_BYTES, tooLarge);
       },
       { isolationLevel: 'repeatable read', accessMode: 'read only' },
     );
   }
 }
+
 function selection(value: unknown) {
   if (
     !isRecord(value) ||
@@ -159,6 +159,6 @@ function invalid() {
 function tooLarge() {
   return new PayloadTooLargeException({
     code: 'project_pdf_bundle_too_large',
-    message: 'Selected PDFs exceed the 20 MiB PDF or 21 MiB archive limit.',
+    message: 'Selected PDFs exceed the 100 MiB PDF or 101 MiB archive limit.',
   });
 }

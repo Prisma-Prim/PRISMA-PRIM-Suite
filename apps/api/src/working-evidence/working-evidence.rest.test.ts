@@ -1,3 +1,4 @@
+import { pdfAtSize } from '../document-text-extraction/pdf-size.test-support.js';
 import { randomUUID } from 'node:crypto';
 import { unzipSync, strFromU8 } from 'fflate';
 import {
@@ -205,19 +206,17 @@ withPostgres(
     });
 
     it('records one support of exactly 10 MiB in its annex, and refuses as an invalid selection originals that cannot share the 16 MiB annex', async () => {
-      const padded = (size: number) =>
-        Buffer.concat([
-          PDF_B,
-          Buffer.alloc(size - PDF_B.length - 6, 0x20),
-          Buffer.from('\n%%EOF'),
-        ]);
       const largest = await fixture.source({
-        bytes: padded(10 * 1024 * 1024),
-        title: 'Largest fictional original',
+        bytes: pdfAtSize(PDF_B, 10 * 1024 * 1024),
+        title: 'Large fictional original',
       });
       const second = await fixture.source({
-        bytes: padded(7 * 1024 * 1024),
+        bytes: pdfAtSize(PDF_B, 7 * 1024 * 1024),
         title: 'Second large fictional original',
+      });
+      const overAnnexLimit = await fixture.source({
+        bytes: pdfAtSize(PDF_B, 25 * 1024 * 1024),
+        title: 'Stored PDF larger than an annex',
       });
       const counts = () =>
         fixture.pool.query(`SELECT
@@ -228,13 +227,12 @@ withPostgres(
           (SELECT count(*) FROM working_evidence_receipts) AS receipts,
           (SELECT count(*) FROM working_evidence_events) AS events`);
       const before = (await counts()).rows;
-      const refused = await post(
-        casesPath(),
-        fixture.recordBody([largest, second]),
-      );
-      expect(refused.status).toBe(400);
-      expect(await refused.json()).toEqual({ code: 'invalid_request' });
-      expect((await counts()).rows).toEqual(before);
+      for (const selection of [[largest, second], [overAnnexLimit]]) {
+        const refused = await post(casesPath(), fixture.recordBody(selection));
+        expect(refused.status).toBe(400);
+        expect(await refused.json()).toEqual({ code: 'invalid_request' });
+        expect((await counts()).rows).toEqual(before);
+      }
       const saved = await post(casesPath(), fixture.recordBody([largest]));
       expect(saved.status).toBe(201);
       const annex = await call(revisionPath(await json(saved)) + '/annex');

@@ -24,9 +24,18 @@ describe('PDF response boundary', () => {
       readDocumentPdfContent({ ...pdf, state: 'stored', access: 'granted' }),
     ).toEqual({ ...pdf, state: 'stored', access: 'granted' });
   });
+  it('accepts a preserved PDF at exactly 25 MiB', () => {
+    const stored = {
+      ...pdf,
+      size: 25 * 1024 * 1024,
+      state: 'stored',
+      access: 'granted',
+    };
+    expect(readDocumentPdfContent(stored)).toEqual(stored);
+  });
   it.each([
     { ...pdf, scan: { ...pdf.scan, outcome: 'unknown' } },
-    { ...pdf, size: 10 * 1024 * 1024 + 1 },
+    { ...pdf, size: 25 * 1024 * 1024 + 1 },
     { ...pdf, sha256: 'unknown' },
     { ...pdf, revision: 1 },
     { ...pdf, fileName: '../unsafe.pdf' },
