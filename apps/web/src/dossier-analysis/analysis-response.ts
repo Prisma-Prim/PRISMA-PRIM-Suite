@@ -1,3 +1,4 @@
+import { MAX_ANALYSIS_BYTES, MAX_SOURCE_BYTES } from './source-limits';
 import { uuid } from '../knowledge-evidence/knowledge-response';
 function object(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value))
@@ -60,6 +61,7 @@ export function citation(value: unknown) {
 }
 export function source(value: unknown) {
   const x = object(value),
+    kind = choice(x.kind, ['pdf', 'docx']),
     e = x.extraction === null ? null : object(x.extraction);
   if (
     typeof x.fileName !== 'string' ||
@@ -68,13 +70,13 @@ export function source(value: unknown) {
     /[\\/\p{Cc}]/u.test(x.fileName) ||
     typeof x.sizeBytes !== 'number' ||
     x.sizeBytes <= 0 ||
-    x.sizeBytes > 10 * 1024 * 1024
+    x.sizeBytes > MAX_SOURCE_BYTES[kind]
   )
     throw new Error('Invalid source');
   if (
-    (x.kind === 'pdf' &&
+    (kind === 'pdf' &&
       (x.mediaType !== 'application/pdf' || !uuid(x.representationId))) ||
-    (x.kind === 'docx' &&
+    (kind === 'docx' &&
       (x.mediaType !==
         'application/vnd.openxmlformats-officedocument.wordprocessingml.document' ||
         x.representationId !== null))
@@ -82,7 +84,7 @@ export function source(value: unknown) {
     throw new Error('Invalid source');
   return {
     id: id(x.id),
-    kind: choice(x.kind, ['pdf', 'docx']),
+    kind,
     sourceSha256: hash(x.sourceSha256),
     sizeBytes: integer(x.sizeBytes),
     mediaType: str(x.mediaType),
@@ -154,11 +156,19 @@ export function historyPage(value: unknown) {
     throw new Error('Duplicate run');
   return { runs, runsNextCursor: historyCursor(x.runsNextCursor) };
 }
+function selectedSources<T extends { sizeBytes: number }>(sources: T[]) {
+  if (
+    sources.length > 25 ||
+    sources.reduce((sum, item) => sum + item.sizeBytes, 0) > MAX_ANALYSIS_BYTES
+  )
+    throw new Error('Invalid analysis sources');
+  return sources;
+}
 export function inventory(value: unknown) {
   const x = object(value);
   if (x.format !== 'DOSSIER_ANALYSIS/1') throw new Error('Invalid format');
   return {
-    sources: array(x.sources).map(source),
+    sources: selectedSources(array(x.sources).map(source)),
     ...historyPage(x),
   };
 }
@@ -183,7 +193,7 @@ export function detail(value: unknown) {
     coverage = object(x.coverage);
   const result = {
     ...base,
-    sources: array(x.sources).map(extractedSource),
+    sources: selectedSources(array(x.sources).map(extractedSource)),
     candidates: array(x.candidates).map(candidate),
     comparisons: array(x.comparisons).map((v) => {
       const c = object(v);

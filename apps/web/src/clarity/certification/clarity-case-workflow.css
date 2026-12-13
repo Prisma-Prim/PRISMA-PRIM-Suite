@@ -235,3 +235,27 @@
     white-space: normal;
   }
 }
+
+.clarity-frame .clarity-audit-questions {
+  border-top: 1px solid var(--clarity-line);
+  overflow-wrap: anywhere;
+}
+
+.clarity-frame .clarity-audit-questions summary {
+  padding: 10px 0;
+  cursor: pointer;
+  min-height: var(--clarity-touch-target);
+  color: var(--clarity-accent-text);
+}
+
+.clarity-frame .clarity-audit-questions li p {
+  margin-top: 4px;
+}
+
+.clarity-frame .clarity-audit-answers {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  color: var(--clarity-muted);
+}

@@ -19,6 +19,7 @@ import {
   showCaseSection,
 } from './certification-navigation.test-fixture';
 import { CertificationWorkspace } from './CertificationWorkspace';
+import { DOSSIER_ITEMS } from './certification-decision';
 import { consistencyMessages } from './certification-consistency.copy';
 import {
   FakeCertificationServer,
@@ -264,6 +265,72 @@ describe.each(appInterfaces)('Dossier consistency (%s)', (mode) => {
   beforeEach(() => {
     appInterface = mode;
   });
+  it('keeps a reviewer’s missing and not applicable answers distinct from an open discrepancy in audit preparation', async () => {
+    const { server, actor } = serve({ manager: false });
+    const caseId = recommendedCase(server, 'CERT-PREPARATION');
+    server.recordStepAsColleague(caseId, 'dossier_review', {
+      ...dossierReview('participant_lists'),
+      conclusion: 'Fictional list to check.',
+    });
+    const stored = server.cases.get(caseId);
+    if (!stored) throw new Error('Expected the seeded Case.');
+    stored.dossierChecklist = {
+      reviewVersion: 1,
+      items: DOSSIER_ITEMS.map((item) => ({
+        item,
+        recordState: [
+          'participant_lists',
+          'findings_follow_up',
+          'certificate_data',
+        ].includes(item)
+          ? 'not_recorded'
+          : 'recorded',
+        recordedAnswer:
+          item === 'participant_lists'
+            ? 'missing'
+            : item === 'findings_follow_up'
+              ? 'not_applicable'
+              : 'present',
+      })),
+    };
+    server.seedDiscrepancy(caseId, ruleDiscrepancy('R08'));
+    server.install();
+    renderWorkspace(actor);
+    await openSeededCase('CERT-PREPARATION');
+    showCaseSection(appInterface, 'Dossier review');
+    const preparation = within(
+      screen.getByRole('region', {
+        name: 'Audit preparation · CERT-PREPARATION',
+      }),
+    );
+    expect(preparation.getByText('Marked missing in the review')).toBeVisible();
+    expect(
+      preparation.getByText(
+        'Do participant lists apply, and where can we check them?',
+      ),
+    ).toBeVisible();
+    expect(preparation.getByText('Not applicable · 1')).toBeVisible();
+    expect(preparation.queryByText(/Which responses and evidence/)).toBeNull();
+    expect(preparation.queryByText('No Case record')).toBeNull();
+    expect(
+      preparation.queryByText('Recorded, awaiting human review'),
+    ).toBeNull();
+    expect(preparation.getByText('Open Discrepancies')).toBeVisible();
+    expect(
+      preparation.getByText(
+        'Which dated source explains the difference? Compare the values in Dossier consistency.',
+      ),
+    ).toBeVisible();
+    expect(
+      preparation.getByText(
+        /R08 — Dossier item answered present without its record/,
+      ),
+    ).toHaveTextContent('Certificate data agreed with the client');
+    expect(preparation.queryByText(/complete/iu)).toBeNull();
+    expect(screen.queryByRole('form')).toBeNull();
+    expect(server.mutations()).toEqual([]);
+  });
+
   it('shows the counts per verdict, both values with their sources and the act each Discrepancy blocks, or the empty state', async () => {
     const { server, actor } = serve({ manager: true });
     seededCase(server, 'CERT-CONSISTENCY', ['R01', 'R04']);

@@ -30,9 +30,9 @@ export function scriptedReading(passage: string): TextExtraction {
   };
 }
 
-/** What the extraction worker returns when it ends without a result. */
+/** A failed extraction, including a refusal before the worker starts. */
 export function failedReading(
-  code: 'time_limit' | 'parser_error',
+  code: 'time_limit' | 'parser_error' | 'source_size_limit',
 ): TextExtraction {
   return {
     state: 'failed',

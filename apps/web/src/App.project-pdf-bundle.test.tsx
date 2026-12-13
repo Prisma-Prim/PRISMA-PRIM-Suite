@@ -376,6 +376,9 @@ describe.each(appInterfaces)(
         <App identity={deterministicBrowserIdentity()} />,
       );
       const panel = await open(appInterface);
+      expect(
+        within(panel).getByText(/100 MiB PDFs · 101 MiB ZIP/),
+      ).toBeVisible();
       expect(state.reads).toBe(0);
       expect(state.downloads).toHaveLength(0);
       await choose(panel);

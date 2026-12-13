@@ -1256,7 +1256,7 @@ describe('Refused questionnaire PDF through Document Versions', () => {
   const PDF = '%PDF-1.4\nDEMO\n%%EOF\n';
   const pdfNamed = (name: string) =>
     new File([PDF], name, { type: 'application/pdf' });
-  const general = 'Choose a PDF up to 10 MiB with a valid filename.';
+  const general = 'Choose a PDF up to 25 MiB with a valid filename.';
   /** Answers each upload with the next prepared refusal; reads stay empty. */
   function serveRefusals(bodies: Array<Record<string, string>> = []) {
     const uploads: string[] = [];
@@ -1300,6 +1300,22 @@ describe('Refused questionnaire PDF through Document Versions', () => {
   }
   const english = { file: 'Choose the PDF file', save: 'Preserve PDF' };
 
+  it('sends an exact 25 MiB PDF to the server for verification', async () => {
+    const uploads = serveRefusals([
+      { code: 'document_pdf_invalid', reason: 'pdf_unreadable' },
+    ]);
+    const preserve = await openUpload('en', english);
+    preserve(
+      new File([new Uint8Array(25 * 1024 ** 2)], 'boundary.pdf', {
+        type: 'application/pdf',
+      }),
+    );
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'The content of this PDF cannot be read.',
+    );
+    expect(uploads).toHaveLength(1);
+  });
+
   it('names the cause and the correction for each file the browser refuses before sending, and sends nothing', async () => {
     const uploads = serveRefusals();
     const preserve = await openUpload('en', english);
@@ -1313,10 +1329,10 @@ describe('Refused questionnaire PDF through Document Versions', () => {
         'This file is empty. Choose the complete PDF.',
       ],
       [
-        new File([new Uint8Array(10 * 1024 * 1024 + 1)], 'large.pdf', {
+        new File([new Uint8Array(25 * 1024 * 1024 + 1)], 'large.pdf', {
           type: 'application/pdf',
         }),
-        'This file is larger than 10 MiB, the largest size accepted. Choose a smaller PDF.',
+        'This file is larger than 25 MiB, the largest size accepted. Choose a smaller PDF.',
       ],
       [
         pdfNamed('questionnaire.txt'),
@@ -1368,33 +1384,33 @@ describe('Refused questionnaire PDF through Document Versions', () => {
     [
       'ro',
       { file: 'Alege fișierul PDF', save: 'Păstrează PDF-ul' },
-      'PDF de cel mult 10 MiB. Fișierul este verificat înainte de păstrare.',
-      'Fișierul depășește 10 MiB, dimensiunea maximă acceptată. Alege un PDF mai mic.',
-      'Alege un PDF de cel mult 10 MiB, cu un nume de fișier valid.',
+      'PDF de cel mult 25 MiB. Fișierul este verificat înainte de păstrare.',
+      'Fișierul depășește 25 MiB, dimensiunea maximă acceptată. Alege un PDF mai mic.',
+      'Alege un PDF de cel mult 25 MiB, cu un nume de fișier valid.',
     ],
     [
       'ru',
       { file: 'Выберите файл PDF', save: 'Сохранить PDF' },
-      'PDF размером не более 10 МиБ. Файл проверяется перед сохранением.',
-      'Файл больше 10 МиБ, максимального допустимого размера. Выберите PDF меньшего размера.',
-      'Выберите PDF размером не более 10 МиБ с допустимым именем файла.',
+      'PDF размером не более 25 МиБ. Файл проверяется перед сохранением.',
+      'Файл больше 25 МиБ, максимального допустимого размера. Выберите PDF меньшего размера.',
+      'Выберите PDF размером не более 25 МиБ с допустимым именем файла.',
     ],
     [
       'fr',
       { file: 'Choisir le fichier PDF', save: 'Conserver le PDF' },
-      'PDF de 10 Mio maximum. Le fichier est contrôlé avant sa conservation.',
-      'Ce fichier dépasse 10 Mio, la taille maximale acceptée. Choisissez un PDF plus léger.',
-      'Choisissez un PDF de 10 Mio maximum avec un nom de fichier valide.',
+      'PDF de 25 Mio maximum. Le fichier est contrôlé avant sa conservation.',
+      'Ce fichier dépasse 25 Mio, la taille maximale acceptée. Choisissez un PDF plus léger.',
+      'Choisissez un PDF de 25 Mio maximum avec un nom de fichier valide.',
     ],
     [
       'en',
       english,
-      'PDF up to 10 MiB. The file is checked before preservation.',
-      'This file is larger than 10 MiB, the largest size accepted. Choose a smaller PDF.',
+      'PDF up to 25 MiB. The file is checked before preservation.',
+      'This file is larger than 25 MiB, the largest size accepted. Choose a smaller PDF.',
       general,
     ],
   ] as const)(
-    'states the native 10 MiB bound in the help, the too-large refusal and the general refusal of the %s interface language',
+    'states the native 25 MiB bound in the help, the too-large refusal and the general refusal of the %s interface language',
     async (locale, labels, help, tooLarge, unspecified) => {
       const uploads = serveRefusals([
         { code: 'document_pdf_invalid', message: 'Server wording DEMO.' },

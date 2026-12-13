@@ -23,6 +23,7 @@ import {
   auditReadingStepReceipts,
 } from '../database/schema/audit-assistance.js';
 import type { TextExtraction } from '../document-text-extraction/index.js';
+import { DOSSIER_LIMITS } from '../dossier-analysis/source-limits.js';
 import type { DeclaredAgentLabels } from './audit-agent-identity.js';
 import {
   AuditAgentScope,
@@ -64,7 +65,7 @@ export interface ReadingStepReceipt {
     attemptsUsed: number;
     attemptsLeft: number;
   }[];
-  /** Pieces a later step still reads, a transient failure's one retry included. */
+  /** Pieces a later step still reads, including eligible retries. */
   remaining: number;
   dossierState: DossierView['dossierState'];
   counts: DossierView['counts'];
@@ -210,16 +211,28 @@ function refusedValues(error: unknown): boolean {
   );
 }
 
-/** The pieces a step reads: unread ones first, then a transient failure's one retry. */
+/** A step reads pending pieces before retrying eligible failed readings. */
 function toRead(view: DossierView, maxPieces: number): DossierPiece[] {
-  return [
+  const queue = [
     ...view.pieces.filter(
       (piece) => piece.reading === null && piece.attemptsLeft > 0,
     ),
     ...view.pieces.filter(
       (piece) => piece.reading !== null && piece.attemptsLeft > 0,
     ),
-  ].slice(0, maxPieces);
+  ];
+  // Both source sizes are immutable. Select the prefix before fetching bytes
+  // so a piece deferred to the next step never enters this step's buffers.
+  const selected: DossierPiece[] = [];
+  let bytes = 0;
+  for (const piece of queue) {
+    if (piece.source.kind === 'none') continue;
+    if (bytes + piece.source.size > DOSSIER_LIMITS.batchBytes) break;
+    selected.push(piece);
+    bytes += piece.source.size;
+    if (selected.length === maxPieces) break;
+  }
+  return selected;
 }
 
 type LoadedPiece = { piece: DossierPiece; bytes: PieceBytes };

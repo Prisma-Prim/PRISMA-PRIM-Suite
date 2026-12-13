@@ -1,4 +1,5 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
+import { pdfAtSize } from '../document-text-extraction/pdf-size.test-support.js';
 import { strToU8, zipSync } from 'fflate';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -785,79 +786,129 @@ describe.skipIf(!databaseUrl)(
       expect(await old.text()).not.toContain('RO12345678');
     }, 120_000);
 
-    it('refuses a preserved PDF above the 5 MiB analysis source bound as too large, states the cause, and selects nothing', async () => {
+    it('selects and analyzes a preserved 25 MiB PDF, admits four and preserves a fifth outside the 100 MiB selection', async () => {
       const clientId = string(
         object(await (await call(`/documents/${documentId}`)).json()).clientId,
       );
       const ownProjectId = string(
         (
           await command('/projects', {
-            title: 'Fictional oversize source dossier',
+            title: 'Fictional maximum size source dossier',
             clientAccountId: clientId,
           })
         ).id,
       );
-      const large = await command('/documents', {
-        clientId,
-        title: 'Fictional oversize source',
-        purpose: 'Larger than one analysis source may be',
-        url: 'https://example.test/oversize',
-      });
-      const largeId = string(large.id);
-      const largeVersionId = string(object(large.version).id);
-      const bytes = Buffer.concat([
-        original,
-        Buffer.alloc(5 * 1024 * 1024 + 1 - original.length - 6, 0x20),
-        Buffer.from('\n%%EOF'),
-      ]);
-      const uploaded = await fetch(
-        `${harness.origin}/api/documents/${largeId}/versions/${largeVersionId}/content?expectedRevision=1&fileName=fictional-oversize-source.pdf`,
-        {
-          method: 'POST',
-          headers: {
-            ...identity,
-            'x-company-context-id': companyId,
-            'content-type': 'application/pdf',
-            'idempotency-key': randomUUID(),
+      async function preservePdf(index: number, bytes: Buffer) {
+        const document = await command('/documents', {
+          clientId,
+          title: `Fictional PDF source ${index}`,
+          purpose: 'Exact admission limit for analysis PDFs',
+          url: `https://example.test/maximum-size/${index}`,
+        });
+        const documentId = string(document.id);
+        const documentVersionId = string(object(document.version).id);
+        const uploaded = await fetch(
+          `${harness.origin}/api/documents/${documentId}/versions/${documentVersionId}/content?expectedRevision=1&fileName=fictional-source-${index}.pdf`,
+          {
+            method: 'POST',
+            headers: {
+              ...identity,
+              'x-company-context-id': companyId,
+              'content-type': 'application/pdf',
+              'idempotency-key': randomUUID(),
+            },
+            body: new Uint8Array(bytes),
           },
-          body: new Uint8Array(bytes),
-        },
-      );
-      expect(uploaded.status, await uploaded.clone().text()).toBe(201);
-      const largeRepresentationId = string(
-        object(await uploaded.json()).representationId,
-      );
-      await command(
-        `/documents/${largeId}/versions/${largeVersionId}/official-designation`,
-        { expectedRevision: 2 },
-        200,
-      );
-      await command(`/documents/${largeId}/project-association`, {
-        action: 'link',
-        projectId: ownProjectId,
-        expectedRevision: 0,
-      });
-      const ownPrefix = `/projects/${ownProjectId}/dossier-analysis`;
-      const refused = await command(
-        `${ownPrefix}/sources`,
-        {
-          documentId: largeId,
-          documentVersionId: largeVersionId,
-          representationId: largeRepresentationId,
+        );
+        expect(uploaded.status, await uploaded.clone().text()).toBe(201);
+        const representationId = string(
+          object(await uploaded.json()).representationId,
+        );
+        await command(
+          `/documents/${documentId}/versions/${documentVersionId}/official-designation`,
+          { expectedRevision: 2 },
+          200,
+        );
+        await command(`/documents/${documentId}/project-association`, {
+          action: 'link',
+          projectId: ownProjectId,
+          expectedRevision: 0,
+        });
+        return {
+          documentId,
+          documentVersionId,
+          representationId,
           language: 'ro',
-        },
-        413,
-      );
-      expect(refused).toEqual({
-        statusCode: 413,
-        error: 'Payload Too Large',
-        code: 'dossier_analysis_pdf_too_large',
-        message:
-          'The preserved PDF exceeds the 5 MiB bound of one analysis source. It stays preserved. Select a smaller copy or another document.',
-      });
+        };
+      }
+      const ownPrefix = `/projects/${ownProjectId}/dossier-analysis`;
+      const bytes = pdfAtSize(original, 25 * 1024 * 1024);
+      const sourceSha256 = createHash('sha256').update(bytes).digest('hex');
+      const first = await preservePdf(1, bytes);
+      const selected = await command(`${ownPrefix}/sources`, first);
       const workspace = await call(ownPrefix);
       expect(workspace.status, await workspace.clone().text()).toBe(200);
-      expect(array(object(await workspace.json()).sources)).toHaveLength(0);
-    }, 60_000);
+      const metadata = {
+        id: string(selected.id),
+        kind: 'pdf',
+        sizeBytes: bytes.length,
+        representationId: first.representationId,
+        sourceSha256,
+      };
+      expect(object(await workspace.json()).sources).toMatchObject([metadata]);
+      const preserved = await call(
+        `${ownPrefix}/sources/${metadata.id}/original`,
+      );
+      expect(preserved.status).toBe(200);
+      expect(Buffer.from(await preserved.arrayBuffer()).equals(bytes)).toBe(
+        true,
+      );
+      const runId = string((await command(`${ownPrefix}/runs`, {})).id);
+      const result = await call(`${ownPrefix}/runs/${runId}`);
+      expect(result.status).toBe(200);
+      const run = object(await result.json());
+      expect(run.sources).toMatchObject([metadata]);
+      const extraction = object(array(run.sources)[0]?.extraction);
+      expect(array(extraction.passages)).toContainEqual(
+        expect.objectContaining({
+          locator: 'page:1',
+          text: expect.stringContaining('Tax ID: RO12345678'),
+        }),
+      );
+      const expected = [metadata];
+      for (const index of [2, 3, 4]) {
+        // Vary the padding whitespace for distinct hashes without another 25 MiB buffer.
+        bytes[bytes.length / 2 + index] = 0x0a;
+        const pdf = await preservePdf(index, bytes);
+        const added = await command(`${ownPrefix}/sources`, pdf);
+        expected.push({
+          ...metadata,
+          id: string(added.id),
+          representationId: pdf.representationId,
+          sourceSha256: createHash('sha256').update(bytes).digest('hex'),
+        });
+      }
+      const fifth = await preservePdf(5, original);
+      const refused = await command(`${ownPrefix}/sources`, fifth, 409);
+      expect(refused).toEqual({
+        statusCode: 409,
+        error: 'Conflict',
+        code: 'dossier_analysis_total_too_large',
+        message: 'Selected sources exceed the 100 MiB analysis limit.',
+      });
+      const current = await call(ownPrefix);
+      expect(current.status).toBe(200);
+      const sources = array(object(await current.json()).sources);
+      expect(sources).toHaveLength(4);
+      for (const source of expected)
+        expect(sources).toContainEqual(expect.objectContaining(source));
+      const stillPreserved = await call(
+        `/documents/${fifth.documentId}/versions/${fifth.documentVersionId}/content`,
+      );
+      expect(stillPreserved.status).toBe(200);
+      expect(
+        Buffer.from(await stillPreserved.arrayBuffer()).equals(original),
+      ).toBe(true);
+    }, 120_000);
   },
 );

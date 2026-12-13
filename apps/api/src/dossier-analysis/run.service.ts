@@ -69,11 +69,13 @@ export class DossierRunService {
     actor: ActorContext,
     projectId: string,
     write: boolean,
+    purpose: 'verify' | 'extract' = 'verify',
   ) {
     const selected = await this.sourceService.captureWithinTransaction(
       actor,
       projectId,
       write,
+      purpose,
     );
     const inventory = await this.inventory.listWithinTransaction(
       actor,
@@ -128,6 +130,7 @@ export class DossierRunService {
         actor,
         projectId,
         true,
+        'extract',
       );
       const lockKey = JSON.stringify([
         'dossier-analysis',
@@ -174,10 +177,13 @@ export class DossierRunService {
     if (first.kind === 'replay') return { id: first.id };
     const sources: EvidenceSource[] = [];
     const extractions = await extractRunSources(
-      first.capture.selected.map(({ row, bytes }) => ({
-        bytes,
-        kind: row.kind,
-      })),
+      first.capture.selected.map(({ row, bytes }) => {
+        if (!bytes)
+          throw new ServiceUnavailableException(
+            'The extraction is unavailable.',
+          );
+        return { bytes, kind: row.kind };
+      }),
     );
     for (const [index, { row, live }] of first.capture.selected.entries()) {
       const extraction = extractions[index];
@@ -198,12 +204,14 @@ export class DossierRunService {
         extraction,
       });
     }
+    const companyId = first.capture.selected[0].row.companyId;
+    const { identity } = first.capture;
     const result = analyzeDossier({
       sources,
       missingDocuments: first.capture.missing,
     });
     const publicHash = snapshotIdentityHash({
-      identity: first.capture.identity,
+      identity,
       sourceHash: result.snapshotHash,
       pipelineVersion: DOSSIER_ANALYSIS_PIPELINE_VERSION,
       parserVersion: DOCUMENT_TEXT_PARSER_VERSION,
@@ -254,9 +262,8 @@ export class DossierRunService {
         );
         return { id: receipt.targetId };
       }
-      if (capture.identity !== first.capture.identity)
+      if (capture.identity !== identity)
         throw new ConflictException('Sources changed; reload and rerun.');
-      const companyId = first.capture.selected[0].row.companyId;
       const runs = await this.database.connection
         .select({ id: dossierAnalysisRuns.id })
         .from(dossierAnalysisRuns)
