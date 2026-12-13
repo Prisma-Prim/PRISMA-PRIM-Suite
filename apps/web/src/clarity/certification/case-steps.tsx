@@ -27,6 +27,7 @@ import {
 import type { CertificationRegistry } from '../../certification/use-certification-registry';
 import { DossierChecklistView } from '../../certification/CertificationDecisionViews';
 import { clarityFindingPresentation } from './ClarityFindings';
+import { ClarityAuditPreparation } from './ClarityAuditPreparation';
 import { ClarityClosing } from './ClarityClosing';
 import { ClarityCaseDocuments } from './ClarityCaseDocuments';
 import { ClarityApplicationStep } from './ClarityApplicationStep';
@@ -255,23 +256,29 @@ export const caseSteps = [
     recorded: (detail) => detail.dossierReview !== null,
     state: (states) => states.dossierReview,
     render: ({ registry, view, busy }) => {
-      if (view.caseDetail.recommendation !== null)
-        return (
-          <ClarityClosing
-            registry={registry}
-            busy={busy}
-            step="dossierReview"
-          />
-        );
-      const checklist = view.caseDetail.dossierChecklist;
-      return (
-        checklist && (
+      const { dossierChecklist, orderReference, recommendation } =
+        view.caseDetail;
+      const review = recommendation ? (
+        <ClarityClosing registry={registry} busy={busy} step="dossierReview" />
+      ) : (
+        dossierChecklist && (
           <DossierChecklistView
-            checklist={checklist}
+            checklist={dossierChecklist}
             review={null}
             register={view.register}
           />
         )
+      );
+      if (!dossierChecklist) return review;
+      return (
+        <>
+          <ClarityAuditPreparation
+            orderReference={orderReference}
+            checklist={dossierChecklist}
+            discrepancies={view.caseDetail.consistency.open}
+          />
+          {review}
+        </>
       );
     },
   },
