@@ -60,7 +60,7 @@ export type AgentReviewTransport = Readonly<{
   download: (
     signal: AbortSignal,
     path: string,
-    selection?: Readonly<{ jsonBody: string; maximumBytes: number }>,
+    selection?: Readonly<{ jsonBody?: string; maximumBytes: number }>,
   ) => Promise<ApiResult<Blob>>;
 }>;
 

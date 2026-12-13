@@ -1,0 +1,2 @@
+ts	phase	decision	why	evidence	result
+2026-12-12T18:56:21Z	contract	Extend the human draft export with format=zip and a required expectedRevision for the opt-in application v2 pilot.	An archive needs one authorized snapshot of the chosen draft and each exact PDF supporting a reviewed value.	#1771, Document Registry §25, qualification/word-review-export.rest.test.ts	Initial request returned 400. Reuse native checks and the Word proof limit, with no partial response or persistent copy.

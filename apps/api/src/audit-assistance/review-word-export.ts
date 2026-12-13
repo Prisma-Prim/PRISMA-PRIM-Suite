@@ -62,7 +62,7 @@ interface ExactPdfCitation {
 
 type PendingReason =
   'human' | 'omitted' | 'missing' | 'unreviewed' | 'changed' | 'unproven';
-type WordField =
+export type WordField =
   | {
       kind: 'supported';
       key: string;
@@ -125,7 +125,9 @@ export function wordPdfCandidates(input: {
   latest: ReadonlyMap<string, FieldReview>;
   pieces: ReadonlyMap<string, DossierPiece>;
   maxPieces: number;
-}): ReadonlySet<string> {
+}) {
+  const requiredKeys = new Set<string>();
+  let overLimit = false;
   const cited = new Set<string>();
   const byKey = new Map(input.fields.map((field) => [field.fieldKey, field]));
   for (const { key, evidence } of input.model.fields) {
@@ -139,6 +141,15 @@ export function wordPdfCandidates(input: {
     )
       continue;
     const citations = parseStoredDraftCitations(field.citations);
+    // A supplementary DOCX cannot support a Word field. Every other
+    // accepted, human-reviewed field needs a complete PDF proof in a pack.
+    if (
+      citations?.some(
+        ({ pieceId }) => input.pieces.get(pieceId)?.source.kind === 'docx',
+      )
+    )
+      continue;
+    requiredKeys.add(key);
     if (!citations?.length) continue;
     const ids = new Set(citations.map((citation) => citation.pieceId));
     if (
@@ -158,8 +169,9 @@ export function wordPdfCandidates(input: {
     const additional = [...ids].filter((id) => !cited.has(id));
     if (cited.size + additional.length <= input.maxPieces)
       for (const id of additional) cited.add(id);
+    else overLimit = true;
   }
-  return cited;
+  return { pieceIds: cited, requiredKeys, overLimit };
 }
 
 /** A citation is printed only if the caller proved its preserved bytes. */
@@ -220,7 +232,7 @@ export async function reviewWordFields(input: {
   return output;
 }
 
-const COPY: Record<
+export const WORD_REVIEW_LABELS: Record<
   RegisterLanguage,
   {
     supported: string;
@@ -328,7 +340,7 @@ export function renderReviewWord(input: {
   caseRevision: number;
 }): Uint8Array {
   const labels = REVIEW_EXPORT_LABELS[input.language];
-  const copy = COPY[input.language];
+  const copy = WORD_REVIEW_LABELS[input.language];
   const fieldLabel = (key: string) => labels.field[key] ?? key;
   const body = [
     paragraph(labels.notice, true),

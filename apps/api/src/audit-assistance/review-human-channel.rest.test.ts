@@ -343,17 +343,20 @@ describe.skipIf(!databaseUrl)(
       const payload = Buffer.from(
         JSON.stringify({ aud: [AGENT_AUDIENCE], sub: 'fictional' }),
       ).toString('base64url');
-      const refused = await fetch(
-        `${origin}/api/audit-assistance/cases/${caseId}/drafts`,
-        {
+      for (const path of [
+        `cases/${caseId}/drafts`,
+        `drafts/${draftId}/export?format=zip&expectedRevision=1`,
+      ]) {
+        const refused = await fetch(`${origin}/api/audit-assistance/${path}`, {
           headers: {
             ...identity(CERTIFICATION_OWNER),
             'x-company-context-id': fixture.companyId,
             authorization: `Bearer e30.${payload}.fictional`,
           },
-        },
-      );
-      expect(refused.status).toBe(403);
+        });
+        expect(refused.status).toBe(403);
+        expect(refused.headers.get('content-disposition')).toBeNull();
+      }
       expect((await human(`/cases/${caseId}/drafts`)).status).toBe(200);
     });
 

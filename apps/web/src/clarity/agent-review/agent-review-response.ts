@@ -406,6 +406,7 @@ export type Draft = Readonly<{
   currentCaseRevision: number;
   nativeStep: NativeStep;
   wordReviewExportAvailable: boolean;
+  reviewPackAvailable: boolean;
   fields: readonly DraftField[];
 }> &
   (
@@ -458,6 +459,7 @@ function draft(value: unknown): Draft {
     currentCaseRevision: revision(x.currentCaseRevision),
     nativeStep: nativeStep(x.nativeStep),
     wordReviewExportAvailable: x.wordReviewExportAvailable === true,
+    reviewPackAvailable: x.reviewPackAvailable === true,
     fields: list(x.fields, 100).map(field),
   };
   if (status !== 'applied') {

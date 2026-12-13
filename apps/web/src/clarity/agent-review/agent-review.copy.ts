@@ -75,6 +75,8 @@ const keys = [
   'originalFailed',
   'exportDraft',
   'exportWordDraft',
+  'exportPack',
+  'exportPackFailed',
   'exportWordFailed',
   'exportFailed',
   'history',
@@ -468,6 +470,9 @@ export const agentReviewMessages = defineMessages(keys, {
     originalFailed: 'Originalul nu a putut fi deschis.',
     exportDraft: 'Exportați pentru revizuire (neoficial)',
     exportWordDraft: 'Descărcați documentul Word de lucru (neoficial)',
+    exportPack: 'Descărcați proiectul și dovezile (ZIP)',
+    exportPackFailed:
+      'Arhiva de revizuire nu a putut fi descărcată. Reîncărcați propunerile și verificați dovezile.',
     exportWordFailed: 'Documentul Word de lucru nu a putut fi descărcat.',
     exportFailed: 'Exportul pentru revizuire nu a putut fi descărcat.',
     history: 'Istoricul deciziilor',
@@ -935,6 +940,9 @@ export const agentReviewMessages = defineMessages(keys, {
     originalFailed: 'Не удалось открыть оригинал.',
     exportDraft: 'Экспорт для проверки (неофициальный)',
     exportWordDraft: 'Скачать черновик Word (неофициальный)',
+    exportPack: 'Скачать черновик и подтверждения (ZIP)',
+    exportPackFailed:
+      'Не удалось скачать архив для проверки. Обновите предложения и проверьте подтверждения.',
     exportWordFailed: 'Не удалось скачать черновик Word.',
     exportFailed: 'Не удалось скачать экспорт для проверки.',
     history: 'История решений',
@@ -1398,6 +1406,9 @@ export const agentReviewMessages = defineMessages(keys, {
     originalFailed: 'L’original n’a pas pu être ouvert.',
     exportDraft: 'Exporter pour revue (non officiel)',
     exportWordDraft: 'Télécharger le brouillon Word (non officiel)',
+    exportPack: 'Télécharger le brouillon et les justificatifs (ZIP)',
+    exportPackFailed:
+      'Impossible de télécharger le dossier de revue. Rechargez les propositions et vérifiez les justificatifs.',
     exportWordFailed: 'Le brouillon Word n’a pas pu être téléchargé.',
     exportFailed: 'L’export pour revue n’a pas pu être téléchargé.',
     history: 'Historique des décisions',
@@ -1869,6 +1880,9 @@ export const agentReviewMessages = defineMessages(keys, {
     originalFailed: 'The original could not be opened.',
     exportDraft: 'Export for review (non-official)',
     exportWordDraft: 'Download Word draft (non-official)',
+    exportPack: 'Download draft and evidence (ZIP)',
+    exportPackFailed:
+      'The review pack could not be downloaded. Reload proposals and check the evidence.',
     exportWordFailed: 'The Word draft could not be downloaded.',
     exportFailed: 'The review export could not be downloaded.',
     history: 'Decision history',

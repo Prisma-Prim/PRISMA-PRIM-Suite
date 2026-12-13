@@ -1,5 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
+import { unzipSync } from 'fflate';
+import { changeBrowserLocale } from './clarity.fixture';
 import { expect as baseExpect, test } from '@playwright/test';
 import {
   citeLine,
@@ -108,6 +110,9 @@ test('current MCP preparation brief leads to a human-reviewed Clarity Word draft
   const before = await journey.read(manager, journey.base);
   await field.getByRole('button', { name: 'Accept', exact: true }).click();
   await expect(draft.getByText('Decision recorded.')).toBeVisible();
+  await expect(
+    draft.getByText('Proposal revision 2', { exact: true }),
+  ).toBeVisible();
 
   const word = draft.getByRole('button', { name: label, exact: true });
   const reviewButton = draft.getByRole('button', {
@@ -192,6 +197,88 @@ test('current MCP preparation brief leads to a human-reviewed Clarity Word draft
     'Full-time equivalent: Information or evidence is missing',
   ])
     expect(body).toContain(paragraph);
+  // Changing the interface language relabels the action without exporting.
+  for (const [locale, name] of [
+    ['ro', 'Descărcați proiectul și dovezile (ZIP)'],
+    ['ru', 'Скачать черновик и подтверждения (ZIP)'],
+    ['fr', 'Télécharger le brouillon et les justificatifs (ZIP)'],
+    ['en', 'Download draft and evidence (ZIP)'],
+  ] as const) {
+    await changeBrowserLocale(page, locale);
+    const action = page.getByRole('button', { name, exact: true });
+    await expect(action).toBeVisible();
+    await action.scrollIntoViewIfNeeded();
+    await expect(action).toBeInViewport({ ratio: 1 });
+    await action.screenshot({
+      path: info.outputPath(`clarity-review-pack-${locale}.png`),
+    });
+  }
+  const pack = draft.getByRole('button', {
+    name: 'Download draft and evidence (ZIP)',
+    exact: true,
+  });
+  const packDownload = page.waitForEvent('download');
+  await pack.focus();
+  await pack.press('Enter');
+  const savedPack = await packDownload;
+  expect(savedPack.suggestedFilename()).toBe(
+    `agent-proposal-${draftId.slice(0, 8)}.zip`,
+  );
+  const zipPath = info.outputPath('fictional-current-main-review-pack.zip');
+  await savedPack.saveAs(zipPath);
+  const archive = unzipSync(await readFile(zipPath));
+  expect(Object.keys(archive).sort()).toEqual([
+    'index.txt',
+    'manifest.json',
+    'review.docx',
+    'review.pdf',
+    'source-01.pdf',
+  ]);
+  const manifest: unknown = JSON.parse(
+    new TextDecoder().decode(archive['manifest.json']),
+  );
+  expect(manifest).toMatchObject({
+    draftId,
+    draftRevision: 2,
+    caseId: journey.caseId,
+    modelVersion: frozenModel,
+    originals: [
+      {
+        path: 'source-01.pdf',
+        documentId,
+        versionId,
+        representationId,
+        sha256: digest,
+        byteSize: preserved.length,
+      },
+    ],
+    supported: [
+      {
+        key: 'declaredLegalName',
+        citations: [{ path: 'source-01.pdf', locator: 'page:1' }],
+      },
+    ],
+  });
+  for (const [path, expected] of [
+    ['source-01.pdf', preserved],
+    ['review.docx', await readFile(file)],
+    ['review.pdf', await readFile(pdfFile)],
+  ] as const)
+    expect(Buffer.from(archive[path] ?? []).equals(expected), path).toBe(true);
+  const index = new TextDecoder().decode(archive['index.txt']);
+  for (const expected of [
+    'Non-official draft for review',
+    draftId,
+    'Legal name',
+    'source-01.pdf',
+    digest,
+    'Full-time equivalent',
+    'Information or evidence is missing',
+  ])
+    expect(index).toContain(expected);
+  await draft.locator('.clarity-agent-draft-head').screenshot({
+    path: info.outputPath('clarity-review-pack.png'),
+  });
   expect(await journey.read(manager, journey.base)).toEqual(before);
   const exported = await page.request.get(
     `${dossierUrl}/drafts/${draftId}/export?format=docx`,

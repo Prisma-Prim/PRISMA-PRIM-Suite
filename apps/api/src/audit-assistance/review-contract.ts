@@ -184,6 +184,8 @@ export type DraftView = Readonly<{
   nativeStep: NativeStepView;
   /** Optional Word download hint for this already-authorized draft, not a grant. */
   wordReviewExportAvailable?: true;
+  /** A separate hint for one exact draft revision. */
+  reviewPackAvailable?: true;
   fields: readonly DraftFieldView[];
 }>;
 

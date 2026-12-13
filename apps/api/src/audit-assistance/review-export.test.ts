@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+import { PayloadTooLargeException } from '@nestjs/common';
 import { describe, expect, it } from 'vitest';
 import { renderRegisterPdf } from '../certification/certification-register-pdf.js';
 import type { RegisterDocument } from '../certification/certification-register.js';
@@ -5,6 +7,7 @@ import type { RegisterLanguage } from '../certification/certification-register.l
 import { inspectCommercialPdf } from '../commercial-pdf/pdf-inspection.test-support.mjs';
 import type { CitationView, DraftView } from './review-contract.js';
 import { AGENT_REVIEW_EXPORT_PDF, reviewExport } from './review-export.js';
+import { renderReviewPack } from './review-pack.js';
 
 // Fictional draft and pieces; no real Client data.
 function citation(
@@ -94,6 +97,47 @@ function exported(category: string, language: RegisterLanguage) {
 }
 
 describe('non-official review export', () => {
+  it('allows 100 MiB of originals but refuses a complete ZIP over 101 MiB', () => {
+    const miB = 1024 * 1024;
+    // Four representations with identical content can share one fixture buffer.
+    const source = new Uint8Array(25 * miB);
+    const sha256 = createHash('sha256').update(source).digest('hex');
+    const citations = ['A', 'B', 'C', 'D'].map((id) => ({
+      documentId: id,
+      versionId: id,
+      representationId: id,
+      title: 'Fictional questionnaire',
+      provenance: 'as_uploaded' as const,
+      sha256,
+      locator: 'page:1',
+      quote: 'Legal name: Lactis Demo SRL',
+    }));
+    const pack = (word: Uint8Array) =>
+      renderReviewPack({
+        caseId: 'fictional',
+        draft: draft('case:questionnaire'),
+        language: 'en',
+        fields: [
+          {
+            kind: 'supported',
+            key: 'declaredLegalName',
+            value: 'Lactis Demo SRL',
+            citations,
+          },
+        ],
+        originals: new Map(
+          citations.map(({ representationId }) => [representationId, source]),
+        ),
+        pdf: new Uint8Array(1),
+        word,
+      });
+    const archive = pack(new Uint8Array(1));
+    expect(archive.length).toBeGreaterThan(100 * miB);
+    expect(archive.length).toBeLessThanOrEqual(101 * miB);
+    archive.stream.destroy();
+    expect(() => pack(new Uint8Array(miB))).toThrow(PayloadTooLargeException);
+  });
+
   it.each([
     ['en', 'Project document: Questionnaire reference · Page 1'],
     ['fr', 'Document du projet : Référence de questionnaire · Page 1'],
