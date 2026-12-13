@@ -31,10 +31,12 @@ import {
 } from './agent-review-response';
 import { PieceStandingBadges } from './AgentProposalField';
 import {
+  reviewDownloadScope,
   useAgentReviewTransport,
   type AgentReviewAccess,
 } from './use-agent-review-transport';
 import { usePieceLabels } from './use-piece-labels';
+import { ClarityCaseAudio } from './ClarityCaseAudio';
 import './agent-review.css';
 
 type View =
@@ -209,6 +211,13 @@ export function ClarityAgentPieces({
           <p className="clarity-agent-note">{t('cannotDeclare')}</p>
         )}
       </div>
+      {import.meta.env.VITE_AUDIT_CASE_AUDIO_ENABLED === 'true' && (
+        <ClarityCaseAudio
+          key={reviewDownloadScope(owner, access.actor, 'audio')}
+          caseId={caseId}
+          transport={transport}
+        />
+      )}
       {value.pieces.length === 0 ? (
         <ClarityEmptyState title={t('piecesEmpty')} />
       ) : (

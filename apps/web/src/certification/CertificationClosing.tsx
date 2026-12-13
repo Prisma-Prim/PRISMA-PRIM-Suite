@@ -50,6 +50,7 @@ import {
   CertificateTextDifferences,
   CertificateView,
   CertificationDecisionView,
+  DossierChecklistView,
   DossierReviewView,
   PreconditionList,
   RecommendationView,
@@ -640,11 +641,21 @@ export function useCertificationClosing({
 
     /** The latest dossier review, then its form or who reviews the dossier. */
     function dossierSection(view: CaseView) {
-      const recorded = view.caseDetail.dossierReview;
+      const { dossierReview: recorded, dossierChecklist } = view.caseDetail;
       return closingSection(
         'dossierReview',
         'dossierReviewTitle',
-        recorded ? (
+        dossierChecklist ? (
+          <>
+            {recorded && <VersionAttribution version={recorded} />}
+            <DossierChecklistView
+              checklist={dossierChecklist}
+              review={recorded?.value ?? null}
+              register={view.register}
+              itemColumn={presentation?.reviewItem}
+            />
+          </>
+        ) : recorded ? (
           <>
             <VersionAttribution version={recorded} />
             <DossierReviewView

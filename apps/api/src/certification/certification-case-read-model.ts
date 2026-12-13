@@ -38,6 +38,7 @@ import {
 import {
   blockingDiscrepancies,
   consistencySection,
+  recordedDossierChecklist,
   type BlockingDiscrepancy,
   type ConsistencyCertificate,
   type ConsistencyInput,
@@ -439,7 +440,11 @@ export class CertificationCaseReadModel {
   }): Promise<
     Pick<
       CertificationCaseDetail,
-      'certificate' | 'release' | 'consistency' | 'exchanges'
+      | 'certificate'
+      | 'release'
+      | 'consistency'
+      | 'exchanges'
+      | 'dossierChecklist'
     >
   > {
     // The Case lock cannot freeze an administrator's independent Company procedure update.
@@ -479,6 +484,7 @@ export class CertificationCaseReadModel {
       certificate,
       release,
       consistency: consistencySection(input),
+      dossierChecklist: recordedDossierChecklist(input),
       exchanges: paged
         ? {
             ...exchanges,
@@ -794,15 +800,16 @@ export class CertificationCaseReadModel {
       }),
     ];
     const issued = await this.issuedCertificate({ actor, companyId, caseId });
-    const { certificate, ...sections } = await this.caseSections({
-      actor,
-      companyId,
-      row,
-      steps,
-      issued,
-      documents,
-      findings: await this.findings(actor, companyId, caseId, steps),
-    });
+    const { certificate, release, consistency, exchanges } =
+      await this.caseSections({
+        actor,
+        companyId,
+        row,
+        steps,
+        issued,
+        documents,
+        findings: await this.findings(actor, companyId, caseId, steps),
+      });
     if (issued && certificate)
       ordered.push({
         order: [issued.caseRevision, 0, 0, 0],
@@ -827,7 +834,9 @@ export class CertificationCaseReadModel {
       revisedAt: (revised?.occurredAt ?? row.openedAt).toISOString(),
       entries: ordered.map((item) => item.entry),
       documents: documents.map(attachment),
-      ...sections,
+      release,
+      consistency,
+      exchanges,
     };
   }
 

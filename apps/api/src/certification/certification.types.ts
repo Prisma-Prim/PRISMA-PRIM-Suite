@@ -28,7 +28,10 @@ import type {
 } from './certification-duration.js';
 
 import type { ActAttribution } from './certification-attribution.js';
-import type { ConsistencySection } from './certification-consistency.js';
+import type {
+  ConsistencySection,
+  recordedDossierChecklist,
+} from './certification-consistency.js';
 import type { ExchangeRegister } from './certification-exchanges.js';
 import type { ReverificationSection } from './certification-reverification.js';
 
@@ -339,6 +342,8 @@ export interface CertificationCaseDetail extends CertificationCaseSummary {
   release: CertificateRelease;
   /** The Dossier Consistency Check over the Case's current records. */
   consistency: ConsistencySection;
+  /** Native Case records and recorded human answers, not proof validation. */
+  dossierChecklist: ReturnType<typeof recordedDossierChecklist>;
   /** The exchange register, its deadline states and the Re-verification Items. */
   exchanges: ExchangeRegister & { reverification: ReverificationSection };
 }

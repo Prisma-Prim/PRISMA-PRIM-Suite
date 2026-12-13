@@ -62,3 +62,4 @@ export * from './certification.js';
 export * from './dossier-analysis.js';
 export * from './dossier-harness.js';
 export * from './audit-assistance.js';
+export * from './audit-case-audio.js';

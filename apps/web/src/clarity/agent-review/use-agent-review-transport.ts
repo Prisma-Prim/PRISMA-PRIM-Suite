@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from 'react';
 import type { BrowserIdentity } from '../../access-composition';
 import type { ActorContext } from '../../access-types';
+import { grantOf } from '../../access/company-grants';
 import { useAuthorityLifetime } from '../../access/use-authority-lifetime';
 import {
   createAuthenticatedApiClient,
@@ -13,6 +14,30 @@ import {
 } from '../../api/use-actor-requests';
 import { useScopedOperation } from '../../api/use-scoped-operation';
 import { certificationContextKey } from '../../certification/certification-access';
+import { documentFamilyCaptureKey } from '../../documents/document-family-access';
+
+/** Retire late bytes on a source grant change. The server authorizes each request. */
+export function reviewDownloadScope(
+  owner: string,
+  actor: ActorContext,
+  target: 'audio' | 'dossier',
+) {
+  const company = actor.activeCompany;
+  return JSON.stringify([
+    owner,
+    actor.workspacePermissions.includes('client.manage'),
+    grantOf(company, 'company_director_client_access'),
+    grantOf(company, 'company_document_registrar'),
+    grantOf(company, 'company_document_content_reader'),
+    documentFamilyCaptureKey(company, 'received-audit-source'),
+    ...(target === 'dossier'
+      ? [
+          documentFamilyCaptureKey(company, 'mission-deliverable'),
+          documentFamilyCaptureKey(company, 'received-contract'),
+        ]
+      : []),
+  ]);
+}
 
 /** What App hands an agent review screen: the actor, its identity and the access recoveries. */
 export type AgentReviewAccess = Readonly<{
@@ -32,7 +57,11 @@ export type AgentReviewTransport = Readonly<{
     path: string,
     command: Readonly<{ body: string; key: string }>,
   ) => Promise<ApiResult<unknown>>;
-  download: (signal: AbortSignal, path: string) => Promise<ApiResult<Blob>>;
+  download: (
+    signal: AbortSignal,
+    path: string,
+    selection?: Readonly<{ jsonBody: string; maximumBytes: number }>,
+  ) => Promise<ApiResult<Blob>>;
 }>;
 
 /**
@@ -120,7 +149,7 @@ export function useAgentReviewTransport({
       recover(result, signal, recoveryCurrent);
       return result;
     },
-    async download(signal, path) {
+    async download(signal, path, selection) {
       const recoveryCurrent = captureRecovery();
       const api = await createAuthenticatedApiClient(identity);
       signal.throwIfAborted();
@@ -129,6 +158,7 @@ export function useAgentReviewTransport({
         signal,
         cache: 'no-store',
         maximumBytes: 25 * 1024 * 1024,
+        ...selection,
       });
       recover(result, signal, recoveryCurrent);
       return result;

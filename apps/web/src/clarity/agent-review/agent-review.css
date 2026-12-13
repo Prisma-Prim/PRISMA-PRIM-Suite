@@ -106,6 +106,13 @@
   gap: 12px;
 }
 
+.clarity-agent-draft-exports {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 4px;
+}
+
 .clarity-agent-draft-head h5 {
   margin: 0 0 4px;
 }

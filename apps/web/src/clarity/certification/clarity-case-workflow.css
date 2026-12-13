@@ -102,6 +102,14 @@
   text-transform: none;
 }
 
+/* Keep short status words whole at phone widths. Notes may still wrap anywhere. */
+.clarity-frame
+  .clarity-certification
+  .clarity-dossier-checklist
+  :is(th, td):is(:nth-child(2), :nth-child(3)) {
+  overflow-wrap: normal;
+}
+
 .clarity-frame .clarity-certification .clarity-table small {
   display: block;
   color: var(--clarity-muted);

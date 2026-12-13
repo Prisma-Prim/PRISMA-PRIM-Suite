@@ -27,7 +27,10 @@ import {
   type Recommendation,
   type RecommendationOutcome,
 } from './certification-decision';
-import type { DocumentRegister } from './certification-response';
+import type {
+  DocumentRegister,
+  DossierChecklist,
+} from './certification-response';
 
 export function recommendationLabel(
   outcome: RecommendationOutcome,
@@ -264,6 +267,79 @@ export function DossierReviewView({
       })}
       <DossierReviewAttribution review={review} register={register} />
     </dl>
+  );
+}
+
+/** Read-only Case checklist; recording a review remains a separate command. */
+export function DossierChecklistView({
+  checklist,
+  review,
+  register,
+  itemColumn,
+}: {
+  checklist: DossierChecklist;
+  review: DossierReview | null;
+  register: DocumentRegister;
+  itemColumn?: string;
+}) {
+  const copy = useCertificationCopy();
+  const hasNotes =
+    review !== null &&
+    DOSSIER_ITEMS.some((item) => review.items[item].note !== null);
+  const recordColumn = copy('dossierChecklistRecordColumn');
+  const answerColumn = copy('dossierChecklistAnswerColumn');
+  return (
+    <>
+      <p className="certification-note">{copy('dossierChecklistHelp')}</p>
+      <div className="clarity-table-wrap">
+        <table
+          className="clarity-table clarity-dossier-checklist"
+          aria-label={copy('dossierChecklistTitle')}
+        >
+          <thead>
+            <tr>
+              <th scope="col">
+                {itemColumn ?? copy('dossierChecklistItemColumn')}
+              </th>
+              <th scope="col">{recordColumn}</th>
+              <th scope="col">{answerColumn}</th>
+              {hasNotes && <th scope="col">{copy('dossierItemNote')}</th>}
+            </tr>
+          </thead>
+          <tbody>
+            {checklist.items.map(({ item, recordState, recordedAnswer }) => (
+              <tr key={item}>
+                <th scope="row">{copy(dossierItemLabel(item))}</th>
+                <td data-label={recordColumn}>
+                  {copy(
+                    recordState === 'recorded'
+                      ? 'dossierChecklistRecorded'
+                      : 'dossierChecklistNoRecord',
+                  )}
+                </td>
+                <td data-label={answerColumn}>
+                  {copy(
+                    recordedAnswer === null
+                      ? 'dossierChecklistUnreviewed'
+                      : dossierAnswerLabel(recordedAnswer),
+                  )}
+                </td>
+                {hasNotes && (
+                  <td data-label={copy('dossierItemNote')}>
+                    {review?.items[item].note}
+                  </td>
+                )}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {review && (
+        <dl className="certification-facts">
+          <DossierReviewAttribution review={review} register={register} />
+        </dl>
+      )}
+    </>
   );
 }
 

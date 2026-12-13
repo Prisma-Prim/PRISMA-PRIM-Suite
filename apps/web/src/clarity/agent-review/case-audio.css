@@ -1,0 +1,36 @@
+.clarity-case-audio {
+  display: grid;
+  min-width: 0;
+  gap: 10px;
+  padding: 14px 16px;
+  color: var(--clarity-ink);
+  background: var(--clarity-surface-muted);
+  border: 1px solid var(--clarity-line);
+  border-radius: var(--clarity-radius-md);
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.clarity-case-audio-heading,
+.clarity-case-audio-heading h6,
+.clarity-case-audio-entry {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.clarity-case-audio-heading h6 {
+  font-size: 1rem;
+  margin: 0;
+  gap: 8px;
+}
+.clarity-case-audio-heading svg {
+  color: var(--clarity-accent-text);
+}
+.clarity-case-audio-entry {
+  padding-top: 10px;
+  border-top: 1px solid var(--clarity-line);
+}
+.clarity-case-audio-entry button {
+  max-width: 100%;
+  white-space: normal;
+}
