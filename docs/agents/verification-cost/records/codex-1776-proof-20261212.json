@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "runId": "codex-1776-proof-20261212",
+  "date": "2026-12-12",
+  "runType": "pull-request-proof",
+  "issue": 1776,
+  "pullRequest": 1777,
+  "harness": "codex-cloud",
+  "figuresSource": "self-reported",
+  "time": {
+    "start": "not reported",
+    "end": "not reported",
+    "durationSeconds": "not reported"
+  },
+  "tokens": {
+    "input": "not reported",
+    "output": "not reported",
+    "cacheCreation": "not reported",
+    "cacheRead": "not reported"
+  },
+  "models": [],
+  "price": {
+    "estimatedUsd": "not reported",
+    "priceTable": "2026-11-11"
+  },
+  "outcome": {
+    "result": "pass",
+    "findings": "not reported",
+    "notes": "Installed OCR payload, A4 at 300 dpi, sample recognition, comparison, missing or damaged language data, build and notice checks. Shared session usage not reported."
+  }
+}

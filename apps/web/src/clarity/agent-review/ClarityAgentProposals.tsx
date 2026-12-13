@@ -46,6 +46,7 @@ import {
   type CommandFeedback,
 } from './use-agent-review-command';
 import {
+  reviewDownloadScope,
   useAgentReviewTransport,
   type AgentReviewAccess,
 } from './use-agent-review-transport';
@@ -148,8 +149,9 @@ export function ClarityAgentProposals({
   const transport = useAgentReviewTransport(access);
   const owner = `${transport.scope}:${caseId}`;
   const reads = useScopedOperation(`${owner}:read`);
-  const downloads = useScopedOperation(`${owner}:download`);
-  const wordDownloads = useScopedOperation(`${owner}:word-download`);
+  const downloadScope = reviewDownloadScope(owner, access.actor, 'dossier');
+  const downloads = useScopedOperation(`${downloadScope}:download`);
+  const wordDownloads = useScopedOperation(`${downloadScope}:word-download`);
   const [view, setView] = useState<View>({ status: 'loading' });
   const [chosen, setChosen] = useState<string>();
   const [confirming, setConfirming] = useState<string>();

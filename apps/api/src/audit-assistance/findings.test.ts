@@ -25,6 +25,7 @@ function readablePiece(
       attachmentId: null,
       representationId: `${id}-pdf`,
       fileName: `${id}.pdf`,
+      size: 1024,
       sha256,
     },
     sha256,

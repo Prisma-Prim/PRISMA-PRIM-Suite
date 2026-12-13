@@ -9,6 +9,7 @@ import {
 import { InterfaceLocaleProvider } from './localization/interface-locale';
 import { ChatGptCallback } from './dossier-analysis/ChatGptCallback';
 import { ClarityPublicWelcome } from './clarity/entry/ClarityPublicWelcome';
+import { DesktopAccessComposition } from './desktop/DesktopAccessComposition';
 
 const PrismaCertUiBaseline = lazy(async () => {
   const module = await import('./ui-baseline/PrismaCertUiBaseline');
@@ -63,6 +64,14 @@ function ProductionApplicationRoot({
     ) : (
       <App identity={withPublicWelcome(identity, pathname)} />
     );
+
+  if (import.meta.env.MODE === 'desktop') {
+    return (
+      <DesktopAccessComposition>
+        {(desktopIdentity) => <App identity={desktopIdentity} />}
+      </DesktopAccessComposition>
+    );
+  }
 
   const localDemoValues =
     import.meta.env.MODE === 'local-demo'
