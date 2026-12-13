@@ -49,7 +49,7 @@ export function certificateReleaseCommands(
   async function attach(id: string, role: string) {
     return getFixture().attach(id, role, Number((await read(id)).revision));
   }
-  async function granted() {
+  async function reported() {
     const id = await getFixture().approvedTeamCase();
     for (const [stage, startDate, days] of [
       ['stage-1', '2026-10-01', '1'],
@@ -78,6 +78,10 @@ export function certificateReleaseCommands(
           : { summary: 'Completed' }),
       });
     }
+    return id;
+  }
+  async function granted() {
+    const id = await reported();
     await ok(id, AUDITOR, 'recommendation', {
       recommendation: 'grant',
       basis: 'No nonconformities',
@@ -182,6 +186,7 @@ export function certificateReleaseCommands(
     post,
     ok,
     attach,
+    reported,
     granted,
     draft,
     skip,

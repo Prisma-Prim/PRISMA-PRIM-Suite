@@ -163,6 +163,13 @@ export type DraftRow = typeof auditFormDrafts.$inferSelect;
 export type DraftFieldRow = typeof auditFormDraftFields.$inferSelect;
 export type ReviewRow = typeof auditDraftFieldReviews.$inferSelect;
 
+interface DraftLookup {
+  companyId: string;
+  draftId: string;
+  lock: boolean;
+  lockDraft: boolean;
+}
+
 /** One draft of the actor's Company under the live authority its family needs. */
 export interface AuthorizedDraft {
   companyId: string;
@@ -290,19 +297,28 @@ export class AuditDraftReviews {
     return hidden(() => this.scope.requireReader(actor, lock));
   }
 
+  async draftWithinTransaction(
+    actor: ActorContext,
+    input: DraftLookup,
+  ): Promise<AuthorizedDraft> {
+    const { draft, scope } = await this.draftScopeWithinTransaction(
+      actor,
+      input,
+    );
+    const model = knownFormModel(draft.family, draft.modelVersion);
+    // A draft is stored only under a registered model.
+    if (model === null) throw new InternalServerErrorException();
+    return { companyId: input.companyId, draft, model, scope };
+  }
+
   /**
    * The draft, its live Case scope and the family's native authority, read in
    * the caller's transaction. `lockDraft` serializes commands on the draft.
    */
-  async draftWithinTransaction(
+  private async draftScopeWithinTransaction(
     actor: ActorContext,
-    input: {
-      companyId: string;
-      draftId: string;
-      lock: boolean;
-      lockDraft: boolean;
-    },
-  ): Promise<AuthorizedDraft> {
+    input: DraftLookup,
+  ) {
     const query = this.database.connection
       .select()
       .from(auditFormDrafts)
@@ -326,10 +342,7 @@ export class AuditDraftReviews {
       dossierWrite: false,
     });
     if (scope.companyId !== input.companyId) throw new NotFoundException();
-    const model = knownFormModel(draft.family, draft.modelVersion);
-    // A draft is stored only under a registered model.
-    if (model === null) throw new InternalServerErrorException();
-    return { companyId: input.companyId, draft, model, scope };
+    return { draft, scope };
   }
 
   async fieldsWithinTransaction(
@@ -500,16 +513,14 @@ export class AuditDraftReviews {
     const snapshot = await this.database.transaction(
       async () => {
         const companyId = await this.companyWithinTransaction(actor, false);
-        const { draft, model, scope } = await this.draftWithinTransaction(
-          actor,
-          {
-            companyId,
-            draftId,
-            lock: false,
-            lockDraft: false,
-          },
-        );
-        if (!wordReviewAvailable(draft.status, model))
+        const { draft, scope } = await this.draftScopeWithinTransaction(actor, {
+          companyId,
+          draftId,
+          lock: false,
+          lockDraft: false,
+        });
+        const model = knownFormModel(draft.family, draft.modelVersion);
+        if (!model || !wordReviewAvailable(draft.status, model))
           throw new NotFoundException();
         const { fields, reviews } = await this.fieldsWithinTransaction(actor, {
           companyId,
@@ -567,6 +578,7 @@ export class AuditDraftReviews {
           },
         });
         return {
+          model,
           fields: output,
           language,
           orderReference: scope.caseRow.orderReference,
