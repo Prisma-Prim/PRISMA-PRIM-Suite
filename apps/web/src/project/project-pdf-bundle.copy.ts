@@ -1,3 +1,7 @@
+import {
+  PROJECT_PDF_MEBIBYTES,
+  PROJECT_ZIP_MEBIBYTES,
+} from './project-pdf-bundle-limits';
 import { defineMessages, useMessages } from '../localization/messages';
 const keys = [
   'title',
@@ -33,7 +37,7 @@ export const projectPdfBundleMessages = defineMessages(keys, {
     title: 'Selected Project PDFs',
     warning:
       'Collect selected files only. This does not send, approve or establish a complete dossier.',
-    limits: '1–20 exact Document Versions · 20 MiB PDFs · 21 MiB ZIP',
+    limits: `1–20 exact Document Versions · ${PROJECT_PDF_MEBIBYTES} MiB PDFs · ${PROJECT_ZIP_MEBIBYTES} MiB ZIP`,
     choose: 'Choose PDFs',
     loadVersions: 'Load PDF Versions',
     loading: 'Loading PDF choices…',
@@ -66,7 +70,7 @@ export const projectPdfBundleMessages = defineMessages(keys, {
     title: 'PDF-uri selectate ale Proiectului',
     warning:
       'Colectați numai fișierele selectate. Aceasta nu trimite, nu aprobă și nu stabilește un dosar complet.',
-    limits: '1–20 de Versiuni exacte de Document · 20 MiB PDF-uri · 21 MiB ZIP',
+    limits: `1–20 de Versiuni exacte de Document · ${PROJECT_PDF_MEBIBYTES} MiB PDF-uri · ${PROJECT_ZIP_MEBIBYTES} MiB ZIP`,
     choose: 'Alegeți PDF-uri',
     loadVersions: 'Încărcați Versiunile PDF',
     loading: 'Se încarcă opțiunile PDF…',
@@ -102,7 +106,7 @@ export const projectPdfBundleMessages = defineMessages(keys, {
     title: 'PDF sélectionnés du Projet',
     warning:
       'Collectez uniquement les fichiers sélectionnés. Cela ne les envoie ni ne les approuve et ne constitue pas un dossier complet.',
-    limits: '1–20 Versions exactes de Document · 20 Mio de PDF · 21 Mio ZIP',
+    limits: `1–20 Versions exactes de Document · ${PROJECT_PDF_MEBIBYTES} Mio de PDF · ${PROJECT_ZIP_MEBIBYTES} Mio ZIP`,
     choose: 'Choisir des PDF',
     loadVersions: 'Charger les Versions PDF',
     loading: 'Chargement des choix PDF…',
@@ -136,7 +140,7 @@ export const projectPdfBundleMessages = defineMessages(keys, {
     title: 'Выбранные PDF Проекта',
     warning:
       'Собираются только выбранные файлы. Это не отправляет и не утверждает их и не означает полноту досье.',
-    limits: '1–20 точных Версий Документов · 20 МиБ PDF · 21 МиБ ZIP',
+    limits: `1–20 точных Версий Документов · ${PROJECT_PDF_MEBIBYTES} МиБ PDF · ${PROJECT_ZIP_MEBIBYTES} МиБ ZIP`,
     choose: 'Выбрать PDF',
     loadVersions: 'Загрузить Версии PDF',
     loading: 'Загрузка вариантов PDF…',

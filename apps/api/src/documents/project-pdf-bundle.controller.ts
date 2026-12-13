@@ -33,9 +33,9 @@ export class ProjectPdfBundleController {
       projectId,
       body,
     );
-    return new StreamableFile(Buffer.from(archive), {
+    return new StreamableFile(archive.stream, {
       type: 'application/zip',
-      length: archive.byteLength,
+      length: archive.length,
       disposition: 'attachment; filename="selected-project-pdfs.zip"',
     });
   }

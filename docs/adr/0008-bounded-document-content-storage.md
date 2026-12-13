@@ -12,7 +12,8 @@ assuming an unconfigured external storage provider or durable API filesystem.
 ## Decision
 
 Keep provider-independent Document, Version and Representation identities. Store
-each PDF of at most 10 MiB (5 MiB until the [bound amendment](#bound-amendment-1724)) through a private PostgreSQL byte-storage adapter.
+each PDF of at most 25 MiB through a private PostgreSQL byte-storage adapter.
+See the [current bounds](#pdf-and-dossier-bounds) and the [earlier amendment](#bound-amendment-1724).
 Draft correction appends another immutable Representation while retaining all
 prior uploads; the highest successful Document upload revision identifies the
 current PDF of each Version, so replay never changes the current selection. Its table retains immutable bytes, size, SHA-256, safe
@@ -188,3 +189,42 @@ measurement nor the complete download journey. How long GuardDuty takes on a
 10 MiB object is not measured; a scan slower than its deadline is still refused
 as unavailable. Larger files, streaming and object storage still require
 separate scope.
+
+## PDF and dossier bounds
+
+On 2026-12-12 the owner approved a 25 MiB limit per PDF and 100 MiB of
+originals for a dossier analysis or Project PDF ZIP. Large scanned dossiers
+must remain available byte for byte. The migration widens the checks on
+stored PDFs and PDF analysis sources and the default of `documents_frozen_pdf`.
+It leaves existing originals, identities, scan records and history intact.
+
+- The native stream deadline is 50 seconds at the existing minimum of
+  512 KiB/s. The malware scanner still has its own deadline. A missing,
+  negative or uncertain verdict cannot admit content.
+- Dossier intake and analysis allow 25 MiB per PDF, 5 MiB per DOCX and
+  100 MiB total. Count, page, text and time limits remain in force. A scan
+  without native text can still require OCR or human review.
+- A Project ZIP permits 100 MiB of exact originals and 101 MiB including
+  the manifest and ZIP entries. Prepare every entry and verify the whole
+  size before sending the first byte. Stored entries reuse original buffers.
+- The separate Working Evidence annex remains capped at 16 MiB including
+  metadata. Even one valid stored PDF can be too large for this annex.
+
+Each in-flight file can take more memory and scanner time. A 25 MiB
+upload may occupy 2.5 times the previous storage. The new limits grant no
+additional access and leave the retention policy unchanged. Before lowering
+them again, account for existing rows above the proposed bound.
+
+## Private workstation edition (#1716)
+
+The [desktop package](../../desktop/README.md) uses bundled ClamAV through a
+private local process. The launcher filters inherited scanner configuration
+and AWS environment values. The desktop API selects the local scanner before
+reading hosted scanner settings. If current definitions or an explicit clean
+verdict are unavailable, the import is refused at that boundary.
+
+The workstation opens a source on its NAS via the operating system file
+picker. The desktop scan receives those bytes on the workstation. The normal
+Document Version command preserves a copy in its private PostgreSQL database.
+ClamAV definition downloads use the vendor's public signature service. The
+installer carries no credentials for an AWS account or for the NAS.

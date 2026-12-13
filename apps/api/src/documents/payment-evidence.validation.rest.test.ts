@@ -1,3 +1,4 @@
+import { pdfAtSize } from '../document-text-extraction/pdf-size.test-support.js';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { PDFDocument, PDFHexString, PDFName } from 'pdf-lib';
@@ -122,7 +123,7 @@ withPostgres(
           await fixture.upload({
             ...source,
             revision: 1,
-            bytes: Buffer.alloc(10 * 1024 * 1024 + 1),
+            bytes: Buffer.alloc(25 * 1024 * 1024 + 1),
           })
         ).status,
       ).toBe(413);
@@ -149,15 +150,11 @@ withPostgres(
       }
     });
 
-    it('accepts exactly ten MiB of valid native PDF bytes and preserves their exact historical identity', async () => {
+    it('accepts exactly 25 MiB of valid native PDF bytes and preserves their exact historical identity', async () => {
       const source = await registerPaymentSource(fixture);
       const pdf = await paymentNoticePdf();
-      const bytes = Buffer.concat([
-        pdf,
-        Buffer.alloc(10 * 1024 * 1024 - pdf.length - 6, 0x20),
-        Buffer.from('\n%%EOF'),
-      ]);
-      expect(bytes.length).toBe(10 * 1024 * 1024);
+      const bytes = pdfAtSize(pdf, 25 * 1024 * 1024);
+      expect(bytes.length).toBe(25 * 1024 * 1024);
       const response = await fixture.upload({ ...source, revision: 1, bytes });
       expect(response.status, await response.clone().text()).toBe(201);
       expect(fixture.scanner.scanCount).toBe(1);
@@ -171,7 +168,7 @@ withPostgres(
       expect(Buffer.compare(Buffer.from(await read.arrayBuffer()), bytes)).toBe(
         0,
       );
-    });
+    }, 30_000);
 
     it('refuses a parser-readable encryption-marked PDF after native scanning and preserves every native effect', async () => {
       const source = await registerPaymentSource(fixture);

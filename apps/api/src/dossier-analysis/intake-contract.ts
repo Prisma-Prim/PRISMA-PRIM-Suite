@@ -1,11 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { requireUuid } from '../access/access-command-validation.js';
+import { DOSSIER_LIMITS } from './source-limits.js';
 
-export const INTAKE_LIMITS = {
-  items: 25,
-  fileBytes: 5 * 1024 * 1024,
-  batchBytes: 20 * 1024 * 1024,
-};
 const languages = ['ro', 'ru', 'fr', 'en'] as const;
 const invalidReasons = [
   'unsupported_type',
@@ -102,11 +98,17 @@ export function intakeFile(value: unknown) {
     !/^[a-f0-9]{64}$/u.test(row.sha256)
   )
     throw new BadRequestException('Invalid original identity.');
+  const maximum = DOSSIER_LIMITS.fileBytes[kind];
+  const size = integer(row.size, Number.MAX_SAFE_INTEGER, 1);
+  if (size > maximum)
+    throw new BadRequestException(
+      `The ${kind.toUpperCase()} exceeds ${maximum / 1024 ** 2} MiB.`,
+    );
   return {
     kind,
     fileName,
     language: choice(row.language, languages),
-    size: integer(row.size, INTAKE_LIMITS.fileBytes, 1),
+    size,
     sha256: row.sha256,
     title: text(row.title, 200),
     purpose: text(row.purpose, 2000),
@@ -122,19 +124,24 @@ export function intakeAdmission(value: unknown) {
     row.format !== 'DOCUMENT_INTAKE/1' ||
     !Array.isArray(row.items) ||
     row.items.length < 1 ||
-    row.items.length > INTAKE_LIMITS.items
+    row.items.length > DOSSIER_LIMITS.items
   )
     throw new BadRequestException('Choose a bounded intake batch.');
   const raw: unknown[] = row.items;
   const items = raw.map(intakeFile);
+  requireBatchSize(items);
+  return { expectedClientId: requireUuid(row.expectedClientId), items };
+}
+function requireBatchSize(items: readonly ReturnType<typeof intakeFile>[]) {
   if (
     items.reduce(
       (size, item) => size + (item.kind === 'invalid' ? 0 : item.size),
       0,
-    ) > INTAKE_LIMITS.batchBytes
+    ) > DOSSIER_LIMITS.batchBytes
   )
-    throw new BadRequestException('The batch exceeds 20 MiB.');
-  return { expectedClientId: requireUuid(row.expectedClientId), items };
+    throw new BadRequestException(
+      `The batch exceeds ${DOSSIER_LIMITS.batchBytes / 1024 ** 2} MiB.`,
+    );
 }
 export function intakeRevision(value: unknown) {
   return integer(
@@ -341,7 +348,7 @@ export function intakeManifest(value: unknown): IntakeManifest {
     row.format !== 'DOCUMENT_INTAKE_STATE/1' ||
     !Array.isArray(row.items) ||
     row.items.length < 1 ||
-    row.items.length > INTAKE_LIMITS.items
+    row.items.length > DOSSIER_LIMITS.items
   )
     throw new BadRequestException('Invalid stored intake.');
   const raw: unknown[] = row.items;
@@ -428,5 +435,6 @@ export function intakeManifest(value: unknown): IntakeManifest {
   });
   if (new Set(items.map((item) => item.id)).size !== items.length)
     throw new BadRequestException('Duplicate intake item.');
+  requireBatchSize(items.map((item) => item.file));
   return { format: 'DOCUMENT_INTAKE_STATE/1', items };
 }

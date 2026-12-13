@@ -1,6 +1,7 @@
+import { pdfAtSize } from '../document-text-extraction/pdf-size.test-support.js';
 import { randomUUID } from 'node:crypto';
 import { request as httpRequest, type ClientRequest } from 'node:http';
-import { createServer, type Server } from 'node:net';
+import { openDocumentScannerFixture } from './document-scanner.test-support.js';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   createIsolatedPostgresTestDatabase,
@@ -84,20 +85,14 @@ async function json(response: Response) {
 withPostgres('Preserved questionnaire PDF content REST', () => {
   let database: IsolatedPostgresTestDatabase;
   let harness: PostgresRestTestHarness;
-  let scanner: Server;
+  let scanner: Awaited<ReturnType<typeof openDocumentScannerFixture>>;
   let companyId: string;
   let membershipId: string;
   let documentId: string;
   let versionId: string;
-  let scanMode: 'clean' | 'unsafe' | 'unavailable' | 'malformed' = 'clean';
-  let scanCount = 0;
-  let holdScan: ((complete: () => void) => void) | undefined;
   async function startApiHarness(
     scannerEnvironment?: Readonly<Record<string, string>>,
   ): Promise<PostgresRestTestHarness> {
-    const address = scanner.address();
-    if (!address || typeof address === 'string')
-      throw new Error('Expected scanner TCP address.');
     return createPostgresRestTestHarness({
       databaseUrl: database.targetUrl,
       environment: {
@@ -107,56 +102,13 @@ withPostgres('Preserved questionnaire PDF content REST', () => {
         ACCESS_BOOTSTRAP_EXTERNAL_SUBJECT: 'pdf-owner',
         ACCESS_BOOTSTRAP_WORKSPACE_ID: WORKSPACE_ID,
         ACCESS_BOOTSTRAP_WORKSPACE_NAME: 'PDF content DEMO',
-        ...(scannerEnvironment ?? {
-          DOCUMENT_MALWARE_SCANNER_ENGINE: 'clamav',
-          DOCUMENT_MALWARE_SCANNER_HOST: '127.0.0.1',
-          DOCUMENT_MALWARE_SCANNER_PORT: String(address.port),
-        }),
+        ...(scannerEnvironment ?? scanner.environment),
       },
     });
   }
   beforeAll(async () => {
     if (!databaseUrl) throw new Error('TEST_DATABASE_URL is required.');
-    // A deterministic external ClamAV wire boundary. The real scanner adapter
-    // is exercised separately against disposable ClamAV; no internal module is mocked.
-    scanner = createServer((socket) => {
-      let input = Buffer.alloc(0);
-      socket.on('data', (chunk) => {
-        input = Buffer.concat([input, chunk]);
-        if (input.equals(Buffer.from('zVERSION\0'))) {
-          socket.end('ClamAV 1.4.3\0');
-          return;
-        }
-        if (!input.subarray(0, 10).equals(Buffer.from('zINSTREAM\0'))) return;
-        let offset = 10;
-        while (offset + 4 <= input.length) {
-          const size = input.readUInt32BE(offset);
-          if (size === 0) {
-            scanCount += 1;
-            const complete = () => {
-              if (scanMode === 'unavailable') socket.destroy();
-              else
-                socket.end(
-                  scanMode === 'unsafe'
-                    ? 'stream: DEMO.Test FOUND\0'
-                    : scanMode === 'malformed'
-                      ? 'uncertain\0'
-                      : 'stream: OK\0',
-                );
-            };
-            if (holdScan) holdScan(complete);
-            else complete();
-            return;
-          }
-          if (offset + 4 + size > input.length) return;
-          offset += 4 + size;
-        }
-      });
-    });
-    await new Promise<void>((resolve, reject) => {
-      scanner.once('error', reject);
-      scanner.listen(0, '127.0.0.1', resolve);
-    });
+    scanner = await openDocumentScannerFixture();
     database = await createIsolatedPostgresTestDatabase({
       baseDatabaseUrl: databaseUrl,
       namePrefix: 'document_pdf',
@@ -166,10 +118,7 @@ withPostgres('Preserved questionnaire PDF content REST', () => {
   afterAll(async () => {
     await harness?.close();
     await database?.close();
-    if (scanner)
-      await new Promise<void>((resolve, reject) =>
-        scanner.close((error) => (error ? reject(error) : resolve())),
-      );
+    await scanner?.close();
   });
   function call(
     path: string,
@@ -201,9 +150,7 @@ withPostgres('Preserved questionnaire PDF content REST', () => {
     expect(response.status, path).toBe(201);
   }
   beforeEach(async () => {
-    scanMode = 'clean';
-    scanCount = 0;
-    holdScan = undefined;
+    scanner.reset();
     await harness.pool.query(
       'TRUNCATE activity_log_events, workspace_memberships, internal_users, workspaces CASCADE',
     );
@@ -455,7 +402,7 @@ withPostgres('Preserved questionnaire PDF content REST', () => {
 
   it('requires independent live content rights and redacts file details from metadata-only readers', async () => {
     expect((await uploadPdf()).status).toBe(403);
-    expect(scanCount).toBe(0);
+    expect(scanner.scanCount).toBe(0);
     await grant('/company-document-content-uploader-assignments');
     expect((await uploadPdf()).status).toBe(403);
     await grant('/company-document-content-reader-assignments');
@@ -476,7 +423,7 @@ withPostgres('Preserved questionnaire PDF content REST', () => {
     for (const suffix of ['', '/history', `/${text(receipt.representationId)}`])
       expect((await call(`${contentPath()}${suffix}`)).status).toBe(403);
     expect((await uploadPdf({ revision: 2 })).status).toBe(403);
-    expect(scanCount).toBe(1);
+    expect(scanner.scanCount).toBe(1);
   });
   it('rejects malformed, oversized, infected and unavailable-scanner files without bytes, revisions, receipts or events', async () => {
     await grant('/company-document-content-reader-assignments');
@@ -492,14 +439,14 @@ withPostgres('Preserved questionnaire PDF content REST', () => {
     ).toBe(400);
     expect((await uploadPdf({ fileName: '../unsafe.pdf' })).status).toBe(400);
     expect(
-      (await uploadPdf({ bytes: Buffer.alloc(10 * 1024 * 1024 + 1) })).status,
+      (await uploadPdf({ bytes: Buffer.alloc(25 * 1024 * 1024 + 1) })).status,
     ).toBe(413);
-    expect(scanCount).toBe(0);
-    scanMode = 'unsafe';
+    expect(scanner.scanCount).toBe(0);
+    scanner.setScanMode('unsafe');
     expect((await uploadPdf()).status).toBe(400);
-    scanMode = 'unavailable';
+    scanner.setScanMode('unavailable');
     expect((await uploadPdf()).status).toBe(503);
-    scanMode = 'malformed';
+    scanner.setScanMode('malformed');
     expect((await uploadPdf()).status).toBe(503);
     await expectNoPdfWrites();
     expect(
@@ -553,7 +500,7 @@ withPostgres('Preserved questionnaire PDF content REST', () => {
       expect(await json(unavailable)).toMatchObject({
         code: 'document_pdf_scanner_unavailable',
       });
-      expect(scanCount).toBe(0);
+      expect(scanner.scanCount).toBe(0);
       const puts = s3.requests.filter(({ operation }) => operation === 'put');
       expect(puts).toHaveLength(3);
       for (const put of puts) {
@@ -678,15 +625,9 @@ withPostgres('Preserved questionnaire PDF content REST', () => {
   it('rechecks a content grant revoked while scanning before any durable write', async () => {
     await grant('/company-document-content-reader-assignments');
     await grant('/company-document-content-uploader-assignments');
-    let release: (() => void) | undefined;
-    const arrived = new Promise<void>((resolve) => {
-      holdScan = (complete) => {
-        release = complete;
-        resolve();
-      };
-    });
+    const barrier = scanner.holdNextScan();
     const pending = uploadPdf();
-    await arrived;
+    await barrier.reached;
     try {
       const revoked = await call(
         `/company-document-content-uploader-assignments/${membershipId}/${companyId}`,
@@ -694,7 +635,7 @@ withPostgres('Preserved questionnaire PDF content REST', () => {
       );
       expect(revoked.status).toBe(200);
     } finally {
-      release?.();
+      barrier.release();
     }
     expect((await pending).status).toBe(403);
     await expectNoPdfWrites();
@@ -801,7 +742,7 @@ withPostgres('Preserved questionnaire PDF content REST', () => {
       });
       expect(response.status, path).toBe(201);
     }
-    scanMode = 'unavailable';
+    scanner.setScanMode('unavailable');
     const conflict = await uploadPdf({ key, company: otherId });
     expect(conflict.status).toBe(409);
     const failure = await json(conflict);
@@ -826,7 +767,7 @@ withPostgres('Preserved questionnaire PDF content REST', () => {
     const replay = await uploadPdf({ key });
     expect(replay.status).toBe(201);
     expect(await json(replay)).toEqual(originalReceipt);
-    expect(scanCount).toBe(1);
+    expect(scanner.scanCount).toBe(1);
     expect(
       (
         await harness.pool.query(
@@ -846,15 +787,9 @@ withPostgres('Preserved questionnaire PDF content REST', () => {
     await grant('/company-document-content-reader-assignments');
     await grant('/company-document-content-uploader-assignments');
     await grant('/company-document-approver-assignments');
-    let release: (() => void) | undefined;
-    const arrived = new Promise<void>((resolve) => {
-      holdScan = (complete) => {
-        release = complete;
-        resolve();
-      };
-    });
+    const barrier = scanner.holdNextScan();
     const pending = uploadPdf();
-    await arrived;
+    await barrier.reached;
     try {
       expect(
         (
@@ -865,7 +800,7 @@ withPostgres('Preserved questionnaire PDF content REST', () => {
         ).status,
       ).toBe(200);
     } finally {
-      release?.();
+      barrier.release();
     }
     expect((await pending).status).toBe(409);
     expect(
@@ -1112,7 +1047,7 @@ withPostgres('Preserved questionnaire PDF content REST', () => {
       const replay = await second;
       expect(replay.status).toBe(201);
       expect(await json(replay)).toEqual(originalReceipt);
-      expect(scanCount).toBe(1);
+      expect(scanner.scanCount).toBe(1);
       expect(
         (
           await harness.pool.query(
@@ -1172,7 +1107,7 @@ withPostgres('Preserved questionnaire PDF content REST', () => {
           })
         ).status,
       ).toBe(409);
-      expect(scanCount).toBe(1);
+      expect(scanner.scanCount).toBe(1);
     } finally {
       await receiptBarrier.query('SELECT pg_advisory_unlock(664,1)');
       if (retryRequest && !retryRequest.writableEnded)
@@ -1200,9 +1135,9 @@ withPostgres('Preserved questionnaire PDF content REST', () => {
     expect(responses.map((response) => response.status)).toEqual([201, 201]);
     const receipts = await Promise.all(responses.map(json));
     expect(receipts[0]).toEqual(receipts[1]);
-    const scansBeforeStale = scanCount;
+    const scansBeforeStale = scanner.scanCount;
     expect((await uploadPdf({ key: 'new-stale-intention' })).status).toBe(409);
-    expect(scanCount).toBe(scansBeforeStale);
+    expect(scanner.scanCount).toBe(scansBeforeStale);
     expect(
       (
         await harness.pool.query(
@@ -1289,12 +1224,12 @@ withPostgres('Preserved questionnaire PDF content REST', () => {
         versionId,
         companyId,
         versionId,
-        10485761,
+        26214401,
         membershipId,
       ]),
     ).rejects.toMatchObject({ code: '23514' });
     // Rows whose bytes, size and hash agree isolate the size clause: one byte
-    // past 10 MiB is refused, exactly 10 MiB is accepted. Nothing is kept.
+    // past 25 MiB is refused, exactly 25 MiB is accepted. Nothing is kept.
     const padded = `INSERT INTO document_pdfs (workspace_id, company_id, document_id, version_id, upload_revision, content, file_name, media_type, size, sha256, scan_outcome, scan_engine, scanned_at, stored_by_membership_id)
       SELECT p.workspace_id, p.company_id, p.document_id, p.version_id, 3, padded.bytes, p.file_name, p.media_type, octet_length(padded.bytes), encode(sha256(padded.bytes), 'hex'), p.scan_outcome, p.scan_engine, p.scanned_at, p.stored_by_membership_id
       FROM document_pdfs p, LATERAL (SELECT decode(repeat('20', $2::integer), 'hex') AS bytes) padded WHERE p.version_id=$1`;
@@ -1304,13 +1239,13 @@ withPostgres('Preserved questionnaire PDF content REST', () => {
       await client.query('ALTER TABLE document_pdfs DISABLE TRIGGER USER');
       await client.query('SAVEPOINT before_oversize');
       await expect(
-        client.query(padded, [versionId, 10485761]),
+        client.query(padded, [versionId, 26214401]),
       ).rejects.toMatchObject({
         code: '23514',
         constraint: 'document_pdfs_content_check',
       });
       await client.query('ROLLBACK TO SAVEPOINT before_oversize');
-      expect((await client.query(padded, [versionId, 10485760])).rowCount).toBe(
+      expect((await client.query(padded, [versionId, 26214400])).rowCount).toBe(
         1,
       );
     } finally {
@@ -1400,19 +1335,15 @@ withPostgres('Preserved questionnaire PDF content REST', () => {
     expect(await json(refused)).toMatchObject({ code: 'document_pdf_invalid' });
     await expectNoPdfWrites();
   });
-  it('refuses one byte more than 10 MiB without storing it, then preserves a PDF of exactly 10 MiB and returns the identical bytes', async () => {
+  it('refuses one byte more than 25 MiB without storing it, then preserves a PDF of exactly 25 MiB and returns the identical bytes', async () => {
     await grant('/company-document-content-reader-assignments');
     await grant('/company-document-content-uploader-assignments');
-    const bound = 10 * 1024 * 1024;
+    const bound = 25 * 1024 * 1024;
     expect((await uploadPdf({ bytes: Buffer.alloc(bound + 1) })).status).toBe(
       413,
     );
     await expectNoPdfWrites();
-    const bytes = Buffer.concat([
-      PDF_A,
-      Buffer.alloc(bound - PDF_A.length - 6, 0x20),
-      Buffer.from('\n%%EOF'),
-    ]);
+    const bytes = pdfAtSize(PDF_A, bound);
     expect(bytes.length).toBe(bound);
     expect((await uploadPdf({ bytes })).status).toBe(201);
     const downloaded = await call(contentPath());
@@ -1420,17 +1351,13 @@ withPostgres('Preserved questionnaire PDF content REST', () => {
     expect(Buffer.from(await downloaded.arrayBuffer()).equals(bytes)).toBe(
       true,
     );
-  });
-  it('treats an official PDF of exactly 10 MiB as frozen at the default bound of the database rule', async () => {
+  }, 30_000);
+  it('treats an official PDF of exactly 25 MiB as frozen at the default bound of the database rule', async () => {
     await grant('/company-document-content-reader-assignments');
     await grant('/company-document-content-uploader-assignments');
     await grant('/company-document-approver-assignments');
-    const bound = 10 * 1024 * 1024;
-    const bytes = Buffer.concat([
-      PDF_A,
-      Buffer.alloc(bound - PDF_A.length - 6, 0x20),
-      Buffer.from('\n%%EOF'),
-    ]);
+    const bound = 25 * 1024 * 1024;
+    const bytes = pdfAtSize(PDF_A, bound);
     expect((await uploadPdf({ bytes })).status).toBe(201);
     const official = await call(
       `/documents/${documentId}/versions/${versionId}/official-designation`,
@@ -1441,13 +1368,13 @@ withPostgres('Preserved questionnaire PDF content REST', () => {
     expect(
       (
         await harness.pool.query(
-          `SELECT documents_frozen_pdf(v, p) AS "atDefault", documents_frozen_pdf(v, p, 5242880) AS "atFormerBound"
+          `SELECT documents_frozen_pdf(v, p) AS "atDefault", documents_frozen_pdf(v, p, 10485760) AS "atFormerBound"
            FROM document_versions v JOIN document_pdfs p ON p.version_id = v.id WHERE v.id = $1`,
           [versionId],
         )
       ).rows,
     ).toEqual([{ atDefault: true, atFormerBound: false }]);
-  });
+  }, 30_000);
   it('preserves a PDF whose bytes take more than ten seconds to arrive', async () => {
     await grant('/company-document-content-reader-assignments');
     await grant('/company-document-content-uploader-assignments');

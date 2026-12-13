@@ -11,6 +11,7 @@ import {
   passagesJsonBytes,
 } from './index.js';
 import { pdfWithNulGlyph } from './hostile-text.test-support.js';
+import { pdfAtSize } from './pdf-size.test-support.js';
 import { analyzeDossier } from '../dossier-analysis-engine/index.js';
 
 function analyzeExtracted({
@@ -405,11 +406,32 @@ describe('extraction bounds', () => {
       ]),
     ).toBeGreaterThan(DOCUMENT_TEXT_MAX_PASSAGES_JSON_BYTES);
   }, 20000);
+  it('reads a 25 MiB PDF without consuming the caller’s bytes', async () => {
+    const pdf = await PDFDocument.create();
+    pdf.addPage().drawText('Fictional 25 MiB PDF');
+    const bytes = pdfAtSize(
+      await pdf.save({ useObjectStreams: false }),
+      25 * 1024 * 1024,
+    );
+    const digest = createHash('sha256').update(bytes).digest('hex');
+    const result = await extractDocumentText({ kind: 'pdf', bytes });
+    expect(result.state).toBe('complete');
+    expect(result.passages[0]?.text).toBe('Fictional 25 MiB PDF');
+    expect(createHash('sha256').update(bytes).digest('hex')).toBe(digest);
+  }, 20_000);
   it('rejects oversized sources and compressed XML beyond the limit', async () => {
     expect(
       (
         await extractDocumentText({
           kind: 'pdf',
+          bytes: new Uint8Array(25 * 1024 * 1024 + 1),
+        })
+      ).issues[0]?.code,
+    ).toBe('source_size_limit');
+    expect(
+      (
+        await extractDocumentText({
+          kind: 'docx',
           bytes: new Uint8Array(5 * 1024 * 1024 + 1),
         })
       ).issues[0]?.code,
